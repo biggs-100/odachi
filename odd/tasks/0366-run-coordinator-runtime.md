@@ -21,7 +21,7 @@ R1 · ""Abrir 0366""
 - `go test ./...` is green and `odachi check --run "go test ./..."` is green
 
 ## Steps
-- [ ] T1 · close the measured run domain authority gaps   R1 · route:delegated/odachi-worker · skills:tests,security,use-modern-go
+- [x] T1 · close the measured run domain authority gaps   R1 · route:delegated/odachi-worker · skills:tests,security,use-modern-go · tree:717debad517e95c940a0369c6f32eef5f46ccbac
 - [ ] T2 · validate and export complete delegated missions   R1 · route:delegated/odachi-worker · skills:tests,security,slices
 - [ ] T3 · create and persist run events with atomic CAS and fail-closed recovery   R1 · route:delegated/odachi-worker · skills:tests,security,use-modern-go
 - [ ] T4 · expose read-only run status, next, events and delegation rationale   R1 · route:delegated/odachi-worker · skills:tests,security
