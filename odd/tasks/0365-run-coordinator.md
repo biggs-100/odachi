@@ -43,3 +43,4 @@ L5 · OFICIO · "Follow gentle-ai model defaults and record planned/observed mis
 L6 · OFICIO · "Supersede ADR 0007 and ADR 0032 in the first slice" (porque Both accepted a no-orchestrator core, and this feature deliberately reverses that product decision.)
 L7 · CAMBIO R1 · "el orquestador tambien tiene que ser organic delegation igual que gentle-ai"
 L8 · OFICIO · "Keep semantic ODD routing in prompt policy and mechanize mission validation, role permissions and route evidence" (porque gentle-ai delegates by named evidence and context triggers; its code enforces mission surfaces, role permissions and canonical routing facts, never a file-count router.)
+L9 · OFICIO · "Use a fresh subagent session for every implementation attempt, correction, review unit and verifier run" (porque The human caught session reuse; 0364 requires distinct authority and freshness for every paid attempt, including corrections.)
