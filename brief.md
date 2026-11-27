@@ -1589,7 +1589,9 @@
 
 ## What must exist
 - "vamos a hacer que nuestro agente odachi tambien tenga un sistema de orquestacion como gentle-ai"
+- "el orquestador tambien tiene que ser organic delegation igual que gentle-ai"
 - `odachi run` records one local run for one task step and binds its authorized scope, task-document digest, candidate base and tree, edit surfaces, commands, policy revision and expected revision
+- the coordinator records authorization, exploration, uncertainty, classification and route decisions, and delegates only for named evidence, parallelism or context triggers with exact surfaces, commands, skills and verification
 - every run mutation uses an expected revision and an idempotency key, so a lost response can be reconciled without paying for a second attempt and replay, foreign or corrupt authority fails closed
 - managed worker, reviewer and verifier attempts reuse one-shot grants and fresh runtime sessions, with leased worker worktrees and immutable read-only candidates for review and verification
 - model selection follows gentle-ai: `--model` is optional, OpenCode resolves its configured or default model, the observed model is persisted, a planned/observed mismatch is recorded without blocking, and variant is effort metadata rather than model identity
@@ -1608,6 +1610,10 @@
 - a sealed verifier receipt is refused unless the durable grant is completed and its grant, session, runtime, observed model, role and candidate binding match the receipt
 - omitting `--model` records OpenCode's resolved default, passing `--model` records the override, and a planned/observed mismatch remains visible in the receipt without changing the verdict
 - one bounded correction creates a new candidate and fresh attempts, while cancel and recover preserve terminal history and never reopen a completed grant
+- the run records change versus read-only authorization, pending human decisions, evidence-budget use, understanding and resumability, named risks, and the inline or delegated route with its trigger evidence
+- small understood, contained and resumable work stays inline; a writer is delegated only for independent parallel units with disjoint surfaces or the long-session context backstop, never for file count, size or price alone
+- `odachi delegate` refuses a mission without a named delegation reason, exact repository-relative surfaces, verification commands and resolved skill paths, and the suite proves workers cannot delegate while parent-owned git and one seam check remain enforced
+- a run reaches `Ready` only when its required attempts and existing odachi proof, verification and review gates are green; `Ready` never authorizes delivery
 - legacy task documents, verdicts and `--exec` remain readable and explicitly unmanaged, and the suite proves `Ready` does not commit, push, merge, tag, release or install
 - `go test ./...` is green and `odachi check --run "go test ./..."` is green
 
@@ -1623,6 +1629,7 @@
 
 ## Decisions taken
 - Build a thin sidecar coordinator, not a daemon and not a clone of gentle-ai's prompt policy; the binary coordinates attempts while the existing gates remain the authority for proof and review.
+- Keep organic delegation's semantic decisions in prompt policy and mechanize their evidence: named route triggers, exact mission surfaces, resolved skills, role permissions, parent-owned git and one seam check; never route by file count or size alone.
 - Absorb T12 into this feature as the execution and evidence slices, so transport, model observation, mutation refusal and receipt journal checks land with one end-to-end outcome.
 - Store versioned snapshots and append-only hash-linked events under `.git/odachi/runs/<run-id>/`, with atomic publication, expected-revision CAS and fail-closed reconstruction.
 - Keep `brief.md`, task documents, proof, verdicts and verification records as human-facing projections and existing authorities; the run store coordinates attempts and never silently rewrites them.
