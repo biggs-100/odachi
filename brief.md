@@ -1584,3 +1584,51 @@
 - Freshness is per worker attempt and per reviewer/verifier process, unit and draw, not per candidate
 - Go owns grant and receipt authority; adapters only execute and report runtime facts
 - Claim tombstones are permanent and never stale-taken-over
+
+## 0365 · run-coordinator
+
+## What must exist
+- "vamos a hacer que nuestro agente odachi tambien tenga un sistema de orquestacion como gentle-ai"
+- `odachi run` records one local run for one task step and binds its authorized scope, task-document digest, candidate base and tree, edit surfaces, commands, policy revision and expected revision
+- every run mutation uses an expected revision and an idempotency key, so a lost response can be reconciled without paying for a second attempt and replay, foreign or corrupt authority fails closed
+- managed worker, reviewer and verifier attempts reuse one-shot grants and fresh runtime sessions, with leased worker worktrees and immutable read-only candidates for review and verification
+- model selection follows gentle-ai: `--model` is optional, OpenCode resolves its configured or default model, the observed model is persisted, a planned/observed mismatch is recorded without blocking, and variant is effort metadata rather than model identity
+- managed review refuses candidate mutation after execution, and managed verification checks the sealed receipt against the durable grant journal before evidence is stamped
+- `odachi run status`, `next`, `events`, `cancel` and `recover` expose the same state machine through bounded human and JSON output, and an ambiguous outcome always names the read-only status command to run next
+- a run reaches `Ready` only when its required attempts and existing odachi proof, verification and review gates are green; `Ready` never authorizes delivery
+
+## Done when
+- `odachi run start --task <path> --step T1` creates one run and `odachi run status --json` shows its authorization, task digest, candidate identity, policy revision, state and expected revision
+- `odachi run next --json` names exactly one next action and the exact command that performs it, without starting a model or changing the run
+- dispatching twice with the same idempotency key returns the same attempt, and a new key after a terminal attempt is refused without a second spawn
+- killing and restarting the process reconstructs the run, and an ambiguous dispatch reports `NeedsDecision` with `odachi run status` instead of respawning blindly
+- a truncated, foreign or hash-mismatched event fails closed, names the run and gives one recovery command
+- one managed worker attempt runs in a leased worktree with code-enforced edit surfaces, a fresh grant and session, and a non-zero exit or candidate mismatch fails the attempt
+- one managed review and one managed verifier run read the same immutable candidate, use distinct fresh grants and sessions per unit, draw or run, and store no evidence after a snapshot mismatch
+- a sealed verifier receipt is refused unless the durable grant is completed and its grant, session, runtime, observed model, role and candidate binding match the receipt
+- omitting `--model` records OpenCode's resolved default, passing `--model` records the override, and a planned/observed mismatch remains visible in the receipt without changing the verdict
+- one bounded correction creates a new candidate and fresh attempts, while cancel and recover preserve terminal history and never reopen a completed grant
+- legacy task documents, verdicts and `--exec` remain readable and explicitly unmanaged, and the suite proves `Ready` does not commit, push, merge, tag, release or install
+- `go test ./...` is green and `odachi check --run "go test ./..."` is green
+
+## Not included (first version)
+- a daemon, distributed queue, remote execution or multi-user server, until a second machine needs the same run authority
+- autonomous vision, planning, scope expansion or choosing new requirements, until a human-approved brief can be consumed without reinterpretation
+- commit, push, pull request, merge, tag, release or install actions, until delivery has its own explicit human authorization
+- replacing task-document, proof, verdict or verification schemas, until the coordinator has a measured migration need
+- another model vendor or provider-specific fallback policy, until OpenCode's production transport is proven end to end
+- hard token or dollar budget enforcement, until provider usage contracts are reliable enough to refuse before spend; timeouts, attempt limits and prompt bounds still apply
+- live model calls in ordinary CI, until a separate opt-in spend authorization and secret boundary exists
+- automatic waiver, loop-until-clean or unlimited correction, because a bounded human decision is the exit
+
+## Decisions taken
+- Build a thin sidecar coordinator, not a daemon and not a clone of gentle-ai's prompt policy; the binary coordinates attempts while the existing gates remain the authority for proof and review.
+- Absorb T12 into this feature as the execution and evidence slices, so transport, model observation, mutation refusal and receipt journal checks land with one end-to-end outcome.
+- Store versioned snapshots and append-only hash-linked events under `.git/odachi/runs/<run-id>/`, with atomic publication, expected-revision CAS and fail-closed reconstruction.
+- Keep `brief.md`, task documents, proof, verdicts and verification records as human-facing projections and existing authorities; the run store coordinates attempts and never silently rewrites them.
+- Supersede ADR 0007 and ADR 0032 explicitly: odachi gains a local coordinator, but keeps one PDD cycle, one writer per attempt and human-owned delivery.
+- Keep `--managed` as an explicit opt-in and keep `--exec` explicitly unmanaged.
+- Follow gentle-ai's model policy: optional model selection, runtime default resolution, observed-model telemetry, non-blocking mismatch and variant-as-effort.
+- Land the contract, event store and read-only status/next first, before any model spend; then add execution, evidence, correction and recovery slices.
+- Give workers leased worktrees and reviewers/verifiers immutable candidates; no actor receives ambient authority over another actor's candidate.
+- Allow one bounded correction per candidate chain and require a new candidate plus fresh attempts; never loop until clean.
