@@ -23,7 +23,7 @@ R1 · ""vamos a hacer que nuestro agente odachi tambien tenga un sistema de orqu
 - `go test ./...` is green and `odachi check --run "go test ./..."` is green
 
 ## Steps
-- [ ] T1 · define the run authorization, organic delegation and state machine   R1 · route:delegated/odachi-worker · skills:tests,security
+- [x] T1 · define the run authorization, organic delegation and state machine   R1 · route:delegated/odachi-worker · skills:tests,security · tree:1d7c846489e3a148a51d2f7e44086c8b73ff3380
 - [ ] T2 · create and persist run events with atomic CAS and fail-closed recovery   R1 · route:delegated/odachi-worker · skills:tests,security,use-modern-go
 - [ ] T3 · expose read-only run status, next, events and delegation rationale   R1 · route:delegated/odachi-worker · skills:tests,security
 - [ ] T4 · execute fresh OpenCode actor prompts and observe model identity   R1 · route:delegated/odachi-worker · skills:tests,security,use-modern-go
