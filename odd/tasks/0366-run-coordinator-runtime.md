@@ -1,0 +1,38 @@
+# run-coordinator-runtime
+Base: d20b87a842ac41af65bbc0b71419d4f10339df75
+
+## Requirements (verbatim, from the user)
+R1 · ""Abrir 0366""
+
+## Done when
+- an inline run with a pending human decision cannot reach `Ready`, a pending attempt with a malformed `StartedAt` is refused at dispatch, and `dispatch`, `settle` or `correct` commands carrying an unrecorded reason are refused
+- `odachi delegate` refuses an incomplete mission and prints the exact task, requirement, surfaces, commands, skills and return bound for a complete one
+- starting one run writes an atomic snapshot and contiguous hash-linked event log that reconstructs the same revision, routing, candidate, attempts and block reason after restart
+- dispatching twice with one idempotency key returns the same attempt without a second spawn, and a new key after a terminal attempt is refused
+- a lost dispatch response reports `NeedsDecision` with `odachi run status`, never a blind respawn, and a corrupt event names the run and one recovery command
+- `odachi run status --json` shows authorization, task digest, candidate identity, policy revision, ODD phase, route reason, state and expected revision
+- `odachi run next --json` names exactly one next action and exact command without changing state or spending model tokens
+- a managed worker runs in a leased worktree, cannot edit outside its mission, receives one fresh grant/session and fails the attempt on non-zero exit or candidate mismatch
+- a managed reviewer and verifier read the same frozen candidate, use distinct fresh grants/sessions, and store no evidence after a snapshot mismatch
+- a sealed verifier receipt is refused unless its completed durable grant matches grant, session, runtime, observed model, role and candidate binding
+- omitting `--model` records OpenCode's resolved default, passing `--model` records the override, and a planned/observed mismatch remains visible without changing the verdict
+- one bounded correction creates a new candidate and fresh attempts; cancel and recover preserve terminal history and never reopen a completed grant
+- legacy task documents, verdicts and `--exec` remain readable and explicitly unmanaged, and the suite proves `Ready` does not commit, push, merge, tag, release or install
+- `go test ./...` is green and `odachi check --run "go test ./..."` is green
+
+## Steps
+- [ ] T1 · close the measured run domain authority gaps   R1 · route:delegated/odachi-worker · skills:tests,security,use-modern-go
+- [ ] T2 · validate and export complete delegated missions   R1 · route:delegated/odachi-worker · skills:tests,security,slices
+- [ ] T3 · create and persist run events with atomic CAS and fail-closed recovery   R1 · route:delegated/odachi-worker · skills:tests,security,use-modern-go
+- [ ] T4 · expose read-only run status, next, events and delegation rationale   R1 · route:delegated/odachi-worker · skills:tests,security
+- [ ] T5 · execute fresh OpenCode actor prompts and observe model identity   R1 · route:delegated/odachi-worker · skills:tests,security,use-modern-go
+- [ ] T6 · dispatch managed workers in leased worktrees with enforced surfaces and role permissions   R1 · route:delegated/odachi-worker · skills:tests,security,slices
+- [ ] T7 · refuse managed review candidate mutation   R1 · route:delegated/odachi-worker · skills:tests,security,rdd-defect-workflow
+- [ ] T8 · validate sealed receipts against the durable grant journal   R1 · route:delegated/odachi-worker · skills:tests,security,rdd-defect-workflow
+- [ ] T9 · wire managed review and verification to the production runtime   R1 · route:delegated/odachi-worker · skills:tests,security,rdd-defect-workflow
+- [ ] T10 · coordinate ODD phases, terminal recovery, bounded correction and Ready   R1 · route:delegated/odachi-worker · skills:tests,security,slices
+- [ ] T11 · prove the coordinator with opt-in live OpenCode controls   R1 · route:delegated/odachi-worker · skills:tests,ship,security
+
+## History
+L1 · ""Abrir 0366""
+L2 · OFICIO · "Close the measured 0365 domain gaps and validate delegate missions before runtime wiring" (porque The final 0365 review found an orphaned delegate acceptance item plus pending-decision, StartedAt and dropped-Reason defects; 0366 owns the fixes without reopening the closed domain feature.)

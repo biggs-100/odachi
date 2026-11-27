@@ -1,5 +1,6 @@
 # run-coordinator
 Base: f5001bd79f5d9ce441603dfe4cda535a2656b596
+Slice: 5000 - the pure run authority contract and its security/concurrency tests form one invariant; T2-T10 moved to feature 0366 after T1 reached 4226 authored lines
 
 ## Requirements (verbatim, from the user)
 R1 · ""vamos a hacer que nuestro agente odachi tambien tenga un sistema de orquestacion como gentle-ai""
@@ -24,15 +25,6 @@ R1 · ""vamos a hacer que nuestro agente odachi tambien tenga un sistema de orqu
 
 ## Steps
 - [x] T1 · define the run authorization, organic delegation and state machine   R1 · route:delegated/odachi-worker · skills:tests,security · tree:1d7c846489e3a148a51d2f7e44086c8b73ff3380
-- [ ] T2 · create and persist run events with atomic CAS and fail-closed recovery   R1 · route:delegated/odachi-worker · skills:tests,security,use-modern-go
-- [ ] T3 · expose read-only run status, next, events and delegation rationale   R1 · route:delegated/odachi-worker · skills:tests,security
-- [ ] T4 · execute fresh OpenCode actor prompts and observe model identity   R1 · route:delegated/odachi-worker · skills:tests,security,use-modern-go
-- [ ] T5 · dispatch managed workers in leased worktrees with enforced surfaces and role permissions   R1 · route:delegated/odachi-worker · skills:tests,security,slices
-- [ ] T6 · refuse managed review candidate mutation   R1 · route:delegated/odachi-worker · skills:tests,security,rdd-defect-workflow
-- [ ] T7 · validate sealed receipts against the durable grant journal   R1 · route:delegated/odachi-worker · skills:tests,security,rdd-defect-workflow
-- [ ] T8 · wire managed review and verification to the production runtime   R1 · route:delegated/odachi-worker · skills:tests,security,rdd-defect-workflow
-- [ ] T9 · coordinate ODD phases, terminal recovery, bounded correction and Ready   R1 · route:delegated/odachi-worker · skills:tests,security,slices
-- [ ] T10 · prove the coordinator with opt-in live OpenCode controls   R1 · route:delegated/odachi-worker · skills:tests,ship,security
 
 ## History
 L1 · ""vamos a hacer que nuestro agente odachi tambien tenga un sistema de orquestacion como gentle-ai""
@@ -44,3 +36,7 @@ L6 · OFICIO · "Supersede ADR 0007 and ADR 0032 in the first slice" (porque Bot
 L7 · CAMBIO R1 · "el orquestador tambien tiene que ser organic delegation igual que gentle-ai"
 L8 · OFICIO · "Keep semantic ODD routing in prompt policy and mechanize mission validation, role permissions and route evidence" (porque gentle-ai delegates by named evidence and context triggers; its code enforces mission surfaces, role permissions and canonical routing facts, never a file-count router.)
 L9 · OFICIO · "Use a fresh subagent session for every implementation attempt, correction, review unit and verifier run" (porque The human caught session reuse; 0364 requires distinct authority and freshness for every paid attempt, including corrections.)
+L10 · OFICIO · "Move T2-T10 from feature 0365 to feature 0366 run-coordinator-runtime" (porque T1 reached 4226 authored lines after three authorized corrections; the human chose a new feature boundary for storage, CLI, runtime, evidence and recovery.)
+L11 · OFICIO · "Record the 0365 closing review against feature base f5001bd after an attach defaulted to HEAD" (porque A verdict must judge the feature diff, not only the closing document; the store is immutable and the corrected candidate carries the explicit base.)
+L12 · OFICIO · "Create feature 0366 with T1-T9 before closing the 0365 re-slice" (porque The verifier found that moving T2-T10 without a receiving task document lost their titles, routes and skills; 0366 now carries the complete decomposition.)
+L13 · OFICIO · "Move the delegate-mission acceptance item to 0366 T2 and the measured domain review findings to 0366 T1" (porque The final review found the delegate refusal orphaned and three non-blocking domain defects; the receiving feature now names each owner explicitly.)

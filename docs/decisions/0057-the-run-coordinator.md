@@ -139,7 +139,7 @@ authorized and gives the actor the exact paths, commands and skills it needs:
 every mission surface and command must already appear in the run's authority,
 and a mission that widens either is refused. `odachi delegate` refuses a mission
 that does not satisfy it, and the leased worktree enforces the surfaces at the
-point of writing (T5).
+point of writing (feature 0366 T6).
 
 Each dispatched attempt records the mission it actually received, and the domain
 derives it by role. A worker runs the recorded delegated mission verbatim; an
