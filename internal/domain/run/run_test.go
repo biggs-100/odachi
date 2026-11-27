@@ -1627,3 +1627,123 @@ func TestAnInlineFinishIsOnlyForInlinePlanned(t *testing.T) {
 		t.Fatalf("inline finish before plan error = %v, want %v", err, run.ErrIllegalTransition)
 	}
 }
+
+// readyInlineRun reaches Ready through finish-inline at the classify phase, so
+// a pending decision can be forged onto it without the routing phase refusing
+// it first: the refusal has to come from the Ready state itself.
+func readyInlineRun(t *testing.T) run.Run {
+	t.Helper()
+	r, err := run.Authorize(testRunID(t, 1), testStepID(t, 2), testAuthority(t), inlineRouting(t))
+	if err != nil {
+		t.Fatalf("Authorize() error = %v", err)
+	}
+	r, _ = applied(t, r, command(t, r, "key-plan", run.CommandPlan))
+	candidate := run.Candidate{Base: r.Candidate.Base, Tree: other40}
+	cmd := command(t, r, "key-inline", run.CommandFinishInline)
+	cmd.Candidate = &candidate
+	r, _ = applied(t, r, cmd)
+	if r.State != run.StateReady {
+		t.Fatalf("inline state = %s, want %s", r.State, run.StateReady)
+	}
+	return r
+}
+
+func TestAnInlineFinishWithAPendingDecisionIsRefused(t *testing.T) {
+	routing := inlineRouting(t)
+	routing.PendingDecision = true
+
+	r, err := run.Authorize(testRunID(t, 1), testStepID(t, 2), testAuthority(t), routing)
+	if err != nil {
+		t.Fatalf("Authorize() error = %v", err)
+	}
+	r, _ = applied(t, r, command(t, r, "key-plan", run.CommandPlan))
+
+	candidate := run.Candidate{Base: r.Candidate.Base, Tree: other40}
+	cmd := command(t, r, "key-inline", run.CommandFinishInline)
+	cmd.Candidate = &candidate
+	if _, _, err := r.Apply(cmd); !errors.Is(err, run.ErrPendingDecision) {
+		t.Fatalf("inline finish with a pending decision error = %v, want %v", err, run.ErrPendingDecision)
+	}
+}
+
+func TestAReadyRunWithAPendingDecisionIsRefused(t *testing.T) {
+	r := readyInlineRun(t)
+	r.Routing.PendingDecision = true
+	if err := r.Validate(); !errors.Is(err, run.ErrInvalidRun) || !errors.Is(err, run.ErrPendingDecision) {
+		t.Fatalf("ready run with a pending decision error = %v, want %v and %v", err, run.ErrInvalidRun, run.ErrPendingDecision)
+	}
+}
+
+func TestAPendingDispatchValidatesTheStartInstant(t *testing.T) {
+	refused := map[string]string{
+		"offset zone":  "2026-11-27T10:00:00+02:00",
+		"nanoseconds":  "2026-11-27T10:00:00.500Z",
+		"space":        "2026-11-27 10:00:00Z",
+		"no zone":      "2026-11-27T10:00:00",
+		"trailing dot": "2026-11-27T10:00:00.Z",
+	}
+	for name, startedAt := range refused {
+		t.Run(name, func(t *testing.T) {
+			r := newRun(t)
+			r, _ = applied(t, r, command(t, r, "key-plan", run.CommandPlan))
+			worker := pendingWorker(t, r)
+			worker.StartedAt = startedAt
+			if _, _, err := r.Apply(dispatch(t, r, "key-worker", worker)); !errors.Is(err, run.ErrInvalidAttempt) {
+				t.Fatalf("dispatch with started_at %q error = %v, want %v", startedAt, err, run.ErrInvalidAttempt)
+			}
+		})
+	}
+
+	accepted := map[string]string{
+		"empty":     "",
+		"canonical": "2026-11-27T10:00:00Z",
+	}
+	for name, startedAt := range accepted {
+		t.Run(name, func(t *testing.T) {
+			r := newRun(t)
+			r, _ = applied(t, r, command(t, r, "key-plan", run.CommandPlan))
+			worker := pendingWorker(t, r)
+			worker.StartedAt = startedAt
+			next, _ := applied(t, r, dispatch(t, r, "key-worker", worker))
+			if len(next.Attempts) != 1 || next.Attempts[0].StartedAt != startedAt {
+				t.Fatalf("dispatched attempts = %+v, want one with started_at %q", next.Attempts, startedAt)
+			}
+		})
+	}
+}
+
+func TestADispatchSettleOrCorrectionCommandRefusesAReason(t *testing.T) {
+	planned := newRun(t)
+	planned, _ = applied(t, planned, command(t, planned, "key-plan", run.CommandPlan))
+	dispatchCmd := dispatch(t, planned, "key-dispatch", pendingWorker(t, planned))
+	dispatchCmd.Reason = "a reason only a block records"
+
+	running := newRun(t)
+	running, _ = applied(t, running, command(t, running, "key-plan", run.CommandPlan))
+	worker := pendingWorker(t, running)
+	running, _ = applied(t, running, dispatch(t, running, "key-worker", worker))
+	settleCmd := settle(t, running, "key-settle", settledWorker(t, running, worker))
+	settleCmd.Reason = "a reason only a block records"
+
+	correction := correctionRequiredRun(t)
+	candidate := run.Candidate{Base: correction.Candidate.Base, Tree: other40}
+	correctCmd := command(t, correction, "key-correct", run.CommandCorrect)
+	correctCmd.Candidate = &candidate
+	correctCmd.Reason = "a reason only a block records"
+
+	cases := map[string]struct {
+		r   run.Run
+		cmd run.Command
+	}{
+		"dispatch": {r: planned, cmd: dispatchCmd},
+		"settle":   {r: running, cmd: settleCmd},
+		"correct":  {r: correction, cmd: correctCmd},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			if _, _, err := tc.r.Apply(tc.cmd); !errors.Is(err, run.ErrInvalidCommand) {
+				t.Fatalf("%s with a reason error = %v, want %v", tc.cmd.Kind, err, run.ErrInvalidCommand)
+			}
+		})
+	}
+}

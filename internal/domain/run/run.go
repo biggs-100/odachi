@@ -299,6 +299,9 @@ func (r Run) Validate() error {
 		return err
 	}
 	if r.State == StateReady {
+		if r.Routing.PendingDecision {
+			return fmt.Errorf("%w: ready with a pending human decision: %w", ErrInvalidRun, ErrPendingDecision)
+		}
 		if pending != 0 {
 			return fmt.Errorf("%w: ready with %d unresolved attempts", ErrInvalidRun, pending)
 		}
@@ -499,6 +502,9 @@ func (c Command) Validate() error {
 
 	switch c.Kind {
 	case CommandDispatch, CommandSettle:
+		if c.Reason != "" {
+			return fmt.Errorf("%w: %s carries a reason; only a block does", ErrInvalidCommand, c.Kind)
+		}
 		if c.Attempt == nil {
 			return fmt.Errorf("%w: %s carries no attempt", ErrInvalidCommand, c.Kind)
 		}
@@ -509,6 +515,9 @@ func (c Command) Validate() error {
 			return fmt.Errorf("%w: %s carries a candidate", ErrInvalidCommand, c.Kind)
 		}
 	case CommandCorrect:
+		if c.Reason != "" {
+			return fmt.Errorf("%w: %s carries a reason; only a block does", ErrInvalidCommand, c.Kind)
+		}
 		if c.Candidate == nil {
 			return fmt.Errorf("%w: %s carries no candidate", ErrInvalidCommand, c.Kind)
 		}
@@ -798,6 +807,9 @@ func (r Run) Apply(cmd Command) (Run, Event, error) {
 	case CommandFinishInline:
 		if r.Routing.Route.Kind != RouteInline {
 			return Run{}, Event{}, fmt.Errorf("%w: %s only finishes inline work", ErrIllegalTransition, cmd.Kind)
+		}
+		if r.Routing.PendingDecision {
+			return Run{}, Event{}, fmt.Errorf("%w: %s", ErrPendingDecision, r.Routing.Route.Trigger)
 		}
 		candidate := *cmd.Candidate
 		if candidate.Base != r.Candidate.Base {

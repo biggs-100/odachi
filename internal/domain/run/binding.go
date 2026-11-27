@@ -342,6 +342,13 @@ func (a Attempt) Validate() error {
 		if a.FinishedAt != "" {
 			return fmt.Errorf("%w: a pending attempt names a finish", ErrInvalidAttempt)
 		}
+		if a.StartedAt != "" {
+			// The start instant is validated where it arrives, so a malformed
+			// spelling is refused at dispatch instead of poisoning settlement.
+			if _, err := canonicalInstant(a.StartedAt); err != nil {
+				return fmt.Errorf("%w: started_at %q is not canonical RFC3339 UTC", ErrInvalidAttempt, a.StartedAt)
+			}
+		}
 		return nil
 	}
 

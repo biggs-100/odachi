@@ -87,8 +87,8 @@ The mechanical consequences:
   record the `track` phase or later. A run that cannot be recovered owes the
   plan before it proceeds.
 - **A pending decision blocks implementation.** A routing with a pending human
-  decision cannot sit in `implement` or `close`, and a worker dispatch is
-  refused until the decision is answered.
+  decision cannot sit in `implement` or `close`; a worker dispatch, an inline
+  finish and a `Ready` run are refused until the decision is answered.
 - **Read-only cannot write.** A read-only authority may plan, explore, review
   and verify; it may never dispatch a worker, and it never opens a correction.
   After a failed review or verification it can only block or cancel, so its
