@@ -1,6 +1,6 @@
 # run-coordinator-runtime
 Base: d20b87a842ac41af65bbc0b71419d4f10339df75
-Slice: 6600 - T1-T6 use 5578 authored lines; T7-T8 add genesis replay and read-only CLI as separately reviewed steps
+Slice: 7600 - T1-T7 use 6061 authored lines and T8 adds 1291; T9 CLI remains a separately reviewed step
 
 ## Requirements (verbatim, from the user)
 R1 · ""Abrir 0366""
@@ -65,3 +65,5 @@ L22 · OFICIO · "Split T6 into structural fail-closed reconstruction with one r
 L23 · PREGUNTA P5 · "0366 quedo en 5578 lineas y solo quedan 22 bajo Slice 5600. Propongo cerrar 0366 en T6 y abrir 0367 para T7 replay y T8 CLI read-only, reiniciando el contador. ¿Lo hacemos o prefieres subir Slice a 6600 para seguir en 0366?"
 L24 · VOS P5 · "Subir Slice a 6600 - continue T7 replay and T8 read-only CLI in 0366"
 L25 · OFICIO · "Split T8 into a pure runview projection and CLI wiring; keep next commands runnable and use status for ambiguous attempts instead of guessing outcomes or candidates" (porque Exploration estimated 780-800 lines with only 539 lines of slice headroom, while the brief requires an exact next command and read-only status for ambiguous dispatch)
+L26 · PREGUNTA P6 · "T8 midio 1291 lineas, no ~400; el acumulado seria 7352. ¿Aceptas Slice: 7600 para cerrar T8 en 0366, o movemos T8 vistas y T9 CLI a la feature 0367 para reiniciar el contador?"
+L27 · VOS P6 · "Aceptar Slice 7600 - close T8 run views in 0366"
