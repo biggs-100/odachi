@@ -29,14 +29,15 @@ R1 · ""Abrir 0366""
 - [x] T5 · persist versioned run snapshots and hash-linked events with CAS and idempotency   R1 · route:delegated/odachi-worker · skills:tests,security,use-modern-go · tree:f7c9651c740b157be4e3e5ddd78e9c72c2db7329
 - [x] T6 · refuse unprovable journals and name one recovery command   R1 · route:delegated/odachi-worker · skills:tests,security,use-modern-go · tree:dafd8fbbc02fae5c032ff7b9e5f17679c6e5459c
 - [x] T7 · reconstruct run state by replaying every proven event   R1 · route:delegated/odachi-worker · skills:tests,security,use-modern-go · tree:4a047575109fc682e630f9b6350753958947cbea
-- [ ] T8 · expose read-only run status, next, events and delegation rationale   R1 · route:delegated/odachi-worker · skills:tests,security
-- [ ] T9 · execute fresh OpenCode actor prompts and observe model identity   R1 · route:delegated/odachi-worker · skills:tests,security,use-modern-go
-- [ ] T10 · dispatch managed workers in leased worktrees with enforced surfaces and role permissions   R1 · route:delegated/odachi-worker · skills:tests,security,slices
-- [ ] T11 · refuse managed review candidate mutation   R1 · route:delegated/odachi-worker · skills:tests,security,rdd-defect-workflow
-- [ ] T12 · validate sealed receipts against the durable grant journal   R1 · route:delegated/odachi-worker · skills:tests,security,rdd-defect-workflow
-- [ ] T13 · wire managed review and verification to the production runtime   R1 · route:delegated/odachi-worker · skills:tests,security,rdd-defect-workflow
-- [ ] T14 · coordinate ODD phases, terminal recovery, bounded correction and Ready   R1 · route:delegated/odachi-worker · skills:tests,security,slices
-- [ ] T15 · prove the coordinator with opt-in live OpenCode controls   R1 · route:delegated/odachi-worker · skills:tests,ship,security
+- [ ] T8 · project read-only run status, next and events views   R1 · route:delegated/odachi-worker · skills:tests,security
+- [ ] T9 · expose odachi run status, next and events CLI   R1 · route:delegated/odachi-worker · skills:tests,security,use-modern-go
+- [ ] T10 · execute fresh OpenCode actor prompts and observe model identity   R1 · route:delegated/odachi-worker · skills:tests,security,use-modern-go
+- [ ] T11 · dispatch managed workers in leased worktrees with enforced surfaces and role permissions   R1 · route:delegated/odachi-worker · skills:tests,security,slices
+- [ ] T12 · refuse managed review candidate mutation   R1 · route:delegated/odachi-worker · skills:tests,security,rdd-defect-workflow
+- [ ] T13 · validate sealed receipts against the durable grant journal   R1 · route:delegated/odachi-worker · skills:tests,security,rdd-defect-workflow
+- [ ] T14 · wire managed review and verification to the production runtime   R1 · route:delegated/odachi-worker · skills:tests,security,rdd-defect-workflow
+- [ ] T15 · coordinate ODD phases, terminal recovery, bounded correction and Ready   R1 · route:delegated/odachi-worker · skills:tests,security,slices
+- [ ] T16 · prove the coordinator with opt-in live OpenCode controls   R1 · route:delegated/odachi-worker · skills:tests,ship,security
 
 ## History
 L1 · ""Abrir 0366""
@@ -63,3 +64,4 @@ L21 · VOS P4 · "Aceptar Slice 5600 - close T5-T6 in 0366 as a local gate stopg
 L22 · OFICIO · "Split T6 into structural fail-closed reconstruction with one recover command and genesis event replay; renumber later steps" (porque Exploration estimated 515-545 lines with only about 500 lines of slice headroom, and the approved brief already names odachi run recover as the recovery verb while status is read-only diagnosis)
 L23 · PREGUNTA P5 · "0366 quedo en 5578 lineas y solo quedan 22 bajo Slice 5600. Propongo cerrar 0366 en T6 y abrir 0367 para T7 replay y T8 CLI read-only, reiniciando el contador. ¿Lo hacemos o prefieres subir Slice a 6600 para seguir en 0366?"
 L24 · VOS P5 · "Subir Slice a 6600 - continue T7 replay and T8 read-only CLI in 0366"
+L25 · OFICIO · "Split T8 into a pure runview projection and CLI wiring; keep next commands runnable and use status for ambiguous attempts instead of guessing outcomes or candidates" (porque Exploration estimated 780-800 lines with only 539 lines of slice headroom, while the brief requires an exact next command and read-only status for ambiguous dispatch)
