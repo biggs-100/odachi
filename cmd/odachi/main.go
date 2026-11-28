@@ -93,6 +93,8 @@ func runIn(dir string, args []string, stdin io.Reader, stdout, stderr io.Writer)
 		return runPlan(dir, args[1:], stdout, stderr)
 	case "delegate":
 		return runDelegate(dir, args[1:], stdout, stderr)
+	case "run":
+		return runRun(dir, args[1:], stdout, stderr)
 	case "level":
 		return runLevel(dir, args[1:], stdin, stdout, stderr)
 	case "summary":
@@ -2173,6 +2175,18 @@ delegate flags:
   --surface path    required: exact repository-relative path the worker may edit (repeatable)
   --command s       required: verification command the worker runs (repeatable) and reports
                     as <command>: <observed result>
+
+run:
+  odachi run <status|next|events> --run <id> [--json]
+      reads one local run from the clone's journal and projects it without moving
+      it: status is the full picture, next is the one command that follows, and
+      events is the proven log in order. None of them spends a model or mutates state.
+      next may name a future mutating action from the run domain or recover;
+      those fail closed until their coordinator step lands.
+
+run flags:
+  --run id        required: the canonical run identity the journal was started with
+  --json          machine output: the view or the refusal as one object
 
 after start:
   odachi ask "<question>"                       record an open question

@@ -148,6 +148,7 @@ const pinnedUsageBlock = `usage:
   odachi plan "<text>" [--req R1] [--route inline | delegated --agent <name> --skill <name>]
   odachi plan --done T2 [--commit abc1234]
   odachi delegate <taskdoc> --step T1 --reason <reason> --trigger "<evidence>" --return-bound <tokens> --surface <path> --command "<command>"
+  odachi run <status|next|events> --run <id> [--json]
   odachi level [--to <profile>]
   odachi summary
   odachi design <list|comments|open|stop|handoff|sync>

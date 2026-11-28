@@ -51,6 +51,13 @@ var verbCatalog = []verb{
 		example: "odachi delegate <taskdoc> --step T1 --reason independent-parallelism --trigger \"two independent units\" --return-bound 2000 --surface internal/app/run --command \"go test ./...\"",
 	},
 	{
+		name: "run",
+		usage: []string{
+			`  odachi run <status|next|events> --run <id> [--json]`,
+		},
+		example: "odachi run status --run <id>",
+	},
+	{
 		name: "level",
 		usage: []string{
 			`  odachi level [--to <profile>]`,
