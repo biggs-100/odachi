@@ -28,7 +28,7 @@ R1 · ""Abrir 0366""
 - [x] T4 · publish durable no-replace records and bounded reads   R1 · route:delegated/odachi-worker · skills:tests,security,use-modern-go · tree:bddb89fb19645c146a048d1d81aa78116370dc81
 - [x] T5 · persist versioned run snapshots and hash-linked events with CAS and idempotency   R1 · route:delegated/odachi-worker · skills:tests,security,use-modern-go · tree:f7c9651c740b157be4e3e5ddd78e9c72c2db7329
 - [x] T6 · refuse unprovable journals and name one recovery command   R1 · route:delegated/odachi-worker · skills:tests,security,use-modern-go · tree:dafd8fbbc02fae5c032ff7b9e5f17679c6e5459c
-- [ ] T7 · reconstruct run state by replaying every proven event   R1 · route:delegated/odachi-worker · skills:tests,security,use-modern-go
+- [x] T7 · reconstruct run state by replaying every proven event   R1 · route:delegated/odachi-worker · skills:tests,security,use-modern-go · tree:4a047575109fc682e630f9b6350753958947cbea
 - [ ] T8 · expose read-only run status, next, events and delegation rationale   R1 · route:delegated/odachi-worker · skills:tests,security
 - [ ] T9 · execute fresh OpenCode actor prompts and observe model identity   R1 · route:delegated/odachi-worker · skills:tests,security,use-modern-go
 - [ ] T10 · dispatch managed workers in leased worktrees with enforced surfaces and role permissions   R1 · route:delegated/odachi-worker · skills:tests,security,slices
