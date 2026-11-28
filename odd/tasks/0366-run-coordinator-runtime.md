@@ -23,7 +23,7 @@ R1 · ""Abrir 0366""
 
 ## Steps
 - [x] T1 · close the measured run domain authority gaps   R1 · route:delegated/odachi-worker · skills:tests,security,use-modern-go · tree:717debad517e95c940a0369c6f32eef5f46ccbac
-- [ ] T2 · export route validation and prepare complete delegated missions   R1 · route:delegated/odachi-worker · skills:tests,security,slices
+- [x] T2 · export route validation and prepare complete delegated missions   R1 · route:delegated/odachi-worker · skills:tests,security,slices · tree:0ecd82f0bd9ca451efa68c735b1ec928de282df6
 - [ ] T3 · wire strict mission flags and help into odachi delegate   R1 · route:delegated/odachi-worker · skills:tests,security,slices
 - [ ] T4 · create and persist run events with atomic CAS and fail-closed recovery   R1 · route:delegated/odachi-worker · skills:tests,security,use-modern-go
 - [ ] T5 · expose read-only run status, next, events and delegation rationale   R1 · route:delegated/odachi-worker · skills:tests,security
