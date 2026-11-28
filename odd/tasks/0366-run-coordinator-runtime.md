@@ -1,6 +1,6 @@
 # run-coordinator-runtime
 Base: d20b87a842ac41af65bbc0b71419d4f10339df75
-Slice: 8200 - T1-T8 use 7536 authored lines; T9 adds the read-only run CLI as a separately reviewed step
+Slice: 8600 - T1-T8 use 7536 authored lines and T9 adds 929; T10-T16 move to feature 0367 after this close
 
 ## Requirements (verbatim, from the user)
 R1 · ""Abrir 0366""
@@ -69,3 +69,5 @@ L26 · PREGUNTA P6 · "T8 midio 1291 lineas, no ~400; el acumulado seria 7352. �
 L27 · VOS P6 · "Aceptar Slice 7600 - close T8 run views in 0366"
 L28 · PREGUNTA P7 · "T8 cerro en 7536 lineas y solo quedan 64. T9 CLI estima ~420. ¿Subimos Slice a 8200 para seguir en 0366, o abrimos 0367 para el CLI read-only y reiniciamos el contador?"
 L29 · VOS P7 · "Subir Slice a 8200 - continue T9 read-only CLI in 0366"
+L30 · PREGUNTA P8 · "T9 midio 929 lineas y el acumulado es 8467. ¿Aceptas Slice: 8600 solo para cerrar T9 y abrir 0367 despues, o prefieres mover T9 a 0367 y refrescar su evidencia?"
+L31 · VOS P8 · "Aceptar Slice 8600 - close T9 in 0366 and move T10-T16 to feature 0367"
