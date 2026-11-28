@@ -1693,3 +1693,31 @@
 - Land the measured domain fixes and delegate-mission validation first, then the event store and read-only status/next before model spend; add transport, worker lease, review/verify evidence, recovery and live controls after that.
 - Give workers leased worktrees and reviewers/verifiers immutable candidates; no actor receives ambient authority over another actor's candidate.
 - Allow one bounded correction per candidate chain and require a new candidate plus fresh attempts; never loop until clean.
+
+## 0367 · deliver-the-managed
+
+## What must exist
+- Deliver the managed run coordinator runtime: production OpenCode transport, leased workers, immutable review and verification, receipt validation, recovery and Ready, plus opt-in live controls
+
+## Done when
+- production OpenCode transport sends one prompt to one fresh session, records the resolved default or override and observed model, and keeps mismatch non-blocking
+- managed workers run in leased worktrees with enforced surfaces and role permissions, one fresh grant and session per attempt, bounded timeout, and non-zero or candidate-mismatch failure
+- managed review and verification read one immutable candidate with distinct fresh grants and sessions, refuse candidate mutation, and validate sealed receipts against the durable grant journal
+- bounded correction, cancel, recover and Ready preserve existing proof, review, verification and check gates without delivery authority
+- legacy task documents, verdicts and --exec remain readable and explicitly unmanaged
+- opt-in live OpenCode controls prove one spawn per grant, replay refusal, distinct actor sessions, resume rejection and candidate-mutation refusal without live model calls in ordinary CI
+- go test ./... and odachi check --run are green
+
+## Not included (first version)
+- a daemon, distributed queue, remote execution or multi-user server
+- autonomous vision, planning or scope expansion
+- commit, push, pull request, merge, tag, release or install actions
+- another model vendor or provider-specific fallback
+- live model calls in ordinary CI
+- automatic waiver, loop-until-clean or unlimited correction
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
+- Wants to learn: how to automate managed review, verification and recovery without weakening authority.
