@@ -27,15 +27,16 @@ R1 · ""Abrir 0366""
 - [x] T3 · wire strict mission flags and help into odachi delegate   R1 · route:delegated/odachi-worker · skills:tests,security,slices · tree:5ef67db0b440b8bb908480dabd88d619e17dc62b
 - [x] T4 · publish durable no-replace records and bounded reads   R1 · route:delegated/odachi-worker · skills:tests,security,use-modern-go · tree:bddb89fb19645c146a048d1d81aa78116370dc81
 - [x] T5 · persist versioned run snapshots and hash-linked events with CAS and idempotency   R1 · route:delegated/odachi-worker · skills:tests,security,use-modern-go · tree:f7c9651c740b157be4e3e5ddd78e9c72c2db7329
-- [ ] T6 · reconstruct and validate run state after restart   R1 · route:delegated/odachi-worker · skills:tests,security,use-modern-go
-- [ ] T7 · expose read-only run status, next, events and delegation rationale   R1 · route:delegated/odachi-worker · skills:tests,security
-- [ ] T8 · execute fresh OpenCode actor prompts and observe model identity   R1 · route:delegated/odachi-worker · skills:tests,security,use-modern-go
-- [ ] T9 · dispatch managed workers in leased worktrees with enforced surfaces and role permissions   R1 · route:delegated/odachi-worker · skills:tests,security,slices
-- [ ] T10 · refuse managed review candidate mutation   R1 · route:delegated/odachi-worker · skills:tests,security,rdd-defect-workflow
-- [ ] T11 · validate sealed receipts against the durable grant journal   R1 · route:delegated/odachi-worker · skills:tests,security,rdd-defect-workflow
-- [ ] T12 · wire managed review and verification to the production runtime   R1 · route:delegated/odachi-worker · skills:tests,security,rdd-defect-workflow
-- [ ] T13 · coordinate ODD phases, terminal recovery, bounded correction and Ready   R1 · route:delegated/odachi-worker · skills:tests,security,slices
-- [ ] T14 · prove the coordinator with opt-in live OpenCode controls   R1 · route:delegated/odachi-worker · skills:tests,ship,security
+- [ ] T6 · refuse unprovable journals and name one recovery command   R1 · route:delegated/odachi-worker · skills:tests,security,use-modern-go
+- [ ] T7 · reconstruct run state by replaying every proven event   R1 · route:delegated/odachi-worker · skills:tests,security,use-modern-go
+- [ ] T8 · expose read-only run status, next, events and delegation rationale   R1 · route:delegated/odachi-worker · skills:tests,security
+- [ ] T9 · execute fresh OpenCode actor prompts and observe model identity   R1 · route:delegated/odachi-worker · skills:tests,security,use-modern-go
+- [ ] T10 · dispatch managed workers in leased worktrees with enforced surfaces and role permissions   R1 · route:delegated/odachi-worker · skills:tests,security,slices
+- [ ] T11 · refuse managed review candidate mutation   R1 · route:delegated/odachi-worker · skills:tests,security,rdd-defect-workflow
+- [ ] T12 · validate sealed receipts against the durable grant journal   R1 · route:delegated/odachi-worker · skills:tests,security,rdd-defect-workflow
+- [ ] T13 · wire managed review and verification to the production runtime   R1 · route:delegated/odachi-worker · skills:tests,security,rdd-defect-workflow
+- [ ] T14 · coordinate ODD phases, terminal recovery, bounded correction and Ready   R1 · route:delegated/odachi-worker · skills:tests,security,slices
+- [ ] T15 · prove the coordinator with opt-in live OpenCode controls   R1 · route:delegated/odachi-worker · skills:tests,ship,security
 
 ## History
 L1 · ""Abrir 0366""
@@ -59,3 +60,4 @@ L18 · OFICIO · "Bind snapshot hashes and genesis identity to exact published b
 L19 · OFICIO · "Ignore only validated writer staging leftovers, refuse negative correction counts, and pin link self-hash plus chain-fork refusals" (porque The four-lens T5 review found that killed publishers could block status, link tampering lacked direct tests, and a negative genesis correction count could reopen bounded correction budget)
 L20 · PREGUNTA P4 · "T5 midio 2622 lineas, no las ~860 estimadas; la feature va en 5073 y T6 sumara ~400-500. ¿Aceptas Slice: 5600 para cerrar T5-T6 en 0366, o prefieres mover T5-T6 a una feature nueva y reiniciar el contador?"
 L21 · VOS P4 · "Aceptar Slice 5600 - close T5-T6 in 0366 as a local gate stopgap; PR delivery remains separately sliced"
+L22 · OFICIO · "Split T6 into structural fail-closed reconstruction with one recover command and genesis event replay; renumber later steps" (porque Exploration estimated 515-545 lines with only about 500 lines of slice headroom, and the approved brief already names odachi run recover as the recovery verb while status is read-only diagnosis)
