@@ -1,6 +1,6 @@
 # run-coordinator-runtime
 Base: d20b87a842ac41af65bbc0b71419d4f10339df75
-Slice: 1200 - T1 and T2 use 997 authored lines, including the accepted cohesive mission contract; T3 adds the strict delegate CLI surface and later runtime slices remain separately reviewed
+Slice: 1400 - T1 and T2 use 997 authored lines and T3 adds the strict delegate CLI plus reachable help and rule pins; later runtime slices remain separately reviewed
 
 ## Requirements (verbatim, from the user)
 R1 · ""Abrir 0366""
@@ -41,3 +41,4 @@ L2 · OFICIO · "Close the measured 0365 domain gaps and validate delegate missi
 L3 · OFICIO · "Split delegate mission work into T2 application contract and T3 CLI surface" (porque The combined implementation reached about 750 authored lines; the human chose two reviewable steps instead of a size exception.)
 L4 · OFICIO · "Accept Slice 1000 for T1 plus the cohesive T2 mission contract" (porque T1 uses 255 authored lines and the human accepted 650 for Route.Validate, PrepareMission and their refusal tests; splitting further would separate tests from the behavior they prove.)
 L5 · OFICIO · "Raise the 0366 slice forecast to 1200 for the strict delegate CLI surface" (porque T1 and T2 total 997 authored lines and T3 adds 115 lines of flags, help and CLI tests; later runtime slices remain separate.)
+L6 · OFICIO · "Raise the 0366 slice forecast to 1400 after the T3 help corrections" (porque The strict CLI, embedded rule, reachable flag help and measured byte/hash pins add about 305 authored lines; later runtime slices remain separate.)
