@@ -51,6 +51,13 @@ func RecoveryCommand(id run.RunID) string {
 // snapshots must be exactly 1..head and links exactly 2..head, and each link
 // must hash its snapshot, explain it and follow the previous link's hash.
 //
+// Each revision is then replayed: the command is recovered from the proven event
+// and the snapshot it produced, applied to the reconstructed run, and the
+// resulting run and link must encode to the stored bytes. Replay proves the
+// history is reachable by the domain's rules; it does not authenticate the
+// grant, session or runtime facts those events carry, which managed evidence
+// verifies later.
+//
 // It never repairs: a snapshot without its link, a link without its snapshot or
 // a chain that fails its hashes is refused, and no reader is shown a revision
 // the journal cannot prove.
@@ -111,7 +118,8 @@ func Reconstruct(root string, id run.RunID) (Journal, error) {
 	}
 
 	previous := digest(genesis)
-	journal := Journal{Run: genesisRun, Events: make([]run.Event, 0, len(snapshots)-1)}
+	reconstructed := genesisRun
+	journal := Journal{Run: reconstructed, Events: make([]run.Event, 0, len(snapshots)-1)}
 	for revision := run.Revision(2); revision <= head; revision++ {
 		stored, data, err := readSnapshot(dir, id, revision)
 		if err != nil {
@@ -130,8 +138,13 @@ func Reconstruct(root string, id run.RunID) (Journal, error) {
 		if link.PreviousHash != previous {
 			return Journal{}, refuse(id, revision, fmt.Errorf("%w: event %d follows %q, the chain follows %q", ErrSnapshotCorrupt, revision, link.PreviousHash, previous))
 		}
+		replayed, err := replayRevision(reconstructed, event, stored, data, link, previous)
+		if err != nil {
+			return Journal{}, refuse(id, revision, fmt.Errorf("%w: revision %d is not a domain transition: %w", ErrSnapshotCorrupt, revision, err))
+		}
 		previous = link.Hash
-		journal.Run = stored
+		reconstructed = replayed
+		journal.Run = replayed
 		journal.Events = append(journal.Events, event)
 	}
 	return journal, nil
