@@ -1,84 +1,84 @@
 # Next session
 
-Feature 0364 is closed locally on `feat/0364-grant-domain`. The final reviewed tree is
-`1633db9ae44a88d1324e291c085c1559ba7216c4`; T11 committed at `8d69c50` and the task
-document close committed at `86b8228`. Nothing in this handover authorizes push,
-pull request, merge, tag, release or install.
+Session closed on 2026-11-28 after 0366 T3. Feature 0365 is closed locally at the
+pure run-domain contract. Feature 0366 is open on
+`feat/0366-run-coordinator-runtime` with T1-T3 complete. Nothing in this handover
+authorizes push, pull request, merge, tag, release or install.
 
 ## Current locations
 
-- Authorized worktree: `C:\Users\USER\odachi-worktrees\0364-grant-slices`.
-- Original checkout: `C:\Users\USER\Desktop\dev-biggz\odachi` still preserves the
-  earlier aggregate grant diff; it is not authoritative for 0364.
-- Final proof: `proof/0364-fresh-runtime-grants.txt`.
-- Final review: approved on tree `1633db9ae44a88d1324e291c085c1559ba7216c4`
-  against base `aa5c5f6c7ed366193ab162c80e7f436f4ec520ea`, with risk,
-  readability, reliability and resilience lenses.
-- Final independent verification: verified on the same tree.
-- Latest published release remains `v0.65.0`; no release or install was changed.
+- Authoritative checkout: `C:\Users\USER\Desktop\dev-biggz\odachi`.
+- Branch: `feat/0366-run-coordinator-runtime`.
+- 0365 code commit: `ccab57b`; reviewed/verified tree
+  `1d7c846489e3a148a51d2f7e44086c8b73ff3380`.
+- 0365 close / 0366 open commit: `d2df8ba`; final split review and verification
+  used tree `bce0bc48c1cead61df5fb52d4eb86c7997df4d11`.
+- 0366 T1 commit: `4d43789`; task record `f6dd98c`; tree
+  `717debad517e95c940a0369c6f32eef5f46ccbac`.
+- 0366 T2 commit: `9da98c5`; task record `bc7ac69`; tree
+  `0ecd82f0bd9ca451efa68c735b1ec928de282df6`.
+- 0366 T3 commit: `6b23934`; task record `3cd225b`; reviewed/verified tree
+  `5ef67db0b440b8bb908480dabd88d619e17dc62b`.
+- Current proof: `proof/0366-run-coordinator-runtime.txt`.
+- Latest published release remains `v0.65.0`; no tag, release or install changed.
 
-## What 0364 delivered
+## What is closed
 
-- One-shot grant domain identities and validated lifecycle transitions.
-- Durable atomic grant-record storage with permanent claim markers.
-- Exactly-once claim under concurrency and terminal-dominant reconstruction.
-- Session binding and deterministic terminal-race linearization.
-- A fresh-only OpenCode adapter with no resume, continue or fork input.
-- Managed delegation, review and verifier orchestration with distinct grants
-  and fresh sessions per attempt, unit and draw.
-- Tool-derived sealed runtime receipts, verification schema 2 and receipt-aware
-  evidence export.
-- Domain/check schema-2 reading and deterministic frozen-directory snapshots.
-- An opt-in deterministic OpenCode runtime-control harness proving one spawn per
-  grant, replay refusal without a second spawn, no resume argv, distinct actor
-  sessions and candidate-mutation refusal.
+### 0365 · run-coordinator
+
+- Pure Run/Step/Attempt domain with authorization, ODD routing facts, CAS commands,
+  candidate provenance, role-derived missions, correction bounds, inline completion
+  and no delivery authority.
+- ADR 0057 supersedes the no-orchestrator part of ADR 0007/0032 while keeping PDD.
+- T1 reached 4226 authored lines after three authorized corrections; the human moved
+  the remaining runtime scope to 0366 and accepted `Slice: 5000` for 0365.
+
+### 0366 T1-T3 · run-coordinator-runtime
+
+- T1 closes pending-decision, pending `StartedAt` and dropped-`Reason` domain gaps.
+- T2 exports `run.Route.Validate` and adds strict `delegate.PrepareMission` with
+  owned mission data; only exact `odachi-worker` agents are accepted.
+- T3 makes `--reason`, `--trigger`, `--return-bound`, `--surface` and `--command`
+  mandatory, exposes reachable help, and aligns AGENTS.md, embedded rules, usage,
+  verb examples and byte/hash pins.
+- 0366 currently carries `Slice: 1400`; T1+T2 used 997 authored lines and T3 adds
+  about 305.
 
 ## Decisions taken
 
-- The human selected DeepSeek V4.1 Flash for fresh workers.
-- T7 required a correction after independent verification found non-zero worker
-  exits were recorded as successful.
-- T10 required a correction after independent verification found model-supplied
-  `by` identity could enter sealed evidence.
-- T11 was re-sliced: schema 2/check and a deterministic runtime harness stay in
-  0364; production actor transport, model binding and review mutation policy
-  move to a future feature.
-- The human accepted `Slice: 12000` because T1-T11 were independently reviewed
-  and verified; the final aggregate reached 11495 authored lines.
-
-## What is not yet delivered
-
-T12 is deferred and must start as a new feature because the 400-line gate refuses
-another step in 0364. It owns:
-
-- production CLI actor transport for managed delegation, review and verification;
-- selection and durable binding of the observed model;
-- candidate-mutation refusal for managed review;
-- live OpenCode/model E2E, separate from the deterministic control harness;
-- cross-checking sealed receipts against the durable grant journal before stamping.
-
-The current harness uses a deterministic control executable, not the installed
-OpenCode binary or a live model. No user-facing managed CLI path is wired yet.
+- Every implementation attempt, correction, review unit and verifier run uses a
+  fresh subagent session. Reuse was explicitly rejected by the human.
+- DeepSeek V4.1 Flash is the worker/reviewer/verifier model.
+- Managed model policy follows gentle-ai: `--model` is optional, OpenCode resolves
+  its default, observed identity is recorded, mismatch is non-blocking, and variant
+  is effort metadata.
+- The coordinator is a thin local sidecar, not a daemon or autonomous planner.
+- No release should be cut before the coordinator can manage review/verify and
+  recovery end to end; T1-T3 alone do not fix the throughput bottleneck.
 
 ## Next actions
 
-1. Decide whether to deliver 0364 first: push the branch and open the planned
-   task-sized PR chain. This requires explicit human authorization.
-2. Start the T12 follow-up feature for production runtime transport and policy.
-3. Then resume 0363 T6: scope waivers and validate verdicts before paperwork
-   exemption. 0363 T1-T5 are already merged; T6-T28 remain open.
+1. Re-slice 0366 T4 before implementation: T4 should add durable no-replace
+   publication primitives; T5 should add the run snapshot/event journal with CAS,
+   idempotency and fail-closed reconstruction. This avoids another oversized slice.
+2. Then implement read-only `odachi run status|next|events` before model spend.
+3. Continue with production OpenCode transport, leased workers, immutable
+   review/verify, receipt journal checks, managed review/verify wiring, ODD
+   recovery/Ready and opt-in live controls.
+4. The first operational bottleneck benefit is expected at status/next; the core
+   ceremony reduction is expected at managed review/verify plus recovery.
 
 ## Verification and limits
 
-- `odachi check --run "go test ./..." --timeout 1800` is green on the reviewed
-  closing tree.
-- The opt-in harness passes with `ODACHI_OPENCODE_RUNTIME_TEST=1` and skips in the
-  ordinary suite.
-- Non-blocking review warnings remain: duplicate review units, validation order
-  before freeze, some refusal-branch coverage, stale staging recovery, and the
-  managed-result comment. They are recorded in the final verdict, not hidden.
+- T1-T3 each have approved review, independent verification and green
+  `odachi check --run "go test ./..."` proof.
+- T3 verification used a fresh `go test -count=1 ./...` run with exit 0. One earlier
+  concurrent run failed without a retained package name and did not reproduce; it
+  is disclosed in the verification record as unattributed machine-load noise.
 - No live model call, push, PR, merge, tag, release or install was performed.
+- The event store, production transport, managed review/verify and live E2E are not
+  implemented yet.
 
 The tool counts this line for the tree it describes, copied from `odachi summary`:
 
-total: 362 features · 908 steps done of 931 · 0 open questions
+total: 364 features · 912 steps done of 944 · 0 open questions
