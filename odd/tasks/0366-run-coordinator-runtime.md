@@ -30,7 +30,7 @@ R1 · ""Abrir 0366""
 - [x] T6 · refuse unprovable journals and name one recovery command   R1 · route:delegated/odachi-worker · skills:tests,security,use-modern-go · tree:dafd8fbbc02fae5c032ff7b9e5f17679c6e5459c
 - [x] T7 · reconstruct run state by replaying every proven event   R1 · route:delegated/odachi-worker · skills:tests,security,use-modern-go · tree:4a047575109fc682e630f9b6350753958947cbea
 - [x] T8 · project read-only run status, next and events views   R1 · route:delegated/odachi-worker · skills:tests,security · tree:39f857bb4bf4b7d5f2352940076ac8fbb4c2ec05
-- [ ] T9 · expose odachi run status, next and events CLI   R1 · route:delegated/odachi-worker · skills:tests,security,use-modern-go
+- [x] T9 · expose odachi run status, next and events CLI   R1 · route:delegated/odachi-worker · skills:tests,security,use-modern-go · tree:84f5f65ccc8678b89bbfb226e81d1cb70528a0bc
 - [ ] T10 · execute fresh OpenCode actor prompts and observe model identity   R1 · route:delegated/odachi-worker · skills:tests,security,use-modern-go
 - [ ] T11 · dispatch managed workers in leased worktrees with enforced surfaces and role permissions   R1 · route:delegated/odachi-worker · skills:tests,security,slices
 - [ ] T12 · refuse managed review candidate mutation   R1 · route:delegated/odachi-worker · skills:tests,security,rdd-defect-workflow
