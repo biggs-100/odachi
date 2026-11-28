@@ -57,6 +57,10 @@ const (
 	// must not be able to run anything by being cloned, and the agreement to
 	// execute it belongs to the person who cloned it.
 	Checks = "checks.toml"
+	// Runs holds one directory per local run: the versioned snapshots and the
+	// hash-linked events that reconstruct it. A run is evidence only this clone
+	// produced, so it stays beside the other clone-local records.
+	Runs = "runs"
 )
 
 // Git is the one fact the store needs from the repository: where its common

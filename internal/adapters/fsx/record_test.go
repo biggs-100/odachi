@@ -1,6 +1,7 @@
 package fsx
 
 import (
+	"bytes"
 	"errors"
 	"io/fs"
 	"os"
@@ -529,6 +530,83 @@ func TestReadRecordRefusesTrailingContent(t *testing.T) {
 	err := ReadRecord(path, 128, &got)
 	if !errors.Is(err, ErrRecordTrailingContent) {
 		t.Fatalf("ReadRecord error = %v, want ErrRecordTrailingContent", err)
+	}
+}
+
+// TestReadRecordWithBytesReturnsTheExactValidatedBytes: hashing and idempotency
+// must cover the bytes that were published, so the strict reader hands them back
+// instead of forcing the caller to re-encode a normalized copy.
+func TestReadRecordWithBytesReturnsTheExactValidatedBytes(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "record.json")
+	data := []byte("{\"version\": 3, \"name\": \"tres\"}\n")
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatalf("seed record: %v", err)
+	}
+
+	var got recordPayload
+	exact, err := ReadRecordWithBytes(path, int64(len(data)), &got)
+	if err != nil {
+		t.Fatalf("ReadRecordWithBytes: %v", err)
+	}
+	if !bytes.Equal(exact, data) {
+		t.Errorf("returned bytes = %q, want exactly %q", exact, data)
+	}
+	if got != (recordPayload{Version: 3, Name: "tres"}) {
+		t.Errorf("decoded record = %+v, want version 3 name tres", got)
+	}
+
+	// The bytes are the reader's copy: changing them cannot rewrite the record.
+	exact[0] = 'X'
+	onDisk, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read the record after mutating the returned bytes: %v", err)
+	}
+	if !bytes.Equal(onDisk, data) {
+		t.Errorf("record after mutating the returned bytes = %q, want %q", onDisk, data)
+	}
+}
+
+// TestReadRecordWithBytesKeepsEveryRefusalAndReturnsNoBytes: the strict read is
+// one implementation, so the byte-returning API refuses the same documents and
+// never hands back bytes for a record it rejected.
+func TestReadRecordWithBytesKeepsEveryRefusalAndReturnsNoBytes(t *testing.T) {
+	tests := []struct {
+		name     string
+		document string
+		bound    int64
+		missing  bool
+		want     error
+	}{
+		{"missing record", "", 128, true, ErrRecordMissing},
+		{"empty record", "", 128, false, ErrRecordEmpty},
+		{"malformed JSON", `{"version":`, 128, false, ErrRecordMalformed},
+		{"unknown field", `{"version":1,"future":true}`, 128, false, ErrRecordUnknownField},
+		{"trailing content", `{"version":1}{"version":2}`, 128, false, ErrRecordTrailingContent},
+		{"null document", "  null \n", 128, false, ErrRecordMalformed},
+		{"over the bound", `{"version":1}`, 4, false, ErrRecordTooLarge},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "record.json")
+			if !tc.missing {
+				if err := os.WriteFile(path, []byte(tc.document), 0o600); err != nil {
+					t.Fatalf("seed record: %v", err)
+				}
+			}
+
+			got := recordPayload{Version: 7, Name: "siete"}
+			exact, err := ReadRecordWithBytes(path, tc.bound, &got)
+			if !errors.Is(err, tc.want) {
+				t.Fatalf("ReadRecordWithBytes error = %v, want %v", err, tc.want)
+			}
+			if exact != nil {
+				t.Errorf("returned bytes = %q after %s, want none", exact, tc.name)
+			}
+			if got != (recordPayload{Version: 7, Name: "siete"}) {
+				t.Errorf("destination = %+v after %s, want it untouched", got, tc.name)
+			}
+		})
 	}
 }
 

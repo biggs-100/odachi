@@ -162,12 +162,24 @@ func PublishRecord(path string, data []byte, perm fs.FileMode) (err error) {
 // than the bound is refused without allocating for it. dst must be a non-nil
 // pointer; it is only written when the whole record decoded, and a JSON null is
 // refused because it carries no fields to read.
+//
+// A caller that must hash or compare the durable bytes uses ReadRecordWithBytes:
+// re-encoding the decoded value would normalize a hand-edited spelling away.
 func ReadRecord(path string, limit int64, dst any) error {
+	_, err := ReadRecordWithBytes(path, limit, dst)
+	return err
+}
+
+// ReadRecordWithBytes is ReadRecord that also returns the exact bytes it read
+// and validated. They are a fresh copy, so mutating them never changes the
+// record on disk, and they are the bytes strict decoding accepted rather than a
+// re-encoding of dst.
+func ReadRecordWithBytes(path string, limit int64, dst any) ([]byte, error) {
 	if dst == nil {
-		return fmt.Errorf("fsx: the destination for %s is nil", path)
+		return nil, fmt.Errorf("fsx: the destination for %s is nil", path)
 	}
 	if limit <= 0 {
-		return fmt.Errorf("%w: the byte bound for %s is %d and cannot admit a record", ErrRecordTooLarge, path, limit)
+		return nil, fmt.Errorf("%w: the byte bound for %s is %d and cannot admit a record", ErrRecordTooLarge, path, limit)
 	}
 
 	// Lstat refuses a link before the open follows it: a record is the name this
@@ -175,26 +187,26 @@ func ReadRecord(path string, limit int64, dst any) error {
 	link, err := os.Lstat(path)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
-			return fmt.Errorf("%w: %s", ErrRecordMissing, path)
+			return nil, fmt.Errorf("%w: %s", ErrRecordMissing, path)
 		}
-		return fmt.Errorf("fsx: could not inspect the record %s: %w", path, err)
+		return nil, fmt.Errorf("fsx: could not inspect the record %s: %w", path, err)
 	}
 	if !link.Mode().IsRegular() {
-		return fmt.Errorf("%w: %s", ErrRecordNotRegular, path)
+		return nil, fmt.Errorf("%w: %s", ErrRecordNotRegular, path)
 	}
 	if link.Size() == 0 {
-		return fmt.Errorf("%w: %s", ErrRecordEmpty, path)
+		return nil, fmt.Errorf("%w: %s", ErrRecordEmpty, path)
 	}
 	if link.Size() > limit {
-		return fmt.Errorf("%w: %s holds %d bytes and the bound is %d", ErrRecordTooLarge, path, link.Size(), limit)
+		return nil, fmt.Errorf("%w: %s holds %d bytes and the bound is %d", ErrRecordTooLarge, path, link.Size(), limit)
 	}
 
 	file, err := os.Open(path)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
-			return fmt.Errorf("%w: %s", ErrRecordMissing, path)
+			return nil, fmt.Errorf("%w: %s", ErrRecordMissing, path)
 		}
-		return fmt.Errorf("fsx: could not open the record %s: %w", path, err)
+		return nil, fmt.Errorf("fsx: could not open the record %s: %w", path, err)
 	}
 	defer func() { _ = file.Close() }()
 
@@ -202,38 +214,38 @@ func ReadRecord(path string, limit int64, dst any) error {
 	// Lstat and the open.
 	info, err := file.Stat()
 	if err != nil {
-		return fmt.Errorf("fsx: could not inspect the open record %s: %w", path, err)
+		return nil, fmt.Errorf("fsx: could not inspect the open record %s: %w", path, err)
 	}
 	if !info.Mode().IsRegular() {
-		return fmt.Errorf("%w: %s", ErrRecordNotRegular, path)
+		return nil, fmt.Errorf("%w: %s", ErrRecordNotRegular, path)
 	}
 	if info.Size() == 0 {
-		return fmt.Errorf("%w: %s", ErrRecordEmpty, path)
+		return nil, fmt.Errorf("%w: %s", ErrRecordEmpty, path)
 	}
 	if info.Size() > limit {
-		return fmt.Errorf("%w: %s holds %d bytes and the bound is %d", ErrRecordTooLarge, path, info.Size(), limit)
+		return nil, fmt.Errorf("%w: %s holds %d bytes and the bound is %d", ErrRecordTooLarge, path, info.Size(), limit)
 	}
 
 	data := make([]byte, info.Size())
 	if _, err := io.ReadFull(file, data); err != nil {
 		if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
-			return fmt.Errorf("%w: %s changed while it was read", ErrRecordMalformed, path)
+			return nil, fmt.Errorf("%w: %s changed while it was read", ErrRecordMalformed, path)
 		}
-		return fmt.Errorf("fsx: could not read the record %s: %w", path, err)
+		return nil, fmt.Errorf("fsx: could not read the record %s: %w", path, err)
 	}
 
 	var extra [1]byte
 	switch n, readErr := io.ReadFull(file, extra[:]); {
 	case n > 0:
-		return fmt.Errorf("%w: %s grew past the %d-byte bound while it was read", ErrRecordTooLarge, path, limit)
+		return nil, fmt.Errorf("%w: %s grew past the %d-byte bound while it was read", ErrRecordTooLarge, path, limit)
 	case readErr != nil && !errors.Is(readErr, io.EOF):
-		return fmt.Errorf("fsx: could not finish reading the record %s: %w", path, readErr)
+		return nil, fmt.Errorf("fsx: could not finish reading the record %s: %w", path, readErr)
 	}
 
 	if err := decodeRecord(data, dst); err != nil {
-		return fmt.Errorf("fsx: record %s: %w", path, err)
+		return nil, fmt.Errorf("fsx: record %s: %w", path, err)
 	}
-	return nil
+	return data, nil
 }
 
 // decodeRecord reads exactly one JSON document into dst. It is separate from
