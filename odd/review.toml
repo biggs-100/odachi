@@ -6,7 +6,8 @@ mode = "on"
 # measured 2026-10-28: 89 KB closed in 46s on mimo-v2.6-flash, 122 KB stalled until the 600s timeout
 # measured 2026-10-31: feature 0132's prompt is 113.7 KB -1869 new lines of clean.go and its tests- and
 # 96 KB refused it before the call; the human raised the limit to 120 KB for this one
-max_prompt_kb = 120
+# 2026-11-28: 0366 T4 measured 125 KB; the human raised the limit for full-candidate review
+max_prompt_kb = 140
 # odachi clean --apply keeps this many review records -the newest trees- and this many prompts
 # a prompt is the question, not the evidence: it is the biggest file in the store and nothing reads it
 keep_verdicts = 10
