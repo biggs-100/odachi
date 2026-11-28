@@ -22,17 +22,19 @@ R1 · ""Abrir 0366""
 
 ## Steps
 - [x] T1 · close the measured run domain authority gaps   R1 · route:delegated/odachi-worker · skills:tests,security,use-modern-go · tree:717debad517e95c940a0369c6f32eef5f46ccbac
-- [ ] T2 · validate and export complete delegated missions   R1 · route:delegated/odachi-worker · skills:tests,security,slices
-- [ ] T3 · create and persist run events with atomic CAS and fail-closed recovery   R1 · route:delegated/odachi-worker · skills:tests,security,use-modern-go
-- [ ] T4 · expose read-only run status, next, events and delegation rationale   R1 · route:delegated/odachi-worker · skills:tests,security
-- [ ] T5 · execute fresh OpenCode actor prompts and observe model identity   R1 · route:delegated/odachi-worker · skills:tests,security,use-modern-go
-- [ ] T6 · dispatch managed workers in leased worktrees with enforced surfaces and role permissions   R1 · route:delegated/odachi-worker · skills:tests,security,slices
-- [ ] T7 · refuse managed review candidate mutation   R1 · route:delegated/odachi-worker · skills:tests,security,rdd-defect-workflow
-- [ ] T8 · validate sealed receipts against the durable grant journal   R1 · route:delegated/odachi-worker · skills:tests,security,rdd-defect-workflow
-- [ ] T9 · wire managed review and verification to the production runtime   R1 · route:delegated/odachi-worker · skills:tests,security,rdd-defect-workflow
-- [ ] T10 · coordinate ODD phases, terminal recovery, bounded correction and Ready   R1 · route:delegated/odachi-worker · skills:tests,security,slices
-- [ ] T11 · prove the coordinator with opt-in live OpenCode controls   R1 · route:delegated/odachi-worker · skills:tests,ship,security
+- [ ] T2 · export route validation and prepare complete delegated missions   R1 · route:delegated/odachi-worker · skills:tests,security,slices
+- [ ] T3 · wire strict mission flags and help into odachi delegate   R1 · route:delegated/odachi-worker · skills:tests,security,slices
+- [ ] T4 · create and persist run events with atomic CAS and fail-closed recovery   R1 · route:delegated/odachi-worker · skills:tests,security,use-modern-go
+- [ ] T5 · expose read-only run status, next, events and delegation rationale   R1 · route:delegated/odachi-worker · skills:tests,security
+- [ ] T6 · execute fresh OpenCode actor prompts and observe model identity   R1 · route:delegated/odachi-worker · skills:tests,security,use-modern-go
+- [ ] T7 · dispatch managed workers in leased worktrees with enforced surfaces and role permissions   R1 · route:delegated/odachi-worker · skills:tests,security,slices
+- [ ] T8 · refuse managed review candidate mutation   R1 · route:delegated/odachi-worker · skills:tests,security,rdd-defect-workflow
+- [ ] T9 · validate sealed receipts against the durable grant journal   R1 · route:delegated/odachi-worker · skills:tests,security,rdd-defect-workflow
+- [ ] T10 · wire managed review and verification to the production runtime   R1 · route:delegated/odachi-worker · skills:tests,security,rdd-defect-workflow
+- [ ] T11 · coordinate ODD phases, terminal recovery, bounded correction and Ready   R1 · route:delegated/odachi-worker · skills:tests,security,slices
+- [ ] T12 · prove the coordinator with opt-in live OpenCode controls   R1 · route:delegated/odachi-worker · skills:tests,ship,security
 
 ## History
 L1 · ""Abrir 0366""
 L2 · OFICIO · "Close the measured 0365 domain gaps and validate delegate missions before runtime wiring" (porque The final 0365 review found an orphaned delegate acceptance item plus pending-decision, StartedAt and dropped-Reason defects; 0366 owns the fixes without reopening the closed domain feature.)
+L3 · OFICIO · "Split delegate mission work into T2 application contract and T3 CLI surface" (porque The combined implementation reached about 750 authored lines; the human chose two reviewable steps instead of a size exception.)
