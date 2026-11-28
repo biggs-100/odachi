@@ -1066,6 +1066,149 @@ func TestADelegatedRouteCarriesAMission(t *testing.T) {
 	}
 }
 
+// TestTheExportedRouteValidateIsTheOneDelegationContract: the CLI and the
+// coordinator ask the same question of a route, so the validation is exported
+// and it keeps the reason vocabulary, the trigger evidence and the mission
+// rules in the domain. A refusal here is the contract, not a message.
+func TestTheExportedRouteValidateIsTheOneDelegationContract(t *testing.T) {
+	worker := testMission(t)
+	reviewer := testMission(t)
+	reviewer.Role = run.RoleReviewer
+	explorer := testMission(t)
+	explorer.Role = run.RoleExplorer
+	escape := testMission(t)
+	escape.Surfaces = []string{"../outside"}
+	noBound := testMission(t)
+	noBound.ReturnBound = 0
+
+	cases := []struct {
+		name  string
+		route run.Route
+		want  error
+	}{
+		{
+			name:  "inline names its evidence",
+			route: run.Route{Kind: run.RouteInline, Trigger: "one file, one reading"},
+		},
+		{
+			name: "a delegated writer with a writer reason",
+			route: run.Route{
+				Kind:    run.RouteDelegated,
+				Reason:  run.ReasonIndependentParallelism,
+				Trigger: "two disjoint surfaces exceed one writer",
+				Mission: &worker,
+			},
+		},
+		{
+			name: "mapping launches an explorer",
+			route: run.Route{
+				Kind:    run.RouteDelegated,
+				Reason:  run.ReasonMappingExploration,
+				Trigger: "the flow is not mapped yet",
+				Mission: &explorer,
+			},
+		},
+		{
+			name: "per-action launches a reviewer",
+			route: run.Route{
+				Kind:    run.RouteDelegated,
+				Reason:  run.ReasonPerActionVerification,
+				Trigger: "the candidate owes an independent read",
+				Mission: &reviewer,
+			},
+		},
+		{
+			name:  "an unknown kind",
+			route: run.Route{Kind: "remote", Trigger: "somebody else runs it"},
+			want:  run.ErrInvalidRouting,
+		},
+		{
+			name:  "missing trigger evidence",
+			route: run.Route{Kind: run.RouteInline},
+			want:  run.ErrInvalidRouting,
+		},
+		{
+			name:  "inline carries a reason",
+			route: run.Route{Kind: run.RouteInline, Reason: run.ReasonMappingExploration, Trigger: "one file"},
+			want:  run.ErrInvalidRouting,
+		},
+		{
+			name:  "inline carries a mission",
+			route: run.Route{Kind: run.RouteInline, Trigger: "one file", Mission: &worker},
+			want:  run.ErrInvalidRouting,
+		},
+		{
+			name:  "delegated without a mission",
+			route: run.Route{Kind: run.RouteDelegated, Reason: run.ReasonIndependentParallelism, Trigger: "two writers"},
+			want:  run.ErrInvalidMission,
+		},
+		{
+			name: "a writer under a read-only reason",
+			route: run.Route{
+				Kind:    run.RouteDelegated,
+				Reason:  run.ReasonMappingExploration,
+				Trigger: "the flow needs mapping",
+				Mission: &worker,
+			},
+			want: run.ErrWriterReasonRequired,
+		},
+		{
+			name: "per-action does not launch a worker",
+			route: run.Route{
+				Kind:    run.RouteDelegated,
+				Reason:  run.ReasonPerActionVerification,
+				Trigger: "the candidate owes an independent read",
+				Mission: &worker,
+			},
+			want: run.ErrWriterReasonRequired,
+		},
+		{
+			name: "an unknown reason",
+			route: run.Route{
+				Kind:    run.RouteDelegated,
+				Reason:  "because the file is big",
+				Trigger: "the file is big",
+				Mission: &explorer,
+			},
+			want: run.ErrInvalidRouting,
+		},
+		{
+			name: "a mission surface that escapes",
+			route: run.Route{
+				Kind:    run.RouteDelegated,
+				Reason:  run.ReasonIndependentParallelism,
+				Trigger: "two disjoint surfaces",
+				Mission: &escape,
+			},
+			want: run.ErrInvalidMission,
+		},
+		{
+			name: "a mission without a return bound",
+			route: run.Route{
+				Kind:    run.RouteDelegated,
+				Reason:  run.ReasonIndependentParallelism,
+				Trigger: "two disjoint surfaces",
+				Mission: &noBound,
+			},
+			want: run.ErrInvalidMission,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := tc.route.Validate()
+			if tc.want == nil {
+				if err != nil {
+					t.Fatalf("Validate() error = %v, want none", err)
+				}
+				return
+			}
+			if !errors.Is(err, tc.want) {
+				t.Fatalf("Validate() error = %v, want %v", err, tc.want)
+			}
+		})
+	}
+}
+
 func TestMissionPermissionsAreDerivedFromTheRole(t *testing.T) {
 	worker := (run.Mission{Role: run.RoleWorker}).Permissions()
 	if !worker.MayEdit || !worker.MayRun || worker.MayDelegate || worker.ReadOnly {

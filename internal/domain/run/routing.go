@@ -182,8 +182,11 @@ type Route struct {
 	Mission *Mission
 }
 
-// validate checks one route against the reason vocabulary and the mission.
-func (route Route) validate() error {
+// Validate checks one route against the closed reason vocabulary, the trigger
+// evidence every route names and the mission a delegated route carries. It is
+// the one contract the CLI and the coordinator share: a delegation the CLI
+// prints must be a delegation the run accepts.
+func (route Route) Validate() error {
 	if !route.Kind.Valid() {
 		return fmt.Errorf("%w: route %q", ErrInvalidRouting, route.Kind)
 	}
@@ -374,7 +377,7 @@ func (r Routing) Validate() error {
 			return fmt.Errorf("%w: risk %q appears twice", ErrInvalidRouting, risk)
 		}
 	}
-	if err := r.Route.validate(); err != nil {
+	if err := r.Route.Validate(); err != nil {
 		return err
 	}
 	if r.Small() && r.Route.Kind != RouteInline {
