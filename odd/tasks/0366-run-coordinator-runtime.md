@@ -1,6 +1,6 @@
 # run-coordinator-runtime
 Base: d20b87a842ac41af65bbc0b71419d4f10339df75
-Slice: 1400 - T1 and T2 use 997 authored lines and T3 adds the strict delegate CLI plus reachable help and rule pins; later runtime slices remain separately reviewed
+Slice: 3200 - T1-T3 use 1302 authored lines; T4-T6 split durable publication, journal writes and reconstruction into independently reviewed storage steps
 
 ## Requirements (verbatim, from the user)
 R1 · ""Abrir 0366""
@@ -25,15 +25,17 @@ R1 · ""Abrir 0366""
 - [x] T1 · close the measured run domain authority gaps   R1 · route:delegated/odachi-worker · skills:tests,security,use-modern-go · tree:717debad517e95c940a0369c6f32eef5f46ccbac
 - [x] T2 · export route validation and prepare complete delegated missions   R1 · route:delegated/odachi-worker · skills:tests,security,slices · tree:0ecd82f0bd9ca451efa68c735b1ec928de282df6
 - [x] T3 · wire strict mission flags and help into odachi delegate   R1 · route:delegated/odachi-worker · skills:tests,security,slices · tree:5ef67db0b440b8bb908480dabd88d619e17dc62b
-- [ ] T4 · create and persist run events with atomic CAS and fail-closed recovery   R1 · route:delegated/odachi-worker · skills:tests,security,use-modern-go
-- [ ] T5 · expose read-only run status, next, events and delegation rationale   R1 · route:delegated/odachi-worker · skills:tests,security
-- [ ] T6 · execute fresh OpenCode actor prompts and observe model identity   R1 · route:delegated/odachi-worker · skills:tests,security,use-modern-go
-- [ ] T7 · dispatch managed workers in leased worktrees with enforced surfaces and role permissions   R1 · route:delegated/odachi-worker · skills:tests,security,slices
-- [ ] T8 · refuse managed review candidate mutation   R1 · route:delegated/odachi-worker · skills:tests,security,rdd-defect-workflow
-- [ ] T9 · validate sealed receipts against the durable grant journal   R1 · route:delegated/odachi-worker · skills:tests,security,rdd-defect-workflow
-- [ ] T10 · wire managed review and verification to the production runtime   R1 · route:delegated/odachi-worker · skills:tests,security,rdd-defect-workflow
-- [ ] T11 · coordinate ODD phases, terminal recovery, bounded correction and Ready   R1 · route:delegated/odachi-worker · skills:tests,security,slices
-- [ ] T12 · prove the coordinator with opt-in live OpenCode controls   R1 · route:delegated/odachi-worker · skills:tests,ship,security
+- [ ] T4 · publish durable no-replace records and bounded reads   R1 · route:delegated/odachi-worker · skills:tests,security,use-modern-go
+- [ ] T5 · persist versioned run snapshots and hash-linked events with CAS and idempotency   R1 · route:delegated/odachi-worker · skills:tests,security,use-modern-go
+- [ ] T6 · reconstruct and validate run state after restart   R1 · route:delegated/odachi-worker · skills:tests,security,use-modern-go
+- [ ] T7 · expose read-only run status, next, events and delegation rationale   R1 · route:delegated/odachi-worker · skills:tests,security
+- [ ] T8 · execute fresh OpenCode actor prompts and observe model identity   R1 · route:delegated/odachi-worker · skills:tests,security,use-modern-go
+- [ ] T9 · dispatch managed workers in leased worktrees with enforced surfaces and role permissions   R1 · route:delegated/odachi-worker · skills:tests,security,slices
+- [ ] T10 · refuse managed review candidate mutation   R1 · route:delegated/odachi-worker · skills:tests,security,rdd-defect-workflow
+- [ ] T11 · validate sealed receipts against the durable grant journal   R1 · route:delegated/odachi-worker · skills:tests,security,rdd-defect-workflow
+- [ ] T12 · wire managed review and verification to the production runtime   R1 · route:delegated/odachi-worker · skills:tests,security,rdd-defect-workflow
+- [ ] T13 · coordinate ODD phases, terminal recovery, bounded correction and Ready   R1 · route:delegated/odachi-worker · skills:tests,security,slices
+- [ ] T14 · prove the coordinator with opt-in live OpenCode controls   R1 · route:delegated/odachi-worker · skills:tests,ship,security
 
 ## History
 L1 · ""Abrir 0366""
@@ -42,3 +44,6 @@ L3 · OFICIO · "Split delegate mission work into T2 application contract and T3
 L4 · OFICIO · "Accept Slice 1000 for T1 plus the cohesive T2 mission contract" (porque T1 uses 255 authored lines and the human accepted 650 for Route.Validate, PrepareMission and their refusal tests; splitting further would separate tests from the behavior they prove.)
 L5 · OFICIO · "Raise the 0366 slice forecast to 1200 for the strict delegate CLI surface" (porque T1 and T2 total 997 authored lines and T3 adds 115 lines of flags, help and CLI tests; later runtime slices remain separate.)
 L6 · OFICIO · "Raise the 0366 slice forecast to 1400 after the T3 help corrections" (porque The strict CLI, embedded rule, reachable flag help and measured byte/hash pins add about 305 authored lines; later runtime slices remain separate.)
+L7 · PREGUNTA P1 · "0366 ya consumio Slice: 1400 en T1-T3. Propongo T4 publicacion durable no-replace y lecturas acotadas; T5 snapshots versionados y eventos hash-linked con CAS e idempotencia; T6 reconstruccion y validacion tras reinicio. El estimado agregado queda entre 2800 y 3200 lineas autoradas, con review y verificacion independientes por paso. ¿Aceptas Slice: 3200 - tres pasos de storage independientemente revisados, o prefieres mover T4-T6 a una feature nueva para mantener 0366 en 1400?"
+L8 · VOS P1 · "Aceptar Slice 3200 - T4-T6 remain in 0366 as independently reviewed and verified storage steps"
+L9 · OFICIO · "Split old T4 into T4 durable no-replace publication, T5 versioned snapshot and event writes with CAS and idempotency, and T6 fail-closed reconstruction; renumber later steps" (porque The handover required a re-slice and exploration estimated 420-580 lines for publication primitives plus 950-1250 for the combined journal; separating write and read behavior keeps each review bounded without changing the fenced 0365 domain contract)
