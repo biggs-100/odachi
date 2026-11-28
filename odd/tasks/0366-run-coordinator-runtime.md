@@ -1,6 +1,6 @@
 # run-coordinator-runtime
 Base: d20b87a842ac41af65bbc0b71419d4f10339df75
-Slice: 4000 - T1-T4 use 2486 authored lines; T5-T6 keep journal writes and reconstruction as independently reviewed storage steps
+Slice: 5600 - T1-T4 use 2486 authored lines and T5 adds 2622; T6 remains a separately reviewed reconstruction step
 
 ## Requirements (verbatim, from the user)
 R1 · ""Abrir 0366""
@@ -55,3 +55,7 @@ L14 · OFICIO · "Decode records into a fresh destination and refuse JSON null s
 L15 · PREGUNTA P3 · "T5 estima unas 860 lineas y T6 otras 400-500; con T1-T4 ya en 2486, Slice 3200 no alcanza. ¿Aceptas Slice: 4000 para mantener T5-T6 en 0366 con review y verificacion independientes, o prefieres mover ese journal a una feature nueva?"
 L16 · VOS P3 · "Aceptar Slice 4000 - T5 and T6 remain independently reviewed and verified in 0366"
 L17 · OFICIO · "Fix the schema-1 run journal wire contract with timeout_ns, a genesis previous hash from the revision-1 snapshot, and fail-closed partial tails" (porque The no-replace journal needs one canonical durable encoding: nanoseconds preserve time.Duration exactly, hashing the authorized genesis snapshot binds every later link to it, and Latest must never present a partial tail as healthy)
+L18 · OFICIO · "Bind snapshot hashes and genesis identity to exact published bytes through fsx.ReadRecordWithBytes" (porque T5 review preparation found that re-encoding a decoded snapshot could normalize hand-edited whitespace and let snapshot_hash or Start accept bytes that were never published)
+L19 · OFICIO · "Ignore only validated writer staging leftovers, refuse negative correction counts, and pin link self-hash plus chain-fork refusals" (porque The four-lens T5 review found that killed publishers could block status, link tampering lacked direct tests, and a negative genesis correction count could reopen bounded correction budget)
+L20 · PREGUNTA P4 · "T5 midio 2622 lineas, no las ~860 estimadas; la feature va en 5073 y T6 sumara ~400-500. ¿Aceptas Slice: 5600 para cerrar T5-T6 en 0366, o prefieres mover T5-T6 a una feature nueva y reiniciar el contador?"
+L21 · VOS P4 · "Aceptar Slice 5600 - close T5-T6 in 0366 as a local gate stopgap; PR delivery remains separately sliced"
