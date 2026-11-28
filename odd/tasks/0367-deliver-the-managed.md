@@ -14,16 +14,18 @@ R1 · "Deliver the managed run coordinator runtime: production OpenCode transpor
 - go test ./... and odachi check --run are green
 
 ## Steps
-- [ ] T1 · execute fresh OpenCode actor prompts and observe model identity   R1 · route:delegated/odachi-worker · skills:tests,security,use-modern-go
-- [ ] T2 · enforce leased worktrees and edit surfaces   R1 · route:delegated/odachi-worker · skills:tests,security,slices
-- [ ] T3 · dispatch managed workers with fresh grants and failure handling   R1 · route:delegated/odachi-worker · skills:tests,security,slices
-- [ ] T4 · freeze immutable review and verification candidates   R1 · route:delegated/odachi-worker · skills:tests,security,rdd-defect-workflow
-- [ ] T5 · validate sealed receipts against the durable grant journal   R1 · route:delegated/odachi-worker · skills:tests,security,rdd-defect-workflow
-- [ ] T6 · wire managed review and verification to the production runtime   R1 · route:delegated/odachi-worker · skills:tests,security,rdd-defect-workflow
-- [ ] T7 · coordinate bounded correction and cancel   R1 · route:delegated/odachi-worker · skills:tests,security,slices
-- [ ] T8 · implement recover and Ready without delivery authority   R1 · route:delegated/odachi-worker · skills:tests,security,slices
-- [ ] T9 · prove opt-in live OpenCode controls   R1 · route:delegated/odachi-worker · skills:tests,security,ship
+- [ ] T1 · submit fresh actor prompts, wait and extract assistant answers   R1 · route:delegated/odachi-worker · skills:tests,security,use-modern-go
+- [ ] T2 · resolve session and observed assistant model identity   R1 · route:delegated/odachi-worker · skills:tests,security,use-modern-go
+- [ ] T3 · enforce leased worktrees and edit surfaces   R1 · route:delegated/odachi-worker · skills:tests,security,slices
+- [ ] T4 · dispatch managed workers with fresh grants and failure handling   R1 · route:delegated/odachi-worker · skills:tests,security,slices
+- [ ] T5 · freeze immutable review and verification candidates   R1 · route:delegated/odachi-worker · skills:tests,security,rdd-defect-workflow
+- [ ] T6 · validate sealed receipts against the durable grant journal   R1 · route:delegated/odachi-worker · skills:tests,security,rdd-defect-workflow
+- [ ] T7 · wire managed review and verification to the production runtime   R1 · route:delegated/odachi-worker · skills:tests,security,rdd-defect-workflow
+- [ ] T8 · coordinate bounded correction and cancel   R1 · route:delegated/odachi-worker · skills:tests,security,slices
+- [ ] T9 · implement recover and Ready without delivery authority   R1 · route:delegated/odachi-worker · skills:tests,security,slices
+- [ ] T10 · prove opt-in live OpenCode controls   R1 · route:delegated/odachi-worker · skills:tests,security,ship
 
 ## History
 L1 · "Deliver the managed run coordinator runtime: production OpenCode transport, leased workers, immutable review and verification, receipt validation, recovery and Ready, plus opt-in live controls"
 L2 · OFICIO · "Move managed runtime steps T10-T16 from 0366 to feature 0367 and close 0366 at the read-only milestone" (porque The human accepted Slice 8600 only to close T9 and explicitly moved the remaining transport, worker, review/verify, recovery and live-control scope to 0367)
+L3 · OFICIO · "Split 0367 T1 into prompt transport and model identity; bind session location at creation and interrupt timed-out actor sessions" (porque Exploration estimated 745 lines, leased worktrees require location at session creation, and timeout cleanup prevents an orphaned paid run)
