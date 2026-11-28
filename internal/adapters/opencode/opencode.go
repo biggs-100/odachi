@@ -1,8 +1,8 @@
 // Package opencode is the fresh-only OpenCode runtime edge. Every managed
 // invocation creates exactly one new session through the documented V2 HTTP API
-// and reports the observed session identity and model; it offers no resume,
-// continue or fork operation, and no caller-supplied session value reaches
-// OpenCode.
+// and reports the observed session identity, model and assistant answer; it
+// offers no resume, continue or fork operation, and no caller-supplied session
+// value reaches OpenCode.
 package opencode
 
 import (
@@ -12,8 +12,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	grant "github.com/biggs-100/odachi/internal/domain/grant"
 )
@@ -73,22 +75,32 @@ type Session struct {
 // Adapter creates fresh OpenCode sessions over the injected runner boundary.
 type Adapter struct {
 	runner Runner
-	mu     sync.Mutex
-	seen   map[string]struct{}
+	// pollInterval is the pause between two actor polls. Tests lower it; the
+	// zero value falls back to the package default.
+	pollInterval time.Duration
+	mu           sync.Mutex
+	seen         map[string]struct{}
 }
 
 // New builds an adapter over the supplied runner. The runner is the only edge
 // that reaches OpenCode, so tests inject a fake and never spawn a live model.
 func New(runner Runner) *Adapter {
-	return &Adapter{runner: runner, seen: make(map[string]struct{})}
+	return &Adapter{runner: runner, pollInterval: defaultPollInterval, seen: make(map[string]struct{})}
 }
 
-// CreateFreshSession is the whole managed runtime surface. It takes no session,
+// CreateFreshSession is the whole fresh-session surface. It takes no session,
 // continue, fork or resume value: the request is a fixed POST /api/session with
 // an empty body, so OpenCode must mint a new session identity every time. The
 // reported identity and model are the observed response facts, validated before
 // they are returned; a duplicate identity is refused instead of reported twice.
 func (adapter *Adapter) CreateFreshSession(ctx context.Context) (Session, error) {
+	return adapter.createSession(ctx, "")
+}
+
+// createSession mints one fresh session, optionally at an absolute directory.
+// Every caller shares this request builder so the empty location and the bound
+// location cannot drift into two different create shapes.
+func (adapter *Adapter) createSession(ctx context.Context, dir string) (Session, error) {
 	if adapter.runner == nil {
 		return Session{}, fmt.Errorf("%w: no runtime runner is configured", ErrRequest)
 	}
@@ -96,7 +108,11 @@ func (adapter *Adapter) CreateFreshSession(ctx context.Context) (Session, error)
 		return Session{}, classifyContext(err)
 	}
 
-	out, err := adapter.runner.Run(ctx, Request{Method: createMethod, Path: createPath, Body: createBody})
+	body, err := sessionCreateBody(dir)
+	if err != nil {
+		return Session{}, err
+	}
+	out, err := adapter.runner.Run(ctx, Request{Method: createMethod, Path: createPath, Body: body})
 	if err != nil {
 		return Session{}, classifyRunError(ctx, err)
 	}
@@ -112,6 +128,31 @@ func (adapter *Adapter) CreateFreshSession(ctx context.Context) (Session, error)
 		return Session{}, err
 	}
 	return session, nil
+}
+
+// sessionCreateBody keeps the empty request byte-for-byte the constant the
+// fresh-only surface pinned, and binds a non-empty directory as the documented
+// location. A relative directory is refused: the API accepts an absolute path.
+func sessionCreateBody(dir string) (string, error) {
+	if dir == "" {
+		return createBody, nil
+	}
+	if !filepath.IsAbs(dir) {
+		return "", fmt.Errorf("%w: session directory %q is not absolute", ErrRequest, dir)
+	}
+	raw, err := json.Marshal(createPayload{Location: &locationPayload{Directory: dir}})
+	if err != nil {
+		return "", fmt.Errorf("%w: %w", ErrRequest, err)
+	}
+	return string(raw), nil
+}
+
+type createPayload struct {
+	Location *locationPayload `json:"location,omitempty"`
+}
+
+type locationPayload struct {
+	Directory string `json:"directory"`
 }
 
 // record refuses to report the same session identity twice. Each managed
