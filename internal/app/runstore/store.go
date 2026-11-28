@@ -167,7 +167,9 @@ func Apply(root string, cmd run.Command) (run.Run, run.Event, error) {
 
 // Latest returns the greatest healthy revision of one run. A snapshot without
 // its matching event at the tail is ErrPartialTail, never a healthy revision.
-// Reading never creates or moves anything.
+// It proves one pair and its neighbour; Reconstruct proves the whole chain and
+// is the read a caller needs before trusting a run after a restart. Reading
+// never creates or moves anything.
 func Latest(root string, id run.RunID) (run.Run, error) {
 	dir, err := runDir(root, id)
 	if err != nil {
