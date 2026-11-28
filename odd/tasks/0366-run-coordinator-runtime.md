@@ -1,6 +1,6 @@
 # run-coordinator-runtime
 Base: d20b87a842ac41af65bbc0b71419d4f10339df75
-Slice: 1000 - T1 uses 255 authored lines and the human accepted 650 for the cohesive T2 mission contract; CLI and later runtime slices remain separately reviewed
+Slice: 1200 - T1 and T2 use 997 authored lines, including the accepted cohesive mission contract; T3 adds the strict delegate CLI surface and later runtime slices remain separately reviewed
 
 ## Requirements (verbatim, from the user)
 R1 · ""Abrir 0366""
@@ -40,3 +40,4 @@ L1 · ""Abrir 0366""
 L2 · OFICIO · "Close the measured 0365 domain gaps and validate delegate missions before runtime wiring" (porque The final 0365 review found an orphaned delegate acceptance item plus pending-decision, StartedAt and dropped-Reason defects; 0366 owns the fixes without reopening the closed domain feature.)
 L3 · OFICIO · "Split delegate mission work into T2 application contract and T3 CLI surface" (porque The combined implementation reached about 750 authored lines; the human chose two reviewable steps instead of a size exception.)
 L4 · OFICIO · "Accept Slice 1000 for T1 plus the cohesive T2 mission contract" (porque T1 uses 255 authored lines and the human accepted 650 for Route.Validate, PrepareMission and their refusal tests; splitting further would separate tests from the behavior they prove.)
+L5 · OFICIO · "Raise the 0366 slice forecast to 1200 for the strict delegate CLI surface" (porque T1 and T2 total 997 authored lines and T3 adds 115 lines of flags, help and CLI tests; later runtime slices remain separate.)
