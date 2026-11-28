@@ -31,7 +31,7 @@ R1 · ""Abrir 0366""
 - [x] T7 · reconstruct run state by replaying every proven event   R1 · route:delegated/odachi-worker · skills:tests,security,use-modern-go · tree:4a047575109fc682e630f9b6350753958947cbea
 - [x] T8 · project read-only run status, next and events views   R1 · route:delegated/odachi-worker · skills:tests,security · tree:39f857bb4bf4b7d5f2352940076ac8fbb4c2ec05
 - [x] T9 · expose odachi run status, next and events CLI   R1 · route:delegated/odachi-worker · skills:tests,security,use-modern-go · tree:84f5f65ccc8678b89bbfb226e81d1cb70528a0bc
-- [ ] T10 · move remaining managed runtime scope to 0367   R1 · route:inline
+- [x] T10 · move remaining managed runtime scope to 0367   R1 · route:inline · tree:326bcef88f03796641dd96042336e6681d436b3a
 
 ## History
 L1 · ""Abrir 0366""
