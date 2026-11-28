@@ -26,7 +26,7 @@ R1 · ""Abrir 0366""
 - [x] T2 · export route validation and prepare complete delegated missions   R1 · route:delegated/odachi-worker · skills:tests,security,slices · tree:0ecd82f0bd9ca451efa68c735b1ec928de282df6
 - [x] T3 · wire strict mission flags and help into odachi delegate   R1 · route:delegated/odachi-worker · skills:tests,security,slices · tree:5ef67db0b440b8bb908480dabd88d619e17dc62b
 - [x] T4 · publish durable no-replace records and bounded reads   R1 · route:delegated/odachi-worker · skills:tests,security,use-modern-go · tree:bddb89fb19645c146a048d1d81aa78116370dc81
-- [ ] T5 · persist versioned run snapshots and hash-linked events with CAS and idempotency   R1 · route:delegated/odachi-worker · skills:tests,security,use-modern-go
+- [x] T5 · persist versioned run snapshots and hash-linked events with CAS and idempotency   R1 · route:delegated/odachi-worker · skills:tests,security,use-modern-go · tree:f7c9651c740b157be4e3e5ddd78e9c72c2db7329
 - [ ] T6 · reconstruct and validate run state after restart   R1 · route:delegated/odachi-worker · skills:tests,security,use-modern-go
 - [ ] T7 · expose read-only run status, next, events and delegation rationale   R1 · route:delegated/odachi-worker · skills:tests,security
 - [ ] T8 · execute fresh OpenCode actor prompts and observe model identity   R1 · route:delegated/odachi-worker · skills:tests,security,use-modern-go
