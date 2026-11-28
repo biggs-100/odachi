@@ -1,6 +1,6 @@
 # run-coordinator-runtime
 Base: d20b87a842ac41af65bbc0b71419d4f10339df75
-Slice: 3200 - T1-T3 use 1302 authored lines; T4-T6 split durable publication, journal writes and reconstruction into independently reviewed storage steps
+Slice: 4000 - T1-T4 use 2486 authored lines; T5-T6 keep journal writes and reconstruction as independently reviewed storage steps
 
 ## Requirements (verbatim, from the user)
 R1 · ""Abrir 0366""
@@ -52,3 +52,6 @@ L11 · VOS P2 · "Subir max_prompt_kb a 140 - full T4 candidate review"
 L12 · OFICIO · "Raise max_prompt_kb to 140 in a separate configuration commit before reviewing T4" (porque The complete T4 candidate measured 125 KB against the 120 KB limit, and the human chose a larger full-candidate review instead of reorganizing code and tests around prompt overhead)
 L13 · OFICIO · "Refuse empty record publication before staging and pin the symmetry with ReadRecord" (porque The approved T4 review warned that an empty payload could create a permanent no-replace name that ReadRecord would always reject)
 L14 · OFICIO · "Decode records into a fresh destination and refuse JSON null so failed reads never mutate callers" (porque Independent T4 verification found that null was accepted as a zero value and a later type error could partially fill the caller destination)
+L15 · PREGUNTA P3 · "T5 estima unas 860 lineas y T6 otras 400-500; con T1-T4 ya en 2486, Slice 3200 no alcanza. ¿Aceptas Slice: 4000 para mantener T5-T6 en 0366 con review y verificacion independientes, o prefieres mover ese journal a una feature nueva?"
+L16 · VOS P3 · "Aceptar Slice 4000 - T5 and T6 remain independently reviewed and verified in 0366"
+L17 · OFICIO · "Fix the schema-1 run journal wire contract with timeout_ns, a genesis previous hash from the revision-1 snapshot, and fail-closed partial tails" (porque The no-replace journal needs one canonical durable encoding: nanoseconds preserve time.Duration exactly, hashing the authorized genesis snapshot binds every later link to it, and Latest must never present a partial tail as healthy)
