@@ -46,9 +46,9 @@ var verbCatalog = []verb{
 	{
 		name: "delegate",
 		usage: []string{
-			`  odachi delegate <taskdoc> --step T1 [--surface <path>] [--command <cmd>]`,
+			`  odachi delegate <taskdoc> --step T1 --reason <reason> --trigger "<evidence>" --return-bound <tokens> --surface <path> --command "<command>"`,
 		},
-		example: "odachi delegate <taskdoc> --step T1",
+		example: "odachi delegate <taskdoc> --step T1 --reason independent-parallelism --trigger \"two independent units\" --return-bound 2000 --surface internal/app/run --command \"go test ./...\"",
 	},
 	{
 		name: "level",

@@ -147,7 +147,7 @@ const pinnedUsageBlock = `usage:
   odachi ask --change "<words>" --req R1
   odachi plan "<text>" [--req R1] [--route inline | delegated --agent <name> --skill <name>]
   odachi plan --done T2 [--commit abc1234]
-  odachi delegate <taskdoc> --step T1 [--surface <path>] [--command <cmd>]
+  odachi delegate <taskdoc> --step T1 --reason <reason> --trigger "<evidence>" --return-bound <tokens> --surface <path> --command "<command>"
   odachi level [--to <profile>]
   odachi summary
   odachi design <list|comments|open|stop|handoff|sync>
@@ -177,6 +177,74 @@ const pinnedUsageBlock = `usage:
   odachi pack [--agents claude,codex|standard] [--scope project|home] [--dest <folder>] [--dry-run]
   odachi --version
   odachi version`
+
+// delegateFlagText is what the help owes a parent who mistypes a delegate flag:
+// the accepted --reason values, the three required flags, the return bound range
+// and which of the two required flags repeat (0366).
+var delegateFlagText = []string{
+	"--reason",
+	"independent-parallelism",
+	"context-backstop",
+	"--trigger",
+	"--return-bound",
+	"1..8192",
+	"--surface",
+	"--command",
+	"repeatable",
+}
+
+// TestTheUsageDocumentsTheDelegateFlags: `odachi delegate -h` answers with this
+// block, and the FlagSet it discards is the only other place the flags are named.
+// A help without the section sends a parent guessing at the reason values and the
+// return bound the verb refuses outside (0366).
+func TestTheUsageDocumentsTheDelegateFlags(t *testing.T) {
+	var out bytes.Buffer
+	usage(&out)
+
+	section := helpSection(t, out.String(), "delegate flags:")
+	for _, want := range delegateFlagText {
+		if !strings.Contains(section, want) {
+			t.Errorf("the delegate flags section does not name %q:\n%s", want, section)
+		}
+	}
+	// Repeatability belongs to the flag that repeats, not to a neighbour that does
+	// not: a section-wide search would call one line's word proof of another's.
+	for _, name := range []string{"--surface", "--command"} {
+		line := flagLine(t, section, name)
+		if !strings.Contains(line, "repeatable") {
+			t.Errorf("the %s line does not say it repeats:\n%s", name, line)
+		}
+	}
+}
+
+// flagLine is the line of a help section that introduces one flag.
+func flagLine(t *testing.T, section, name string) string {
+	t.Helper()
+
+	for _, line := range strings.Split(section, "\n") {
+		if fields := strings.Fields(line); len(fields) > 0 && fields[0] == name {
+			return line
+		}
+	}
+	t.Fatalf("the section has no %s line:\n%s", name, section)
+	return ""
+}
+
+// helpSection is the body under one named heading, up to the blank line that ends
+// it. A token living in another section is a token this section forgot.
+func helpSection(t *testing.T, help, heading string) string {
+	t.Helper()
+
+	start := strings.Index(help, heading)
+	if start < 0 {
+		t.Fatalf("the help has no %q section:\n%s", heading, help)
+	}
+	rest := help[start:]
+	if end := strings.Index(rest, "\n\n"); end >= 0 {
+		return rest[:end]
+	}
+	return rest
+}
 
 // TestTheVerbCatalogRendersTheSameUsageBlock pins the bytes. Deriving the block
 // from a table is a refactor only while the rendered help stays identical (0360).

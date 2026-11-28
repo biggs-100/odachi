@@ -9,6 +9,7 @@ import (
 
 	delegateapp "github.com/biggs-100/odachi/internal/app/delegate"
 	"github.com/biggs-100/odachi/internal/app/start"
+	rundomain "github.com/biggs-100/odachi/internal/domain/run"
 )
 
 // craftResolver answers the delegation's two questions with the same order every
@@ -18,22 +19,36 @@ type craftResolver struct{ dir string }
 func (r craftResolver) Path(name string) (string, bool) { return craftPath(r.dir, name) }
 func (r craftResolver) Names() []string                 { return craftNames(r.dir) }
 
-// runDelegate composes the prompt a parent hands a delegated worker. The task
-// doc and the step are the input; the skills are the ones the plan recorded, so
-// the parent cannot drop the section by writing a shorter paragraph.
+// delegateReasonHelp names the two reasons a writer delegation accepts. This verb
+// prepares a writer, so the explorer and per-action reasons its sibling roles take
+// can never apply, and a help that offered them would send a parent into a refusal.
+// The text is derived from the domain names so the two cannot drift apart.
+const delegateReasonHelp = "named delegation reason: " +
+	string(rundomain.ReasonIndependentParallelism) + "|" + string(rundomain.ReasonContextBackstop)
+
+// runDelegate composes the prompt a parent hands a delegated worker and the
+// mission the run records. The task doc and the step are the input; the skills
+// are the ones the plan recorded and the reason, trigger and return bound are
+// required, so the parent cannot hand over a mission it did not name.
 func runDelegate(dir string, args []string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("odachi delegate", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 
 	var (
-		step     string
-		surfaces stringList
-		commands stringList
+		step        string
+		surfaces    stringList
+		commands    stringList
+		reason      string
+		trigger     string
+		returnBound int
 	)
 
 	flags.StringVar(&step, "step", "", "T<n> of the delegated step to hand over")
 	flags.Var(&surfaces, "surface", "path the worker may edit (repeatable)")
 	flags.Var(&commands, "command", "verification command the worker runs (repeatable)")
+	flags.StringVar(&reason, "reason", "", delegateReasonHelp)
+	flags.StringVar(&trigger, "trigger", "", "the evidence that launched this delegation")
+	flags.IntVar(&returnBound, "return-bound", 0, "approximate tokens the worker may return (1..8192)")
 
 	// The documented shape starts with the task doc, so a leading argument is
 	// the document and the flags may come after it.
@@ -66,13 +81,16 @@ func runDelegate(dir string, args []string, stdout, stderr io.Writer) int {
 		return start.CodeBlocked
 	}
 
-	result := delegateapp.Run(delegateapp.Options{
-		Dir:      dir,
-		TaskDoc:  taskDoc,
-		Step:     step,
-		Surfaces: surfaces,
-		Commands: commands,
-		Resolver: craftResolver{dir: dir},
+	_, result := delegateapp.PrepareMission(delegateapp.Options{
+		Dir:         dir,
+		TaskDoc:     taskDoc,
+		Step:        step,
+		Surfaces:    surfaces,
+		Commands:    commands,
+		Reason:      rundomain.Reason(reason),
+		Trigger:     trigger,
+		ReturnBound: returnBound,
+		Resolver:    craftResolver{dir: dir},
 	}, disk(dir))
 
 	if result.Code != delegateapp.CodeOK {

@@ -2157,11 +2157,22 @@ flags:
   --json          machine output
 
 delegate:
-  odachi delegate <taskdoc> --step T1 [--surface <path>] [--command <cmd>]
-      prints the prompt a parent hands a delegated worker: the task doc, the
-      step, its requirement, the surfaces, the commands and the skills the plan
-      recorded. The skills section is always present; a step that owes none says
-      so, because an absent section is what the worker refuses.
+  odachi delegate <taskdoc> --step T1 --reason <reason> --trigger <evidence> --return-bound <tokens>
+      --surface <path> --command <command>
+      validates and prints the prompt a parent hands a delegated worker: the task,
+      requirement, role, reason, trigger, surfaces, commands, resolved skills and
+      return bound. The surfaces and the commands are required and come from the
+      invocation; the skills are the ones the plan recorded. An incomplete mission
+      is refused before any prompt is printed.
+
+delegate flags:
+  --reason s        why this step leaves the parent: independent-parallelism | context-backstop
+                    only; a writer hand-off never takes an explorer or per-action reason
+  --trigger s       required: the evidence that launched this delegation
+  --return-bound n  required: approximate tokens the worker may return, 1..8192
+  --surface path    required: exact repository-relative path the worker may edit (repeatable)
+  --command s       required: verification command the worker runs (repeatable) and reports
+                    as <command>: <observed result>
 
 after start:
   odachi ask "<question>"                       record an open question
