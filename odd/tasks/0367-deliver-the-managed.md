@@ -1,5 +1,6 @@
 # deliver-the-managed
 Base: 39cb0fa5424f8afbacaece1d195270332e8cbb4f
+Slice: 1600 - T1 uses 1260 authored lines; T2 model overrides remain within the same reviewed storage boundary
 
 ## Requirements (verbatim, from the user)
 R1 · "Deliver the managed run coordinator runtime: production OpenCode transport, leased workers, immutable review and verification, receipt validation, recovery and Ready, plus opt-in live controls"
@@ -30,3 +31,5 @@ L1 · "Deliver the managed run coordinator runtime: production OpenCode transpor
 L2 · OFICIO · "Move managed runtime steps T10-T16 from 0366 to feature 0367 and close 0366 at the read-only milestone" (porque The human accepted Slice 8600 only to close T9 and explicitly moved the remaining transport, worker, review/verify, recovery and live-control scope to 0367)
 L3 · OFICIO · "Split 0367 T1 into prompt transport and model identity; bind session location at creation and interrupt timed-out actor sessions" (porque Exploration estimated 745 lines, leased worktrees require location at session creation, and timeout cleanup prevents an orphaned paid run)
 L4 · OFICIO · "Return resolved session and observed assistant models from T1, keep optional model override in T2, and bound the encoded prompt body for argv safety" (porque Four-lens review found the observed model was discarded and the declared 1 MiB prompt could not cross OS argv limits; a local OpenCode probe confirmed stdin and @file are not body transports)
+L5 · PREGUNTA P1 · "T1 de 0367 midio 1260 lineas y ya tiene review y verificacion. ¿Aceptas Slice: 1600 para cerrar T1-T2, o prefieres rebaneear T1 antes de commitear y refrescar su evidencia?"
+L6 · VOS P1 · "Aceptar Slice 1600 - close T1-T2 in 0367 and re-slice from T3"
