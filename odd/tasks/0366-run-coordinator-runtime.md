@@ -1,6 +1,6 @@
 # run-coordinator-runtime
 Base: d20b87a842ac41af65bbc0b71419d4f10339df75
-Slice: 5600 - T1-T4 use 2486 authored lines and T5 adds 2622; T6 remains a separately reviewed reconstruction step
+Slice: 6600 - T1-T6 use 5578 authored lines; T7-T8 add genesis replay and read-only CLI as separately reviewed steps
 
 ## Requirements (verbatim, from the user)
 R1 · ""Abrir 0366""
@@ -61,3 +61,5 @@ L19 · OFICIO · "Ignore only validated writer staging leftovers, refuse negativ
 L20 · PREGUNTA P4 · "T5 midio 2622 lineas, no las ~860 estimadas; la feature va en 5073 y T6 sumara ~400-500. ¿Aceptas Slice: 5600 para cerrar T5-T6 en 0366, o prefieres mover T5-T6 a una feature nueva y reiniciar el contador?"
 L21 · VOS P4 · "Aceptar Slice 5600 - close T5-T6 in 0366 as a local gate stopgap; PR delivery remains separately sliced"
 L22 · OFICIO · "Split T6 into structural fail-closed reconstruction with one recover command and genesis event replay; renumber later steps" (porque Exploration estimated 515-545 lines with only about 500 lines of slice headroom, and the approved brief already names odachi run recover as the recovery verb while status is read-only diagnosis)
+L23 · PREGUNTA P5 · "0366 quedo en 5578 lineas y solo quedan 22 bajo Slice 5600. Propongo cerrar 0366 en T6 y abrir 0367 para T7 replay y T8 CLI read-only, reiniciando el contador. ¿Lo hacemos o prefieres subir Slice a 6600 para seguir en 0366?"
+L24 · VOS P5 · "Subir Slice a 6600 - continue T7 replay and T8 read-only CLI in 0366"
