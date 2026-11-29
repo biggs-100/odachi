@@ -2,7 +2,9 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"maps"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -334,7 +336,7 @@ func TestRunRefusesAnUnknownAction(t *testing.T) {
 	if stdout != "" {
 		t.Errorf("stdout = %q, want nothing", stdout)
 	}
-	if !strings.Contains(stderr, "usage: odachi run <status|next|events> --run <id> [--json]") {
+	if !strings.Contains(stderr, "usage: odachi run <status|next|events|dispatch> --run <id> [--json]") {
 		t.Errorf("the refusal does not carry the usage line:\n%s", stderr)
 	}
 }
@@ -470,6 +472,41 @@ func TestRunRefusesFutureCoordinatorCommandsWithoutMutating(t *testing.T) {
 				t.Fatalf("the future action moved the journal:\nbefore %v\nafter  %v", before, after)
 			}
 		})
+	}
+}
+
+func TestRunDispatchRefusesReviewerBeforeStoreOrAuthoritySpend(t *testing.T) {
+	dir := t.TempDir()
+	initRepo(t, dir)
+	root, err := store.Root(dir, gitRepo{})
+	if err != nil {
+		t.Fatalf("store.Root() error = %v", err)
+	}
+	if _, err := os.Stat(root); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("store exists before reviewer refusal: %v", err)
+	}
+	before := tree(t, dir)
+	id := journalRunID(1)
+
+	code, stdout, stderr := runDir(t, dir, []string{
+		"run", "dispatch", "--run", id.String(), "--expected", "2", "--key", "reviewer-1", "--role", "reviewer",
+	}, "")
+	if code != start.CodeBlocked {
+		t.Fatalf("code = %d, want %d; stderr = %s", code, start.CodeBlocked, stderr)
+	}
+	if stdout != "" {
+		t.Fatalf("stdout = %q, want nothing", stdout)
+	}
+	for _, want := range []string{"reviewer", "workers only", runDispatchUsageLine} {
+		if !strings.Contains(stderr, want) {
+			t.Errorf("reviewer refusal does not name %q:\n%s", want, stderr)
+		}
+	}
+	if _, err := os.Stat(root); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("reviewer refusal created the store: %v", err)
+	}
+	if after := tree(t, dir); !maps.Equal(after, before) {
+		t.Fatalf("reviewer refusal spent store, lease, grant or session resources:\nbefore %v\nafter  %v", before, after)
 	}
 }
 

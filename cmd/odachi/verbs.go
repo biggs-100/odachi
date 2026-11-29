@@ -53,7 +53,7 @@ var verbCatalog = []verb{
 	{
 		name: "run",
 		usage: []string{
-			`  odachi run <status|next|events> --run <id> [--json]`,
+			`  odachi run <status|next|events|dispatch> --run <id> [--json]`,
 		},
 		example: "odachi run status --run <id>",
 	},

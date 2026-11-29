@@ -23,10 +23,10 @@ import (
 	"github.com/biggs-100/odachi/internal/domain/store"
 )
 
-// runUsageLine is the one shape `odachi run` accepts. It is printed whenever the
-// action, the flags or the identity are wrong, so a human reads the same line
-// from every refusal (0366).
-const runUsageLine = "usage: odachi run <status|next|events> --run <id> [--json]"
+// runUsageLine names every top-level `odachi run` action. It is printed whenever
+// the action, flags or identity are wrong; dispatch's detailed usage line names
+// the additional flags its fresh attempt requires.
+const runUsageLine = "usage: odachi run <status|next|events|dispatch> --run <id> [--json]"
 const runDispatchUsageLine = "usage: odachi run dispatch --run <id> --expected <n> --key <key> --role worker [--model <id>] [--json]"
 
 const (
@@ -185,7 +185,7 @@ func (handle runFreshHandle) Execute(ctx context.Context, request delegate.Worke
 	result, err := handle.worker.Execute(ctx, opencode.WorkerExecutionRequest{Prompt: request.Prompt})
 	if errors.Is(err, opencode.ErrExit) && !errors.Is(err, opencode.ErrTimeout) && !errors.Is(err, opencode.ErrCanceled) {
 		if exit, ok := errors.AsType[*opencode.ExitError](err); ok {
-			return delegate.HandleResult{ExitCode: exit.Code}, nil
+			return delegate.HandleResult{ExitCode: exit.Code}, err
 		}
 	}
 	if err != nil {

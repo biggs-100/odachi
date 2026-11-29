@@ -160,6 +160,10 @@ func Dispatch(ctx context.Context, opts DispatchOptions, deps DispatchDeps) Disp
 		return blockedDispatch(fmt.Errorf("%w: %s from %s", run.ErrIllegalTransition, run.CommandDispatch, current.State),
 			fmt.Sprintf("cannot dispatch a %s run", current.State))
 	}
+	if current.Routing.PendingDecision {
+		return blockedDispatch(fmt.Errorf("%w: %s", run.ErrPendingDecision, current.Routing.Route.Trigger),
+			"cannot dispatch: a pending human decision blocks implementation")
+	}
 	if opts.Role != run.RoleWorker || current.Routing.Route.Mission == nil || current.Routing.Route.Mission.Role != run.RoleWorker {
 		return blockedDispatch(fmt.Errorf("%w: T1 dispatches workers only", ErrInvalidDispatch), "managed dispatch requires a recorded worker mission")
 	}

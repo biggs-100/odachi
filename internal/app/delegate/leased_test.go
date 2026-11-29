@@ -125,6 +125,10 @@ func (fake *fakeWorktrees) Changes(_ context.Context, _, baseTree string) ([]dom
 }
 
 func newLeasedFixture(t *testing.T) leasedFixture {
+	return newLeasedFixtureWithPendingDecision(t, false)
+}
+
+func newLeasedFixtureWithPendingDecision(t *testing.T, pendingDecision bool) leasedFixture {
 	t.Helper()
 	dir := t.TempDir()
 	storeRoot := filepath.Join(dir, "store")
@@ -142,9 +146,13 @@ func newLeasedFixture(t *testing.T) leasedFixture {
 		Role: run.RoleWorker, Surfaces: []string{leasedSurface}, Commands: []string{leasedCommand},
 		Skills: []string{".agents/skills/tests/SKILL.md"}, ReturnBound: 2000,
 	}
+	phase := run.PhaseImplement
+	if pendingDecision {
+		phase = run.PhaseAuthorize
+	}
 	routing := run.Routing{
-		Phase: run.PhaseImplement, Evidence: run.Evidence{Calls: 2, Lookups: 3, Output: 4000, Context: 12000},
-		Resumable: true, Risks: []run.Risk{run.RiskConcurrency},
+		Phase: phase, Evidence: run.Evidence{Calls: 2, Lookups: 3, Output: 4000, Context: 12000},
+		Resumable: true, Risks: []run.Risk{run.RiskConcurrency}, PendingDecision: pendingDecision,
 		Route: run.Route{Kind: run.RouteDelegated, Reason: run.ReasonIndependentParallelism, Trigger: "two disjoint surfaces", Mission: &mission},
 	}
 	var runID run.RunID
@@ -325,6 +333,26 @@ func TestLeasedDispatchRefusesStaleCASBeforeLeaseOrAuthority(t *testing.T) {
 	assertNoLeasedSpend(t, fixture)
 }
 
+func TestLeasedDispatchRefusesPendingRoutingDecisionBeforeSpending(t *testing.T) {
+	fixture := newLeasedFixtureWithPendingDecision(t, true)
+
+	result := delegate.Dispatch(t.Context(), fixture.opts, fixture.deps)
+	if result.Code != delegate.CodeBlocked || !errors.Is(result.Err, run.ErrPendingDecision) {
+		t.Fatalf("Dispatch() = %+v, want a pending-decision refusal", result)
+	}
+	assertNoLeasedSpend(t, fixture)
+	if !strings.Contains(strings.ToLower(result.Message), "pending human decision") {
+		t.Fatalf("Dispatch() message = %q, want the pending routing decision", result.Message)
+	}
+	latest, err := runstore.Latest(fixture.runsRoot, fixture.opts.RunID)
+	if err != nil {
+		t.Fatalf("Latest() error = %v", err)
+	}
+	if latest.State != run.StatePlanned || latest.Revision != fixture.planned.Revision || len(latest.Attempts) != 0 {
+		t.Fatalf("pending-decision refusal moved the run: %+v", latest)
+	}
+}
+
 func TestLeasedDispatchRefusesChangedTaskBytesBeforeSpending(t *testing.T) {
 	fixture := newLeasedFixture(t)
 	for path, data := range fixture.files {
@@ -363,6 +391,24 @@ func TestLeasedDispatchNonZeroExitSettlesFailed(t *testing.T) {
 	assertFailedAttempt(t, fixture, result)
 }
 
+func TestLeasedDispatchJoinedActorFailureKeepsEveryCauseInResult(t *testing.T) {
+	fixture := newLeasedFixture(t)
+	actorErr := errors.New("actor exited with code 9")
+	interruptErr := errors.New("actor interrupt failed")
+	fixture.deps.Runtime = failingRuntime{handle: &fakeFreshHandle{err: errors.Join(actorErr, interruptErr)}}
+
+	result := delegate.Dispatch(t.Context(), fixture.opts, fixture.deps)
+	if result.Code != delegate.CodeBlocked || !errors.Is(result.Err, actorErr) || !errors.Is(result.Err, interruptErr) {
+		t.Fatalf("Dispatch() error = %v, want both actor and interrupt failures", result.Err)
+	}
+	for _, want := range []string{actorErr.Error(), interruptErr.Error()} {
+		if !strings.Contains(result.Message, want) {
+			t.Errorf("Dispatch() message = %q, want %q", result.Message, want)
+		}
+	}
+	assertFailedAttempt(t, fixture, result)
+}
+
 func TestLeasedDispatchTimeoutAndCancellationSettleFailed(t *testing.T) {
 	for _, testCase := range []struct {
 		name string
@@ -397,8 +443,9 @@ func TestLeasedDispatchSurfaceViolationSettlesFailed(t *testing.T) {
 
 func assertNoLeasedSpend(t *testing.T, fixture leasedFixture) {
 	t.Helper()
-	if len(fixture.leases.requests) != 0 || len(fixture.grants.bindings) != 0 || len(fixture.runtime.sessions) != 0 {
-		t.Fatalf("refusal spent resources: leases %d grants %d sessions %d", len(fixture.leases.requests), len(fixture.grants.bindings), len(fixture.runtime.sessions))
+	if len(fixture.leases.requests) != 0 || fixture.grants.issued.ID != (domaingrant.ID{}) || len(fixture.grants.bindings) != 0 || fixture.grants.failCalls != 0 || len(fixture.runtime.sessions) != 0 {
+		t.Fatalf("refusal spent resources: leases %d issued grant %s grant bindings %d grant failures %d sessions %d",
+			len(fixture.leases.requests), fixture.grants.issued.ID, len(fixture.grants.bindings), fixture.grants.failCalls, len(fixture.runtime.sessions))
 	}
 }
 

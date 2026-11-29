@@ -1,11 +1,15 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"maps"
 	"strings"
 	"testing"
 
+	"github.com/biggs-100/odachi/internal/adapters/opencode"
+	"github.com/biggs-100/odachi/internal/app/delegate"
 	"github.com/biggs-100/odachi/internal/app/runstore"
 	"github.com/biggs-100/odachi/internal/app/start"
 	domaingrant "github.com/biggs-100/odachi/internal/domain/grant"
@@ -59,6 +63,48 @@ func TestRunDispatchReplaysWithoutCreatingAnotherAttempt(t *testing.T) {
 	}
 	if after := tree(t, runsRoot); !maps.Equal(after, before) {
 		t.Fatalf("replayed dispatch moved the journal:\nbefore %v\nafter  %v", before, after)
+	}
+}
+
+type dispatchFailureRunner struct {
+	calls        int
+	interruptErr error
+}
+
+func (runner *dispatchFailureRunner) Run(context.Context, opencode.Request) ([]byte, error) {
+	runner.calls++
+	switch runner.calls {
+	case 1:
+		return []byte(`{"data":{"id":"ses_dispatch_failure","model":{"providerID":"anthropic","id":"claude-sonnet-4"}}}`), nil
+	case 2:
+		return nil, &opencode.ExitError{Code: 9, Stderr: "actor failed"}
+	case 3:
+		return nil, runner.interruptErr
+	default:
+		return nil, errors.New("unexpected runtime request")
+	}
+}
+
+func TestRunFreshHandlePreservesJoinedExitAndInterruptErrors(t *testing.T) {
+	interruptErr := errors.New("actor interrupt failed")
+	runner := &dispatchFailureRunner{interruptErr: interruptErr}
+	worker, err := opencode.New(runner).StartFresh(t.Context(), opencode.WorkerRequest{Dir: t.TempDir()})
+	if err != nil {
+		t.Fatalf("StartFresh() error = %v", err)
+	}
+
+	result, err := (runFreshHandle{worker: worker}).Execute(t.Context(), delegate.WorkerExecutionRequest{Prompt: "dispatch once"})
+	if result.ExitCode != 9 {
+		t.Fatalf("Execute() exit = %d, want 9", result.ExitCode)
+	}
+	if !errors.Is(err, opencode.ErrExit) || !errors.Is(err, interruptErr) {
+		t.Fatalf("Execute() error = %v, want both exit and interrupt failures", err)
+	}
+	if _, ok := errors.AsType[*opencode.ExitError](err); !ok {
+		t.Fatalf("Execute() error = %v, want the typed exit failure", err)
+	}
+	if runner.calls != 3 {
+		t.Fatalf("runtime calls = %d, want session creation, prompt and interrupt", runner.calls)
 	}
 }
 

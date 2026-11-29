@@ -31,3 +31,10 @@ L13 · OFICIO · "T1 excludes run creation, output-tree capture, success settlem
 L14 · PREGUNTA P2 · "0371 T1 measures a 208 KiB review prompt and leased.go alone would measure about 146 KiB with the accumulated brief. Raise max_prompt_kb from 140 to 240 to review T1 whole, or keep 140 and split the work into smaller reviewed slices?"
 L15 · VOS P2 · "Subir a 240 (Recommended)"
 L16 · OFICIO · "Raise odd/review.toml max_prompt_kb from 140 to 240 for 0371 T1" (porque The human accepted the measured 208 KiB candidate and the 146 KiB coordinator-only prompt so T1 can be reviewed whole instead of fragmented)
+L17 · OFICIO · "Apply one bounded T1 correction for pending-decision preflight, actor interruption error preservation, run usage text and worker-only dispatch coverage" (porque The approved 4-lens review named two causal warnings that can spend or strand authority and two CLI/test gaps in the same T1 contract)
+L18 · COMMIT · "T1 work-unit commit 291510d contains managed dispatch, fresh actor handles, CLI wiring, tests and the accepted review limit; T1 remains unchecked pending correction and feature-level verification"
+L19 · PRUEBA · "Review tree 942bc0c9da9c3b856d72d67d5aa90eec3e69fad3 was approved by risk, readability, reliability and resilience; its two causal warnings and two CLI/test suggestions are the bounded correction scope"
+L20 · PRUEBA · "Independent verification of tree 942bc0c9da9c3b856d72d67d5aa90eec3e69fad3 was refuted only because T2 output-tree capture is absent; odachi verify is feature-level, so final verification remains owed after T2"
+L21 · PREGUNTA P3 · "The T1 correction needs cmd/odachi/usage_test.go to update the exact synopsis expectation that still omits dispatch. Authorize this one additional edit surface?"
+L22 · VOS P3 · "Autorizar usage_test.go (Recommended)"
+L23 · PRUEBA · "The correction regressions and the full cmd/odachi package passed independently; the writer's exact combined multi-package go test stalled before launching cmd/odachi, so the parent reruns the packages separately and preserves that environmental limitation"
