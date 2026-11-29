@@ -1,84 +1,82 @@
 # Next session
 
-Session closed on 2026-11-28 after 0366 T3. Feature 0365 is closed locally at the
-pure run-domain contract. Feature 0366 is open on
-`feat/0366-run-coordinator-runtime` with T1-T3 complete. Nothing in this handover
-authorizes push, pull request, merge, tag, release or install.
+Session closed on 2026-11-29 after 0370 T1. Feature 0370 is closed locally at the
+authoritative lease-recovery milestone. Feature 0371 is open on
+`feat/0371-deliver-managed-leased` with no implementation yet. Nothing in this
+handover authorizes push, pull request, merge, tag, release or install.
 
 ## Current locations
 
 - Authoritative checkout: `C:\Users\USER\Desktop\dev-biggz\odachi`.
-- Branch: `feat/0366-run-coordinator-runtime`.
-- 0365 code commit: `ccab57b`; reviewed/verified tree
-  `1d7c846489e3a148a51d2f7e44086c8b73ff3380`.
-- 0365 close / 0366 open commit: `d2df8ba`; final split review and verification
-  used tree `bce0bc48c1cead61df5fb52d4eb86c7997df4d11`.
-- 0366 T1 commit: `4d43789`; task record `f6dd98c`; tree
-  `717debad517e95c940a0369c6f32eef5f46ccbac`.
-- 0366 T2 commit: `9da98c5`; task record `bc7ac69`; tree
-  `0ecd82f0bd9ca451efa68c735b1ec928de282df6`.
-- 0366 T3 commit: `6b23934`; task record `3cd225b`; reviewed/verified tree
-  `5ef67db0b440b8bb908480dabd88d619e17dc62b`.
-- Current proof: `proof/0366-run-coordinator-runtime.txt`.
-- Latest published release remains `v0.65.0`; no tag, release or install changed.
+- Branch: `feat/0371-deliver-managed-leased`.
+- 0370 T1 commit: `5e4594b`; reviewed/verified tree
+  `b786ecd2d88d8b6ec7012cb6e3e15ba69c18fd3a`.
+- 0370 close record: `1986627`.
+- Current proof: `proof/0370-deliver-recoverable-leased.txt`, tree `b786ecd`.
+- 0371 base: `5e4594b`.
+- 0371 task document: `odd/tasks/0371-deliver-managed-leased.md`.
+- Latest published release remains unchanged; no tag, release or install changed.
 
 ## What is closed
 
-### 0365 · run-coordinator
+### 0368 · durable detached leases
 
-- Pure Run/Step/Attempt domain with authorization, ODD routing facts, CAS commands,
-  candidate provenance, role-derived missions, correction bounds, inline completion
-  and no delivery authority.
-- ADR 0057 supersedes the no-orchestrator part of ADR 0007/0032 while keeping PDD.
-- T1 reached 4226 authored lines after three authorized corrections; the human moved
-  the remaining runtime scope to 0366 and accepted `Slice: 5000` for 0365.
+- Derived lease identity binds run and attempt; detached worktrees and strict
+  no-replace lease records are created without touching the real index.
 
-### 0366 T1-T3 · run-coordinator-runtime
+### 0369 · code-enforced surfaces
 
-- T1 closes pending-decision, pending `StartedAt` and dropped-`Reason` domain gaps.
-- T2 exports `run.Route.Validate` and adds strict `delegate.PrepareMission` with
-  owned mission data; only exact `odachi-worker` agents are accepted.
-- T3 makes `--reason`, `--trigger`, `--return-bound`, `--surface` and `--command`
-  mandatory, exposes reachable help, and aligns AGENTS.md, embedded rules, usage,
-  verb examples and byte/hash pins.
-- 0366 currently carries `Slice: 1400`; T1+T2 used 997 authored lines and T3 adds
-  about 305.
+- Exact and descendant mission surfaces are byte/case-sensitive; raw no-rename
+  diffs, untracked entries and non-regular modes fail closed.
+
+### 0370 · authoritative lease recovery
+
+- Run-journal settlement is the only stale proof; pending, missing, unknown or
+  unreadable evidence preserves the lease. No TTL or age-based deletion exists.
+- A strict schema-1 `.recovered` tombstone is published no-replace before cleanup,
+  blocks identity reuse and permits crash resumption.
+- Worktree and git-registry pruning happen before original-record unlink; vanished
+  records are success without skipping worktree cleanup, and changed records are
+  preserved.
+- Unrecorded worktrees and malformed, foreign or non-regular entries are reported
+  and preserved.
+- `fsx.RemoveRecord` uses no-follow regular-file checks and distinguishes a
+  post-unlink directory-sync failure.
 
 ## Decisions taken
 
-- Every implementation attempt, correction, review unit and verifier run uses a
-  fresh subagent session. Reuse was explicitly rejected by the human.
-- DeepSeek V4.1 Flash is the worker/reviewer/verifier model.
-- Managed model policy follows gentle-ai: `--model` is optional, OpenCode resolves
-  its default, observed identity is recorded, mismatch is non-blocking, and variant
-  is effort metadata.
-- The coordinator is a thin local sidecar, not a daemon or autonomous planner.
-- No release should be cut before the coordinator can manage review/verify and
-  recovery end to end; T1-T3 alone do not fix the throughput bottleneck.
+- The human chose a fresh feature boundary instead of raising 0370 to 4000 lines.
+- 0370 accepted `Slice: 3000`; T1 measured 2698 authored lines.
+- 0371 receives managed dispatch and output-tree capture.
+- Every implementation, correction, review and verification actor uses a fresh
+  session. No worker receives an implicit isolated worktree.
+- No lease or dispatch action grants delivery authority.
 
 ## Next actions
 
-1. Re-slice 0366 T4 before implementation: T4 should add durable no-replace
-   publication primitives; T5 should add the run snapshot/event journal with CAS,
-   idempotency and fail-closed reconstruction. This avoids another oversized slice.
-2. Then implement read-only `odachi run status|next|events` before model spend.
-3. Continue with production OpenCode transport, leased workers, immutable
-   review/verify, receipt journal checks, managed review/verify wiring, ODD
-   recovery/Ready and opt-in live controls.
-4. The first operational bottleneck benefit is expected at status/next; the core
-   ceremony reduction is expected at managed review/verify plus recovery.
+1. Ask the 0371 slice question again before writing code: estimate ~2000 authored
+   lines for dispatch plus output capture; proposed `Slice: 2200`. The question was
+   deferred when the human closed the session and must not be treated as accepted.
+2. Implement 0371 T1: resolve idempotency before worktree creation, issue one fresh
+   grant and session per attempt, and fail the attempt on non-zero exit or candidate
+   mismatch.
+3. Implement 0371 T2: capture the worker output tree before cleanup and close the
+   lease without granting delivery authority.
+4. Keep review candidates small enough for the 140 KB reviewer prompt budget; run
+   `golangci-lint` on every partial candidate because unused test helpers can block
+   an otherwise approved review.
 
 ## Verification and limits
 
-- T1-T3 each have approved review, independent verification and green
-  `odachi check --run "go test ./..."` proof.
-- T3 verification used a fresh `go test -count=1 ./...` run with exit 0. One earlier
-  concurrent run failed without a retained package name and did not reproduce; it
-  is disclosed in the verification record as unattributed machine-load noise.
+- 0370 T1 has approved review, independent verification and green
+  `odachi check --run "go test ./..." --timeout 1800` proof.
+- Focused fsx, app/lease and domain/lease tests, vet, gofmt and golangci-lint passed.
+- The concurrency test uses deterministic no-replace loss plus a real publish; no
+  `-race` run was performed. Recover-level non-regular record coverage is by code
+  reading rather than a dedicated test.
+- 0371 has no source implementation, no slice acceptance and no proof yet.
 - No live model call, push, PR, merge, tag, release or install was performed.
-- The event store, production transport, managed review/verify and live E2E are not
-  implemented yet.
 
 The tool counts this line for the tree it describes, copied from `odachi summary`:
 
-total: 364 features · 912 steps done of 944 · 0 open questions
+total: 369 features · 927 steps done of 958 · 0 open questions
