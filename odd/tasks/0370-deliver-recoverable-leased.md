@@ -1,5 +1,6 @@
 # deliver-recoverable-leased
 Base: 9409365aa630abf7fb6990d5175e4a17a42aef13
+Slice: 2400 - three independently reviewed steps cover lease recovery, managed dispatch and output-tree capture
 
 ## Requirements (verbatim, from the user)
 R1 · "Deliver recoverable leased worker execution: stale and orphan lease recovery, managed dispatch with fresh grants and sessions, output-tree capture and safe cleanup"
@@ -17,3 +18,5 @@ R1 · "Deliver recoverable leased worker execution: stale and orphan lease recov
 
 ## History
 L1 · "Deliver recoverable leased worker execution: stale and orphan lease recovery, managed dispatch with fresh grants and sessions, output-tree capture and safe cleanup"
+L2 · PREGUNTA P1 · "0370 estima ~2200 lineas en tres pasos: recovery de leases, dispatch gestionado y captura de output. ¿Aceptas Slice: 2400 para cubrir pruebas reales y evitar otro ajuste a mitad de feature?"
+L3 · VOS P1 · "Aceptar Slice 2400 - three independently reviewed recoverable leased-worker steps"
