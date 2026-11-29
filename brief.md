@@ -1721,3 +1721,29 @@
 - There is no sensitive data in the first version.
 - First usable version: this week.
 - Wants to learn: how to automate managed review, verification and recovery without weakening authority.
+
+## 0368 · deliver-leased-managed
+
+## What must exist
+- Deliver leased managed worker dispatch with code-enforced edit surfaces, fresh grants and sessions, bounded failure, output-tree capture and recoverable cleanup
+
+## Done when
+- each managed worker runs in a detached leased worktree at the authorized base with a durable no-replace lease record binding run, attempt, owner, base tree and surfaces
+- edits outside mission surfaces are refused before and after execution, including untracked files, deletions, renames and non-regular entries
+- stale and orphan leases are recovered without removing live work, and cleanup failure is reported rather than sealed
+- managed dispatch uses one fresh grant and session per attempt, resolves idempotency before worktree creation, and fails the attempt on non-zero exit or candidate mismatch
+- the worker output tree is captured before cleanup and no lease or dispatch action grants delivery authority
+- go test ./... and odachi check --run are green
+
+## Not included (first version)
+- managed review and verification candidates
+- recovery and Ready orchestration
+- remote execution or multi-user leases
+- commit, push, pull request, merge, tag, release or install actions
+- live model calls in ordinary CI
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
+- Wants to learn: how to enforce filesystem surfaces and recover leases without weakening worker authority.

@@ -17,14 +17,12 @@ R1 · "Deliver the managed run coordinator runtime: production OpenCode transpor
 ## Steps
 - [x] T1 · submit fresh actor prompts, wait and extract answers with observed model   R1 · route:delegated/odachi-worker · skills:tests,security,use-modern-go · tree:c797666a4c3175fe386eabfcd0bd311334981ce5
 - [x] T2 · resolve optional session model overrides and defaults   R1 · route:delegated/odachi-worker · skills:tests,security,use-modern-go · tree:7da39826377ae3efa786770d820bc83218ec2615
-- [ ] T3 · enforce leased worktrees and edit surfaces   R1 · route:delegated/odachi-worker · skills:tests,security,slices
-- [ ] T4 · dispatch managed workers with fresh grants and failure handling   R1 · route:delegated/odachi-worker · skills:tests,security,slices
-- [ ] T5 · freeze immutable review and verification candidates   R1 · route:delegated/odachi-worker · skills:tests,security,rdd-defect-workflow
-- [ ] T6 · validate sealed receipts against the durable grant journal   R1 · route:delegated/odachi-worker · skills:tests,security,rdd-defect-workflow
-- [ ] T7 · wire managed review and verification to the production runtime   R1 · route:delegated/odachi-worker · skills:tests,security,rdd-defect-workflow
-- [ ] T8 · coordinate bounded correction and cancel   R1 · route:delegated/odachi-worker · skills:tests,security,slices
-- [ ] T9 · implement recover and Ready without delivery authority   R1 · route:delegated/odachi-worker · skills:tests,security,slices
-- [ ] T10 · prove opt-in live OpenCode controls   R1 · route:delegated/odachi-worker · skills:tests,security,ship
+- [ ] T3 · freeze immutable review and verification candidates   R1 · route:delegated/odachi-worker · skills:tests,security,rdd-defect-workflow
+- [ ] T4 · validate sealed receipts against the durable grant journal   R1 · route:delegated/odachi-worker · skills:tests,security,rdd-defect-workflow
+- [ ] T5 · wire managed review and verification to the production runtime   R1 · route:delegated/odachi-worker · skills:tests,security,rdd-defect-workflow
+- [ ] T6 · coordinate bounded correction and cancel   R1 · route:delegated/odachi-worker · skills:tests,security,slices
+- [ ] T7 · implement recover and Ready without delivery authority   R1 · route:delegated/odachi-worker · skills:tests,security,slices
+- [ ] T8 · prove opt-in live OpenCode controls   R1 · route:delegated/odachi-worker · skills:tests,ship,security
 
 ## History
 L1 · "Deliver the managed run coordinator runtime: production OpenCode transport, leased workers, immutable review and verification, receipt validation, recovery and Ready, plus opt-in live controls"
@@ -33,3 +31,6 @@ L3 · OFICIO · "Split 0367 T1 into prompt transport and model identity; bind se
 L4 · OFICIO · "Return resolved session and observed assistant models from T1, keep optional model override in T2, and bound the encoded prompt body for argv safety" (porque Four-lens review found the observed model was discarded and the declared 1 MiB prompt could not cross OS argv limits; a local OpenCode probe confirmed stdin and @file are not body transports)
 L5 · PREGUNTA P1 · "T1 de 0367 midio 1260 lineas y ya tiene review y verificacion. ¿Aceptas Slice: 1600 para cerrar T1-T2, o prefieres rebaneear T1 antes de commitear y refrescar su evidencia?"
 L6 · VOS P1 · "Aceptar Slice 1600 - close T1-T2 in 0367 and re-slice from T3"
+L7 · PREGUNTA P2 · "0367 esta en 1545/1600 y T3-T4 suman ~800-1000 lineas. ¿Abrimos 0368 para leases y dispatch, dejando 0367 con review/verify/recovery, o subimos 0367 a Slice: 3000?"
+L8 · VOS P2 · "Abrir feature 0368 para leases y dispatch; 0367 conserva review/verify/recovery"
+L9 · OFICIO · "Move lease and worker-dispatch scope from 0367 to 0368; 0367 keeps immutable review/verify, receipts, recovery and live controls" (porque 0367 measured 1545 of 1600 lines while leases plus dispatch require roughly 800-1000, so a fresh feature is the clean review boundary)
