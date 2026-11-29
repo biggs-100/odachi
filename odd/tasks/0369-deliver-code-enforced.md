@@ -1,5 +1,6 @@
 # deliver-code-enforced
 Base: 51ef24548c546c7fffa8e2a0f31c46cd09ac22a5
+Slice: 1400 - four independently reviewed steps cover surfaces, recovery, dispatch and output capture
 
 ## Requirements (verbatim, from the user)
 R1 · "Deliver code-enforced leased worker execution: surface enforcement, stale and orphan recovery, managed dispatch with fresh grants and sessions, output-tree capture and safe cleanup"
@@ -19,3 +20,5 @@ R1 · "Deliver code-enforced leased worker execution: surface enforcement, stale
 
 ## History
 L1 · "Deliver code-enforced leased worker execution: surface enforcement, stale and orphan recovery, managed dispatch with fresh grants and sessions, output-tree capture and safe cleanup"
+L2 · PREGUNTA P1 · "0369 estima ~1200 lineas en cuatro pasos: superficies, recovery, dispatch y captura de output. ¿Aceptas Slice: 1400 para evitar ajustes a mitad de feature?"
+L3 · VOS P1 · "Aceptar Slice 1400 - four independently reviewed enforced-worker steps"
