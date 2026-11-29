@@ -12,7 +12,7 @@ R1 · "Deliver recoverable leased worker execution: stale and orphan lease recov
 - go test ./... and odachi check --run are green
 
 ## Steps
-- [ ] T1 · recover stale and orphan leases and clean up safely   R1 · route:delegated/odachi-worker · skills:tests,security,use-modern-go
+- [ ] T1 · recover stale and orphan leases and clean up safely   R1 · route:delegated/odachi-worker · skills:tests,security,data,use-modern-go
 - [ ] T2 · dispatch managed workers with fresh grants and failure handling   R1 · route:delegated/odachi-worker · skills:tests,security,slices,use-modern-go
 - [ ] T3 · capture worker output trees and close leases without delivery authority   R1 · route:delegated/odachi-worker · skills:tests,security,slices,use-modern-go
 
