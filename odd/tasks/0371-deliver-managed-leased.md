@@ -38,3 +38,6 @@ L20 · PRUEBA · "Independent verification of tree 942bc0c9da9c3b856d72d67d5aa90
 L21 · PREGUNTA P3 · "The T1 correction needs cmd/odachi/usage_test.go to update the exact synopsis expectation that still omits dispatch. Authorize this one additional edit surface?"
 L22 · VOS P3 · "Autorizar usage_test.go (Recommended)"
 L23 · PRUEBA · "The correction regressions and the full cmd/odachi package passed independently; the writer's exact combined multi-package go test stalled before launching cmd/odachi, so the parent reruns the packages separately and preserves that environmental limitation"
+L24 · COMMIT · "T1 bounded correction 26b8d05 refuses pending routing decisions before authority spend, preserves joined actor-exit and interrupt failures, and pins dispatch usage plus worker-only refusal coverage"
+L25 · PRUEBA · "Correction tree f7995288d2e67c8d6318c86c7045d9beec0a36f2 was approved with no findings; library packages and focused CLI regressions passed separately, while the writer's combined multi-package command stalled before launching cmd/odachi"
+L26 · PENDIENTE · "T1 remains unchecked until T2 output-tree capture exists and feature-level independent verification can cover the complete 0371 requirement"
