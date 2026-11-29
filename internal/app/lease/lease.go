@@ -40,6 +40,10 @@ const (
 	dirMode fs.FileMode = 0o700
 	// nameSuffix is the one extension a record name carries.
 	nameSuffix = ".json"
+	// tombstoneSuffix names the durable tombstone a recovery publishes over a
+	// settled lease: it preserves cleanup authority across a crash and keeps
+	// Create from reusing the identity.
+	tombstoneSuffix = ".recovered"
 )
 
 // The application names the states the domain cannot, because it owns no disk or
@@ -71,11 +75,12 @@ type Git interface {
 	RemoveWorktree(root, path string) error
 }
 
-// Files is the durable edge: ensuring the store directories exist and publishing
-// a record that is never replaced.
+// Files is the durable edge: ensuring the store directories exist, publishing
+// a record that is never replaced, and removing one settled record.
 type Files interface {
 	EnsureDir(path string, perm fs.FileMode) error
 	Publish(path string, data []byte, perm fs.FileMode) error
+	RemoveRecord(path string) error
 }
 
 // Disk is the production Files over the fsx edge.
@@ -88,6 +93,9 @@ func (Disk) EnsureDir(path string, perm fs.FileMode) error { return fsx.EnsureDi
 func (Disk) Publish(path string, data []byte, perm fs.FileMode) error {
 	return fsx.PublishRecord(path, data, perm)
 }
+
+// RemoveRecord unlinks one settled record and syncs its parent directory.
+func (Disk) RemoveRecord(path string) error { return fsx.RemoveRecord(path) }
 
 // Deps are the three edges a lease crosses: git, the filesystem and the clock.
 // The clock is a port so a test can pin the record's canonical instant.
@@ -162,11 +170,21 @@ func Create(request Request, deps Deps) (Lease, error) {
 	if err != nil {
 		return Lease{}, err
 	}
+	tombstonePath, err := TombstonePath(storeRoot, draft.ID())
+	if err != nil {
+		return Lease{}, err
+	}
 
 	if err := refuseHeld("worktree", worktree); err != nil {
 		return Lease{}, err
 	}
 	if err := refuseHeld("record", recordPath); err != nil {
+		return Lease{}, err
+	}
+	// A tombstone owns the identity even after the old record is gone. Refusing
+	// it here keeps a new worktree and record out of a cleanup that may still be
+	// finishing, and stops the identity from being reused.
+	if err := refuseHeld("tombstone", tombstonePath); err != nil {
 		return Lease{}, err
 	}
 
@@ -264,6 +282,16 @@ func RecordPath(storeRoot string, id domainlease.ID) (string, error) {
 		return "", fmt.Errorf("lease: %w", err)
 	}
 	return storeEntry(storeRoot, store.Leases, id.String()+nameSuffix)
+}
+
+// TombstonePath names the durable tombstone one recovery publishes over a lease
+// identity. The name is deterministic so Create can refuse it before creating
+// anything.
+func TombstonePath(storeRoot string, id domainlease.ID) (string, error) {
+	if err := id.Validate(); err != nil {
+		return "", fmt.Errorf("lease: %w", err)
+	}
+	return storeEntry(storeRoot, store.Leases, id.String()+tombstoneSuffix)
 }
 
 // storeEntry joins one validated name under one store entry, refusing a missing

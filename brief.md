@@ -1799,3 +1799,29 @@
 - There is no sensitive data in the first version.
 - First usable version: this week.
 - Wants to learn: how to recover stale leases and dispatch bounded workers without granting delivery authority.
+
+## 0371 · deliver-managed-leased
+
+## What must exist
+- Deliver managed leased worker dispatch and output-tree capture with fresh grants and sessions, idempotency, bounded failure and safe cleanup
+
+## Done when
+- managed dispatch resolves idempotency before worktree creation, uses one fresh grant and session per attempt, and fails on non-zero exit or candidate mismatch
+- the worker output tree is captured before cleanup and no lease or dispatch action grants delivery authority
+- go test ./... and odachi check --run are green
+
+## Not included (first version)
+- lease record creation and detached worktree primitives already delivered by 0368
+- mission surface enforcement already delivered by 0369
+- authoritative stale and orphan lease recovery already delivered by 0370
+- managed review and verification candidates
+- run recover and Ready orchestration
+- remote execution or multi-user leases
+- commit, push, pull request, merge, tag, release or install actions
+- live model calls in ordinary CI
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
+- Wants to learn: how to dispatch bounded workers with fresh authority and capture output trees without granting delivery authority.

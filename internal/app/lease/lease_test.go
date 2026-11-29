@@ -95,6 +95,8 @@ func (files *recordingFiles) Publish(path string, data []byte, perm fs.FileMode)
 	return fsx.PublishRecord(path, data, perm)
 }
 
+func (files *recordingFiles) RemoveRecord(path string) error { return fsx.RemoveRecord(path) }
+
 // fakeGit records every edge it is asked to cross, so a refusal that must not
 // reach git is provable.
 type fakeGit struct {
@@ -364,6 +366,52 @@ func TestCreateRefusesAPathOrRecordThatIsAlreadyHeld(t *testing.T) {
 			t.Fatalf("worktree count = %d, want only the main one", count)
 		}
 	})
+}
+
+// TestCreateRefusesWhileATombstoneExists: a tombstone owns the identity even
+// after the old record is gone, so Create creates neither a worktree nor a
+// record under it and never reuses the identity.
+func TestCreateRefusesWhileATombstoneExists(t *testing.T) {
+	repo, base := newRepo(t)
+	runID, attempt := identity(1)
+	id, err := domainlease.NewID(runID, attempt)
+	if err != nil {
+		t.Fatalf("NewID() error = %v", err)
+	}
+	storeRoot := storeRootOf(t, repo)
+	tombstone := filepath.Join(store.Path(storeRoot, store.Leases), id.String()+".recovered")
+	if err := os.MkdirAll(filepath.Dir(tombstone), 0o700); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	if err := fsx.PublishRecord(tombstone, []byte("tombstone\n"), 0o600); err != nil {
+		t.Fatalf("publish tombstone: %v", err)
+	}
+
+	_, err = applease.Create(applease.Request{
+		RepoDir: repo, Run: runID, Attempt: attempt, Owner: "odachi-worker",
+		Base: base, Surfaces: []string{"internal/app/lease"},
+	}, realDeps())
+	if !errors.Is(err, applease.ErrLeaseHeld) {
+		t.Fatalf("Create() error = %v, want ErrLeaseHeld", err)
+	}
+
+	worktree, err := applease.WorktreePath(storeRoot, id)
+	if err != nil {
+		t.Fatalf("WorktreePath() error = %v", err)
+	}
+	if _, err := os.Stat(worktree); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("refused Create() created a worktree: %v", err)
+	}
+	recordPath, err := applease.RecordPath(storeRoot, id)
+	if err != nil {
+		t.Fatalf("RecordPath() error = %v", err)
+	}
+	if _, err := os.Stat(recordPath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("refused Create() published a record: %v", err)
+	}
+	if count := worktreeCount(t, repo); count != 1 {
+		t.Fatalf("worktree count = %d, want only the main one", count)
+	}
 }
 
 // TestCreateRemovesTheWorktreeWhenTheRecordCannotBePublished: a lease without its

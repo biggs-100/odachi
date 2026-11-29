@@ -625,6 +625,132 @@ func TestReadRecordRefusesANonPositiveBound(t *testing.T) {
 	}
 }
 
+// TestRemoveRecordUnlinksARegularRecordAndSyncsItsParent: a lease record is the
+// claim, so removing it is one unlink of the exact name plus the parent sync that
+// makes the absence durable.
+func TestRemoveRecordUnlinksARegularRecordAndSyncsItsParent(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "record.json")
+	if err := os.WriteFile(path, []byte(`{"version":1}`), 0o600); err != nil {
+		t.Fatalf("seed record: %v", err)
+	}
+
+	var ops []string
+	stubHook(t, &recordRemove, func(name string) error {
+		ops = append(ops, "remove")
+		return os.Remove(name)
+	})
+	stubHook(t, &dirSync, func(target string) error {
+		ops = append(ops, "sync-dir")
+		return syncDir(target)
+	})
+
+	if err := RemoveRecord(path); err != nil {
+		t.Fatalf("RemoveRecord: %v", err)
+	}
+	if got := []string{"remove", "sync-dir"}; !slices.Equal(ops, got) {
+		t.Errorf("removal order = %v, want %v", ops, got)
+	}
+	if _, err := os.Lstat(path); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the record is still visible: %v", err)
+	}
+	if names := dirNames(t, dir); len(names) != 0 {
+		t.Errorf("directory after removal = %v, want it empty", names)
+	}
+}
+
+// TestRemoveRecordRefusesAMissingRecord: an absent record is already the
+// desired state, but it is reported so a caller knows it removed nothing.
+func TestRemoveRecordRefusesAMissingRecord(t *testing.T) {
+	err := RemoveRecord(filepath.Join(t.TempDir(), "absent.json"))
+	if !errors.Is(err, ErrRecordMissing) {
+		t.Fatalf("RemoveRecord error = %v, want ErrRecordMissing", err)
+	}
+}
+
+// TestRemoveRecordRefusesADirectory: a directory is not a record, and deleting
+// one through the record edge would remove a tree this edge never published.
+func TestRemoveRecordRefusesADirectory(t *testing.T) {
+	dir := t.TempDir()
+	err := RemoveRecord(dir)
+	if !errors.Is(err, ErrRecordNotRegular) {
+		t.Fatalf("RemoveRecord error = %v, want ErrRecordNotRegular", err)
+	}
+	if info, statErr := os.Stat(dir); statErr != nil || !info.IsDir() {
+		t.Fatalf("the refused directory is gone: %v", statErr)
+	}
+}
+
+// TestRemoveRecordRefusesASymlinkAndKeepsItsTarget: a link is a second name the
+// record edge did not publish, so removing through it would delete another
+// caller's bytes.
+func TestRemoveRecordRefusesASymlinkAndKeepsItsTarget(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "real.json")
+	if err := os.WriteFile(target, []byte(`{"version":1}`), 0o600); err != nil {
+		t.Fatalf("seed target: %v", err)
+	}
+	link := filepath.Join(dir, "link.json")
+	if err := os.Symlink(target, link); err != nil {
+		t.Skipf("this machine refused to create a symlink, so refusing a link cannot be proven here: %v", err)
+	}
+
+	err := RemoveRecord(link)
+	if !errors.Is(err, ErrRecordNotRegular) {
+		t.Fatalf("RemoveRecord(link) error = %v, want ErrRecordNotRegular", err)
+	}
+	if _, statErr := os.Lstat(target); statErr != nil {
+		t.Errorf("the link target was removed with the link: %v", statErr)
+	}
+	if _, statErr := os.Lstat(link); statErr != nil {
+		t.Errorf("the refused link was removed: %v", statErr)
+	}
+}
+
+// TestRemoveRecordReportsAFailedParentSyncAfterTheUnlink: the name is gone, but
+// its absence is not durable, so the failure is a distinct typed error instead of
+// a success or a generic unlink failure.
+func TestRemoveRecordReportsAFailedParentSyncAfterTheUnlink(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "record.json")
+	if err := os.WriteFile(path, []byte(`{"version":1}`), 0o600); err != nil {
+		t.Fatalf("seed record: %v", err)
+	}
+
+	stubHook(t, &dirSync, func(string) error { return errors.New("injected parent sync failure") })
+
+	err := RemoveRecord(path)
+	if !errors.Is(err, ErrRecordRemoveSync) {
+		t.Fatalf("RemoveRecord error = %v, want ErrRecordRemoveSync", err)
+	}
+	if errors.Is(err, ErrRecordMissing) {
+		t.Errorf("a sync failure after the unlink was reported as a missing record: %v", err)
+	}
+	if _, statErr := os.Lstat(path); !errors.Is(statErr, fs.ErrNotExist) {
+		t.Errorf("the record survived a reported removal: %v", statErr)
+	}
+}
+
+// TestRemoveRecordReportsAFailedUnlinkAndKeepsTheName: a removal that did not
+// happen is an error, and the record stays readable so a retry can finish.
+func TestRemoveRecordReportsAFailedUnlinkAndKeepsTheName(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "record.json")
+	if err := os.WriteFile(path, []byte(`{"version":1}`), 0o600); err != nil {
+		t.Fatalf("seed record: %v", err)
+	}
+
+	stubHook(t, &recordRemove, func(string) error { return errors.New("injected unlink failure") })
+
+	err := RemoveRecord(path)
+	if err == nil || errors.Is(err, ErrRecordRemoveSync) {
+		t.Fatalf("RemoveRecord error = %v, want the unlink failure", err)
+	}
+	if _, statErr := os.Lstat(path); statErr != nil {
+		t.Errorf("the record is gone after a failed unlink: %v", statErr)
+	}
+}
+
 // TestEnsureDirCreatesAncestorsAndSyncsEachNewEntry: the namespace is created
 // whole, and a second call is a no-op rather than an error.
 func TestEnsureDirCreatesAncestorsAndSyncsEachNewEntry(t *testing.T) {

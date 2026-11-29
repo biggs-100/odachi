@@ -24,6 +24,10 @@ var (
 	ErrRecordExists = errors.New("fsx: record already exists")
 	// ErrRecordMissing reports that there is no record under the path.
 	ErrRecordMissing = errors.New("fsx: record is missing")
+	// ErrRecordRemoveSync reports a record that was unlinked but whose parent
+	// directory could not be synced. The name is gone; its absence is not proven
+	// durable, so the caller hears a distinct failure instead of a success.
+	ErrRecordRemoveSync = errors.New("fsx: record removal sync failed")
 	// ErrRecordNotRegular reports a directory, a link or another non-regular
 	// entry where a record was expected.
 	ErrRecordNotRegular = errors.New("fsx: record is not a regular file")
@@ -150,6 +154,44 @@ func PublishRecord(path string, data []byte, perm fs.FileMode) (err error) {
 		return syncErr
 	}
 
+	return nil
+}
+
+// RemoveRecord unlinks one regular record and syncs its parent directory, so a
+// restart cannot find the name a caller was told is gone.
+//
+// The name is inspected without following a link: a missing record is
+// ErrRecordMissing, and a directory, a link or any other non-regular entry is
+// ErrRecordNotRegular and is left alone. The removal is one unlink of the exact
+// name, never a recursive delete: the record edge knows one file, not a tree.
+//
+// A failure to sync the parent after the unlink is ErrRecordRemoveSync. It is
+// reported apart from an unlink failure because the states differ: after a sync
+// failure the name is already gone but may not be durable; after an unlink
+// failure the record remains and a retry can finish.
+func RemoveRecord(path string) error {
+	info, err := os.Lstat(path)
+	switch {
+	case err == nil:
+	case errors.Is(err, fs.ErrNotExist):
+		return fmt.Errorf("%w: %s", ErrRecordMissing, path)
+	default:
+		return fmt.Errorf("fsx: could not inspect the record %s: %w", path, err)
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("%w: %s", ErrRecordNotRegular, path)
+	}
+
+	if err := recordRemove(path); err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("%w: %s", ErrRecordMissing, path)
+		}
+		return fmt.Errorf("fsx: could not remove the record %s: %w", path, err)
+	}
+
+	if err := dirSync(filepath.Dir(path)); err != nil {
+		return fmt.Errorf("%w: %s: %w", ErrRecordRemoveSync, path, err)
+	}
 	return nil
 }
 
