@@ -14,7 +14,7 @@ R1 · "Deliver leased managed worker dispatch with code-enforced edit surfaces, 
 - go test ./... and odachi check --run are green
 
 ## Steps
-- [ ] T1 · create and bind durable detached worktree leases   R1 · route:delegated/odachi-worker · skills:tests,security,use-modern-go
+- [x] T1 · create and bind durable detached worktree leases   R1 · route:delegated/odachi-worker · skills:tests,security,use-modern-go · tree:2e55d6462e0db84369e6e332340ed1fcb7e9ae92
 - [ ] T2 · move surface enforcement, recovery and dispatch scope to 0369   R1 · route:inline
 
 ## History
