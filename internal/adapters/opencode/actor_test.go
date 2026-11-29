@@ -130,7 +130,9 @@ func TestRunNeverAcceptsACallerSession(t *testing.T) {
 	for index := range actor.NumField() {
 		fields = append(fields, actor.Field(index).Name)
 	}
-	want := []string{"Dir", "Prompt"}
+	// Dir and Model are facts of the session the adapter creates; none of the
+	// fields names an existing session, a continue, a fork or a resume.
+	want := []string{"Dir", "Model", "Prompt"}
 	if !slices.Equal(fields, want) {
 		t.Fatalf("ActorRequest fields = %q, want %q", fields, want)
 	}

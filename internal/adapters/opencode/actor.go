@@ -78,6 +78,10 @@ type ActorRequest struct {
 	// Dir binds the session location. Empty keeps the session at the server's
 	// working directory; a non-empty value must be absolute.
 	Dir string
+	// Model asks the session for one explicit model identity, spelled
+	// provider/name#variant. Empty is the documented default: OpenCode resolves
+	// the model itself. The variant is effort metadata, not part of the identity.
+	Model string
 	// Prompt is the text submitted once to the session.
 	Prompt string
 }
@@ -95,11 +99,14 @@ type ActorResult struct {
 
 // Run submits one prompt to one fresh session, waits for the agent to stop and
 // returns the newest assistant answer with both model facts: the model the
-// created session resolved to and the model its assistant message reported. It
-// never accepts a caller session and never resumes, continues or forks: the only
-// session it touches is the one it created. A failed request, a missing answer or
-// an incomplete answer is a typed failure, and a run cut short after creation is
-// interrupted so no paid session keeps executing without a reader.
+// created session resolved to and the model its assistant message reported. An
+// explicit request model is a request, not a guarantee: the create response still
+// owns the resolved fact, and a resolved or observed difference from it stays the
+// caller's to judge rather than a transport failure. It never accepts a caller
+// session and never resumes, continues or forks: the only session it touches is
+// the one it created. A failed request, a missing answer or an incomplete answer
+// is a typed failure, and a run cut short after creation is interrupted so no
+// paid session keeps executing without a reader.
 func (adapter *Adapter) Run(ctx context.Context, request ActorRequest) (ActorResult, error) {
 	if err := validateActorRequest(request); err != nil {
 		return ActorResult{}, err
@@ -118,7 +125,7 @@ func (adapter *Adapter) Run(ctx context.Context, request ActorRequest) (ActorRes
 		return ActorResult{}, err
 	}
 
-	session, err := adapter.createSession(ctx, request.Dir)
+	session, err := adapter.createSession(ctx, request.Dir, request.Model)
 	if err != nil {
 		// Nothing was created, so there is nothing to interrupt.
 		return ActorResult{}, err

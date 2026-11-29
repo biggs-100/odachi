@@ -18,6 +18,7 @@ import (
 	"time"
 
 	grant "github.com/biggs-100/odachi/internal/domain/grant"
+	domainreview "github.com/biggs-100/odachi/internal/domain/review"
 )
 
 // Typed failures at the runtime boundary. A caller decides what each one means
@@ -94,13 +95,14 @@ func New(runner Runner) *Adapter {
 // reported identity and model are the observed response facts, validated before
 // they are returned; a duplicate identity is refused instead of reported twice.
 func (adapter *Adapter) CreateFreshSession(ctx context.Context) (Session, error) {
-	return adapter.createSession(ctx, "")
+	return adapter.createSession(ctx, "", "")
 }
 
-// createSession mints one fresh session, optionally at an absolute directory.
-// Every caller shares this request builder so the empty location and the bound
-// location cannot drift into two different create shapes.
-func (adapter *Adapter) createSession(ctx context.Context, dir string) (Session, error) {
+// createSession mints one fresh session, optionally at an absolute directory and
+// optionally for one explicit model. Every caller shares this request builder so
+// the empty location, the bound location, the default model and the explicit
+// override cannot drift into different create shapes.
+func (adapter *Adapter) createSession(ctx context.Context, dir, model string) (Session, error) {
 	if adapter.runner == nil {
 		return Session{}, fmt.Errorf("%w: no runtime runner is configured", ErrRequest)
 	}
@@ -108,7 +110,7 @@ func (adapter *Adapter) createSession(ctx context.Context, dir string) (Session,
 		return Session{}, classifyContext(err)
 	}
 
-	body, err := sessionCreateBody(dir)
+	body, err := sessionCreateBody(dir, model)
 	if err != nil {
 		return Session{}, err
 	}
@@ -132,15 +134,33 @@ func (adapter *Adapter) createSession(ctx context.Context, dir string) (Session,
 
 // sessionCreateBody keeps the empty request byte-for-byte the constant the
 // fresh-only surface pinned, and binds a non-empty directory as the documented
-// location. A relative directory is refused: the API accepts an absolute path.
-func sessionCreateBody(dir string) (string, error) {
-	if dir == "" {
+// location and a non-empty model as the documented override. A relative
+// directory is refused: the API accepts an absolute path. The model is validated
+// here, before the create call, because the body builder is the last place that
+// runs before a paid session is spent.
+func sessionCreateBody(dir, model string) (string, error) {
+	if dir == "" && model == "" {
 		return createBody, nil
 	}
-	if !filepath.IsAbs(dir) {
-		return "", fmt.Errorf("%w: session directory %q is not absolute", ErrRequest, dir)
+	payload := createPayload{}
+	if dir != "" {
+		if !filepath.IsAbs(dir) {
+			return "", fmt.Errorf("%w: session directory %q is not absolute", ErrRequest, dir)
+		}
+		payload.Location = &locationPayload{Directory: dir}
 	}
-	raw, err := json.Marshal(createPayload{Location: &locationPayload{Directory: dir}})
+	if model != "" {
+		override, err := parseModelOverride(model)
+		if err != nil {
+			return "", err
+		}
+		payload.Model = &createModelPayload{
+			ProviderID: override.Provider,
+			ID:         override.ID,
+			Variant:    override.Variant,
+		}
+	}
+	raw, err := json.Marshal(payload)
 	if err != nil {
 		return "", fmt.Errorf("%w: %w", ErrRequest, err)
 	}
@@ -148,11 +168,53 @@ func sessionCreateBody(dir string) (string, error) {
 }
 
 type createPayload struct {
-	Location *locationPayload `json:"location,omitempty"`
+	Location *locationPayload    `json:"location,omitempty"`
+	Model    *createModelPayload `json:"model,omitempty"`
 }
 
 type locationPayload struct {
 	Directory string `json:"directory"`
+}
+
+// createModelPayload is the documented model member of the create request. It
+// mirrors modelRef on the write side, except that an absent variant is omitted:
+// an empty string is not an effort the runtime accepts.
+type createModelPayload struct {
+	ProviderID string `json:"providerID"`
+	ID         string `json:"id"`
+	Variant    string `json:"variant,omitempty"`
+}
+
+// modelOverride is one explicit model identity decomposed the way the create
+// body spells it: a provider, a model id and, when the human named one, a variant
+// that is an effort of the same model rather than a second identity.
+type modelOverride struct {
+	Provider string
+	ID       string
+	Variant  string
+}
+
+// parseModelOverride validates an explicit override with the one model alphabet
+// the domain owns, then splits provider/name#variant. It fails closed: an empty
+// provider or name, an empty variant, a second # or shell code is an identity the
+// runtime would have to guess about, and no request is worth spending on it.
+func parseModelOverride(value string) (modelOverride, error) {
+	normalized, err := domainreview.NormalizeModel(value)
+	if err != nil {
+		return modelOverride{}, fmt.Errorf("%w: %w", ErrMalformedModel, err)
+	}
+	if normalized == "" {
+		return modelOverride{}, ErrMissingModel
+	}
+	identity, variant, hasVariant := strings.Cut(normalized, "#")
+	if hasVariant && (variant == "" || strings.Contains(variant, "#")) {
+		return modelOverride{}, fmt.Errorf("%w: model %q names no single variant", ErrMalformedModel, value)
+	}
+	provider, id, found := strings.Cut(identity, "/")
+	if !found || provider == "" || id == "" {
+		return modelOverride{}, fmt.Errorf("%w: model %q is not provider/name", ErrMalformedModel, value)
+	}
+	return modelOverride{Provider: provider, ID: id, Variant: variant}, nil
 }
 
 // record refuses to report the same session identity twice. Each managed

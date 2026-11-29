@@ -173,6 +173,148 @@ func TestRunRefusesAMalformedAssistantModel(t *testing.T) {
 	}
 }
 
+// createBodyOf decodes the recorded create call into its documented members, so
+// a test names one member without restating the others.
+func createBodyOf(t *testing.T, requests []Request) map[string]json.RawMessage {
+	t.Helper()
+	if len(requests) == 0 {
+		t.Fatal("the actor sent no request")
+	}
+	if requests[0].Method != "POST" || requests[0].Path != "/api/session" {
+		t.Fatalf("first request = %s %s, want the create call", requests[0].Method, requests[0].Path)
+	}
+	var body map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(requests[0].Body), &body); err != nil {
+		t.Fatalf("create body %q is not JSON: %v", requests[0].Body, err)
+	}
+	return body
+}
+
+// createModel is the documented model member of the create request, decoded with
+// pointers so a test can tell an omitted variant from an empty one.
+type createModel struct {
+	ProviderID *string `json:"providerID"`
+	ID         *string `json:"id"`
+	Variant    *string `json:"variant"`
+}
+
+func TestRunSendsAnExplicitModelOverride(t *testing.T) {
+	script := &routes{t: t, page: func() []byte { return assistantPage(t, "stop", `[{"type":"text","text":"ok"}]`) }}
+	adapter, runner := newActorAdapter(t, script)
+
+	if _, err := adapter.Run(t.Context(), ActorRequest{Model: "anthropic/claude-sonnet-4", Prompt: "work"}); err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+
+	const want = `{"model":{"providerID":"anthropic","id":"claude-sonnet-4"}}`
+	if got := runner.recorded()[0].Body; got != want {
+		t.Fatalf("create body = %q, want %q", got, want)
+	}
+}
+
+func TestRunSendsTheOverrideAndTheLocationInOneCreateBody(t *testing.T) {
+	dir := t.TempDir()
+	script := &routes{t: t, page: func() []byte { return assistantPage(t, "stop", `[{"type":"text","text":"ok"}]`) }}
+	adapter, runner := newActorAdapter(t, script)
+
+	if _, err := adapter.Run(t.Context(), ActorRequest{Dir: dir, Model: "anthropic/claude-sonnet-4", Prompt: "work"}); err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+
+	body := createBodyOf(t, runner.recorded())
+	if len(body) != 2 {
+		t.Fatalf("create body keys = %v, want location and model", body)
+	}
+	var location struct {
+		Directory string `json:"directory"`
+	}
+	if err := json.Unmarshal(body["location"], &location); err != nil {
+		t.Fatalf("create location is not JSON: %v", err)
+	}
+	if location.Directory != dir {
+		t.Fatalf("location.directory = %q, want %q", location.Directory, dir)
+	}
+	var model createModel
+	if err := json.Unmarshal(body["model"], &model); err != nil {
+		t.Fatalf("create model is not JSON: %v", err)
+	}
+	if model.ProviderID == nil || *model.ProviderID != "anthropic" {
+		t.Fatalf("model.providerID = %v, want anthropic", model.ProviderID)
+	}
+	if model.ID == nil || *model.ID != "claude-sonnet-4" {
+		t.Fatalf("model.id = %v, want claude-sonnet-4", model.ID)
+	}
+	if model.Variant != nil {
+		t.Fatalf("model.variant = %q, want it omitted", *model.Variant)
+	}
+}
+
+func TestRunEncodesTheModelVariantAsAnEffort(t *testing.T) {
+	script := &routes{t: t, page: func() []byte { return assistantPage(t, "stop", `[{"type":"text","text":"ok"}]`) }}
+	adapter, runner := newActorAdapter(t, script)
+
+	if _, err := adapter.Run(t.Context(), ActorRequest{Model: "opencode-go/kimi-k3.1-pro#high", Prompt: "work"}); err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+
+	const want = `{"model":{"providerID":"opencode-go","id":"kimi-k3.1-pro","variant":"high"}}`
+	if got := runner.recorded()[0].Body; got != want {
+		t.Fatalf("create body = %q, want %q", got, want)
+	}
+}
+
+func TestRunRefusesAMalformedModelOverrideWithoutStartingASession(t *testing.T) {
+	cases := map[string]struct {
+		model string
+		want  error
+	}{
+		"no provider separator": {"claude-sonnet-4", ErrMalformedModel},
+		"empty provider":        {"/claude-sonnet-4", ErrMalformedModel},
+		"empty model":           {"anthropic/", ErrMalformedModel},
+		"empty variant":         {"anthropic/claude-sonnet-4#", ErrMalformedModel},
+		"second variant":        {"anthropic/claude-sonnet-4#high#low", ErrMalformedModel},
+		"shell code":            {"anthropic/claude-sonnet-4; rm -rf /", ErrMalformedModel},
+		"an inner space":        {"anthropic/claude sonnet", ErrMalformedModel},
+		"no identity at all":    {"   ", ErrMissingModel},
+	}
+	for name, test := range cases {
+		t.Run(name, func(t *testing.T) {
+			script := &routes{t: t, page: func() []byte { return nil }}
+			adapter, runner := newActorAdapter(t, script)
+
+			_, err := adapter.Run(t.Context(), ActorRequest{Model: test.model, Prompt: "work"})
+			if !errors.Is(err, test.want) {
+				t.Fatalf("Run() error = %v, want %v", err, test.want)
+			}
+			if got := len(runner.recorded()); got != 0 {
+				t.Fatalf("runner calls = %d, want none before the model is validated", got)
+			}
+		})
+	}
+}
+
+func TestRunKeepsASessionModelThatDiffersFromTheOverride(t *testing.T) {
+	// The override is a request. The create response still owns the resolved
+	// fact, and the assistant still owns the observed one; neither mismatch is a
+	// failure for the transport to decide.
+	script := &routes{t: t, page: func() []byte { return assistantPage(t, "stop", `[{"type":"text","text":"ok"}]`) }}
+	adapter, runner := newActorAdapter(t, script)
+
+	result, err := adapter.Run(t.Context(), ActorRequest{Model: "google/gemini-3", Prompt: "work"})
+	if err != nil {
+		t.Fatalf("Run() error = %v, want the mismatch to stay non-blocking", err)
+	}
+	if got, want := result.Resolved, (Model{Provider: "anthropic", ID: "claude-sonnet-4"}); got != want {
+		t.Fatalf("result.Resolved = %q, want the session's model %q", got, want)
+	}
+	if got, want := result.Observed, (Model{Provider: "openai", ID: "gpt-5"}); got != want {
+		t.Fatalf("result.Observed = %q, want the answer's model %q", got, want)
+	}
+	if body := createBodyOf(t, runner.recorded()); string(body["model"]) == "" {
+		t.Fatal("create body carried no model override")
+	}
+}
+
 func TestRunKeepsPollingWhenTheFirstWaitReturnsIdle(t *testing.T) {
 	fetches := 0
 	script := &routes{t: t, page: func() []byte {
