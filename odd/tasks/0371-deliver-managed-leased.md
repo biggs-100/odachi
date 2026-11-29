@@ -50,3 +50,17 @@ L32 · OFICIO · "The output tree is an immutable Git object referenced by the r
 L33 · OFICIO · "Raise 0371 Slice from 2200 to 3600 after T2 measured 3238 authored lines from the feature base" (porque The human accepted the measured overrun so dispatch and output capture remain in 0371 instead of moving implemented T2 into another feature)
 L34 · PREGUNTA P4 · "0371 measured 3238 authored lines from its base after T2. Raise Slice from 2200 to 3600 to close T2 in 0371, or keep 2200 and move T2 to a new feature?"
 L35 · VOS P4 · "Subir a 3600 (Recommended)"
+L36 · COMMIT · "T2 work-unit commit 4d13e36 captures non-ignored worker output, completes grants, settles success or failure, closes exact leases and retries cleanup on replay"
+L37 · PRUEBA · "T2 review tree 181cab2f9a27e630d6f7a65098e21d1387acd218 was approved by reliability with one causal warning about failed cleanup binding the candidate tree instead of the durable lease base"
+L38 · OFICIO · "Apply one bounded T2 correction so initial cleanup uses the exact creation record and journal-only replay trusts the durable record or tombstone base while preserving identity, commit, owner and surface checks" (porque the approved review showed a legitimate candidate/base mismatch could settle Failed and then leak its lease on every replay)
+L39 · COMMIT · "T2 bounded correction c778b0b fixes durable lease-base binding and adds real-close mismatch and idempotent-replay regressions"
+L40 · PRUEBA · "Correction tree 0dbca89c9937a1e3267d242133309346f9da178f was approved with no findings; focused delegate and lease regressions passed"
+L41 · PRUEBA · "The first full check run passed every package except internal/archtest TestThisRepositoryPinsThePromptLimit, which still required 140 KB while the accepted project policy was 240 KB; lint, govulncheck, formatting and diff checks passed"
+L42 · COMMIT · "Architecture policy pin 188a47f updates the expected review prompt limit from 140 KB to the human-approved 240 KB"
+L43 · PRUEBA · "The full go test ./... rerun passed every package after the policy pin update, and the worktree stayed clean"
+L44 · PREGUNTA P5 · "The independent verifier stopped after 120 seconds without output. Retry once with the same DeepSeek Flash V4.1 verifier, change model, or leave T2 blocked?"
+L45 · VOS P5 · "Reintentar una vez (Recommended)"
+L46 · PREGUNTA P6 · "Choose Beam Free, MiMo-V2.6-Flash, or leave verification blocked after the second silence?"
+L47 · VOS P6 · "vuelve a intentar con deepseek flash v4.1"
+L48 · PRUEBA · "All three authorized DeepSeek Flash V4.1 verification attempts stopped at the 120-second silence clock; no verification record was created, so the feature cannot close"
+L49 · PENDIENTE · "T1 and T2 remain unchecked until an independent verification record exists for the complete feature and odachi check --run writes green proof"
