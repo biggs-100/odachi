@@ -52,6 +52,89 @@ func TestCloseRemovesOnlyTheExactSettledLease(t *testing.T) {
 	requirePresent(t, otherWorktree)
 }
 
+func TestCloseJournalOnlyCandidateTreeUsesTheDurableBindingAcrossReplay(t *testing.T) {
+	repo, base := newRepo(t)
+	created := leaseOf(t, repo, base, 9)
+	recordPath, worktreePath := leasePaths(t, repo, created)
+	durableRecord := recordBytes(t, recordPath)
+	request := closeRequest(created)
+	request.Record = domainlease.Record{}
+	request.BaseTree = alternateCloseHash(created.Record.BaseTree)
+
+	first, err := applease.Close(t.Context(), repo, request, applease.Recovery{
+		Git: &spyGit{}, Files: applease.Disk{}, Attempts: &fixedAttempts{settled: true},
+	})
+	if err != nil {
+		t.Fatalf("Close() error = %v", err)
+	}
+	if first.Kind != domainlease.KindStale || !first.WorktreeRemoved || !first.RecordRemoved {
+		t.Fatalf("first outcome = %+v, want cleanup from the durable base binding", first)
+	}
+	requireMissing(t, recordPath)
+	requireMissing(t, worktreePath)
+	tombstone := tombstonePathOf(t, repo, created.Record.ID)
+	tombstoneBytes, err := os.ReadFile(tombstone)
+	if err != nil || !bytes.Equal(tombstoneBytes, durableRecord) {
+		t.Fatalf("tombstone did not retain the durable record: equal=%v err=%v", bytes.Equal(tombstoneBytes, durableRecord), err)
+	}
+
+	second, err := applease.Close(t.Context(), repo, request, applease.Recovery{
+		Git: &spyGit{}, Files: applease.Disk{}, Attempts: &fixedAttempts{settled: true},
+	})
+	if err != nil {
+		t.Fatalf("replay Close() error = %v", err)
+	}
+	if second.Kind != domainlease.KindNone || !second.WorktreeRemoved || !second.RecordRemoved {
+		t.Fatalf("replay outcome = %+v, want an idempotent no-op", second)
+	}
+	after, err := os.ReadFile(tombstone)
+	if err != nil || !bytes.Equal(after, tombstoneBytes) {
+		t.Fatalf("replay changed the tombstone: equal=%v err=%v", bytes.Equal(after, tombstoneBytes), err)
+	}
+}
+
+func TestCloseJournalOnlyRequestRefusesChangedBinding(t *testing.T) {
+	tests := []struct {
+		name   string
+		change func(*applease.CloseRequest)
+	}{
+		{name: "base commit", change: func(request *applease.CloseRequest) { request.BaseCommit = alternateCloseHash(request.BaseCommit) }},
+		{name: "owner", change: func(request *applease.CloseRequest) { request.Owner = "intruder" }},
+		{name: "surfaces", change: func(request *applease.CloseRequest) { request.Surfaces = []string{"other.txt"} }},
+	}
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			repo, base := newRepo(t)
+			created := leaseOf(t, repo, base, 10)
+			recordPath, worktreePath := leasePaths(t, repo, created)
+			request := closeRequest(created)
+			request.Record = domainlease.Record{}
+			testCase.change(&request)
+			spy := &spyGit{}
+
+			_, err := applease.Close(t.Context(), repo, request, applease.Recovery{
+				Git: spy, Files: applease.Disk{}, Attempts: &fixedAttempts{settled: true},
+			})
+			if !errors.Is(err, applease.ErrLeaseChanged) {
+				t.Fatalf("Close() error = %v, want ErrLeaseChanged", err)
+			}
+			requirePresent(t, recordPath)
+			requirePresent(t, worktreePath)
+			requireMissing(t, tombstonePathOf(t, repo, created.Record.ID))
+			if len(spy.removals) != 0 {
+				t.Fatalf("changed journal-only binding reached git: %v", spy.removals)
+			}
+		})
+	}
+}
+
+func alternateCloseHash(hash string) string {
+	if hash[0] == '0' {
+		return "1" + hash[1:]
+	}
+	return "0" + hash[1:]
+}
+
 func TestCloseRefusesAChangedRecordWithoutPublishingCleanupAuthority(t *testing.T) {
 	repo, base := newRepo(t)
 	created := leaseOf(t, repo, base, 3)

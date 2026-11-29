@@ -22,7 +22,9 @@ var ErrLeaseChanged = errors.New("lease record changed")
 // CloseRequest names one run/attempt lease and the binding dispatch recorded.
 // Record is optional: the initial dispatch supplies its exact creation record,
 // while replay supplies the attempt binding and lets the durable record or
-// tombstone provide fields the run journal does not store, such as CreatedAt.
+// tombstone provide the lease base and fields the run journal does not store,
+// such as CreatedAt. A journal-only BaseTree is the attempt candidate tree, not
+// the lease base tree.
 type CloseRequest struct {
 	Run        run.RunID
 	Attempt    run.AttemptID
@@ -212,7 +214,10 @@ func (request CloseRequest) matches(record domainlease.Record, id domainlease.ID
 	if record.ID != id || record.Run != request.Run || record.Attempt != request.Attempt {
 		return fmt.Errorf("%w: %s does not name run %s attempt %s", ErrLeaseForeign, id, request.Run, request.Attempt)
 	}
-	if record.BaseCommit != request.BaseCommit || record.BaseTree != request.BaseTree || !slices.Equal(record.Surfaces, request.Surfaces) ||
+	// The journal-only BaseTree identifies the attempt candidate. The durable
+	// record or tombstone owns the lease base; an exact creation record is still
+	// compared in full below.
+	if record.BaseCommit != request.BaseCommit || !slices.Equal(record.Surfaces, request.Surfaces) ||
 		(request.Owner != "" && record.Owner != request.Owner) {
 		return fmt.Errorf("%w: %s no longer matches the dispatch binding", ErrLeaseChanged, id)
 	}

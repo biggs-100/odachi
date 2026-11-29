@@ -536,9 +536,13 @@ func failDispatchWithCleanup(ctx context.Context, opts DispatchOptions, deps Dis
 }
 
 func closeRequest(attempt run.Attempt, record domainlease.Record) lease.CloseRequest {
+	baseCommit, baseTree := attempt.Candidate.Base, attempt.Candidate.Tree
+	if record.ID != (domainlease.ID{}) {
+		baseCommit, baseTree = record.BaseCommit, record.BaseTree
+	}
 	return lease.CloseRequest{
 		Run: attempt.Run, Attempt: attempt.ID, Owner: "odachi/" + attempt.Run.String(),
-		BaseCommit: attempt.Candidate.Base, BaseTree: attempt.Candidate.Tree,
+		BaseCommit: baseCommit, BaseTree: baseTree,
 		Surfaces: attempt.Mission.Surfaces, Record: record,
 	}
 }

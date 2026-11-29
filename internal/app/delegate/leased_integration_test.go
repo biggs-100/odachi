@@ -58,9 +58,11 @@ type writingRuntime struct {
 	outputs map[string]string
 	result  delegate.HandleResult
 	handle  *writingHandle
+	starts  int
 }
 
 func (runtime *writingRuntime) StartFresh(_ context.Context, request delegate.FreshRequest) (delegate.FreshHandle, error) {
+	runtime.starts++
 	runtime.handle = &writingHandle{dir: request.Dir, path: runtime.path, outputs: runtime.outputs, result: runtime.result}
 	return runtime.handle, nil
 }
@@ -298,6 +300,110 @@ func TestLeasedDispatchRealSurfaceViolationSettlesBeforeCleaningTheLease(t *test
 	grant, err := fixture.grants.Load(t.Context(), result.Attempt.Grant)
 	if err != nil || grant.State != domaingrant.StateFailed {
 		t.Fatalf("grant = %+v, %v; want failed", grant, err)
+	}
+}
+
+func TestLeasedDispatchMismatchedCandidateFailureClosesItsLeaseAndReplayIsIdempotent(t *testing.T) {
+	fixture := newIntegrationFixture(t, 11)
+	candidatePath := filepath.Join(fixture.dir, "candidate.txt")
+	if err := os.WriteFile(candidatePath, []byte("candidate output\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	integrationGitOutput(t, fixture.dir, "add", "candidate.txt")
+	candidateTree := integrationGitOutput(t, fixture.dir, "write-tree")
+	integrationGitOutput(t, fixture.dir, "reset", "--hard", fixture.planned.Candidate.Base)
+	if candidateTree == fixture.planned.Candidate.Tree {
+		t.Fatal("candidate tree did not differ from the resolved base tree")
+	}
+
+	authority := fixture.planned.Authority
+	authority.Candidate = run.Candidate{Base: fixture.planned.Candidate.Base, Tree: candidateTree}
+	var runID run.RunID
+	runID[0], runID[31] = 12, 12
+	var stepID run.StepID
+	stepID[0], stepID[31] = 13, 13
+	if _, err := runstore.Start(fixture.runsRoot, runID, stepID, authority, fixture.planned.Routing); err != nil {
+		t.Fatalf("Start() error = %v", err)
+	}
+	genesis, err := runstore.Latest(fixture.runsRoot, runID)
+	if err != nil {
+		t.Fatalf("Latest() error = %v", err)
+	}
+	planKey, err := run.ParseIdempotencyKey("plan-mismatched-candidate")
+	if err != nil {
+		t.Fatal(err)
+	}
+	planned, _, err := runstore.Apply(fixture.runsRoot, run.Command{RunID: runID, Expected: genesis.Revision, Key: planKey, Kind: run.CommandPlan})
+	if err != nil {
+		t.Fatalf("Apply(plan) error = %v", err)
+	}
+	dispatchKey, err := run.ParseIdempotencyKey("dispatch-mismatched-candidate")
+	if err != nil {
+		t.Fatal(err)
+	}
+	runtime := &writingRuntime{path: "worker.txt"}
+	deps := fixture.deps
+	deps.Runtime = runtime
+	opts := fixture.opts
+	opts.RunID, opts.Expected, opts.Key = runID, planned.Revision, dispatchKey
+
+	first := delegate.Dispatch(t.Context(), opts, deps)
+	t.Cleanup(func() {
+		if first.Lease.Worktree != "" {
+			if err := gitx.RemoveWorktree(fixture.dir, first.Lease.Worktree); err != nil && !errors.Is(err, gitx.ErrWorktreeMissing) {
+				t.Errorf("test worktree cleanup: %v", err)
+			}
+		}
+	})
+	if !errors.Is(first.Err, delegate.ErrBaseMismatch) || errors.Is(first.Err, lease.ErrLeaseChanged) {
+		t.Fatalf("Dispatch() error = %v, want only the pre-dispatch base mismatch", first.Err)
+	}
+	if first.Attempt.Outcome != run.OutcomeFailed || first.Run.State != run.StateCorrectionRequired || first.Run.Candidate != planned.Candidate {
+		t.Fatalf("mismatched candidate was not durably settled as failed: run=%+v attempt=%+v", first.Run, first.Attempt)
+	}
+	if first.Lease.Record.BaseTree == candidateTree || first.Lease.Record.BaseTree != fixture.planned.Candidate.Tree {
+		t.Fatalf("lease base = %s, candidate = %s, resolved base = %s", first.Lease.Record.BaseTree, candidateTree, fixture.planned.Candidate.Tree)
+	}
+	if first.Cleanup.Kind != domainlease.KindStale || !first.Cleanup.WorktreeRemoved || !first.Cleanup.RecordRemoved {
+		t.Fatalf("cleanup = %+v, want the exact failed lease removed", first.Cleanup)
+	}
+	if _, err := lease.Read(fixture.root, first.Lease.Record.ID); !errors.Is(err, lease.ErrLeaseMissing) {
+		t.Fatalf("lease record = %v, want removed after failed settlement", err)
+	}
+	if _, err := os.Stat(first.Lease.Worktree); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("failed-attempt worktree still exists: %v", err)
+	}
+	tombstone, err := lease.TombstonePath(fixture.root, first.Lease.Record.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tombstoneBefore, err := os.ReadFile(tombstone)
+	if err != nil {
+		t.Fatalf("read lease tombstone: %v", err)
+	}
+
+	second := delegate.Dispatch(t.Context(), opts, deps)
+	if second.Code != delegate.CodeBlocked || !second.Replayed || second.Err != nil {
+		t.Fatalf("replay Dispatch() = %+v, want the recorded failure without cleanup refusal", second)
+	}
+	if second.Attempt.ID != first.Attempt.ID || second.Lease.Record.ID != first.Lease.Record.ID {
+		t.Fatalf("replay changed lease identity: first=%+v second=%+v", first.Lease.Record, second.Lease.Record)
+	}
+	if second.Cleanup.Kind != domainlease.KindNone || !second.Cleanup.WorktreeRemoved || !second.Cleanup.RecordRemoved {
+		t.Fatalf("replay cleanup = %+v, want an idempotent no-op", second.Cleanup)
+	}
+	if runtime.starts != 1 || runtime.handle == nil || runtime.handle.calls != 0 {
+		t.Fatalf("mismatched dispatch respent or executed: starts=%d handle=%+v", runtime.starts, runtime.handle)
+	}
+	tombstoneAfter, err := os.ReadFile(tombstone)
+	if err != nil || string(tombstoneAfter) != string(tombstoneBefore) {
+		t.Fatalf("replay changed the tombstone: equal=%v err=%v", string(tombstoneAfter) == string(tombstoneBefore), err)
+	}
+	if _, err := lease.Read(fixture.root, first.Lease.Record.ID); !errors.Is(err, lease.ErrLeaseMissing) {
+		t.Fatalf("replay recreated the lease record: %v", err)
+	}
+	if _, err := os.Stat(first.Lease.Worktree); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("replay recreated the lease worktree: %v", err)
 	}
 }
 
