@@ -20,3 +20,6 @@ R1 · "Deliver recoverable leased worker execution: stale and orphan lease recov
 L1 · "Deliver recoverable leased worker execution: stale and orphan lease recovery, managed dispatch with fresh grants and sessions, output-tree capture and safe cleanup"
 L2 · PREGUNTA P1 · "0370 estima ~2200 lineas en tres pasos: recovery de leases, dispatch gestionado y captura de output. ¿Aceptas Slice: 2400 para cubrir pruebas reales y evitar otro ajuste a mitad de feature?"
 L3 · VOS P1 · "Aceptar Slice 2400 - three independently reviewed recoverable leased-worker steps"
+L4 · PREGUNTA P2 · "Para recuperar leases sin borrar trabajo vivo, T1 usara el run journal como unica prueba de stale: attempt pendiente o desconocido se deja intacto; attempt terminado permite cleanup. La edad no sera prueba. ¿Aceptas esta regla o prefieres anadir un TTL explicito?"
+L5 · VOS P2 · "Aceptar run journal como unica prueba de stale; pending o desconocido se deja intacto y la edad no borra"
+L6 · OFICIO · "Use authoritative attempt settlement as the only stale proof; unknown or pending work is preserved and age never authorizes deletion" (porque gentle-ai recovers from authoritative state and cleans only owned paths; our lease record has no heartbeat, so a TTL would infer death without evidence)
