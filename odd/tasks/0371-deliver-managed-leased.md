@@ -1,5 +1,5 @@
 # deliver-managed-leased
-Base: 159c9a22a0400e57716181c809c2b9a7d8e73825
+Base: 5e4594b
 
 ## Requirements (verbatim, from the user)
 R1 · "Deliver managed leased worker dispatch and output-tree capture with fresh grants and sessions, idempotency, bounded failure and safe cleanup"
@@ -15,3 +15,4 @@ R1 · "Deliver managed leased worker dispatch and output-tree capture with fresh
 
 ## History
 L1 · "Deliver managed leased worker dispatch and output-tree capture with fresh grants and sessions, idempotency, bounded failure and safe cleanup"
+L2 · OFICIO · "0371 receives managed dispatch and output-tree capture from 0370 after authoritative lease recovery closed at 5e4594b" (porque the human chose a fresh feature boundary when T1 measured 2698 authored lines)

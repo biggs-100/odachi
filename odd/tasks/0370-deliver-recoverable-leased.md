@@ -10,8 +10,8 @@ R1 · "Deliver recoverable leased worker execution: stale and orphan lease recov
 - go test ./... and odachi check --run are green
 
 ## Steps
-- [ ] T1 · recover stale and orphan leases and clean up safely   R1 · route:delegated/odachi-worker · skills:tests,security,data,use-modern-go
-- [ ] T2 · move managed dispatch and output-tree capture scope to 0371   R1 · route:inline
+- [x] T1 · recover stale and orphan leases and clean up safely   R1 · route:delegated/odachi-worker · skills:tests,security,data,use-modern-go · tree:b786ecd2d88d8b6ec7012cb6e3e15ba69c18fd3a
+- [x] T2 · move managed dispatch and output-tree capture scope to 0371   R1 · route:inline · tree:b786ecd2d88d8b6ec7012cb6e3e15ba69c18fd3a
 
 ## History
 L1 · "Deliver recoverable leased worker execution: stale and orphan lease recovery, managed dispatch with fresh grants and sessions, output-tree capture and safe cleanup"
@@ -27,3 +27,4 @@ L10 · PREGUNTA P3 · "T1 de 0370 esta listo para commit con review, verificacio
 L11 · VOS P3 · "Cerrar 0370 en recovery con Slice 3000 y abrir 0371 para dispatch y captura de output"
 L12 · OFICIO · "Close 0370 at authoritative lease recovery and move managed dispatch plus output-tree capture to 0371" (porque T1 measured 2698 authored lines and the human chose a fresh feature boundary instead of raising 0370 to 4000)
 L13 · PRUEBA · "T1 reached reviewed and independently verified tree ffc7819e659f88a500852e02c2f0c331df24bc65 with proof/0370-deliver-recoverable-leased.txt before the documentation-only close delta"
+L14 · CIERRE · "T1 and the 0371 migration closed at commit 5e4594b and tree b786ecd2d88d8b6ec7012cb6e3e15ba69c18fd3a with approved review, independent verification and full go test ./... proof"
