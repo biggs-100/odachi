@@ -27,12 +27,24 @@ type integrationGit struct{}
 func (integrationGit) CommonDir(dir string) (string, error)       { return gitx.CommonDir(dir) }
 func (integrationGit) Resolve(root, ref string) (string, error)   { return gitx.Resolve(root, ref) }
 func (integrationGit) TreeOf(root, commit string) (string, error) { return gitx.TreeOf(root, commit) }
+func (integrationGit) TreeHash(root string) (string, error)       { return gitx.TreeHash(root) }
 func (integrationGit) AddDetachedWorktree(root, path, base string) error {
 	return gitx.AddDetachedWorktree(root, path, base)
 }
 func (integrationGit) RemoveWorktree(root, path string) error { return gitx.RemoveWorktree(root, path) }
 func (integrationGit) Changes(ctx context.Context, dir, baseTree string) ([]domainlease.Change, error) {
 	return gitx.WorktreeChanges(ctx, dir, baseTree)
+}
+
+type integrationLeaseCloser struct {
+	dir  string
+	root string
+}
+
+func (closer integrationLeaseCloser) Close(ctx context.Context, request lease.CloseRequest) (lease.Outcome, error) {
+	return lease.Close(ctx, closer.dir, request, lease.Recovery{
+		Git: integrationGit{}, Files: lease.Disk{}, Attempts: lease.NewJournal(closer.root),
+	})
 }
 
 type realLeaseCreator struct{ deps lease.Deps }
@@ -42,21 +54,23 @@ func (creator realLeaseCreator) Create(request lease.Request) (lease.Lease, erro
 }
 
 type writingRuntime struct {
-	path   string
-	result delegate.HandleResult
-	handle *writingHandle
+	path    string
+	outputs map[string]string
+	result  delegate.HandleResult
+	handle  *writingHandle
 }
 
 func (runtime *writingRuntime) StartFresh(_ context.Context, request delegate.FreshRequest) (delegate.FreshHandle, error) {
-	runtime.handle = &writingHandle{dir: request.Dir, path: runtime.path, result: runtime.result}
+	runtime.handle = &writingHandle{dir: request.Dir, path: runtime.path, outputs: runtime.outputs, result: runtime.result}
 	return runtime.handle, nil
 }
 
 type writingHandle struct {
-	dir    string
-	path   string
-	result delegate.HandleResult
-	calls  int
+	dir     string
+	path    string
+	outputs map[string]string
+	result  delegate.HandleResult
+	calls   int
 }
 
 func (handle *writingHandle) Session() delegate.Session {
@@ -67,6 +81,11 @@ func (handle *writingHandle) Execute(_ context.Context, _ delegate.WorkerExecuti
 	handle.calls++
 	if err := os.WriteFile(filepath.Join(handle.dir, filepath.FromSlash(handle.path)), []byte("worker output\n"), 0o644); err != nil {
 		return delegate.HandleResult{}, err
+	}
+	for path, content := range handle.outputs {
+		if err := os.WriteFile(filepath.Join(handle.dir, filepath.FromSlash(path)), []byte(content), 0o644); err != nil {
+			return delegate.HandleResult{}, err
+		}
 	}
 	return handle.result, nil
 }
@@ -112,11 +131,11 @@ func newIntegrationFixture(t *testing.T, seed byte) integrationFixture {
 	authority := run.Authority{
 		Mode:      run.ModeChange,
 		Task:      run.Task{Path: leasedTaskRel, Digest: run.Digest(sha256.Sum256(taskBytes)), Step: "T1", Requirement: "R1"},
-		Candidate: run.Candidate{Base: base, Tree: tree}, Surfaces: []string{"worker.txt"},
+		Candidate: run.Candidate{Base: base, Tree: tree}, Surfaces: []string{"worker.txt", "new-output.txt"},
 		Commands: []string{leasedCommand}, Policy: run.Revision(1), Timeout: time.Hour,
 	}
 	mission := run.Mission{
-		Role: run.RoleWorker, Surfaces: []string{"worker.txt"}, Commands: []string{leasedCommand},
+		Role: run.RoleWorker, Surfaces: []string{"worker.txt", "new-output.txt"}, Commands: []string{leasedCommand},
 		Skills: []string{".agents/skills/tests/SKILL.md"}, ReturnBound: 2000,
 	}
 	routing := run.Routing{
@@ -148,6 +167,8 @@ func newIntegrationFixture(t *testing.T, seed byte) integrationFixture {
 	deps := delegate.DispatchDeps{
 		Files: fakeFiles{taskAbs: taskBytes}, Grants: grants,
 		Leases: realLeaseCreator{deps: lease.Deps{Git: integrationGit{}, Files: lease.Disk{}, Now: time.Now}}, Runtime: runtime,
+		Trees:       integrationGit{},
+		Closer:      integrationLeaseCloser{dir: dir, root: root},
 		Enforcer:    lease.Enforcer{Worktrees: integrationGit{}},
 		Reconstruct: runstore.Reconstruct, Apply: runstore.Apply,
 		Now: time.Now, NewAttemptID: run.NewAttemptID,
@@ -162,42 +183,91 @@ func newIntegrationFixture(t *testing.T, seed byte) integrationFixture {
 	}
 }
 
-func TestLeasedDispatchUsesARealLeaseAndLeavesOutputCapturePending(t *testing.T) {
+func TestLeasedDispatchCapturesRealOutputAndClosesTheExactLease(t *testing.T) {
 	fixture := newIntegrationFixture(t, 7)
+	fixture.runtime.outputs = map[string]string{
+		"new-output.txt": "new worker output\n",
+		"ignored.txt":    "not candidate bytes\n",
+	}
+	headBefore := integrationGitOutput(t, fixture.dir, "rev-parse", "HEAD")
+	countBefore := integrationGitOutput(t, fixture.dir, "rev-list", "--count", "HEAD")
+	if err := os.WriteFile(filepath.Join(fixture.dir, "staged.txt"), []byte("human index\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	integrationGitOutput(t, fixture.dir, "add", "staged.txt")
+	indexPath := filepath.Join(fixture.dir, filepath.FromSlash(integrationGitOutput(t, fixture.dir, "rev-parse", "--git-path", "index")))
+	indexBefore, err := os.ReadFile(indexPath)
+	if err != nil {
+		t.Fatalf("read real index: %v", err)
+	}
+
 	result := delegate.Dispatch(t.Context(), fixture.opts, fixture.deps)
 	if result.Code != delegate.CodeOK || result.Err != nil {
 		t.Fatalf("Dispatch() = %+v", result)
 	}
 	t.Cleanup(func() {
-		if err := gitx.RemoveWorktree(fixture.dir, result.Lease.Worktree); err != nil {
+		if err := gitx.RemoveWorktree(fixture.dir, result.Lease.Worktree); err != nil && !errors.Is(err, gitx.ErrWorktreeMissing) {
 			t.Errorf("test worktree cleanup: %v", err)
 		}
 	})
-	if result.Attempt.Outcome != run.OutcomePending || result.Attempt.OutputTree != "" {
-		t.Fatalf("T1 captured or settled output: %+v", result.Attempt)
+	if result.Attempt.Outcome != run.OutcomeSucceeded || result.Attempt.OutputTree == "" || result.Attempt.ObservedModel != "openai/gpt-5" {
+		t.Fatalf("worker output was not settled: %+v", result.Attempt)
+	}
+	if result.Run.State != run.StateVerifying || result.Run.Candidate.Tree != result.Attempt.OutputTree || result.Run.CandidateOrigin != run.CandidateWorker || result.Run.OriginAttempt != result.Attempt.ID {
+		t.Fatalf("run did not install worker provenance: %+v", result.Run)
 	}
 	if fixture.runtime.handle == nil || fixture.runtime.handle.calls != 1 {
 		t.Fatalf("worker handle = %+v, want one execution", fixture.runtime.handle)
 	}
-	output, err := os.ReadFile(filepath.Join(result.Lease.Worktree, "worker.txt"))
-	if err != nil || string(output) != "worker output\n" {
-		t.Fatalf("leased output = %q, %v", output, err)
+	for path, want := range map[string]string{"worker.txt": "worker output\n", "new-output.txt": "new worker output\n"} {
+		data, found, err := gitx.FileAt(fixture.dir, result.Attempt.OutputTree, path)
+		if err != nil || !found || string(data) != want {
+			t.Fatalf("output tree %s = %q, %v, %v; want %q", path, data, found, err, want)
+		}
+	}
+	if _, found, err := gitx.FileAt(fixture.dir, result.Attempt.OutputTree, "ignored.txt"); err != nil || found {
+		t.Fatalf("ignored output entered the candidate: found=%v err=%v", found, err)
+	}
+	indexAfter, err := os.ReadFile(indexPath)
+	if err != nil || string(indexAfter) != string(indexBefore) {
+		t.Fatalf("capture changed the real index: %v", err)
+	}
+	if got := integrationGitOutput(t, fixture.dir, "diff", "--cached", "--name-only"); got != "staged.txt" {
+		t.Fatalf("staged paths = %q, want the human's staged.txt", got)
+	}
+	if got := integrationGitOutput(t, fixture.dir, "rev-parse", "HEAD"); got != headBefore {
+		t.Fatalf("capture moved HEAD from %s to %s", headBefore, got)
+	}
+	if got := integrationGitOutput(t, fixture.dir, "rev-list", "--count", "HEAD"); got != countBefore {
+		t.Fatalf("capture created a commit: count %s became %s", countBefore, got)
+	}
+	if _, err := lease.Read(fixture.root, result.Lease.Record.ID); !errors.Is(err, lease.ErrLeaseMissing) {
+		t.Fatalf("lease record = %v, want removed after settlement", err)
+	}
+	tombstone, err := lease.TombstonePath(fixture.root, result.Lease.Record.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(tombstone); err != nil {
+		t.Fatalf("lease tombstone missing: %v", err)
+	}
+	if _, err := os.Stat(result.Lease.Worktree); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("lease worktree still exists: %v", err)
+	}
+	if registry := integrationGitOutput(t, fixture.dir, "worktree", "list", "--porcelain"); strings.Contains(registry, result.Lease.Worktree) {
+		t.Fatalf("lease worktree is still registered:\n%s", registry)
+	}
+	grant, err := fixture.grants.Load(t.Context(), result.Attempt.Grant)
+	if err != nil || grant.State != domaingrant.StateCompleted {
+		t.Fatalf("grant = %+v, %v; want completed", grant, err)
 	}
 	mainOutput, err := os.ReadFile(filepath.Join(fixture.dir, "worker.txt"))
 	if err != nil || string(mainOutput) != "base output\n" {
 		t.Fatalf("main worktree changed: %q, %v", mainOutput, err)
 	}
-	record, err := lease.Read(fixture.root, result.Lease.Record.ID)
-	if err != nil || record.ID != result.Lease.Record.ID {
-		t.Fatalf("lease record = %+v, %v", record, err)
-	}
-	grant, err := fixture.grants.Load(t.Context(), result.Attempt.Grant)
-	if err != nil || grant.State != domaingrant.StateBound {
-		t.Fatalf("grant = %+v, %v; want bound", grant, err)
-	}
 }
 
-func TestLeasedDispatchRealSurfaceViolationKeepsLeaseForRecovery(t *testing.T) {
+func TestLeasedDispatchRealSurfaceViolationSettlesBeforeCleaningTheLease(t *testing.T) {
 	fixture := newIntegrationFixture(t, 9)
 	fixture.runtime.path = "outside.txt"
 	result := delegate.Dispatch(t.Context(), fixture.opts, fixture.deps)
@@ -205,16 +275,25 @@ func TestLeasedDispatchRealSurfaceViolationKeepsLeaseForRecovery(t *testing.T) {
 		t.Fatalf("Dispatch() = %+v, want failed surface enforcement", result)
 	}
 	t.Cleanup(func() {
-		if err := gitx.RemoveWorktree(fixture.dir, result.Lease.Worktree); err != nil {
+		if err := gitx.RemoveWorktree(fixture.dir, result.Lease.Worktree); err != nil && !errors.Is(err, gitx.ErrWorktreeMissing) {
 			t.Errorf("test worktree cleanup: %v", err)
 		}
 	})
-	record, err := lease.Read(fixture.root, result.Lease.Record.ID)
-	if err != nil || record.ID != result.Lease.Record.ID {
-		t.Fatalf("lease record = %+v, %v; want the unrecovered lease", record, err)
+	if result.Run.Candidate != fixture.planned.Candidate || result.Attempt.OutputTree != "" {
+		t.Fatalf("failed worker replaced the candidate: run=%+v attempt=%+v", result.Run.Candidate, result.Attempt)
 	}
-	if _, err := os.Stat(filepath.Join(result.Lease.Worktree, "outside.txt")); err != nil {
-		t.Fatalf("violating output was removed before recovery: %v", err)
+	if _, err := lease.Read(fixture.root, result.Lease.Record.ID); !errors.Is(err, lease.ErrLeaseMissing) {
+		t.Fatalf("lease record = %v, want removed after failed settlement", err)
+	}
+	tombstone, err := lease.TombstonePath(fixture.root, result.Lease.Record.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(tombstone); err != nil {
+		t.Fatalf("lease tombstone missing: %v", err)
+	}
+	if _, err := os.Stat(result.Lease.Worktree); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("failed-attempt worktree still exists: %v", err)
 	}
 	grant, err := fixture.grants.Load(t.Context(), result.Attempt.Grant)
 	if err != nil || grant.State != domaingrant.StateFailed {
@@ -235,6 +314,9 @@ func integrationRepo(t *testing.T) string {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "worker.txt"), []byte("base output\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".gitignore"), []byte("ignored.txt\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	integrationGitOutput(t, dir, "add", "-A")

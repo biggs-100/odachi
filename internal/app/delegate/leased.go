@@ -15,6 +15,7 @@ import (
 	"github.com/biggs-100/odachi/internal/app/lock"
 	"github.com/biggs-100/odachi/internal/app/runstore"
 	domaingrant "github.com/biggs-100/odachi/internal/domain/grant"
+	domainlease "github.com/biggs-100/odachi/internal/domain/lease"
 	domainreview "github.com/biggs-100/odachi/internal/domain/review"
 	"github.com/biggs-100/odachi/internal/domain/run"
 	"github.com/biggs-100/odachi/internal/domain/store"
@@ -46,6 +47,18 @@ type DispatchOptions struct {
 // tests supply a deterministic creator and still exercise the application order.
 type LeaseCreator interface {
 	Create(lease.Request) (lease.Lease, error)
+}
+
+// OutputTrees captures the leased worktree through Git's immutable object store.
+// It has no commit or real-index operation.
+type OutputTrees interface {
+	TreeHash(root string) (string, error)
+}
+
+// LeaseCloser closes one exact settled lease through the durable recovery
+// cleanup. It grants no delivery authority and is safe to retry after a crash.
+type LeaseCloser interface {
+	Close(context.Context, lease.CloseRequest) (lease.Outcome, error)
 }
 
 // FreshRequest binds a new runtime session to the leased directory and optional
@@ -91,6 +104,8 @@ type DispatchDeps struct {
 	Grants       Grants
 	Leases       LeaseCreator
 	Runtime      FreshRuntime
+	Trees        OutputTrees
+	Closer       LeaseCloser
 	Enforcer     lease.Enforcer
 	Reconstruct  func(string, run.RunID) (runstore.Journal, error)
 	Apply        func(string, run.Command) (run.Run, run.Event, error)
@@ -100,19 +115,22 @@ type DispatchDeps struct {
 }
 
 // DispatchResult is the durable outcome plus the resources this call observed.
-// A successful actor remains Pending with no OutputTree: T2 owns output capture
-// and successful settlement. Replayed is true when the key was already recorded.
+// A successful worker settles Verifying before cleanup. PartialSuccess is true
+// when that settlement is durable but exact-lease cleanup still needs replay.
+// Replayed is true when the key was already recorded.
 type DispatchResult struct {
-	Code     int
-	Message  string
-	Run      run.Run
-	Event    run.Event
-	Attempt  run.Attempt
-	Lease    lease.Lease
-	Output   string
-	ExitCode int
-	Replayed bool
-	Err      error
+	Code           int
+	Message        string
+	Run            run.Run
+	Event          run.Event
+	Attempt        run.Attempt
+	Lease          lease.Lease
+	Output         string
+	ExitCode       int
+	Cleanup        lease.Outcome
+	PartialSuccess bool
+	Replayed       bool
+	Err            error
 }
 
 // Dispatch records and runs one managed worker from an existing Planned journal.
@@ -145,7 +163,7 @@ func Dispatch(ctx context.Context, opts DispatchOptions, deps DispatchDeps) Disp
 		return blockedDispatch(err, "could not prove the run journal: "+oneLine(err.Error()))
 	}
 	if index := slices.IndexFunc(journal.Events, func(event run.Event) bool { return event.Key == opts.Key }); index >= 0 {
-		return replayDispatch(journal, journal.Events[index])
+		return replayDispatch(ctx, opts, deps, journal, journal.Events[index])
 	}
 	if err := deps.validate(); err != nil {
 		return blockedDispatch(err, err.Error())
@@ -275,11 +293,56 @@ func Dispatch(ctx context.Context, opts DispatchOptions, deps DispatchDeps) Disp
 		return failDispatch(attemptCtx, opts, deps, running, event, pending, created, session, execution, err)
 	}
 
-	return DispatchResult{
-		Code: CodeOK, Message: "worker finished; attempt remains pending output capture",
-		Run: running, Event: event, Attempt: pending, Lease: created,
-		Output: execution.Output, ExitCode: execution.ExitCode,
+	outputTree, err := deps.Trees.TreeHash(created.Worktree)
+	if err != nil {
+		return failDispatch(attemptCtx, opts, deps, running, event, pending, created, session, execution,
+			fmt.Errorf("could not capture the worker output tree: %w", err))
 	}
+	if err := (run.Candidate{Base: pending.Candidate.Base, Tree: outputTree}).Validate(); err != nil {
+		return failDispatch(attemptCtx, opts, deps, running, event, pending, created, session, execution,
+			fmt.Errorf("could not capture a canonical worker output tree: %w", err))
+	}
+	completed, err := deps.Grants.Complete(attemptCtx, issued.ID)
+	if err != nil {
+		return failDispatchKeepingLease(attemptCtx, opts, deps, running, event, pending, created, session, execution,
+			fmt.Errorf("worker output was captured, but the grant did not complete: %w", err))
+	}
+	if completed.ID != issued.ID || completed.State != domaingrant.StateCompleted || completed.Binding != binding || completed.Session != session.ID {
+		return failDispatchKeepingLease(attemptCtx, opts, deps, running, event, pending, created, session, execution,
+			fmt.Errorf("%w: the completed grant changed identity", ErrInvalidDispatch))
+	}
+
+	succeeded := pending
+	succeeded.Outcome = run.OutcomeSucceeded
+	succeeded.OutputTree = outputTree
+	succeeded.ObservedModel = observedModel(session, execution)
+	succeeded.FinishedAt = deps.Now().UTC().Format(time.RFC3339)
+	settled, settleEvent, err := deps.Apply(runsRoot, run.Command{
+		RunID: pending.Run, Expected: running.Revision, Key: settlementKey(opts.Key),
+		Kind: run.CommandSettle, Attempt: &succeeded,
+	})
+	if err != nil {
+		settleErr := fmt.Errorf("record successful attempt: %w", err)
+		return DispatchResult{
+			Code: CodeBlocked, Message: oneLine(settleErr.Error()),
+			Run: running, Event: event, Attempt: pending, Lease: created,
+			Output: execution.Output, ExitCode: execution.ExitCode, Err: settleErr,
+		}
+	}
+
+	cleanup, cleanupErr := closeDispatchLease(attemptCtx, deps, closeRequest(pending, created.Record))
+	result := DispatchResult{
+		Code: CodeOK, Message: "worker output captured; run is verifying",
+		Run: settled, Event: settleEvent, Attempt: succeeded, Lease: created,
+		Output: execution.Output, ExitCode: execution.ExitCode, Cleanup: cleanup,
+	}
+	if cleanupErr != nil {
+		result.Code = CodeBlocked
+		result.PartialSuccess = true
+		result.Err = cleanupErr
+		result.Message = "worker output settled, but lease cleanup is incomplete: " + oneLine(cleanupErr.Error())
+	}
+	return result
 }
 
 func validateDispatchOptions(opts DispatchOptions) error {
@@ -322,6 +385,10 @@ func (deps DispatchDeps) validate() error {
 		return fmt.Errorf("%w: the lease creator is missing", ErrInvalidDispatch)
 	case deps.Runtime == nil:
 		return fmt.Errorf("%w: the fresh runtime is missing", ErrInvalidDispatch)
+	case deps.Trees == nil:
+		return fmt.Errorf("%w: the output-tree capturer is missing", ErrInvalidDispatch)
+	case deps.Closer == nil:
+		return fmt.Errorf("%w: the lease cleanup boundary is missing", ErrInvalidDispatch)
 	case deps.Enforcer.Worktrees == nil:
 		return fmt.Errorf("%w: the worktree fence is missing", ErrInvalidDispatch)
 	case deps.Now == nil:
@@ -378,7 +445,7 @@ func validateLeaseBinding(created lease.Lease, current run.Run, attempt run.Atte
 	return nil
 }
 
-func replayDispatch(journal runstore.Journal, event run.Event) DispatchResult {
+func replayDispatch(ctx context.Context, opts DispatchOptions, deps DispatchDeps, journal runstore.Journal, event run.Event) DispatchResult {
 	if event.Attempt == nil {
 		return blockedDispatch(fmt.Errorf("%w: the recorded event names no attempt", ErrInvalidDispatch), "the recorded dispatch names no attempt")
 	}
@@ -387,28 +454,59 @@ func replayDispatch(journal runstore.Journal, event run.Event) DispatchResult {
 		return blockedDispatch(fmt.Errorf("%w: the recorded attempt is missing", ErrInvalidDispatch), "the recorded dispatch attempt is missing")
 	}
 	attempt := journal.Run.Attempts[index]
+	if attempt.Outcome == run.OutcomePending {
+		err := fmt.Errorf("%w: attempt %s has no durable actor result", run.ErrAttemptPending, attempt.ID)
+		return DispatchResult{
+			Code: CodeBlocked, Message: "dispatch remains pending; the actor result was not durably stored, so nothing was respawned",
+			Run: journal.Run, Event: event, Attempt: attempt, Replayed: true, Err: err,
+		}
+	}
+	settleIndex := slices.IndexFunc(journal.Events, func(candidate run.Event) bool {
+		return candidate.Key == settlementKey(opts.Key)
+	})
+	if settleIndex < 0 {
+		return blockedDispatch(fmt.Errorf("%w: attempt %s has no derived settlement", ErrInvalidDispatch, attempt.ID),
+			"the recorded dispatch has no durable settlement")
+	}
+	settleEvent := journal.Events[settleIndex]
+	if settleEvent.Kind != run.CommandSettle || settleEvent.Attempt == nil || *settleEvent.Attempt != attempt.ID {
+		return blockedDispatch(fmt.Errorf("%w: the derived settlement names another attempt", ErrInvalidDispatch),
+			"the recorded settlement does not belong to this dispatch")
+	}
+	request := closeRequest(attempt, domainlease.Record{})
+	cleanup, cleanupErr := closeDispatchLease(ctx, deps, request)
 	result := DispatchResult{
-		Code: CodeOK, Message: "dispatch key already recorded", Run: journal.Run,
-		Event: event, Attempt: attempt, Replayed: true,
+		Code: CodeOK, Message: "dispatch key already recorded a settled worker output",
+		Run: journal.Run, Event: settleEvent, Attempt: attempt, Lease: replayLease(opts.StoreRoot, request),
+		Cleanup: cleanup, Replayed: true,
 	}
 	if attempt.Outcome == run.OutcomeFailed {
 		result.Code = CodeBlocked
 		result.Message = "dispatch key already recorded a failed attempt"
 	}
+	if cleanupErr != nil {
+		result.Code = CodeBlocked
+		result.PartialSuccess = attempt.Outcome == run.OutcomeSucceeded
+		result.Err = cleanupErr
+		result.Message = "dispatch settlement is durable, but lease cleanup is incomplete: " + oneLine(cleanupErr.Error())
+	}
 	return result
 }
 
 func failDispatch(ctx context.Context, opts DispatchOptions, deps DispatchDeps, running run.Run, event run.Event, pending run.Attempt, created lease.Lease, session Session, execution HandleResult, cause error) DispatchResult {
+	return failDispatchWithCleanup(ctx, opts, deps, running, event, pending, created, session, execution, cause, true)
+}
+
+func failDispatchKeepingLease(ctx context.Context, opts DispatchOptions, deps DispatchDeps, running run.Run, event run.Event, pending run.Attempt, created lease.Lease, session Session, execution HandleResult, cause error) DispatchResult {
+	return failDispatchWithCleanup(ctx, opts, deps, running, event, pending, created, session, execution, cause, false)
+}
+
+func failDispatchWithCleanup(ctx context.Context, opts DispatchOptions, deps DispatchDeps, running run.Run, event run.Event, pending run.Attempt, created lease.Lease, session Session, execution HandleResult, cause error, cleanup bool) DispatchResult {
 	failGrant(context.WithoutCancel(ctx), deps.Grants, pending.Grant)
 	failed := pending
 	failed.Outcome = run.OutcomeFailed
 	failed.FinishedAt = deps.Now().UTC().Format(time.RFC3339)
-	failed.ObservedModel = session.Model
-	if execution.Model != "" {
-		if _, err := domainreview.NormalizeModel(execution.Model); err == nil {
-			failed.ObservedModel = execution.Model
-		}
-	}
+	failed.ObservedModel = observedModel(session, execution)
 	settled, settleEvent, err := deps.Apply(store.Path(opts.StoreRoot, store.Runs), run.Command{
 		RunID: pending.Run, Expected: running.Revision, Key: settlementKey(opts.Key),
 		Kind: run.CommandSettle, Attempt: &failed,
@@ -425,7 +523,65 @@ func failDispatch(ctx context.Context, opts DispatchOptions, deps DispatchDeps, 
 	result.Run = settled
 	result.Event = settleEvent
 	result.Attempt = failed
+	if !cleanup {
+		return result
+	}
+	cleanupOutcome, cleanupErr := closeDispatchLease(ctx, deps, closeRequest(failed, created.Record))
+	result.Cleanup = cleanupOutcome
+	if cleanupErr != nil {
+		result.Err = errors.Join(cause, cleanupErr)
+		result.Message = "failed attempt settled, but lease cleanup is incomplete: " + oneLine(result.Err.Error())
+	}
 	return result
+}
+
+func closeRequest(attempt run.Attempt, record domainlease.Record) lease.CloseRequest {
+	return lease.CloseRequest{
+		Run: attempt.Run, Attempt: attempt.ID, Owner: "odachi/" + attempt.Run.String(),
+		BaseCommit: attempt.Candidate.Base, BaseTree: attempt.Candidate.Tree,
+		Surfaces: attempt.Mission.Surfaces, Record: record,
+	}
+}
+
+func replayLease(storeRoot string, request lease.CloseRequest) lease.Lease {
+	id, err := domainlease.NewID(request.Run, request.Attempt)
+	if err != nil {
+		return lease.Lease{}
+	}
+	worktree, err := lease.WorktreePath(storeRoot, id)
+	if err != nil {
+		return lease.Lease{}
+	}
+	return lease.Lease{
+		Record: domainlease.Record{
+			ID: id, Run: request.Run, Attempt: request.Attempt,
+			BaseCommit: request.BaseCommit, BaseTree: request.BaseTree, Surfaces: request.Surfaces,
+		},
+		Worktree: worktree, BaseTree: request.BaseTree,
+	}
+}
+
+func closeDispatchLease(ctx context.Context, deps DispatchDeps, request lease.CloseRequest) (lease.Outcome, error) {
+	if deps.Closer == nil {
+		return lease.Outcome{}, errors.New("managed dispatch has no lease cleanup boundary")
+	}
+	outcome, err := deps.Closer.Close(context.WithoutCancel(ctx), request)
+	if err != nil {
+		return outcome, err
+	}
+	if outcome.Kind == domainlease.KindNone || (outcome.WorktreeRemoved && outcome.RecordRemoved) {
+		return outcome, nil
+	}
+	return outcome, fmt.Errorf("lease cleanup is incomplete: %s", outcome.Kind)
+}
+
+func observedModel(session Session, execution HandleResult) string {
+	if execution.Model != "" {
+		if _, err := domainreview.NormalizeModel(execution.Model); err == nil {
+			return execution.Model
+		}
+	}
+	return session.Model
 }
 
 func settlementKey(key run.IdempotencyKey) run.IdempotencyKey {

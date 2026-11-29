@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -164,6 +165,18 @@ func (creator runLeaseCreator) Create(request lease.Request) (lease.Lease, error
 	return lease.Create(request, creator.deps)
 }
 
+type runLeaseCloser struct {
+	dir       string
+	storeRoot string
+	deps      lease.Deps
+}
+
+func (closer runLeaseCloser) Close(ctx context.Context, request lease.CloseRequest) (lease.Outcome, error) {
+	return lease.Close(ctx, closer.dir, request, lease.Recovery{
+		Git: closer.deps.Git, Files: closer.deps.Files, Attempts: lease.NewJournal(closer.storeRoot),
+	})
+}
+
 type runFreshRuntime struct{ adapter *opencode.Adapter }
 
 func (runtime runFreshRuntime) StartFresh(ctx context.Context, request delegate.FreshRequest) (delegate.FreshHandle, error) {
@@ -198,6 +211,20 @@ func (handle runFreshHandle) Execute(ctx context.Context, request delegate.Worke
 // run: the journal must already be Planned, and the application reconciles the
 // idempotency key before creating a lease, grant or fresh session.
 func runDispatch(dir string, args []string, stdout, stderr io.Writer) int {
+	return runDispatchWithWriters(dir, args, stdout, stderr,
+		runFreshRuntime{adapter: opencode.New(opencode.ExecRunner{})},
+		func(root string) delegate.LeaseCloser {
+			return runLeaseCloser{dir: dir, storeRoot: root, deps: lease.Deps{Git: runGit{}, Files: lease.Disk{}, Now: time.Now}}
+		})
+}
+
+func runDispatchWithBoundaries(dir string, args []string, runtime delegate.FreshRuntime, closer func(string) delegate.LeaseCloser) (int, string, string) {
+	var stdout, stderr bytes.Buffer
+	code := runDispatchWithWriters(dir, args, &stdout, &stderr, runtime, closer)
+	return code, stdout.String(), stderr.String()
+}
+
+func runDispatchWithWriters(dir string, args []string, stdout, stderr io.Writer, runtime delegate.FreshRuntime, closer func(string) delegate.LeaseCloser) int {
 	flags := flag.NewFlagSet("odachi run dispatch", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	var (
@@ -254,13 +281,15 @@ func runDispatch(dir string, args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintln(stderr, "odachi: could not open the grant store: "+oneLine(err.Error()))
 		return start.CodeBlocked
 	}
-	runtime := runFreshRuntime{adapter: opencode.New(opencode.ExecRunner{})}
+	leaseDeps := lease.Deps{Git: runGit{}, Files: lease.Disk{}, Now: time.Now}
 	result := delegate.Dispatch(context.Background(), delegate.DispatchOptions{
 		Dir: dir, StoreRoot: root, RunID: id, Expected: rundomain.Revision(expected),
 		Key: idempotencyKey, Role: rundomain.RoleWorker, Runtime: "opencode", Model: model,
 	}, delegate.DispatchDeps{
 		Files: disk(dir), Grants: grantapp.NewService(grantStore),
-		Leases:  runLeaseCreator{deps: lease.Deps{Git: runGit{}, Files: lease.Disk{}, Now: time.Now}},
+		Leases:  runLeaseCreator{deps: leaseDeps},
+		Trees:   runGit{},
+		Closer:  closer(root),
 		Runtime: runtime, Enforcer: lease.Enforcer{Worktrees: runGit{}},
 		Reconstruct: runstore.Reconstruct, Apply: runstore.Apply,
 		Now: time.Now, NewAttemptID: rundomain.NewAttemptID, Lock: &osLock{},
@@ -269,24 +298,27 @@ func runDispatch(dir string, args []string, stdout, stderr io.Writer) int {
 }
 
 type runDispatchReport struct {
-	Code     int                `json:"code"`
-	Message  string             `json:"message"`
-	RunID    string             `json:"run_id"`
-	State    string             `json:"state,omitempty"`
-	Revision uint64             `json:"revision,omitzero"`
-	Replayed bool               `json:"replayed"`
-	Attempt  *rundomain.Attempt `json:"attempt,omitempty"`
-	Grant    string             `json:"grant,omitempty"`
-	Session  string             `json:"session,omitempty"`
-	Worktree string             `json:"worktree,omitempty"`
-	Output   string             `json:"output,omitempty"`
-	ExitCode int                `json:"exit_code,omitzero"`
+	Code           int                `json:"code"`
+	Message        string             `json:"message"`
+	RunID          string             `json:"run_id"`
+	State          string             `json:"state,omitempty"`
+	Revision       uint64             `json:"revision,omitzero"`
+	Replayed       bool               `json:"replayed"`
+	PartialSuccess bool               `json:"partial_success,omitzero"`
+	Attempt        *rundomain.Attempt `json:"attempt,omitempty"`
+	Grant          string             `json:"grant,omitempty"`
+	Session        string             `json:"session,omitempty"`
+	Worktree       string             `json:"worktree,omitempty"`
+	Output         string             `json:"output,omitempty"`
+	ExitCode       int                `json:"exit_code,omitzero"`
+	Cleanup        *lease.Outcome     `json:"cleanup,omitempty"`
 }
 
 func reportRunDispatch(result delegate.DispatchResult, asJSON bool, stdout, stderr io.Writer) int {
 	report := runDispatchReport{
 		Code: result.Code, Message: result.Message, RunID: result.Run.ID.String(),
-		Replayed: result.Replayed, Output: result.Output, ExitCode: result.ExitCode,
+		Replayed: result.Replayed, PartialSuccess: result.PartialSuccess,
+		Output: result.Output, ExitCode: result.ExitCode,
 	}
 	if result.Run.Revision != 0 {
 		report.State = result.Run.State.String()
@@ -299,6 +331,9 @@ func reportRunDispatch(result delegate.DispatchResult, asJSON bool, stdout, stde
 	}
 	if result.Lease.Worktree != "" {
 		report.Worktree = result.Lease.Worktree
+	}
+	if result.Cleanup.ID != (domainlease.ID{}) || result.Cleanup.Kind != domainlease.KindNone || result.Cleanup.WorktreeRemoved || result.Cleanup.RecordRemoved || result.Cleanup.Detail != "" {
+		report.Cleanup = new(result.Cleanup)
 	}
 	if asJSON {
 		return writeRunJSON(report, result.Code, stdout, stderr)

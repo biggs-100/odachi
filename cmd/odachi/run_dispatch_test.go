@@ -2,18 +2,27 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"maps"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/biggs-100/odachi/internal/adapters/opencode"
 	"github.com/biggs-100/odachi/internal/app/delegate"
+	grantapp "github.com/biggs-100/odachi/internal/app/grant"
+	"github.com/biggs-100/odachi/internal/app/lease"
 	"github.com/biggs-100/odachi/internal/app/runstore"
 	"github.com/biggs-100/odachi/internal/app/start"
 	domaingrant "github.com/biggs-100/odachi/internal/domain/grant"
+	domainlease "github.com/biggs-100/odachi/internal/domain/lease"
 	rundomain "github.com/biggs-100/odachi/internal/domain/run"
+	"github.com/biggs-100/odachi/internal/domain/store"
 )
 
 func TestRunDispatchReplaysWithoutCreatingAnotherAttempt(t *testing.T) {
@@ -47,8 +56,8 @@ func TestRunDispatchReplaysWithoutCreatingAnotherAttempt(t *testing.T) {
 	code, stdout, stderr := runDir(t, dir, []string{
 		"run", "dispatch", "--run", id.String(), "--expected", "2", "--key", "dispatch-2", "--role", "worker", "--json",
 	}, "")
-	if code != start.CodeOK {
-		t.Fatalf("code = %d, want 0; stderr = %s", code, stderr)
+	if code != start.CodeBlocked {
+		t.Fatalf("code = %d, want %d; stderr = %s", code, start.CodeBlocked, stderr)
 	}
 	var payload struct {
 		Code     int               `json:"code"`
@@ -58,11 +67,249 @@ func TestRunDispatchReplaysWithoutCreatingAnotherAttempt(t *testing.T) {
 	if err := json.Unmarshal([]byte(stdout), &payload); err != nil {
 		t.Fatalf("dispatch output is not JSON: %v\n%s", err, stdout)
 	}
-	if payload.Code != start.CodeOK || !payload.Replayed || payload.Attempt.ID != attemptID {
-		t.Fatalf("payload = %+v, want the recorded attempt", payload)
+	if payload.Code != start.CodeBlocked || !payload.Replayed || payload.Attempt.ID != attemptID {
+		t.Fatalf("payload = %+v, want the blocked pending attempt", payload)
 	}
 	if after := tree(t, runsRoot); !maps.Equal(after, before) {
 		t.Fatalf("replayed dispatch moved the journal:\nbefore %v\nafter  %v", before, after)
+	}
+}
+
+const dispatchTaskDoc = `# managed dispatch
+
+## Requirements (verbatim, from the user)
+R1 · "Deliver managed leased worker dispatch"
+
+## Steps
+- [ ] T1 · dispatch the worker   R1 · route:delegated/odachi-worker · skills:tests
+`
+
+type dispatchWritingRuntime struct {
+	calls  int
+	handle *dispatchWritingHandle
+}
+
+func (runtime *dispatchWritingRuntime) StartFresh(_ context.Context, request delegate.FreshRequest) (delegate.FreshHandle, error) {
+	runtime.calls++
+	runtime.handle = &dispatchWritingHandle{dir: request.Dir}
+	return runtime.handle, nil
+}
+
+type dispatchWritingHandle struct {
+	dir   string
+	calls int
+}
+
+func (handle *dispatchWritingHandle) Session() delegate.Session {
+	return delegate.Session{ID: "ses_dispatch_writer", Model: "anthropic/claude-sonnet-4"}
+}
+
+func (handle *dispatchWritingHandle) Execute(_ context.Context, _ delegate.WorkerExecutionRequest) (delegate.HandleResult, error) {
+	handle.calls++
+	if err := os.WriteFile(filepath.Join(handle.dir, "worker.txt"), []byte("worker output\n"), 0o644); err != nil {
+		return delegate.HandleResult{}, err
+	}
+	return delegate.HandleResult{Output: "worker output", Model: "openai/gpt-5"}, nil
+}
+
+type dispatchCleanupCloser struct {
+	inner delegate.LeaseCloser
+	err   error
+	calls int
+}
+
+func (closer *dispatchCleanupCloser) Close(ctx context.Context, request lease.CloseRequest) (lease.Outcome, error) {
+	closer.calls++
+	if closer.err != nil {
+		return lease.Outcome{Kind: domainlease.KindStale, Detail: closer.err.Error()}, closer.err
+	}
+	return closer.inner.Close(ctx, request)
+}
+
+func seedManagedDispatchJournal(t *testing.T) (string, rundomain.RunID) {
+	t.Helper()
+	dir := t.TempDir()
+	initRepo(t, dir)
+	dispatchGitOutput(t, dir, "config", "user.name", "odachi test")
+	dispatchGitOutput(t, dir, "config", "user.email", "test@odachi.local")
+	taskPath := filepath.Join(dir, filepath.FromSlash("odd/tasks/0371-dispatch.md"))
+	if err := os.MkdirAll(filepath.Dir(taskPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(taskPath, []byte(dispatchTaskDoc), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "worker.txt"), []byte("base output\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	dispatchGitOutput(t, dir, "add", "-A")
+	dispatchGitOutput(t, dir, "commit", "-m", "base")
+	base, err := (gitRepo{}).Head(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tree, err := (gitRepo{}).TreeOf(dir, base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, err := store.Root(dir, gitRepo{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := journalRunID(31)
+	authority := journalAuthority(t)
+	authority.Task = rundomain.Task{Path: "odd/tasks/0371-dispatch.md", Digest: rundomain.Digest(sha256.Sum256([]byte(dispatchTaskDoc))), Step: "T1", Requirement: "R1"}
+	authority.Candidate = rundomain.Candidate{Base: base, Tree: tree}
+	authority.Surfaces = []string{"worker.txt"}
+	routing := journalRouting()
+	routing.Route.Mission.Surfaces = []string{"worker.txt"}
+	runsRoot := store.Path(root, store.Runs)
+	if _, err := runstore.Start(runsRoot, id, journalStepID(32), authority, routing); err != nil {
+		t.Fatal(err)
+	}
+	latest, err := runstore.Latest(runsRoot, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := runstore.Apply(runsRoot, rundomain.Command{
+		RunID: id, Expected: latest.Revision, Key: journalKey(t, "plan-1"), Kind: rundomain.CommandPlan,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return dir, id
+}
+
+func dispatchGitOutput(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %s: %v: %s", strings.Join(args, " "), err, strings.TrimSpace(string(out)))
+	}
+	return strings.TrimSpace(string(out))
+}
+
+func realDispatchCloser(dir, root string) delegate.LeaseCloser {
+	return runLeaseCloser{dir: dir, storeRoot: root, deps: lease.Deps{Git: runGit{}, Files: lease.Disk{}, Now: time.Now}}
+}
+
+func TestRunDispatchCapturesOutputSettlesVerifyingAndClosesTheLease(t *testing.T) {
+	dir, id := seedManagedDispatchJournal(t)
+	root, err := store.Root(dir, gitRepo{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	runtime := &dispatchWritingRuntime{}
+	args := []string{"--run", id.String(), "--expected", "2", "--key", "dispatch-1", "--role", "worker", "--json"}
+	code, stdout, stderr := runDispatchWithBoundaries(dir, args, runtime, func(string) delegate.LeaseCloser {
+		return realDispatchCloser(dir, root)
+	})
+	if code != start.CodeOK {
+		t.Fatalf("code = %d, stderr = %s", code, stderr)
+	}
+	var payload struct {
+		Code           int               `json:"code"`
+		State          string            `json:"state"`
+		Replayed       bool              `json:"replayed"`
+		PartialSuccess bool              `json:"partial_success"`
+		Attempt        rundomain.Attempt `json:"attempt"`
+		Worktree       string            `json:"worktree"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &payload); err != nil {
+		t.Fatalf("dispatch output is not JSON: %v\n%s", err, stdout)
+	}
+	if payload.Code != start.CodeOK || payload.State != "verifying" || payload.Replayed || payload.PartialSuccess {
+		t.Fatalf("payload = %+v, want a fresh verifying outcome", payload)
+	}
+	if payload.Attempt.Outcome != rundomain.OutcomeSucceeded || payload.Attempt.OutputTree == "" || payload.Attempt.ObservedModel != "openai/gpt-5" {
+		t.Fatalf("attempt = %+v, want captured worker output", payload.Attempt)
+	}
+	leaseID, err := domainlease.NewID(id, payload.Attempt.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := lease.Read(root, leaseID); !errors.Is(err, lease.ErrLeaseMissing) {
+		t.Fatalf("lease record = %v, want removed", err)
+	}
+	tombstone, err := lease.TombstonePath(root, leaseID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(tombstone); err != nil {
+		t.Fatalf("tombstone missing: %v", err)
+	}
+	if _, err := os.Stat(payload.Worktree); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("worktree still exists: %v", err)
+	}
+	grantStore, err := grantapp.NewFileStore(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	grant, err := grantapp.NewService(grantStore).Load(t.Context(), payload.Attempt.Grant)
+	if err != nil || grant.State != domaingrant.StateCompleted {
+		t.Fatalf("grant = %+v, %v; want completed", grant, err)
+	}
+
+	code, stdout, stderr = runDispatchWithBoundaries(dir, args, runtime, func(string) delegate.LeaseCloser {
+		return realDispatchCloser(dir, root)
+	})
+	if code != start.CodeOK {
+		t.Fatalf("replay code = %d, stderr = %s", code, stderr)
+	}
+	payload.Replayed = false
+	if err := json.Unmarshal([]byte(stdout), &payload); err != nil {
+		t.Fatal(err)
+	}
+	if !payload.Replayed || runtime.calls != 1 || runtime.handle.calls != 1 {
+		t.Fatalf("replay respent: payload=%+v sessions=%d executions=%d", payload, runtime.calls, runtime.handle.calls)
+	}
+}
+
+func TestRunDispatchReportsBlockedPartialSuccessAndReplayRetriesCleanup(t *testing.T) {
+	dir, id := seedManagedDispatchJournal(t)
+	root, err := store.Root(dir, gitRepo{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cleanupErr := errors.New("cleanup unavailable")
+	closer := &dispatchCleanupCloser{inner: realDispatchCloser(dir, root), err: cleanupErr}
+	runtime := &dispatchWritingRuntime{}
+	args := []string{"--run", id.String(), "--expected", "2", "--key", "dispatch-1", "--role", "worker", "--json"}
+
+	code, stdout, stderr := runDispatchWithBoundaries(dir, args, runtime, func(string) delegate.LeaseCloser { return closer })
+	if code != start.CodeBlocked {
+		t.Fatalf("code = %d, want blocked; stderr = %s", code, stderr)
+	}
+	var payload struct {
+		Code           int               `json:"code"`
+		Message        string            `json:"message"`
+		State          string            `json:"state"`
+		Replayed       bool              `json:"replayed"`
+		PartialSuccess bool              `json:"partial_success"`
+		Attempt        rundomain.Attempt `json:"attempt"`
+		Cleanup        *lease.Outcome    `json:"cleanup"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &payload); err != nil {
+		t.Fatalf("dispatch output is not JSON: %v\n%s", err, stdout)
+	}
+	if payload.Code != start.CodeBlocked || !payload.PartialSuccess || payload.State != "verifying" || payload.Attempt.Outcome != rundomain.OutcomeSucceeded || payload.Cleanup == nil {
+		t.Fatalf("payload = %+v, want durable partial success", payload)
+	}
+	if !strings.Contains(payload.Message, "cleanup") {
+		t.Fatalf("message = %q, want the cleanup failure", payload.Message)
+	}
+
+	closer.err = nil
+	code, stdout, stderr = runDispatchWithBoundaries(dir, args, runtime, func(string) delegate.LeaseCloser { return closer })
+	if code != start.CodeOK {
+		t.Fatalf("replay code = %d, stderr = %s", code, stderr)
+	}
+	payload.PartialSuccess = false
+	if err := json.Unmarshal([]byte(stdout), &payload); err != nil {
+		t.Fatal(err)
+	}
+	if !payload.Replayed || payload.PartialSuccess || closer.calls != 2 || runtime.calls != 1 {
+		t.Fatalf("cleanup replay = %+v, closer=%d sessions=%d", payload, closer.calls, runtime.calls)
 	}
 }
 

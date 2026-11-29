@@ -1,6 +1,6 @@
 # deliver-managed-leased
 Base: 5e4594b
-Slice: 2200 - managed dispatch and output-tree capture stay in 0371; each step remains separately reviewed and committed
+Slice: 3600 - T2 measured 3238 authored lines from the base; managed dispatch and output-tree capture stay in 0371 with separate reviews and commits
 
 ## Requirements (verbatim, from the user)
 R1 · "Deliver managed leased worker dispatch and output-tree capture with fresh grants and sessions, idempotency, bounded failure and safe cleanup"
@@ -41,3 +41,12 @@ L23 · PRUEBA · "The correction regressions and the full cmd/odachi package pas
 L24 · COMMIT · "T1 bounded correction 26b8d05 refuses pending routing decisions before authority spend, preserves joined actor-exit and interrupt failures, and pins dispatch usage plus worker-only refusal coverage"
 L25 · PRUEBA · "Correction tree f7995288d2e67c8d6318c86c7045d9beec0a36f2 was approved with no findings; library packages and focused CLI regressions passed separately, while the writer's combined multi-package command stalled before launching cmd/odachi"
 L26 · PENDIENTE · "T1 remains unchecked until T2 output-tree capture exists and feature-level independent verification can cover the complete 0371 requirement"
+L27 · OFICIO · "Complete T2 output capture, settlement and lease cleanup inside run dispatch without a new resume command" (porque The narrowest 0371 scope uses the existing fresh actor handle and preserves pending attempts on crash; resumable actor results would require new durable storage outside this feature)
+L28 · OFICIO · "Capture the worker output with gitx.TreeHash after surface enforcement and before grant completion or settlement; Git-ignored files remain outside the candidate" (porque TreeHash snapshots non-ignored worktree bytes through a temporary index without committing or mutating the real index)
+L29 · OFICIO · "Close the exact lease only after durable success or failure settlement, retry incomplete cleanup on replay, and report post-settlement cleanup failure as blocked partial success" (porque The run journal is the only stale proof, and deleting before settlement would destroy output or diagnostic evidence that the pending attempt still needs)
+L30 · OFICIO · "T2 edit surfaces are internal/app/delegate/leased.go, leased_test.go, leased_integration_test.go, internal/app/lease/close.go, close_test.go, cmd/odachi/run.go, run_dispatch_test.go and main.go" (porque the read-only map identified the existing dispatch, settlement and CLI seams plus one narrow durable lease-close wrapper)
+L31 · OFICIO · "T2 uses a delegated odachi-worker route because capture, settlement, replay and cleanup span delegate, lease and CLI beyond the inline evidence budget; the writer runs focused tests, vet, formatting, scoped lint and govulncheck while the parent owns full-suite proof and review" (porque preparation reading and multi-package composition require one bounded writer without parallel edits)
+L32 · OFICIO · "The output tree is an immutable Git object referenced by the run journal for the run lifetime; no new record schema is introduced, and the lease tombstone remains the durable cleanup claim" (porque Git already owns the bytes and 0370 already owns tombstone retention, so T2 only adds the reference and ordering)
+L33 · OFICIO · "Raise 0371 Slice from 2200 to 3600 after T2 measured 3238 authored lines from the feature base" (porque The human accepted the measured overrun so dispatch and output capture remain in 0371 instead of moving implemented T2 into another feature)
+L34 · PREGUNTA P4 · "0371 measured 3238 authored lines from its base after T2. Raise Slice from 2200 to 3600 to close T2 in 0371, or keep 2200 and move T2 to a new feature?"
+L35 · VOS P4 · "Subir a 3600 (Recommended)"

@@ -1,0 +1,208 @@
+package lease_test
+
+import (
+	"bytes"
+	"errors"
+	"os"
+	"testing"
+
+	applease "github.com/biggs-100/odachi/internal/app/lease"
+	domainlease "github.com/biggs-100/odachi/internal/domain/lease"
+)
+
+func closeRequest(created applease.Lease) applease.CloseRequest {
+	return applease.CloseRequest{
+		Run: created.Record.Run, Attempt: created.Record.Attempt, Owner: created.Record.Owner,
+		BaseCommit: created.Record.BaseCommit, BaseTree: created.Record.BaseTree,
+		Surfaces: created.Record.Surfaces, Record: created.Record,
+	}
+}
+
+func TestCloseRemovesOnlyTheExactSettledLease(t *testing.T) {
+	repo, base := newRepo(t)
+	created := leaseOf(t, repo, base, 1)
+	other := leaseOf(t, repo, base, 2)
+	recordPath, worktreePath := leasePaths(t, repo, created)
+	otherRecord, otherWorktree := leasePaths(t, repo, other)
+	files := &orderedFiles{worktree: worktreePath}
+	spy := &spyGit{}
+
+	outcome, err := applease.Close(t.Context(), repo, closeRequest(created), applease.Recovery{
+		Git: spy, Files: files, Attempts: &fixedAttempts{settled: true},
+	})
+	if err != nil {
+		t.Fatalf("Close() error = %v", err)
+	}
+	if outcome.Kind != domainlease.KindStale || !outcome.WorktreeRemoved || !outcome.RecordRemoved {
+		t.Fatalf("outcome = %+v, want the exact lease removed", outcome)
+	}
+	if !files.worktreeGone {
+		t.Fatal("Close removed the record before its worktree")
+	}
+	if len(spy.removals) != 1 || spy.removals[0] != worktreePath {
+		t.Fatalf("worktree removals = %v, want only %s", spy.removals, worktreePath)
+	}
+	requireMissing(t, recordPath)
+	requireMissing(t, worktreePath)
+	requirePresent(t, tombstonePathOf(t, repo, created.Record.ID))
+	if _, err := applease.Read(storeRootOf(t, repo), other.Record.ID); err != nil {
+		t.Fatalf("foreign lease record was touched: %v", err)
+	}
+	requirePresent(t, otherRecord)
+	requirePresent(t, otherWorktree)
+}
+
+func TestCloseRefusesAChangedRecordWithoutPublishingCleanupAuthority(t *testing.T) {
+	repo, base := newRepo(t)
+	created := leaseOf(t, repo, base, 3)
+	recordPath, worktreePath := leasePaths(t, repo, created)
+	changed := bytes.Replace(recordBytes(t, recordPath), []byte(`"owner":"odachi-worker"`), []byte(`"owner":"intruder"`), 1)
+	if err := os.WriteFile(recordPath, changed, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	spy := &spyGit{}
+
+	_, err := applease.Close(t.Context(), repo, closeRequest(created), applease.Recovery{
+		Git: spy, Files: applease.Disk{}, Attempts: &fixedAttempts{settled: true},
+	})
+	if !errors.Is(err, applease.ErrLeaseChanged) {
+		t.Fatalf("Close() error = %v, want ErrLeaseChanged", err)
+	}
+	if after, readErr := os.ReadFile(recordPath); readErr != nil || !bytes.Equal(after, changed) {
+		t.Fatalf("changed record was not preserved: %q, %v", after, readErr)
+	}
+	requirePresent(t, worktreePath)
+	requireMissing(t, tombstonePathOf(t, repo, created.Record.ID))
+	if len(spy.removals) != 0 {
+		t.Fatalf("changed record reached git: %v", spy.removals)
+	}
+}
+
+func TestCloseRefusesARequestForAnotherAttempt(t *testing.T) {
+	repo, base := newRepo(t)
+	created := leaseOf(t, repo, base, 4)
+	request := closeRequest(created)
+	request.Attempt = journalAttemptID(90)
+	spy := &spyGit{}
+
+	_, err := applease.Close(t.Context(), repo, request, applease.Recovery{
+		Git: spy, Files: applease.Disk{}, Attempts: &fixedAttempts{settled: true},
+	})
+	if !errors.Is(err, applease.ErrLeaseForeign) {
+		t.Fatalf("Close() error = %v, want ErrLeaseForeign", err)
+	}
+	recordPath, worktreePath := leasePaths(t, repo, created)
+	requirePresent(t, recordPath)
+	requirePresent(t, worktreePath)
+	requireMissing(t, tombstonePathOf(t, repo, created.Record.ID))
+	if len(spy.removals) != 0 {
+		t.Fatalf("foreign request reached git: %v", spy.removals)
+	}
+}
+
+func TestCloseResumesCleanupFromItsDurableTombstone(t *testing.T) {
+	repo, base := newRepo(t)
+	created := leaseOf(t, repo, base, 5)
+	recordPath, worktreePath := leasePaths(t, repo, created)
+	busy := errors.New("worktree busy")
+	spy := &spyGit{removeErr: busy}
+	attempts := &fixedAttempts{settled: true}
+
+	first, err := applease.Close(t.Context(), repo, closeRequest(created), applease.Recovery{
+		Git: spy, Files: applease.Disk{}, Attempts: attempts,
+	})
+	if !errors.Is(err, busy) || first.RecordRemoved || first.WorktreeRemoved {
+		t.Fatalf("first Close() = %+v, %v; want worktree cleanup failure", first, err)
+	}
+	requirePresent(t, recordPath)
+	requirePresent(t, worktreePath)
+	requirePresent(t, tombstonePathOf(t, repo, created.Record.ID))
+
+	spy.removeErr = nil
+	second, err := applease.Close(t.Context(), repo, closeRequest(created), applease.Recovery{
+		Git: spy, Files: applease.Disk{}, Attempts: attempts,
+	})
+	if err != nil {
+		t.Fatalf("second Close() error = %v", err)
+	}
+	if second.Kind != domainlease.KindStale || !second.WorktreeRemoved || !second.RecordRemoved {
+		t.Fatalf("second outcome = %+v, want resumed cleanup", second)
+	}
+	requireMissing(t, recordPath)
+	requireMissing(t, worktreePath)
+	requirePresent(t, tombstonePathOf(t, repo, created.Record.ID))
+}
+
+func TestCloseResumesATombstoneWithoutItsRecord(t *testing.T) {
+	repo, base := newRepo(t)
+	created := leaseOf(t, repo, base, 6)
+	recordPath, worktreePath := leasePaths(t, repo, created)
+	tombstone := tombstonePathOf(t, repo, created.Record.ID)
+	publishTombstone(t, tombstone, recordBytes(t, recordPath))
+	if err := os.Remove(recordPath); err != nil {
+		t.Fatal(err)
+	}
+
+	outcome, err := applease.Close(t.Context(), repo, closeRequest(created), applease.Recovery{
+		Git: &spyGit{}, Files: applease.Disk{}, Attempts: &fixedAttempts{settled: true},
+	})
+	if err != nil {
+		t.Fatalf("Close() error = %v", err)
+	}
+	if outcome.Kind != domainlease.KindStale || !outcome.WorktreeRemoved || !outcome.RecordRemoved {
+		t.Fatalf("outcome = %+v, want tombstone-only cleanup", outcome)
+	}
+	requireMissing(t, worktreePath)
+	requirePresent(t, tombstone)
+}
+
+func TestClosePreservesAChangedRecordBesideItsTombstone(t *testing.T) {
+	repo, base := newRepo(t)
+	created := leaseOf(t, repo, base, 7)
+	recordPath, worktreePath := leasePaths(t, repo, created)
+	tombstone := tombstonePathOf(t, repo, created.Record.ID)
+	publishTombstone(t, tombstone, recordBytes(t, recordPath))
+	changed := bytes.Replace(recordBytes(t, recordPath), []byte(`"owner":"odachi-worker"`), []byte(`"owner":"intruder"`), 1)
+	if err := os.WriteFile(recordPath, changed, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	spy := &spyGit{}
+
+	_, err := applease.Close(t.Context(), repo, closeRequest(created), applease.Recovery{
+		Git: spy, Files: applease.Disk{}, Attempts: &fixedAttempts{settled: true},
+	})
+	if !errors.Is(err, applease.ErrLeaseChanged) {
+		t.Fatalf("Close() error = %v, want ErrLeaseChanged", err)
+	}
+	if after, readErr := os.ReadFile(recordPath); readErr != nil || !bytes.Equal(after, changed) {
+		t.Fatalf("changed record was not preserved: %q, %v", after, readErr)
+	}
+	requirePresent(t, worktreePath)
+	requirePresent(t, tombstone)
+	if len(spy.removals) != 0 {
+		t.Fatalf("changed record reached git: %v", spy.removals)
+	}
+}
+
+func TestClosePreservesAPendingAttempt(t *testing.T) {
+	repo, base := newRepo(t)
+	created := leaseOf(t, repo, base, 8)
+	recordPath, worktreePath := leasePaths(t, repo, created)
+	spy := &spyGit{}
+
+	outcome, err := applease.Close(t.Context(), repo, closeRequest(created), applease.Recovery{
+		Git: spy, Files: applease.Disk{}, Attempts: &fixedAttempts{settled: false},
+	})
+	if err != nil {
+		t.Fatalf("Close() error = %v", err)
+	}
+	if outcome.Kind != domainlease.KindLiveOrUnknown || outcome.Settlement != domainlease.SettlementRunning {
+		t.Fatalf("outcome = %+v, want pending preservation", outcome)
+	}
+	requirePresent(t, recordPath)
+	requirePresent(t, worktreePath)
+	requireMissing(t, tombstonePathOf(t, repo, created.Record.ID))
+	if len(spy.removals) != 0 {
+		t.Fatalf("pending attempt reached git: %v", spy.removals)
+	}
+}
