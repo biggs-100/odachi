@@ -15,7 +15,7 @@ R1 · "Deliver leased managed worker dispatch with code-enforced edit surfaces, 
 
 ## Steps
 - [x] T1 · create and bind durable detached worktree leases   R1 · route:delegated/odachi-worker · skills:tests,security,use-modern-go · tree:2e55d6462e0db84369e6e332340ed1fcb7e9ae92
-- [ ] T2 · move surface enforcement, recovery and dispatch scope to 0369   R1 · route:inline
+- [x] T2 · move surface enforcement, recovery and dispatch scope to 0369   R1 · route:inline · tree:a4596b85fff909d0e77350174373d798d9cb01b5
 
 ## History
 L1 · "Deliver leased managed worker dispatch with code-enforced edit surfaces, fresh grants and sessions, bounded failure, output-tree capture and recoverable cleanup"
