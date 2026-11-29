@@ -1,0 +1,438 @@
+package delegate
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/biggs-100/odachi/internal/app/lease"
+	"github.com/biggs-100/odachi/internal/app/lock"
+	"github.com/biggs-100/odachi/internal/app/runstore"
+	domaingrant "github.com/biggs-100/odachi/internal/domain/grant"
+	domainreview "github.com/biggs-100/odachi/internal/domain/review"
+	"github.com/biggs-100/odachi/internal/domain/run"
+	"github.com/biggs-100/odachi/internal/domain/store"
+)
+
+var (
+	// ErrInvalidDispatch names a managed dispatch whose options or recorded
+	// mission cannot authorize a worker attempt.
+	ErrInvalidDispatch = errors.New("invalid managed worker dispatch")
+	// ErrBaseMismatch names a lease created over a different commit or tree from
+	// the run candidate. Worker output may differ later; its starting base may not.
+	ErrBaseMismatch = errors.New("lease base does not match the run candidate")
+)
+
+// DispatchOptions identifies one existing Planned run and one caller intent.
+// StoreRoot is the clone-local odachi store, not a path supplied by the worker.
+type DispatchOptions struct {
+	Dir       string
+	StoreRoot string
+	RunID     run.RunID
+	Expected  run.Revision
+	Key       run.IdempotencyKey
+	Role      run.Role
+	Runtime   string
+	Model     string
+}
+
+// LeaseCreator is the durable lease boundary. Production wraps lease.Create;
+// tests supply a deterministic creator and still exercise the application order.
+type LeaseCreator interface {
+	Create(lease.Request) (lease.Lease, error)
+}
+
+// FreshRequest binds a new runtime session to the leased directory and optional
+// planned model. It has no existing-session or resume field.
+type FreshRequest struct {
+	Dir   string
+	Model string
+}
+
+// WorkerExecutionRequest carries only the prompt. The fresh handle owns its
+// session, so a caller cannot submit to an arbitrary existing actor.
+type WorkerExecutionRequest struct {
+	Prompt string
+}
+
+// HandleResult is one actor execution. ExitCode lets a shell-shaped fake report
+// a non-zero exit with a nil error, matching the existing executor contract.
+type HandleResult struct {
+	Output   string
+	ExitCode int
+	Model    string
+}
+
+// FreshHandle is one created session waiting for one prompt. Session exposes the
+// observed creation facts needed by the pending journal record.
+type FreshHandle interface {
+	Session() Session
+	Execute(context.Context, WorkerExecutionRequest) (HandleResult, error)
+}
+
+// FreshRuntime creates one fresh handle per attempt. It offers no resume,
+// continue, fork or submit-to-existing-session operation.
+type FreshRuntime interface {
+	StartFresh(context.Context, FreshRequest) (FreshHandle, error)
+}
+
+// DispatchDeps are the application boundaries one managed dispatch composes.
+// Reconstruct and Apply are explicit so the CLI and tests use the same runstore
+// contracts. A nil Lock is allowed only for deterministic in-process tests;
+// production holds the clone lock through the durable dispatch append.
+type DispatchDeps struct {
+	Files        Files
+	Grants       Grants
+	Leases       LeaseCreator
+	Runtime      FreshRuntime
+	Enforcer     lease.Enforcer
+	Reconstruct  func(string, run.RunID) (runstore.Journal, error)
+	Apply        func(string, run.Command) (run.Run, run.Event, error)
+	Now          func() time.Time
+	NewAttemptID func() (run.AttemptID, error)
+	Lock         lock.Lock
+}
+
+// DispatchResult is the durable outcome plus the resources this call observed.
+// A successful actor remains Pending with no OutputTree: T2 owns output capture
+// and successful settlement. Replayed is true when the key was already recorded.
+type DispatchResult struct {
+	Code     int
+	Message  string
+	Run      run.Run
+	Event    run.Event
+	Attempt  run.Attempt
+	Lease    lease.Lease
+	Output   string
+	ExitCode int
+	Replayed bool
+	Err      error
+}
+
+// Dispatch records and runs one managed worker from an existing Planned journal.
+// The key is reconciled before a lease, grant or session is created. The clone
+// lock covers that reconciliation through the pending dispatch append; after the
+// append, a retry returns the recorded attempt instead of spawning another actor.
+func Dispatch(ctx context.Context, opts DispatchOptions, deps DispatchDeps) DispatchResult {
+	if opts.Runtime == "" {
+		opts.Runtime = "opencode"
+	}
+	if ctx == nil {
+		return blockedDispatch(ErrInvalidDispatch, "the dispatch context is missing")
+	}
+	if err := validateDispatchOptions(opts); err != nil {
+		return blockedDispatch(err, err.Error())
+	}
+	if deps.Reconstruct == nil || deps.Apply == nil {
+		return blockedDispatch(ErrInvalidDispatch, "the run journal boundary is not wired")
+	}
+
+	held := lock.Take(deps.Lock, opts.StoreRoot, "run-dispatch")
+	if held.Refusal != "" {
+		return blockedDispatch(ErrInvalidDispatch, held.Refusal)
+	}
+	defer func() { _ = held.Release() }()
+
+	runsRoot := store.Path(opts.StoreRoot, store.Runs)
+	journal, err := deps.Reconstruct(runsRoot, opts.RunID)
+	if err != nil {
+		return blockedDispatch(err, "could not prove the run journal: "+oneLine(err.Error()))
+	}
+	if index := slices.IndexFunc(journal.Events, func(event run.Event) bool { return event.Key == opts.Key }); index >= 0 {
+		return replayDispatch(journal, journal.Events[index])
+	}
+	if err := deps.validate(); err != nil {
+		return blockedDispatch(err, err.Error())
+	}
+
+	current := journal.Run
+	if opts.Expected != current.Revision {
+		return blockedDispatch(fmt.Errorf("%w: expected %d, run is at %d", run.ErrRevisionConflict, opts.Expected, current.Revision),
+			fmt.Sprintf("stale dispatch: expected revision %d, run is at %d", opts.Expected, current.Revision))
+	}
+	if current.State != run.StatePlanned {
+		return blockedDispatch(fmt.Errorf("%w: %s from %s", run.ErrIllegalTransition, run.CommandDispatch, current.State),
+			fmt.Sprintf("cannot dispatch a %s run", current.State))
+	}
+	if opts.Role != run.RoleWorker || current.Routing.Route.Mission == nil || current.Routing.Route.Mission.Role != run.RoleWorker {
+		return blockedDispatch(fmt.Errorf("%w: T1 dispatches workers only", ErrInvalidDispatch), "managed dispatch requires a recorded worker mission")
+	}
+	mission, err := current.MissionFor(run.RoleWorker)
+	if err != nil {
+		return blockedDispatch(err, "could not derive the worker mission: "+oneLine(err.Error()))
+	}
+	prompt, err := dispatchPrompt(opts, current, mission, deps.Files)
+	if err != nil {
+		return blockedDispatch(err, err.Error())
+	}
+	binding, err := dispatchBinding(current, mission)
+	if err != nil {
+		return blockedDispatch(err, "could not bind the dispatch: "+oneLine(err.Error()))
+	}
+	attemptCtx, cancel := context.WithTimeout(ctx, current.Authority.Timeout)
+	defer cancel()
+
+	attemptID, err := deps.NewAttemptID()
+	if err != nil {
+		return blockedDispatch(err, "could not create the attempt identity: "+oneLine(err.Error()))
+	}
+	created, err := deps.Leases.Create(lease.Request{
+		RepoDir: opts.Dir, Run: current.ID, Attempt: attemptID, Owner: "odachi/" + current.ID.String(),
+		Base: current.Candidate.Base, Surfaces: mission.Surfaces,
+	})
+	if err != nil {
+		return blockedDispatch(err, "could not create the worker lease: "+oneLine(err.Error()))
+	}
+
+	issued, err := deps.Grants.Issue(attemptCtx, binding)
+	if err != nil {
+		return blockedDispatch(err, "could not issue the delegation grant: "+oneLine(err.Error()))
+	}
+	if issued.State != domaingrant.StateIssued || issued.Binding != binding {
+		return blockedDispatch(fmt.Errorf("%w: the issued grant is not bound to this dispatch", ErrInvalidDispatch), "the issued grant is not bound to this dispatch")
+	}
+	claimed, err := deps.Grants.Claim(attemptCtx, issued.ID)
+	if err != nil {
+		return blockedDispatch(err, "could not claim the delegation grant: "+oneLine(err.Error()))
+	}
+	if claimed.ID != issued.ID || claimed.State != domaingrant.StateClaimed || claimed.Binding != binding {
+		return blockedDispatch(fmt.Errorf("%w: the claimed grant changed identity", ErrInvalidDispatch), "the claimed grant does not match this dispatch")
+	}
+	handle, err := deps.Runtime.StartFresh(attemptCtx, FreshRequest{Dir: created.Worktree, Model: opts.Model})
+	if err != nil {
+		failGrant(attemptCtx, deps.Grants, issued.ID)
+		return blockedDispatch(err, "could not create a fresh worker session: "+oneLine(err.Error()))
+	}
+	if handle == nil {
+		failGrant(attemptCtx, deps.Grants, issued.ID)
+		return blockedDispatch(fmt.Errorf("%w: the runtime returned no fresh handle", ErrInvalidDispatch), "the runtime returned no fresh worker handle")
+	}
+	session := handle.Session()
+	if err := validateFreshSession(session); err != nil {
+		failGrant(attemptCtx, deps.Grants, issued.ID)
+		return blockedDispatch(err, "the runtime reported an unusable session: "+oneLine(err.Error()))
+	}
+	if _, err := domainreview.NormalizeModel(session.Model); err != nil {
+		failGrant(attemptCtx, deps.Grants, issued.ID)
+		return blockedDispatch(fmt.Errorf("%w: observed model: %w", ErrInvalidDispatch, err), "the runtime reported an unusable model")
+	}
+	if _, err := claimed.BindSession(session.ID); err != nil {
+		failGrant(attemptCtx, deps.Grants, issued.ID)
+		return blockedDispatch(err, "the fresh session is not bindable: "+oneLine(err.Error()))
+	}
+	bound, err := deps.Grants.BindSession(attemptCtx, issued.ID, session.ID)
+	if err != nil {
+		failGrant(attemptCtx, deps.Grants, issued.ID)
+		return blockedDispatch(err, "could not bind the fresh session: "+oneLine(err.Error()))
+	}
+	if bound.ID != issued.ID || bound.Session != session.ID || bound.State != domaingrant.StateBound {
+		failGrant(attemptCtx, deps.Grants, issued.ID)
+		return blockedDispatch(fmt.Errorf("%w: the grant did not bind the fresh session", ErrInvalidDispatch), "the grant did not bind the fresh session")
+	}
+
+	pending := run.Attempt{
+		ID: attemptID, Run: current.ID, Role: run.RoleWorker, Runtime: opts.Runtime,
+		PlannedModel: opts.Model, Grant: issued.ID, Session: session.ID,
+		Candidate: current.Candidate, Mission: mission, StartedAt: deps.Now().UTC().Format(time.RFC3339),
+		Outcome: run.OutcomePending,
+	}
+	running, event, err := deps.Apply(runsRoot, run.Command{
+		RunID: current.ID, Expected: current.Revision, Key: opts.Key, Kind: run.CommandDispatch, Attempt: &pending,
+	})
+	if err != nil {
+		failGrant(attemptCtx, deps.Grants, issued.ID)
+		return blockedDispatch(err, "could not record the worker dispatch: "+oneLine(err.Error()))
+	}
+	if err := held.Release(); err != nil {
+		return failDispatch(attemptCtx, opts, deps, running, event, pending, created, session, HandleResult{}, err)
+	}
+
+	if err := validateLeaseBinding(created, current, pending); err != nil {
+		return failDispatch(attemptCtx, opts, deps, running, event, pending, created, session, HandleResult{}, err)
+	}
+	if err := deps.Enforcer.Before(attemptCtx, created.Worktree, created.BaseTree); err != nil {
+		return failDispatch(attemptCtx, opts, deps, running, event, pending, created, session, HandleResult{}, err)
+	}
+	execution, err := handle.Execute(attemptCtx, WorkerExecutionRequest{Prompt: prompt})
+	if err != nil {
+		return failDispatch(attemptCtx, opts, deps, running, event, pending, created, session, execution, err)
+	}
+	if execution.ExitCode != 0 {
+		return failDispatch(attemptCtx, opts, deps, running, event, pending, created, session, execution,
+			fmt.Errorf("managed worker exited with code %d", execution.ExitCode))
+	}
+	if _, err := deps.Enforcer.After(attemptCtx, created.Worktree, created.BaseTree, created.Record.Surfaces); err != nil {
+		return failDispatch(attemptCtx, opts, deps, running, event, pending, created, session, execution, err)
+	}
+
+	return DispatchResult{
+		Code: CodeOK, Message: "worker finished; attempt remains pending output capture",
+		Run: running, Event: event, Attempt: pending, Lease: created,
+		Output: execution.Output, ExitCode: execution.ExitCode,
+	}
+}
+
+func validateDispatchOptions(opts DispatchOptions) error {
+	if strings.TrimSpace(opts.Dir) == "" {
+		return fmt.Errorf("%w: the repository directory is missing", ErrInvalidDispatch)
+	}
+	if strings.TrimSpace(opts.StoreRoot) == "" {
+		return fmt.Errorf("%w: the clone store is missing", ErrInvalidDispatch)
+	}
+	if err := opts.RunID.Validate(); err != nil {
+		return fmt.Errorf("%w: run identity: %w", ErrInvalidDispatch, err)
+	}
+	if err := opts.Expected.Validate(); err != nil {
+		return fmt.Errorf("%w: expected revision: %w", ErrInvalidDispatch, err)
+	}
+	if err := opts.Key.Validate(); err != nil {
+		return fmt.Errorf("%w: idempotency key: %w", ErrInvalidDispatch, err)
+	}
+	if opts.Role != run.RoleWorker {
+		return fmt.Errorf("%w: T1 dispatches workers only", ErrInvalidDispatch)
+	}
+	if opts.Runtime != "opencode" {
+		return fmt.Errorf("%w: runtime %q is not supported", ErrInvalidDispatch, opts.Runtime)
+	}
+	if opts.Model != "" {
+		if _, err := domainreview.NormalizeModel(opts.Model); err != nil {
+			return fmt.Errorf("%w: planned model: %w", ErrInvalidDispatch, err)
+		}
+	}
+	return nil
+}
+
+func (deps DispatchDeps) validate() error {
+	switch {
+	case deps.Files == nil:
+		return fmt.Errorf("%w: the task reader is missing", ErrInvalidDispatch)
+	case deps.Grants == nil:
+		return fmt.Errorf("%w: the grant service is missing", ErrInvalidDispatch)
+	case deps.Leases == nil:
+		return fmt.Errorf("%w: the lease creator is missing", ErrInvalidDispatch)
+	case deps.Runtime == nil:
+		return fmt.Errorf("%w: the fresh runtime is missing", ErrInvalidDispatch)
+	case deps.Enforcer.Worktrees == nil:
+		return fmt.Errorf("%w: the worktree fence is missing", ErrInvalidDispatch)
+	case deps.Now == nil:
+		return fmt.Errorf("%w: the clock is missing", ErrInvalidDispatch)
+	case deps.NewAttemptID == nil:
+		return fmt.Errorf("%w: the attempt identity source is missing", ErrInvalidDispatch)
+	default:
+		return nil
+	}
+}
+
+func dispatchPrompt(opts DispatchOptions, current run.Run, mission run.Mission, files Files) (string, error) {
+	loaded, result := load(Options{Dir: opts.Dir, TaskDoc: current.Authority.Task.Path, Step: current.Authority.Task.Step}, files)
+	if result.Code != CodeOK {
+		return "", fmt.Errorf("%w: %s", run.ErrInvalidTask, result.Message)
+	}
+	if loaded.taskDigest != current.Authority.Task.Digest || loaded.step.ID != current.Authority.Task.Step || loaded.step.Requirement != current.Authority.Task.Requirement {
+		return "", fmt.Errorf("%w: the task bytes or step no longer match the authorization", run.ErrInvalidTask)
+	}
+	if loaded.step.Agent != missionAgent {
+		return "", fmt.Errorf("%w: step %s is delegated to %q", run.ErrInvalidTask, loaded.step.ID, loaded.step.Agent)
+	}
+	skills := make([]skill, 0, len(mission.Skills))
+	for _, path := range mission.Skills {
+		skills = append(skills, skill{name: filepath.Base(filepath.Dir(path)), path: path})
+	}
+	return compose(loaded.taskPath, loaded.step, loaded.requirement, loaded.hasRequirement,
+		mission.Surfaces, mission.Commands, skills, &current.Routing.Route), nil
+}
+
+func dispatchBinding(current run.Run, mission run.Mission) (domaingrant.Binding, error) {
+	return Binding(BindingFields{
+		TaskPath: current.Authority.Task.Path, TaskDigest: current.Authority.Task.Digest,
+		Step: current.Authority.Task.Step, Requirement: current.Authority.Task.Requirement,
+		Agent: missionAgent, Surfaces: mission.Surfaces, Commands: mission.Commands,
+	})
+}
+
+func validateLeaseBinding(created lease.Lease, current run.Run, attempt run.Attempt) error {
+	record := created.Record
+	if record.Run != current.ID || record.Attempt != attempt.ID {
+		return fmt.Errorf("%w: lease names another run or attempt: %w", ErrBaseMismatch, run.ErrForeignRun)
+	}
+	if record.BaseCommit != current.Candidate.Base || record.BaseTree != current.Candidate.Tree || created.BaseTree != current.Candidate.Tree {
+		return fmt.Errorf("%w: lease has %s/%s, candidate has %s/%s: %w",
+			ErrBaseMismatch, record.BaseCommit, record.BaseTree, current.Candidate.Base, current.Candidate.Tree, run.ErrForeignCandidate)
+	}
+	if !slices.Equal(record.Surfaces, attempt.Mission.Surfaces) {
+		return fmt.Errorf("%w: lease surfaces do not match the worker mission", ErrInvalidDispatch)
+	}
+	if created.Worktree == "" || !filepath.IsAbs(created.Worktree) {
+		return fmt.Errorf("%w: the lease worktree is not absolute", ErrInvalidDispatch)
+	}
+	return nil
+}
+
+func replayDispatch(journal runstore.Journal, event run.Event) DispatchResult {
+	if event.Attempt == nil {
+		return blockedDispatch(fmt.Errorf("%w: the recorded event names no attempt", ErrInvalidDispatch), "the recorded dispatch names no attempt")
+	}
+	index := slices.IndexFunc(journal.Run.Attempts, func(attempt run.Attempt) bool { return attempt.ID == *event.Attempt })
+	if index < 0 {
+		return blockedDispatch(fmt.Errorf("%w: the recorded attempt is missing", ErrInvalidDispatch), "the recorded dispatch attempt is missing")
+	}
+	attempt := journal.Run.Attempts[index]
+	result := DispatchResult{
+		Code: CodeOK, Message: "dispatch key already recorded", Run: journal.Run,
+		Event: event, Attempt: attempt, Replayed: true,
+	}
+	if attempt.Outcome == run.OutcomeFailed {
+		result.Code = CodeBlocked
+		result.Message = "dispatch key already recorded a failed attempt"
+	}
+	return result
+}
+
+func failDispatch(ctx context.Context, opts DispatchOptions, deps DispatchDeps, running run.Run, event run.Event, pending run.Attempt, created lease.Lease, session Session, execution HandleResult, cause error) DispatchResult {
+	failGrant(context.WithoutCancel(ctx), deps.Grants, pending.Grant)
+	failed := pending
+	failed.Outcome = run.OutcomeFailed
+	failed.FinishedAt = deps.Now().UTC().Format(time.RFC3339)
+	failed.ObservedModel = session.Model
+	if execution.Model != "" {
+		if _, err := domainreview.NormalizeModel(execution.Model); err == nil {
+			failed.ObservedModel = execution.Model
+		}
+	}
+	settled, settleEvent, err := deps.Apply(store.Path(opts.StoreRoot, store.Runs), run.Command{
+		RunID: pending.Run, Expected: running.Revision, Key: settlementKey(opts.Key),
+		Kind: run.CommandSettle, Attempt: &failed,
+	})
+	result := DispatchResult{
+		Code: CodeBlocked, Message: oneLine(cause.Error()), Run: running, Event: event,
+		Attempt: pending, Lease: created, Output: execution.Output, ExitCode: execution.ExitCode, Err: cause,
+	}
+	if err != nil {
+		result.Err = errors.Join(cause, fmt.Errorf("record failed attempt: %w", err))
+		result.Message = oneLine(result.Err.Error())
+		return result
+	}
+	result.Run = settled
+	result.Event = settleEvent
+	result.Attempt = failed
+	return result
+}
+
+func settlementKey(key run.IdempotencyKey) run.IdempotencyKey {
+	suffix := ":settle"
+	if len(key)+len(suffix) <= 128 {
+		return run.IdempotencyKey(string(key) + suffix)
+	}
+	digest := sha256.Sum256([]byte(key))
+	return run.IdempotencyKey("settle-" + hex.EncodeToString(digest[:]))
+}
+
+func blockedDispatch(err error, message string) DispatchResult {
+	return DispatchResult{Code: CodeBlocked, Message: message, Err: err}
+}

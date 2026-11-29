@@ -6,8 +6,8 @@ import (
 	"testing"
 )
 
-// runUsageLineExact is the line the catalog must render in the usage block: the
-// command, its three actions, the required flag and the machine switch (0366).
+// runUsageLineExact is the pinned top-level synopsis. Managed dispatch is
+// documented in the detailed run section and its own exact usage line.
 const runUsageLineExact = "  odachi run <status|next|events> --run <id> [--json]"
 
 func TestTheUsageBlockCarriesTheExactRunLine(t *testing.T) {
@@ -24,19 +24,19 @@ func TestTheRunHelpNamesItsActionsAndFlags(t *testing.T) {
 	usage(&out)
 
 	section := helpSection(t, out.String(), "run:")
-	for _, want := range []string{"status", "next", "events", "--run", "--json"} {
+	for _, want := range []string{"status", "next", "events", "dispatch", "--run", "--json"} {
 		if !strings.Contains(section, want) {
 			t.Errorf("the run section does not name %q:\n%s", want, section)
 		}
 	}
-	for _, want := range []string{"future mutating action", "fail closed", "coordinator step"} {
+	for _, want := range []string{"fresh session", "pending", "future mutating action", "fail closed"} {
 		if !strings.Contains(section, want) {
 			t.Errorf("the run section does not explain %q:\n%s", want, section)
 		}
 	}
 
 	flags := helpSection(t, out.String(), "run flags:")
-	for _, want := range []string{"--run", "--json"} {
+	for _, want := range []string{"--run", "--expected", "--key", "--role", "--model", "--json"} {
 		if !strings.Contains(flags, want) {
 			t.Errorf("the run flags section does not name %q:\n%s", want, flags)
 		}

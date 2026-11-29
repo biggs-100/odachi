@@ -1,7 +1,9 @@
 package run
 
 import (
+	"crypto/rand"
 	"encoding/base64"
+	"fmt"
 )
 
 // identitySize is the byte width of every opaque identity. It matches the grant
@@ -16,6 +18,20 @@ type StepID [identitySize]byte
 
 // AttemptID is the opaque identity of one dispatch of one actor.
 type AttemptID [identitySize]byte
+
+// NewAttemptID returns a cryptographically random, non-zero attempt identity.
+// A dispatch never derives an attempt from caller text or reuses a prior one.
+func NewAttemptID() (AttemptID, error) {
+	for {
+		var id AttemptID
+		if _, err := rand.Read(id[:]); err != nil {
+			return AttemptID{}, fmt.Errorf("generate attempt ID: %w", err)
+		}
+		if id.Validate() == nil {
+			return id, nil
+		}
+	}
+}
 
 // ParseRunID accepts only the canonical encoding of a non-zero 256-bit value.
 func ParseRunID(value string) (RunID, error) {

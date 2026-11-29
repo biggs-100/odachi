@@ -383,9 +383,9 @@ func producerMutatingActions(t *testing.T) map[string]struct{} {
 				State:    state,
 				Routing:  routing,
 			}})
-			// "none" is not a command and the read-only verbs are already
-			// implemented; every other projected action is a future mutation.
-			if view.Action == "none" || view.Action == runActionStatus {
+			// "none" is not a command; status and dispatch are already
+			// implemented, so every other projected action remains a future mutation.
+			if view.Action == "none" || view.Action == runActionStatus || view.Action == runActionDispatch {
 				continue
 			}
 			actions[view.Action] = struct{}{}
@@ -418,7 +418,9 @@ func domainFutureActions(t *testing.T) map[string]struct{} {
 // to the unknown-action exit. status, next and events are implemented reads and
 // stay outside this set.
 func TestRunFutureActionVocabularyMatchesTheDomain(t *testing.T) {
-	want := slices.Sorted(maps.Keys(domainFutureActions(t)))
+	wantActions := domainFutureActions(t)
+	delete(wantActions, string(rundomain.CommandDispatch))
+	want := slices.Sorted(maps.Keys(wantActions))
 	got := slices.Sorted(maps.Keys(runFutureActions))
 	if !slices.Equal(got, want) {
 		t.Fatalf("runFutureActions = %v, want the domain's commands plus recovery %v", got, want)
@@ -426,8 +428,8 @@ func TestRunFutureActionVocabularyMatchesTheDomain(t *testing.T) {
 }
 
 // TestRunFutureActionVocabularyCoversEveryProducer keeps the dispatcher ahead
-// of what `next` prints: every mutating action runview.Next can produce is
-// recognized, so a printed command never falls through to the unknown exit.
+// of every future action `next` prints. Dispatch is recognized separately by its
+// implemented command path and therefore stays outside this refusal vocabulary.
 func TestRunFutureActionVocabularyCoversEveryProducer(t *testing.T) {
 	for _, action := range slices.Sorted(maps.Keys(producerMutatingActions(t))) {
 		if _, ok := runFutureActions[action]; !ok {
@@ -436,9 +438,9 @@ func TestRunFutureActionVocabularyCoversEveryProducer(t *testing.T) {
 	}
 }
 
-// TestRunRefusesFutureCoordinatorCommandsWithoutMutating pins the two commands
-// `next` and `RecoveryCommand` already print: the dispatcher recognizes them,
-// fails closed with exit 2 and leaves the journal byte-for-byte untouched.
+// TestRunRefusesFutureCoordinatorCommandsWithoutMutating pins the recovery
+// command `next` and `RecoveryCommand` already print: the dispatcher recognizes
+// it, fails closed with exit 2 and leaves the journal byte-for-byte untouched.
 func TestRunRefusesFutureCoordinatorCommandsWithoutMutating(t *testing.T) {
 	dir, id := seedPlannedJournal(t)
 	runsRoot := journalRoot(t, dir)
@@ -449,7 +451,6 @@ func TestRunRefusesFutureCoordinatorCommandsWithoutMutating(t *testing.T) {
 		args []string
 	}{
 		{"recover", []string{"run", "recover", "--run", id.String()}},
-		{"dispatch", []string{"run", "dispatch", "--run", id.String(), "--expected", "2", "--key", "dispatch-2", "--role", "worker"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

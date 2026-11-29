@@ -1,5 +1,6 @@
 # deliver-managed-leased
 Base: 5e4594b
+Slice: 2200 - managed dispatch and output-tree capture stay in 0371; each step remains separately reviewed and committed
 
 ## Requirements (verbatim, from the user)
 R1 · "Deliver managed leased worker dispatch and output-tree capture with fresh grants and sessions, idempotency, bounded failure and safe cleanup"
@@ -17,3 +18,16 @@ R1 · "Deliver managed leased worker dispatch and output-tree capture with fresh
 L1 · "Deliver managed leased worker dispatch and output-tree capture with fresh grants and sessions, idempotency, bounded failure and safe cleanup"
 L2 · OFICIO · "0371 receives managed dispatch and output-tree capture from 0370 after authoritative lease recovery closed at 5e4594b" (porque the human chose a fresh feature boundary when T1 measured 2698 authored lines)
 L3 · OFICIO · "Session closed before the 0371 slice question was answered; ask Slice 2200 again next session before implementation" (porque the human chose to stop and continue later, so no slice was inferred or accepted)
+L4 · OFICIO · "Keep 0371 at Slice 2200 for managed dispatch and output-tree capture" (porque The human accepted the proposed accumulated-line budget so T1 and T2 stay in one feature while each step remains separately reviewed and committed)
+L5 · PREGUNTA P1 · "0371 estimates ~2000 authored lines for managed dispatch plus output-tree capture. Accept Slice: 2200 to keep T1 and T2 in this feature, or split output capture into a new feature after T1?"
+L6 · VOS P1 · "Aceptar Slice 2200 (Recommended)"
+L7 · OFICIO · "Dispatch only existing Planned run journals in 0371 T1; production run start remains out of scope" (porque 0371 R1 and ADR 0057 define dispatch from Planned state but no run-start command, so adding creation would expand the authorized feature)
+L8 · OFICIO · "Treat lease base commit/tree mismatch as a pre-dispatch refusal and authorized-surface violations as attempt failures; allow worker output trees to differ" (porque ADR 0057 makes successful worker output the next candidate, while lease binding and surface enforcement are separate existing contracts)
+L9 · OFICIO · "Add a handle-based StartFresh actor API that binds one fresh session before Run submits a prompt" (porque Dispatch must durably record grant and session before execution, and an arbitrary submit-to-session API would weaken the no-resume boundary)
+L10 · OFICIO · "Forecast ~2000 authored lines under accepted Slice 2200; use ask-on-risk delivery and authorize no push, pull request, merge, tag, release or install" (porque the human accepted the accumulated-line budget while delivery remains a separate human decision)
+L11 · OFICIO · "T1 and T2 use delegated odachi-worker routes; T1 spans identity, transport, app coordination and CLI beyond the inline evidence budget, while T2 surfaces must be mapped before output capture starts" (porque preparation reading and multi-package composition require bounded workers without parallel writers)
+L12 · OFICIO · "T1 edit surfaces are internal/app/delegate/leased.go, leased_test.go, leased_integration_test.go, internal/domain/run/identity.go, identity_test.go, internal/adapters/opencode/worker.go, worker_test.go, cmd/odachi/run.go, run_dispatch_test.go, run_test.go, run_usage_test.go, main.go and verbs.go" (porque the read-only map derived the exact dispatch, transport, identity and CLI files before delegation)
+L13 · OFICIO · "T1 excludes run creation, output-tree capture, success settlement, worktree removal, lease closure and delivery authority; lease base binding is checked before execution and worker output may differ inside authorized surfaces" (porque ADR 0057 and the 0371 boundary keep dispatch separate from T2 capture and cleanup)
+L14 · PREGUNTA P2 · "0371 T1 measures a 208 KiB review prompt and leased.go alone would measure about 146 KiB with the accumulated brief. Raise max_prompt_kb from 140 to 240 to review T1 whole, or keep 140 and split the work into smaller reviewed slices?"
+L15 · VOS P2 · "Subir a 240 (Recommended)"
+L16 · OFICIO · "Raise odd/review.toml max_prompt_kb from 140 to 240 for 0371 T1" (porque The human accepted the measured 208 KiB candidate and the 146 KiB coordinator-only prompt so T1 can be reviewed whole instead of fragmented)

@@ -1,16 +1,24 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"strings"
+	"time"
 
+	"github.com/biggs-100/odachi/internal/adapters/gitx"
+	"github.com/biggs-100/odachi/internal/adapters/opencode"
+	"github.com/biggs-100/odachi/internal/app/delegate"
+	grantapp "github.com/biggs-100/odachi/internal/app/grant"
+	"github.com/biggs-100/odachi/internal/app/lease"
 	"github.com/biggs-100/odachi/internal/app/runstore"
 	"github.com/biggs-100/odachi/internal/app/runview"
 	"github.com/biggs-100/odachi/internal/app/start"
+	domainlease "github.com/biggs-100/odachi/internal/domain/lease"
 	rundomain "github.com/biggs-100/odachi/internal/domain/run"
 	"github.com/biggs-100/odachi/internal/domain/store"
 )
@@ -19,24 +27,24 @@ import (
 // action, the flags or the identity are wrong, so a human reads the same line
 // from every refusal (0366).
 const runUsageLine = "usage: odachi run <status|next|events> --run <id> [--json]"
+const runDispatchUsageLine = "usage: odachi run dispatch --run <id> --expected <n> --key <key> --role worker [--model <id>] [--json]"
 
 const (
-	runActionStatus = "status"
-	runActionNext   = "next"
-	runActionEvents = "events"
+	runActionStatus   = "status"
+	runActionNext     = "next"
+	runActionEvents   = "events"
+	runActionDispatch = "dispatch"
 )
 
-// runFutureActions is the closed set of mutating actions `run` recognizes
-// before their coordinator step lands: every command a run state accepts, plus
-// the one verb a refusal names for a journal that cannot be proven. A
-// recognized name fails closed as a needs-decision; an unknown word stays a
-// typo. The set is derived from rundomain.Allowed instead of repeated here, so
-// a domain verb cannot drift from the dispatcher; run_test.go derives the same
-// set independently from the domain and runstore.RecoveryCommand (0366 T9).
+// runFutureActions is the closed set of mutating actions `run` still refuses
+// before their coordinator step lands. Dispatch is implemented; every other
+// domain command and the recovery verb fails closed as a needs-decision. The
+// set is derived from rundomain.Allowed instead of repeated here, so a future
+// domain verb cannot drift from the dispatcher.
 var runFutureActions = runDomainActions()
 
-// runDomainActions unions the commands every state accepts. status, next and
-// events are the read-only, implemented actions, so they never enter this set.
+// runDomainActions unions the commands every state accepts. Status, next and
+// events are reads; dispatch is implemented separately and removed below.
 func runDomainActions() map[string]struct{} {
 	actions := make(map[string]struct{})
 	for state := rundomain.StateAuthorized; state <= rundomain.StateInvalidated; state++ {
@@ -47,12 +55,13 @@ func runDomainActions() map[string]struct{} {
 	// recover is the one action no state accepts: it is the verb a refusal
 	// prints for a journal that cannot be proven.
 	actions["recover"] = struct{}{}
+	delete(actions, string(rundomain.CommandDispatch))
 	return actions
 }
 
-// runRun reads one proven journal and projects it without moving it. The reads
-// are `status`, `next` and `events`: none of them touches a model, spawns an
-// actor or runs the command it suggests.
+// runRun dispatches the three read-only projections and managed worker dispatch.
+// Status, next and events never touch a model, spawn an actor or run a suggested
+// command; dispatch is the one explicit mutation this verb implements.
 func runRun(dir string, args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		_, _ = fmt.Fprintln(stderr, "odachi: run needs an action; "+runUsageLine)
@@ -63,6 +72,9 @@ func runRun(dir string, args []string, stdout, stderr io.Writer) int {
 		return start.CodeOK
 	}
 	action := args[0]
+	if action == runActionDispatch {
+		return runDispatch(dir, args[1:], stdout, stderr)
+	}
 	switch action {
 	case runActionStatus, runActionNext, runActionEvents:
 	default:
@@ -131,6 +143,180 @@ func runRun(dir string, args []string, stdout, stderr io.Writer) int {
 	default:
 		return reportRunEvents(runview.Events(journal), asJSON, stdout, stderr)
 	}
+}
+
+// runGit is the production lease and fence edge. The embedded adapter already
+// owns repository resolution; these three methods add detached worktrees and
+// change enumeration without another filesystem or process implementation.
+type runGit struct{ gitRepo }
+
+func (runGit) AddDetachedWorktree(root, path, base string) error {
+	return gitx.AddDetachedWorktree(root, path, base)
+}
+func (runGit) RemoveWorktree(root, path string) error { return gitx.RemoveWorktree(root, path) }
+func (runGit) Changes(ctx context.Context, dir, baseTree string) ([]domainlease.Change, error) {
+	return gitx.WorktreeChanges(ctx, dir, baseTree)
+}
+
+type runLeaseCreator struct{ deps lease.Deps }
+
+func (creator runLeaseCreator) Create(request lease.Request) (lease.Lease, error) {
+	return lease.Create(request, creator.deps)
+}
+
+type runFreshRuntime struct{ adapter *opencode.Adapter }
+
+func (runtime runFreshRuntime) StartFresh(ctx context.Context, request delegate.FreshRequest) (delegate.FreshHandle, error) {
+	worker, err := runtime.adapter.StartFresh(ctx, opencode.WorkerRequest{Dir: request.Dir, Model: request.Model})
+	if err != nil {
+		return nil, err
+	}
+	return runFreshHandle{worker: worker}, nil
+}
+
+type runFreshHandle struct{ worker *opencode.Worker }
+
+func (handle runFreshHandle) Session() delegate.Session {
+	session := handle.worker.Session()
+	return delegate.Session{ID: session.ID, Model: session.Model.String()}
+}
+
+func (handle runFreshHandle) Execute(ctx context.Context, request delegate.WorkerExecutionRequest) (delegate.HandleResult, error) {
+	result, err := handle.worker.Execute(ctx, opencode.WorkerExecutionRequest{Prompt: request.Prompt})
+	if errors.Is(err, opencode.ErrExit) && !errors.Is(err, opencode.ErrTimeout) && !errors.Is(err, opencode.ErrCanceled) {
+		if exit, ok := errors.AsType[*opencode.ExitError](err); ok {
+			return delegate.HandleResult{ExitCode: exit.Code}, nil
+		}
+	}
+	if err != nil {
+		return delegate.HandleResult{}, err
+	}
+	return delegate.HandleResult{Output: result.Text, Model: result.Observed.String()}, nil
+}
+
+// runDispatch parses and wires one managed worker dispatch. It never starts a
+// run: the journal must already be Planned, and the application reconciles the
+// idempotency key before creating a lease, grant or fresh session.
+func runDispatch(dir string, args []string, stdout, stderr io.Writer) int {
+	flags := flag.NewFlagSet("odachi run dispatch", flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	var (
+		runID    string
+		expected uint64
+		key      string
+		role     string
+		model    string
+		asJSON   bool
+	)
+	flags.StringVar(&runID, "run", "", "canonical run identity")
+	flags.Uint64Var(&expected, "expected", 0, "expected journal revision")
+	flags.StringVar(&key, "key", "", "idempotency key for this dispatch")
+	flags.StringVar(&role, "role", "", "worker")
+	flags.StringVar(&model, "model", "", "optional planned provider/model identity")
+	flags.BoolVar(&asJSON, "json", false, "machine output")
+	if err := flags.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			_, _ = fmt.Fprintln(stdout, runDispatchUsageLine)
+			return start.CodeOK
+		}
+		_, _ = fmt.Fprintln(stderr, "odachi: invalid flag: "+oneLine(err.Error())+"; "+runDispatchUsageLine)
+		return start.CodeBlocked
+	}
+	if flags.NArg() > 0 {
+		_, _ = fmt.Fprintf(stderr, "odachi: extra argument: %s; %s\n", flags.Arg(0), runDispatchUsageLine)
+		return start.CodeBlocked
+	}
+	if strings.TrimSpace(runID) == "" || expected == 0 || strings.TrimSpace(key) == "" || strings.TrimSpace(role) == "" {
+		_, _ = fmt.Fprintf(stderr, "odachi: --run, --expected, --key and --role are required; %s\n", runDispatchUsageLine)
+		return start.CodeBlocked
+	}
+	id, err := rundomain.ParseRunID(runID)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "odachi: --run %q is not a canonical run id; %s\n", runID, runDispatchUsageLine)
+		return start.CodeBlocked
+	}
+	idempotencyKey, err := rundomain.ParseIdempotencyKey(key)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "odachi: --key %q is not a canonical idempotency key; %s\n", key, runDispatchUsageLine)
+		return start.CodeBlocked
+	}
+	if role != string(rundomain.RoleWorker) {
+		_, _ = fmt.Fprintf(stderr, "odachi: --role %q is not supported; T1 dispatches workers only; %s\n", role, runDispatchUsageLine)
+		return start.CodeBlocked
+	}
+	root, err := store.Root(dir, gitRepo{})
+	if err != nil {
+		_, _ = fmt.Fprintln(stderr, "odachi: "+oneLine(err.Error())+"; odachi run dispatch needs the clone's store")
+		return start.CodeBlocked
+	}
+	grantStore, err := grantapp.NewFileStore(root)
+	if err != nil {
+		_, _ = fmt.Fprintln(stderr, "odachi: could not open the grant store: "+oneLine(err.Error()))
+		return start.CodeBlocked
+	}
+	runtime := runFreshRuntime{adapter: opencode.New(opencode.ExecRunner{})}
+	result := delegate.Dispatch(context.Background(), delegate.DispatchOptions{
+		Dir: dir, StoreRoot: root, RunID: id, Expected: rundomain.Revision(expected),
+		Key: idempotencyKey, Role: rundomain.RoleWorker, Runtime: "opencode", Model: model,
+	}, delegate.DispatchDeps{
+		Files: disk(dir), Grants: grantapp.NewService(grantStore),
+		Leases:  runLeaseCreator{deps: lease.Deps{Git: runGit{}, Files: lease.Disk{}, Now: time.Now}},
+		Runtime: runtime, Enforcer: lease.Enforcer{Worktrees: runGit{}},
+		Reconstruct: runstore.Reconstruct, Apply: runstore.Apply,
+		Now: time.Now, NewAttemptID: rundomain.NewAttemptID, Lock: &osLock{},
+	})
+	return reportRunDispatch(result, asJSON, stdout, stderr)
+}
+
+type runDispatchReport struct {
+	Code     int                `json:"code"`
+	Message  string             `json:"message"`
+	RunID    string             `json:"run_id"`
+	State    string             `json:"state,omitempty"`
+	Revision uint64             `json:"revision,omitzero"`
+	Replayed bool               `json:"replayed"`
+	Attempt  *rundomain.Attempt `json:"attempt,omitempty"`
+	Grant    string             `json:"grant,omitempty"`
+	Session  string             `json:"session,omitempty"`
+	Worktree string             `json:"worktree,omitempty"`
+	Output   string             `json:"output,omitempty"`
+	ExitCode int                `json:"exit_code,omitzero"`
+}
+
+func reportRunDispatch(result delegate.DispatchResult, asJSON bool, stdout, stderr io.Writer) int {
+	report := runDispatchReport{
+		Code: result.Code, Message: result.Message, RunID: result.Run.ID.String(),
+		Replayed: result.Replayed, Output: result.Output, ExitCode: result.ExitCode,
+	}
+	if result.Run.Revision != 0 {
+		report.State = result.Run.State.String()
+		report.Revision = uint64(result.Run.Revision)
+	}
+	if result.Attempt.ID.Validate() == nil {
+		report.Attempt = new(result.Attempt)
+		report.Grant = result.Attempt.Grant.String()
+		report.Session = string(result.Attempt.Session)
+	}
+	if result.Lease.Worktree != "" {
+		report.Worktree = result.Lease.Worktree
+	}
+	if asJSON {
+		return writeRunJSON(report, result.Code, stdout, stderr)
+	}
+	if result.Code != start.CodeOK {
+		_, _ = fmt.Fprintln(stderr, "odachi: "+result.Message)
+		return result.Code
+	}
+	_, _ = fmt.Fprintf(stdout, "run: %s\nstate: %s · revision %d\nattempt: %s · %s\n",
+		report.RunID, report.State, report.Revision, result.Attempt.ID, result.Attempt.Outcome)
+	if report.Replayed {
+		_, _ = fmt.Fprintln(stdout, "replayed: yes")
+	}
+	if report.Worktree != "" {
+		_, _ = fmt.Fprintln(stdout, "worktree: "+report.Worktree)
+	}
+	_, _ = fmt.Fprintln(stdout, result.Message)
+	return result.Code
 }
 
 // runStatusReport is the JSON envelope of `run status`: the common code and

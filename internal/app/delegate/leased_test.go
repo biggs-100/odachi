@@ -1,0 +1,424 @@
+package delegate_test
+
+import (
+	"context"
+	"crypto/sha256"
+	"errors"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/biggs-100/odachi/internal/app/delegate"
+	"github.com/biggs-100/odachi/internal/app/lease"
+	"github.com/biggs-100/odachi/internal/app/runstore"
+	domaingrant "github.com/biggs-100/odachi/internal/domain/grant"
+	domainlease "github.com/biggs-100/odachi/internal/domain/lease"
+	"github.com/biggs-100/odachi/internal/domain/run"
+	"github.com/biggs-100/odachi/internal/domain/store"
+)
+
+const (
+	leasedBase    = "1111111111111111111111111111111111111111"
+	leasedTree    = "2222222222222222222222222222222222222222"
+	leasedOther   = "3333333333333333333333333333333333333333"
+	leasedTaskRel = "odd/tasks/0371-deliver-managed-leased.md"
+	leasedSurface = "internal/app/delegate/leased.go"
+	leasedCommand = "go test ./internal/app/delegate"
+	leasedDoc     = `# managed dispatch
+
+## Requirements (verbatim, from the user)
+R1 · "Deliver managed leased worker dispatch"
+
+## Steps
+- [ ] T1 · dispatch the worker   R1 · route:delegated/odachi-worker · skills:tests
+`
+)
+
+type leasedFixture struct {
+	opts      delegate.DispatchOptions
+	deps      delegate.DispatchDeps
+	planned   run.Run
+	files     fakeFiles
+	grants    *fakeGrants
+	leases    *fakeLeaseCreator
+	runtime   *fakeFreshRuntime
+	worktrees *fakeWorktrees
+	runsRoot  string
+}
+
+type fakeLeaseCreator struct {
+	requests  []lease.Request
+	baseTree  string
+	worktree  string
+	createErr error
+}
+
+func (fake *fakeLeaseCreator) Create(request lease.Request) (lease.Lease, error) {
+	fake.requests = append(fake.requests, request)
+	if fake.createErr != nil {
+		return lease.Lease{}, fake.createErr
+	}
+	draft, err := domainlease.NewDraft(request.Run, request.Attempt, request.Owner, request.Surfaces)
+	if err != nil {
+		return lease.Lease{}, err
+	}
+	record, err := draft.Record(request.Base, fake.baseTree, "2026-11-29T10:00:00Z")
+	if err != nil {
+		return lease.Lease{}, err
+	}
+	return lease.Lease{Record: record, Worktree: fake.worktree, BaseTree: fake.baseTree}, nil
+}
+
+type fakeFreshRuntime struct {
+	sessions []delegate.Session
+	handles  []*fakeFreshHandle
+	startErr error
+}
+
+func (fake *fakeFreshRuntime) StartFresh(_ context.Context, request delegate.FreshRequest) (delegate.FreshHandle, error) {
+	if fake.startErr != nil {
+		return nil, fake.startErr
+	}
+	session := delegate.Session{ID: domaingrant.SessionID("ses_leased_" + string(rune('a'+len(fake.sessions)))), Model: "anthropic/claude-sonnet-4"}
+	fake.sessions = append(fake.sessions, session)
+	handle := &fakeFreshHandle{session: session, result: delegate.HandleResult{Output: "worker output", Model: "openai/gpt-5"}}
+	fake.handles = append(fake.handles, handle)
+	return handle, nil
+}
+
+type fakeFreshHandle struct {
+	session   delegate.Session
+	result    delegate.HandleResult
+	err       error
+	calls     int
+	requests  []delegate.WorkerExecutionRequest
+	onExecute func()
+}
+
+func (fake *fakeFreshHandle) Session() delegate.Session { return fake.session }
+
+func (fake *fakeFreshHandle) Execute(_ context.Context, request delegate.WorkerExecutionRequest) (delegate.HandleResult, error) {
+	fake.calls++
+	fake.requests = append(fake.requests, request)
+	if fake.onExecute != nil {
+		fake.onExecute()
+	}
+	return fake.result, fake.err
+}
+
+type fakeWorktrees struct {
+	before []domainlease.Change
+	after  []domainlease.Change
+	calls  int
+	bases  []string
+}
+
+func (fake *fakeWorktrees) Changes(_ context.Context, _, baseTree string) ([]domainlease.Change, error) {
+	fake.calls++
+	fake.bases = append(fake.bases, baseTree)
+	if fake.calls == 1 {
+		return slices.Clone(fake.before), nil
+	}
+	return slices.Clone(fake.after), nil
+}
+
+func newLeasedFixture(t *testing.T) leasedFixture {
+	t.Helper()
+	dir := t.TempDir()
+	storeRoot := filepath.Join(dir, "store")
+	taskPath := filepath.Join(dir, filepath.FromSlash(leasedTaskRel))
+	files := fakeFiles{taskPath: []byte(leasedDoc)}
+	digest := sha256.Sum256(files[taskPath])
+	authority := run.Authority{
+		Mode:      run.ModeChange,
+		Task:      run.Task{Path: leasedTaskRel, Digest: run.Digest(digest), Step: "T1", Requirement: "R1"},
+		Candidate: run.Candidate{Base: leasedBase, Tree: leasedTree},
+		Surfaces:  []string{leasedSurface}, Commands: []string{leasedCommand},
+		Policy: run.Revision(1), Timeout: 30 * time.Minute,
+	}
+	mission := run.Mission{
+		Role: run.RoleWorker, Surfaces: []string{leasedSurface}, Commands: []string{leasedCommand},
+		Skills: []string{".agents/skills/tests/SKILL.md"}, ReturnBound: 2000,
+	}
+	routing := run.Routing{
+		Phase: run.PhaseImplement, Evidence: run.Evidence{Calls: 2, Lookups: 3, Output: 4000, Context: 12000},
+		Resumable: true, Risks: []run.Risk{run.RiskConcurrency},
+		Route: run.Route{Kind: run.RouteDelegated, Reason: run.ReasonIndependentParallelism, Trigger: "two disjoint surfaces", Mission: &mission},
+	}
+	var runID run.RunID
+	runID[0], runID[31] = 1, 1
+	var stepID run.StepID
+	stepID[0], stepID[31] = 2, 2
+	runsRoot := store.Path(storeRoot, store.Runs)
+	if _, err := runstore.Start(runsRoot, runID, stepID, authority, routing); err != nil {
+		t.Fatalf("runstore.Start() error = %v", err)
+	}
+	genesis, err := runstore.Latest(runsRoot, runID)
+	if err != nil {
+		t.Fatalf("runstore.Latest() error = %v", err)
+	}
+	key, err := run.ParseIdempotencyKey("plan-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	planned, _, err := runstore.Apply(runsRoot, run.Command{RunID: runID, Expected: genesis.Revision, Key: key, Kind: run.CommandPlan})
+	if err != nil {
+		t.Fatalf("runstore.Apply(plan) error = %v", err)
+	}
+
+	log := &eventLog{}
+	grants := newFakeGrants(log)
+	leases := &fakeLeaseCreator{baseTree: leasedTree, worktree: filepath.Join(dir, "leased-worktree")}
+	runtime := &fakeFreshRuntime{}
+	worktrees := &fakeWorktrees{}
+	attemptSeed := byte(10)
+	nowCalls := 0
+	deps := delegate.DispatchDeps{
+		Files: files, Grants: grants, Leases: leases, Runtime: runtime,
+		Enforcer:    lease.Enforcer{Worktrees: worktrees},
+		Reconstruct: runstore.Reconstruct, Apply: runstore.Apply,
+		Now: func() time.Time {
+			nowCalls++
+			return time.Date(2026, 11, 29, 10, nowCalls-1, 0, 0, time.UTC)
+		},
+		NewAttemptID: func() (run.AttemptID, error) {
+			attemptSeed++
+			var id run.AttemptID
+			id[0], id[31] = attemptSeed, attemptSeed
+			return id, nil
+		},
+	}
+	key, err = run.ParseIdempotencyKey("dispatch-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return leasedFixture{
+		opts: delegate.DispatchOptions{
+			Dir: dir, StoreRoot: storeRoot, RunID: runID, Expected: planned.Revision,
+			Key: key, Role: run.RoleWorker, Runtime: "opencode",
+		},
+		deps: deps, planned: planned, files: files, grants: grants, leases: leases,
+		runtime: runtime, worktrees: worktrees, runsRoot: runsRoot,
+	}
+}
+
+func TestLeasedDispatchUsesOneGrantAndSessionThenLeavesSuccessPending(t *testing.T) {
+	fixture := newLeasedFixture(t)
+	fixture.runtime.handles = nil
+	fixture.deps.Runtime = observingRuntime{fresh: fixture.runtime, onStart: func() {
+		if len(fixture.runtime.handles) != 1 {
+			t.Fatal("fresh handle was not created exactly once")
+		}
+		fixture.runtime.handles[0].onExecute = func() {
+			latest, err := runstore.Latest(fixture.runsRoot, fixture.opts.RunID)
+			if err != nil {
+				t.Fatalf("Latest() before execution error = %v", err)
+			}
+			if latest.State != run.StateRunning || len(latest.Attempts) != 1 || latest.Attempts[0].Outcome != run.OutcomePending {
+				t.Fatalf("worker ran before durable dispatch: %+v", latest)
+			}
+		}
+	}}
+
+	result := delegate.Dispatch(t.Context(), fixture.opts, fixture.deps)
+	if result.Code != delegate.CodeOK || result.Err != nil {
+		t.Fatalf("Dispatch() = %+v, want success", result)
+	}
+	if result.Replayed || len(fixture.leases.requests) != 1 || len(fixture.runtime.sessions) != 1 || len(fixture.runtime.handles) != 1 {
+		t.Fatalf("resources = leases %d sessions %d handles %d replayed %v", len(fixture.leases.requests), len(fixture.runtime.sessions), len(fixture.runtime.handles), result.Replayed)
+	}
+	if len(fixture.grants.bindings) != 1 || fixture.grants.completeCalls != 0 || fixture.grants.failCalls != 0 {
+		t.Fatalf("grant lifecycle = bindings %d complete %d fail %d", len(fixture.grants.bindings), fixture.grants.completeCalls, fixture.grants.failCalls)
+	}
+	latest, err := runstore.Reconstruct(fixture.runsRoot, fixture.opts.RunID)
+	if err != nil {
+		t.Fatalf("Reconstruct() error = %v", err)
+	}
+	if latest.Run.State != run.StateRunning || len(latest.Run.Attempts) != 1 {
+		t.Fatalf("run = %s with %d attempts", latest.Run.State, len(latest.Run.Attempts))
+	}
+	attempt := latest.Run.Attempts[0]
+	if attempt.Outcome != run.OutcomePending || attempt.OutputTree != "" || attempt.ObservedModel != "" {
+		t.Fatalf("T1 settled or fabricated worker output: %+v", attempt)
+	}
+	if attempt.Grant != fixture.grants.issued.ID || attempt.Session != fixture.runtime.sessions[0].ID {
+		t.Fatalf("attempt authority = %s/%s", attempt.Grant, attempt.Session)
+	}
+}
+
+type observingRuntime struct {
+	fresh   *fakeFreshRuntime
+	onStart func()
+}
+
+func (runtime observingRuntime) StartFresh(ctx context.Context, request delegate.FreshRequest) (delegate.FreshHandle, error) {
+	handle, err := runtime.fresh.StartFresh(ctx, request)
+	runtime.onStart()
+	return handle, err
+}
+
+func TestLeasedDispatchRepeatedKeyReturnsRecordedOutcomeWithoutSpendingAgain(t *testing.T) {
+	fixture := newLeasedFixture(t)
+	first := delegate.Dispatch(t.Context(), fixture.opts, fixture.deps)
+	if first.Code != delegate.CodeOK {
+		t.Fatalf("first Dispatch() = %+v", first)
+	}
+
+	second := delegate.Dispatch(t.Context(), fixture.opts, fixture.deps)
+	if second.Code != delegate.CodeOK || !second.Replayed || second.Err != nil {
+		t.Fatalf("second Dispatch() = %+v, want a replay", second)
+	}
+	if second.Attempt.ID != first.Attempt.ID || second.Attempt.Grant != first.Attempt.Grant || second.Attempt.Session != first.Attempt.Session {
+		t.Fatalf("replay changed attempt authority: first %+v second %+v", first.Attempt, second.Attempt)
+	}
+	if len(fixture.leases.requests) != 1 || len(fixture.grants.bindings) != 1 || len(fixture.runtime.sessions) != 1 || fixture.runtime.handles[0].calls != 1 {
+		t.Fatalf("replay spent resources: leases %d grants %d sessions %d executions %d", len(fixture.leases.requests), len(fixture.grants.bindings), len(fixture.runtime.sessions), fixture.runtime.handles[0].calls)
+	}
+}
+
+func TestLeasedDispatchRepeatedKeyReturnsRecordedFailure(t *testing.T) {
+	fixture := newLeasedFixture(t)
+	fixture.runtime.handles = nil
+	fixture.deps.Runtime = failingRuntime{result: delegate.HandleResult{ExitCode: 7}, handle: &fakeFreshHandle{result: delegate.HandleResult{ExitCode: 7}}}
+	first := delegate.Dispatch(t.Context(), fixture.opts, fixture.deps)
+	if first.Code != delegate.CodeBlocked || first.Attempt.Outcome != run.OutcomeFailed {
+		t.Fatalf("first Dispatch() = %+v, want failed", first)
+	}
+
+	second := delegate.Dispatch(t.Context(), fixture.opts, fixture.deps)
+	if second.Code != delegate.CodeBlocked || !second.Replayed || second.Attempt.Outcome != run.OutcomeFailed {
+		t.Fatalf("second Dispatch() = %+v, want the recorded failure", second)
+	}
+	if len(fixture.leases.requests) != 1 || len(fixture.grants.bindings) != 1 || fixture.grants.failCalls != 1 {
+		t.Fatalf("failure replay spent resources: leases %d grants %d failures %d", len(fixture.leases.requests), len(fixture.grants.bindings), fixture.grants.failCalls)
+	}
+}
+
+type failingRuntime struct {
+	result delegate.HandleResult
+	handle *fakeFreshHandle
+}
+
+func (runtime failingRuntime) StartFresh(context.Context, delegate.FreshRequest) (delegate.FreshHandle, error) {
+	if runtime.handle.session.ID == "" {
+		runtime.handle.session = delegate.Session{ID: "ses_failed_attempt", Model: "anthropic/claude-sonnet-4"}
+	}
+	return runtime.handle, nil
+}
+
+func TestLeasedDispatchRefusesStaleCASBeforeLeaseOrAuthority(t *testing.T) {
+	fixture := newLeasedFixture(t)
+	key, err := run.ParseIdempotencyKey("cancel-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := runstore.Apply(fixture.runsRoot, run.Command{RunID: fixture.opts.RunID, Expected: fixture.planned.Revision, Key: key, Kind: run.CommandCancel}); err != nil {
+		t.Fatalf("Apply(cancel) error = %v", err)
+	}
+
+	result := delegate.Dispatch(t.Context(), fixture.opts, fixture.deps)
+	if !errors.Is(result.Err, run.ErrRevisionConflict) {
+		t.Fatalf("Dispatch() error = %v, want stale CAS", result.Err)
+	}
+	assertNoLeasedSpend(t, fixture)
+}
+
+func TestLeasedDispatchRefusesChangedTaskBytesBeforeSpending(t *testing.T) {
+	fixture := newLeasedFixture(t)
+	for path, data := range fixture.files {
+		fixture.files[path] = []byte(strings.Replace(string(data), "managed dispatch", "changed dispatch", 1))
+	}
+
+	result := delegate.Dispatch(t.Context(), fixture.opts, fixture.deps)
+	if !errors.Is(result.Err, run.ErrInvalidTask) {
+		t.Fatalf("Dispatch() error = %v, want a task-binding refusal", result.Err)
+	}
+	assertNoLeasedSpend(t, fixture)
+}
+
+func TestLeasedDispatchBaseMismatchSettlesFailedWithoutRunning(t *testing.T) {
+	fixture := newLeasedFixture(t)
+	fixture.leases.baseTree = leasedOther
+
+	result := delegate.Dispatch(t.Context(), fixture.opts, fixture.deps)
+	if !errors.Is(result.Err, delegate.ErrBaseMismatch) {
+		t.Fatalf("Dispatch() error = %v, want base mismatch", result.Err)
+	}
+	if fixture.runtime.handles[0].calls != 0 {
+		t.Fatal("worker ran over a mismatched lease")
+	}
+	assertFailedAttempt(t, fixture, result)
+}
+
+func TestLeasedDispatchNonZeroExitSettlesFailed(t *testing.T) {
+	fixture := newLeasedFixture(t)
+	fixture.deps.Runtime = failingRuntime{result: delegate.HandleResult{ExitCode: 9}, handle: &fakeFreshHandle{result: delegate.HandleResult{ExitCode: 9}}}
+
+	result := delegate.Dispatch(t.Context(), fixture.opts, fixture.deps)
+	if result.Code != delegate.CodeBlocked || result.ExitCode != 9 {
+		t.Fatalf("Dispatch() = %+v, want exit 9", result)
+	}
+	assertFailedAttempt(t, fixture, result)
+}
+
+func TestLeasedDispatchTimeoutAndCancellationSettleFailed(t *testing.T) {
+	for _, testCase := range []struct {
+		name string
+		err  error
+	}{
+		{name: "timeout", err: context.DeadlineExceeded},
+		{name: "cancellation", err: context.Canceled},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			fixture := newLeasedFixture(t)
+			fixture.deps.Runtime = failingRuntime{handle: &fakeFreshHandle{err: testCase.err}}
+
+			result := delegate.Dispatch(t.Context(), fixture.opts, fixture.deps)
+			if !errors.Is(result.Err, testCase.err) {
+				t.Fatalf("Dispatch() error = %v, want %v", result.Err, testCase.err)
+			}
+			assertFailedAttempt(t, fixture, result)
+		})
+	}
+}
+
+func TestLeasedDispatchSurfaceViolationSettlesFailed(t *testing.T) {
+	fixture := newLeasedFixture(t)
+	fixture.worktrees.after = []domainlease.Change{{Path: "outside.go", Kind: domainlease.ChangeAdded, Mode: "100644"}}
+
+	result := delegate.Dispatch(t.Context(), fixture.opts, fixture.deps)
+	if !errors.Is(result.Err, lease.ErrSurfaceViolation) {
+		t.Fatalf("Dispatch() error = %v, want surface violation", result.Err)
+	}
+	assertFailedAttempt(t, fixture, result)
+}
+
+func assertNoLeasedSpend(t *testing.T, fixture leasedFixture) {
+	t.Helper()
+	if len(fixture.leases.requests) != 0 || len(fixture.grants.bindings) != 0 || len(fixture.runtime.sessions) != 0 {
+		t.Fatalf("refusal spent resources: leases %d grants %d sessions %d", len(fixture.leases.requests), len(fixture.grants.bindings), len(fixture.runtime.sessions))
+	}
+}
+
+func assertFailedAttempt(t *testing.T, fixture leasedFixture, result delegate.DispatchResult) {
+	t.Helper()
+	if result.Code != delegate.CodeBlocked || result.Attempt.Outcome != run.OutcomeFailed {
+		t.Fatalf("result = %+v, want a failed attempt", result)
+	}
+	latest, err := runstore.Reconstruct(fixture.runsRoot, fixture.opts.RunID)
+	if err != nil {
+		t.Fatalf("Reconstruct() error = %v", err)
+	}
+	if latest.Run.State != run.StateCorrectionRequired || len(latest.Run.Attempts) != 1 {
+		t.Fatalf("run = %s with %d attempts", latest.Run.State, len(latest.Run.Attempts))
+	}
+	attempt := latest.Run.Attempts[0]
+	if attempt.Outcome != run.OutcomeFailed || attempt.OutputTree != "" || attempt.FinishedAt == "" || attempt.ObservedModel == "" {
+		t.Fatalf("failure was not durably settled: %+v", attempt)
+	}
+	if fixture.grants.failCalls != 1 || fixture.grants.completeCalls != 0 {
+		t.Fatalf("grant lifecycle = complete %d fail %d", fixture.grants.completeCalls, fixture.grants.failCalls)
+	}
+}
