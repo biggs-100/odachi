@@ -276,6 +276,12 @@ type fakeGit struct {
 	defaultBranch string
 	onDefaultErr  error
 
+	// branch is the name `git rev-parse --abbrev-ref HEAD` answers, and
+	// branchErr is git failing to name it. The empty string is a detached HEAD:
+	// the message lane reads it as "the branch names no feature".
+	branch    string
+	branchErr error
+
 	// archived is the tree the undo row exported, patched is the set of paths it
 	// reverted, and their errors are the copy failing for real.
 	archived   string
@@ -456,6 +462,12 @@ func (g *fakeGit) OnDefaultBranch(root, base string) (string, bool, error) {
 		return "", false, g.onDefaultErr
 	}
 	return g.defaultBranch, g.onDefault, nil
+}
+
+// Branch names the branch HEAD is on. The fake starts with no name -a detached
+// HEAD- because only a test that is about the branch has to declare one.
+func (g *fakeGit) Branch(root string) (string, error) {
+	return g.branch, g.branchErr
 }
 
 // FileAt answers the fence of a ref, or the reason the ref could not be read.

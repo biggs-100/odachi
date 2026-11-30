@@ -437,3 +437,35 @@ func TestStageAddsOnlyTheNamedPath(t *testing.T) {
 		t.Errorf("status = %q, want otro.txt still untracked", status)
 	}
 }
+
+// TestBranchNamesTheBranchHeadIsOn: the message lane reads the feature from the
+// branch it is committing on, so the repository has to answer the branch's name
+// and not the commit HEAD points at.
+func TestBranchNamesTheBranchHeadIsOn(t *testing.T) {
+	root, _ := newRepo(t)
+	git(t, root, "checkout", "-b", "feat/0373-review-check-parity")
+
+	got, err := gitx.Branch(root)
+	if err != nil {
+		t.Fatalf("Branch: %v", err)
+	}
+	if got != "feat/0373-review-check-parity" {
+		t.Fatalf("Branch = %q, want the branch HEAD is on", got)
+	}
+}
+
+// TestBranchAnswersNoNameOnADetachedHead: CI checks a pull request out detached,
+// and a detached HEAD sits on no branch. The answer is "no name", not a refusal:
+// the lane falls back to the newest document exactly as it does on main.
+func TestBranchAnswersNoNameOnADetachedHead(t *testing.T) {
+	root, _ := newRepo(t)
+	git(t, root, "checkout", "--detach", "HEAD")
+
+	got, err := gitx.Branch(root)
+	if err != nil {
+		t.Fatalf("Branch: %v", err)
+	}
+	if got != "" {
+		t.Fatalf("Branch = %q, want no name for a detached HEAD", got)
+	}
+}
