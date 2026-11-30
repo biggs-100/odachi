@@ -8,7 +8,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -206,7 +205,7 @@ func requireRegistration(t *testing.T, repoDir, worktreePath string, want bool) 
 	t.Helper()
 	target := filepath.Clean(worktreePath)
 	for _, registered := range registeredWorktrees(t, repoDir) {
-		if registered == target || (runtime.GOOS == "windows" && strings.EqualFold(registered, target)) {
+		if gitx.SamePath(registered, target) {
 			if !want {
 				t.Fatalf("the worktree registry still lists %s", target)
 			}

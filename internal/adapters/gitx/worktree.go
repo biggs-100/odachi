@@ -79,7 +79,7 @@ func RemoveWorktree(root, path string) error {
 
 	registered := false
 	for _, entry := range entries {
-		if !sameWorktreePath(entry.path, target) {
+		if !SamePath(entry.path, target) {
 			continue
 		}
 		if entry.main || !entry.detached {
@@ -164,16 +164,15 @@ func absoluteWorktreePath(path string) (string, error) {
 	return filepath.Clean(path), nil
 }
 
-// sameWorktreePath compares the path git printed with the one the caller named.
-// Git prints the spelling it stored, and the caller holds the one it asked for;
-// the two can name one directory differently -a symlinked prefix on macOS, a
-// Windows short name- and the leaf itself may be gone, which is the case this
-// guard exists for: a lease whose directory already vanished. So the longest
-// existing prefix decides by identity, and the names below it decide by
-// spelling. Statting only the whole path would answer "different" whenever the
-// leaf is missing, which is how the gate read a real registration as foreign.
-func sameWorktreePath(printed, named string) bool {
-	return samePathOrAncestor(filepath.Clean(filepath.FromSlash(printed)), filepath.Clean(named))
+// SamePath answers whether two spellings name one directory. It is the adapter's
+// answer to a question the git edge already owns: git prints the spelling it
+// stored, a caller holds the one it asked for, and the two can differ -a
+// symlinked prefix on macOS, a Windows short name- while the leaf itself may be
+// gone, which is the case a lease cleanup exists for. The longest existing prefix
+// decides by identity; the names below it decide by spelling. Statting only the
+// whole path would answer "different" whenever the leaf is missing.
+func SamePath(left, right string) bool {
+	return samePathOrAncestor(filepath.Clean(filepath.FromSlash(left)), filepath.Clean(right))
 }
 
 // samePathOrAncestor answers whether two spellings name one directory, walking up
