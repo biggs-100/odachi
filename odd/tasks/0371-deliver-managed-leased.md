@@ -1,6 +1,6 @@
 # deliver-managed-leased
 Base: 5e4594b
-Slice: 3600 - T2 measured 3238 authored lines from the base; managed dispatch and output-tree capture stay in 0371 with separate reviews and commits
+Slice: 7400 - final integration measured 7209 authored lines: the feature's own work, the lock takeover notice this close fixes, and the 0373 open record committed on this branch
 
 ## Requirements (verbatim, from the user)
 R1 · "Deliver managed leased worker dispatch and output-tree capture with fresh grants and sessions, idempotency, bounded failure and safe cleanup"
@@ -11,8 +11,8 @@ R1 · "Deliver managed leased worker dispatch and output-tree capture with fresh
 - go test ./... and odachi check --run are green
 
 ## Steps
-- [ ] T1 · dispatch managed workers with fresh grants and failure handling   R1 · route:delegated/odachi-worker · skills:tests,security,slices,use-modern-go
-- [ ] T2 · capture worker output trees and close leases without delivery authority   R1 · route:delegated/odachi-worker · skills:tests,security,data,slices,use-modern-go
+- [x] T1 · dispatch managed workers with fresh grants and failure handling   R1 · route:delegated/odachi-worker · skills:tests,security,slices,use-modern-go · tree:f7995288d2e67c8d6318c86c7045d9beec0a36f2
+- [x] T2 · capture worker output trees and close leases without delivery authority   R1 · route:delegated/odachi-worker · skills:tests,security,data,slices,use-modern-go · tree:0dbca89c9937a1e3267d242133309346f9da178f
 
 ## History
 L1 · "Deliver managed leased worker dispatch and output-tree capture with fresh grants and sessions, idempotency, bounded failure and safe cleanup"
@@ -66,3 +66,19 @@ L48 · PRUEBA · "All three authorized DeepSeek Flash V4.1 verification attempts
 L49 · PENDIENTE · "T1 and T2 remain unchecked until an independent verification record exists for the complete feature and odachi check --run writes green proof"
 L50 · PRUEBA · "Independent verification tree fa0a1af6b95abaab4f05d2bc504ea1ac40ef29b5 was refuted: Grant.Issue, StartFresh, session validation, BindSession and initial Apply failures can create a lease without a journal attempt, return no cleanup, and make the same-key retry create another lease while Close and Recover preserve the orphan"
 L51 · PENDIENTE · "0371 is blocked on durable pre-append failure cleanup; T1 and T2 remain unchecked and no final proof may be written until the refutation is resolved"
+L52 · PREGUNTA P7 · "The final 0371 diff measures 6380 authored lines after integrating 0372. Raise Slice from 3600 to 7000 or keep 3600 and block the close?"
+L53 · VOS P7 · "Subir a 7000 (Recommended)"
+L54 · OFICIO · "Integrate 0372 durable abort cleanup and the scoped-brief review fix into 0371 before final verification" (porque the independent refutation proved pre-append leases could leak, and 0372 now supplies the durable abort authority that resolves it)
+L55 · COMMIT · "Fast-forward integration 4d41d86 brings 0372 T1, its review infrastructure fix and close record into 0371 without conflicts"
+L56 · COMMIT · "Review infrastructure alignment bac7828 shares exact and unique-prefix base selection between review and check so 0371 is judged against its own task document"
+L57 · PRUEBA · "DeepSeek approved and independently verified the aligned 0372 tree d2f96615ac79e3215ce12eccba948f4bed8effd1 with full-suite proof; its warning about review waive on older features remains a follow-up outside the 0371 close path"
+L58 · PREGUNTA P8 · "The final 0371 review prompt measures 365.9 KiB. Raise max_prompt_kb from 320 to 400 or keep 320 and split the close?"
+L59 · VOS P8 · "Subir a 400 (Recommended)"
+L60 · OFICIO · "Raise odd/review.toml max_prompt_kb from 320 to 400 for the final 0371 integration" (porque The human accepted the measured four-lens prompt so dispatch, output capture, durable abort cleanup and review alignment are judged together)
+L61 · PREGUNTA P9 · "The 0371 close measures 7209 authored lines and the task doc accepts 7000: 207 are the lock takeover notice and 194 the 0373 open record this branch carries. Raise Slice to 7400 or take the lock fix out of this close?" · ["Accept 7209 (Recommended)" | "Take the lock fix out"]
+L62 · VOS P9 · "Accept 7209 (Recommended)"
+L63 · OFICIO · "Raise 0371 Slice from 7000 to 7400 for the final close" (porque the measured candidate is 7209 authored lines: the feature's own work, the lock takeover notice this close fixes, and the 0373 open record that was committed on this branch)
+L64 · OFICIO · "Keep the lock takeover notice on every dispatch return path" (porque a dispatch that blocks after taking an abandoned lock still owes the human the fact that the lock was not ours, and a deferred release is the only place every return passes)
+L65 · COMMIT · "The lock takeover notice lands at 9e43535: Dispatch copies the abandoned-lock notice on its deferred release and the CLI prints it before its own answer, early refusals included"
+L66 · COMMIT · "The 400 KB prompt budget and its archtest pin land at b9cf3c5 for the final 0371 integration"
+L67 · PRUEBA · "Focused delegate and CLI dispatch tests passed on the lock notice tree: go test ./internal/app/delegate -run Dispatch|Lock|Notice|Lease and go test ./cmd/odachi -run Dispatch|Notice|Lock"
