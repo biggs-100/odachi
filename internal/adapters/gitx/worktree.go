@@ -164,24 +164,49 @@ func absoluteWorktreePath(path string) (string, error) {
 	return filepath.Clean(path), nil
 }
 
-// sameWorktreePath compares the spelling git printed with the one the caller
-// named. Windows accepts both separators and ignores case, and two different
-// spellings can name one directory, so both are asked.
+// sameWorktreePath compares the path git printed with the one the caller named.
+// Git prints the spelling it stored, and the caller holds the one it asked for;
+// the two can name one directory differently -a symlinked prefix on macOS, a
+// Windows short name- and the leaf itself may be gone, which is the case this
+// guard exists for: a lease whose directory already vanished. So the longest
+// existing prefix decides by identity, and the names below it decide by
+// spelling. Statting only the whole path would answer "different" whenever the
+// leaf is missing, which is how the gate read a real registration as foreign.
 func sameWorktreePath(printed, named string) bool {
-	left := filepath.Clean(filepath.FromSlash(printed))
-	right := filepath.Clean(named)
-	if runtime.GOOS == "windows" && strings.EqualFold(left, right) {
+	return samePathOrAncestor(filepath.Clean(filepath.FromSlash(printed)), filepath.Clean(named))
+}
+
+// samePathOrAncestor answers whether two spellings name one directory, walking up
+// while a component does not exist yet. It stops at the root, so the walk is
+// bounded by the path's depth.
+func samePathOrAncestor(left, right string) bool {
+	if sameSpelling(left, right) {
 		return true
 	}
+	if leftInfo, leftErr := os.Stat(left); leftErr == nil {
+		if rightInfo, rightErr := os.Stat(right); rightErr == nil {
+			return os.SameFile(leftInfo, rightInfo)
+		}
+	}
+	// One side is gone: the name here has to agree, and the parent above it is
+	// the first component that can still answer by identity.
+	if !sameSpelling(filepath.Base(left), filepath.Base(right)) {
+		return false
+	}
+	leftParent, rightParent := filepath.Dir(left), filepath.Dir(right)
+	if leftParent == left || rightParent == right {
+		return false
+	}
+	return samePathOrAncestor(leftParent, rightParent)
+}
+
+// sameSpelling compares two names of one path. Windows accepts both separators
+// and ignores case; every other platform is exact.
+func sameSpelling(left, right string) bool {
 	if left == right {
 		return true
 	}
-	leftInfo, leftErr := os.Stat(left)
-	rightInfo, rightErr := os.Stat(right)
-	if leftErr != nil || rightErr != nil {
-		return false
-	}
-	return os.SameFile(leftInfo, rightInfo)
+	return runtime.GOOS == "windows" && strings.EqualFold(left, right)
 }
 
 // WorktreeChanges enumerates every change a detached worktree carries against
