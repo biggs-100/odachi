@@ -240,6 +240,12 @@ type Git interface {
 	// judged from an earlier base saw this feature's whole diff; one that started
 	// later never saw its beginning, and that is the base field's question (0268).
 	Ancestor(root, older, newer string) (bool, error)
+	// Branch names the branch HEAD is on, or "" for a detached HEAD. The message
+	// lane reads the feature from it: the hook passes the branch's number as
+	// --feature, and a plain `check --message` has to reach the same document for
+	// the same staged candidate (0373). An error is "git could not tell", never a
+	// reason to refuse a commit.
+	Branch(root string) (string, error)
 	// OnDefaultBranch answers whether HEAD sits on the branch this clone follows
 	// for base, and names it. A detached HEAD has no name, so the repository
 	// answers from the commits; a clone with no local default answers no, which is
@@ -338,9 +344,11 @@ func Run(opts Options, files Files, git Git, shell Shell) Result {
 	// newest document is closed -or there is none-, the trailer is the feature:
 	// its line is the vision, the merge-base is where it started, and the proof is
 	// named after the line. An explicit --feature is a selector, not a default, so
-	// it is never replaced. A project that never writes a trailer reaches the same
-	// answer it always did (0181).
-	if r.opts.Feature == 0 && (feature == nil || documentClosed(feature)) {
+	// it is never replaced; a feat/NNNN branch names its document the same way the
+	// hook passes --feature, so a trailer never replaces the branch's own closed
+	// document either. A project that never writes a trailer reaches the same
+	// answer it always did (0181, 0373).
+	if r.opts.Feature == 0 && !r.branchNamed && (feature == nil || documentClosed(feature)) {
 		var claimed *tasks.Document
 		if r.opts.Message != "" {
 			claimed, problem = r.claimedMessage()
@@ -631,8 +639,13 @@ type runner struct {
 	tree  string
 	// feature is the open task document: the gate counts its open questions, and
 	// the report names them. The domain gate reads no files, so the words live here.
-	feature  *tasks.Document
-	proofRel string
+	feature *tasks.Document
+	// branchNamed says the message lane's branch proved a feature document in the
+	// index. A branch names a feature the way --feature does, so the trailer lane
+	// must not replace the document the hook selected for the same staged
+	// candidate (0373).
+	branchNamed bool
+	proofRel    string
 	// proofEmpty says the recorded proof carries no output: it is still this
 	// tree's evidence, and a proof that says nothing is a warning, not a block.
 	proofEmpty bool
@@ -929,6 +942,8 @@ func changeSlug(line string) string {
 
 // currentFeature is the feature this run judges: the one the caller selected, or
 // the highest-numbered task document -the feature the human is working on now-.
+// The message lane narrows that second answer to the feature its branch names,
+// so the hook and a plain `check --message` judge the same document (0373).
 // No document is not an error when no feature was named: a project with no
 // features yet has no open questions and can still be verified. A named number on
 // that project is an error, exactly as it is for every other verb: a selector
@@ -951,6 +966,25 @@ func (r *runner) currentFeature() (*tasks.Document, *Result) {
 	if len(docs) == 0 {
 		return nil, nil
 	}
+	// The message lane judges a commit that does not exist yet, and the hook
+	// derived its --feature from the branch. Reading the same feat/NNNN-slug here
+	// is what makes a plain `check --message` and the hook judge one feature for
+	// one staged candidate: before this, the hook judged 0007 and the plain run
+	// judged the newest, for the same staged bytes (0373). A branch proves a
+	// document only when that document is in the index -the same guard the hook
+	// applies before it passes --feature-, and a branch that names no feature, a
+	// number with no document, and a branch git cannot name all keep the newest
+	// document: a commit is never refused for an unnamed branch.
+	var branchDoc *tasks.Document
+	if number := r.branchFeature(); number != 0 {
+		for i := range docs {
+			if docs[i].Number == number {
+				r.branchNamed = true
+				branchDoc = &docs[i]
+				break
+			}
+		}
+	}
 	// Review resolves an explicit base the same way, so the two verbs judge one
 	// tree against one vision. A default, empty or unknown base names no document
 	// and keeps the newest one; the explicit --feature selector above still wins.
@@ -959,7 +993,57 @@ func (r *runner) currentFeature() (*tasks.Document, *Result) {
 			return doc, nil
 		}
 	}
+	if branchDoc != nil {
+		return branchDoc, nil
+	}
 	return &docs[len(docs)-1], nil
+}
+
+// branchFeature is the feature number the current branch names, and zero when
+// there is nothing to read it from. Only the message lane asks: a plain run keeps
+// judging the newest document it always judged, so interactive check answers
+// what it answered before (0373).
+func (r *runner) branchFeature() int {
+	if r.opts.Message == "" {
+		return 0
+	}
+	branch, err := r.git.Branch(r.opts.Dir)
+	if err != nil {
+		return 0
+	}
+	return featureFromBranch(branch)
+}
+
+// featureFromBranch reads feat/NNNN-slug as its number, with the same shape the
+// commit-msg hook matches: four digits and then - or _ before the slug. main,
+// release/2026-11, a detached HEAD's empty name and a feat/0007 with no slug all
+// name no feature, because the hook passes no --feature for them and the two
+// lanes must keep answering the same. The number is read as an int, so 0007 and
+// 7 are one feature and a leading zero is not an octal literal.
+func featureFromBranch(branch string) int {
+	rest, ok := strings.CutPrefix(strings.TrimSpace(branch), "feat/")
+	if !ok {
+		return 0
+	}
+	separator := strings.IndexAny(rest, "-_")
+	if separator < 0 {
+		return 0
+	}
+	digits := rest[:separator]
+	if len(digits) != 4 {
+		return 0
+	}
+	number := 0
+	for _, digit := range digits {
+		if digit < '0' || digit > '9' {
+			return 0
+		}
+		number = number*10 + int(digit-'0')
+	}
+	if number == 0 {
+		return 0
+	}
+	return number
 }
 
 // explicitFeatureBase is the base the human named when it can belong to a
@@ -1883,14 +1967,12 @@ func (r *runner) riskMessages(base string) ([]string, error) {
 
 // declaredRisks is what the commits of the range and the current commit-msg
 // message declared about their blast radius. Readable history still answers when
-// the current hook file is unreadable; malformed declarations ask for no lens.
+// the current hook file is unreadable; malformed declarations ask for no lens. The
+// names come from the one helper review reads too, so both verbs select from the
+// same declaration.
 func (r *runner) declaredRisks(base string) []string {
 	messages, _ := r.riskMessages(base)
-	risk, err := change.ParseRisk(messages)
-	if err != nil {
-		return nil
-	}
-	return risk.Named
+	return change.NamedRisks(messages)
 }
 
 // riskProblem refuses every invalid declaration on a strict, closed,

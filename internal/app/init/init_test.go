@@ -2,6 +2,8 @@ package init_test
 
 import (
 	"fmt"
+	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -304,6 +306,204 @@ func TestInstallsTheHook(t *testing.T) {
 	}
 	if !slices.Contains(got.Files, ".git/hooks/commit-msg") {
 		t.Errorf("Files = %v, want it to list the hook", got.Files)
+	}
+}
+
+// TestTheHookSelectsTheBranchFeature: the hook reads the feature number from
+// feat/NNNN-slug (feat/0373-slug -> 0373) and passes it as --feature only when
+// odd/tasks/0373-*.md exists, so the message lane judges the document
+// interactive check selects instead of always the newest. It never passes
+// --base: a raw fork-point SHA would become the change base and disarm the
+// Odachi-Change refusal on the default branch. A branch that names no feature,
+// or a number with no document, keeps the command the hook always ran.
+func TestTheHookSelectsTheBranchFeature(t *testing.T) {
+	files := newFakeFiles(map[string]string{".git/HEAD": "ref: refs/heads/main\n"})
+
+	got := run(files)
+
+	if got.Code != 0 {
+		t.Fatalf("Code = %d (message %q)", got.Code, got.Message)
+	}
+	hook, ok := files.get(".git/hooks/commit-msg")
+	if !ok {
+		t.Fatalf("the hook was not written; events: %v", files.events)
+	}
+	if !strings.Contains(hook, "git rev-parse --abbrev-ref HEAD") {
+		t.Errorf("hook does not read the branch name:\n%s", hook)
+	}
+	if !strings.Contains(hook, `sed -n 's#^feat/\([0-9][0-9][0-9][0-9]\)[-_].*#\1#p'`) {
+		t.Errorf("hook does not extract the four-digit feature from feat/ only:\n%s", hook)
+	}
+	if strings.Contains(hook, `^.*/`) {
+		t.Errorf("hook still turns any slash-prefixed number into a feature:\n%s", hook)
+	}
+	if !strings.Contains(hook, `sed 's#^0*##'`) {
+		t.Errorf("hook does not turn the zero-padded number into a decimal flag:\n%s", hook)
+	}
+	if !strings.Contains(hook, `git ls-files --cached "odd/tasks/$FEATURE-*.md" | grep -q .`) {
+		t.Errorf("hook does not prove the feature document in the staged index:\n%s", hook)
+	}
+	if strings.Contains(hook, `ls odd/tasks/`) {
+		t.Errorf("hook still proves the feature document in the worktree instead of the index:\n%s", hook)
+	}
+	if !strings.Contains(hook, `--feature "$FEATURE_ARG"`) {
+		t.Errorf("hook does not pass the branch feature as --feature:\n%s", hook)
+	}
+	if !strings.Contains(hook, `check --message "$1" --quiet || exit 1`) {
+		t.Errorf("hook lost the command a branch with no feature needs:\n%s", hook)
+	}
+	if strings.Contains(hook, "--base") || strings.Contains(hook, "merge-base") {
+		t.Errorf("hook passes a base, which would disarm the default-branch refusal:\n%s", hook)
+	}
+	if strings.Count(hook, "|| exit 1") != 2 {
+		t.Errorf("hook does not keep the exit contract on both branches:\n%s", hook)
+	}
+}
+
+// TestTheHookOnlyNamesAFeatureItCanProve executes the written hook with sh and
+// git: release/2026-11, fix/1234-timeout and chore/2024-upgrade carry four
+// digits after a slash but name no feature, and an unknown feat/NNNN must fall
+// back to the command without --feature. It also pins the snapshot: only a
+// document in the staged index proves the feature, because that is what
+// `check --message` reads. Where sh is missing, the string test above pins the
+// shape and this one names the condition it needs.
+func TestTheHookOnlyNamesAFeatureItCanProve(t *testing.T) {
+	sh, err := exec.LookPath("sh")
+	if err != nil {
+		t.Skip("sh is not on PATH: the hook runs under /bin/sh, and this test executes it")
+	}
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("git is not on PATH: the hook resolves the branch with git")
+	}
+
+	files := newFakeFiles(map[string]string{".git/HEAD": "ref: refs/heads/main\n"})
+	if got := run(files); got.Code != 0 {
+		t.Fatalf("Code = %d (message %q)", got.Code, got.Message)
+	}
+	hook, ok := files.get(".git/hooks/commit-msg")
+	if !ok {
+		t.Fatalf("the hook was not written; events: %v", files.events)
+	}
+
+	root := t.TempDir()
+	hookPath := filepath.Join(root, "commit-msg")
+	if err := os.WriteFile(hookPath, []byte(hook), 0o755); err != nil {
+		t.Fatalf("write hook: %v", err)
+	}
+	bin := filepath.Join(root, "bin")
+	if err := os.MkdirAll(bin, 0o755); err != nil {
+		t.Fatalf("create stub directory: %v", err)
+	}
+	stub := "#!/bin/sh\nprintf '%s\\n' \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "odachi"), []byte(stub), 0o755); err != nil {
+		t.Fatalf("write stub: %v", err)
+	}
+	tasks := filepath.Join(root, "odd", "tasks")
+	if err := os.MkdirAll(tasks, 0o755); err != nil {
+		t.Fatalf("create task directory: %v", err)
+	}
+	doc := filepath.Join(tasks, "0373-slug.md")
+	relDoc := filepath.Join("odd", "tasks", "0373-slug.md")
+	writeDoc := func(t *testing.T) {
+		t.Helper()
+		if err := os.WriteFile(doc, []byte("x"), 0o644); err != nil {
+			t.Fatalf("write task doc: %v", err)
+		}
+	}
+
+	runGit := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command(git, append([]string{"-C", root}, args...)...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+	}
+	runGit("init", "-q")
+	runGit("config", "user.email", "test@example.com")
+	runGit("config", "user.name", "test")
+	writeDoc(t)
+	runGit("add", relDoc)
+	runGit("commit", "-q", "-m", "init")
+	runGit("checkout", "-q", "-b", "feat/0373-slug")
+
+	env := make([]string, 0, len(os.Environ())+1)
+	for _, entry := range os.Environ() {
+		if strings.HasPrefix(strings.ToUpper(entry), "PATH=") {
+			continue
+		}
+		env = append(env, entry)
+	}
+	env = append(env, "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	// The hook asks the index, the snapshot `check --message` reads, so the
+	// document has to be cached for the branch to name a feature: a copy that is
+	// only on disk, or one removed from the index, must not pass --feature.
+	cases := []struct {
+		name   string
+		branch string
+		setup  func(t *testing.T)
+		want   bool
+	}{
+		{"feature document committed", "feat/0373-slug", nil, true},
+		{
+			"feature document staged", "feat/0373-slug",
+			func(t *testing.T) {
+				runGit("rm", "-q", "--cached", "--ignore-unmatch", relDoc)
+				writeDoc(t)
+				runGit("add", relDoc)
+			},
+			true,
+		},
+		{
+			"feature document only on disk", "feat/0373-slug",
+			func(t *testing.T) {
+				runGit("rm", "-q", "--cached", "--ignore-unmatch", relDoc)
+				writeDoc(t)
+			},
+			false,
+		},
+		{
+			"feature document removed from the index", "feat/0373-slug",
+			func(t *testing.T) {
+				runGit("rm", "-q", "--cached", "--ignore-unmatch", relDoc)
+			},
+			false,
+		},
+		{"release with four digits", "release/2026-11", nil, false},
+		{"fix with four digits", "fix/1234-timeout", nil, false},
+		{"chore with four digits", "chore/2024-upgrade", nil, false},
+		{"unknown feature number", "feat/9999-other", nil, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			runGit("reset", "-q", "--hard")
+			runGit("checkout", "-q", "-B", c.branch)
+			if c.setup != nil {
+				c.setup(t)
+			}
+
+			cmd := exec.Command(sh, hookPath, "the message")
+			cmd.Dir = root
+			cmd.Env = env
+			out, err := cmd.CombinedOutput()
+			if err != nil {
+				t.Fatalf("hook exit: %v: %s", err, out)
+			}
+			got := string(out)
+			if !strings.Contains(got, "check") {
+				t.Fatalf("hook did not call check:\n%s", got)
+			}
+			if c.want {
+				if !strings.Contains(got, "--feature\n373") {
+					t.Errorf("hook did not pass the padded number as a decimal --feature:\n%s", got)
+				}
+				return
+			}
+			if strings.Contains(got, "--feature") {
+				t.Errorf("hook named a feature the branch does not prove:\n%s", got)
+			}
+		})
 	}
 }
 

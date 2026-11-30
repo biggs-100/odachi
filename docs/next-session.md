@@ -1,82 +1,91 @@
 # Next session
 
-Session closed on 2026-11-29 after 0370 T1. Feature 0370 is closed locally at the
-authoritative lease-recovery milestone. Feature 0371 is open on
-`feat/0371-deliver-managed-leased` with no implementation yet. Nothing in this
-handover authorizes push, pull request, merge, tag, release or install.
+Session closed on 2026-11-30 on `feat/0373-review-check-parity`. Feature 0373 is
+closed: its two steps and the test-base pin its own review asked for share one
+commit with this handoff, and that commit's tree is the one the proof, the verdict
+and the verification name. Nothing in this handover authorizes push, pull request,
+merge, tag, release or install.
 
 ## Current locations
 
 - Authoritative checkout: `C:\Users\USER\Desktop\dev-biggz\odachi`.
-- Branch: `feat/0371-deliver-managed-leased`.
-- 0370 T1 commit: `5e4594b`; reviewed/verified tree
-  `b786ecd2d88d8b6ec7012cb6e3e15ba69c18fd3a`.
-- 0370 close record: `1986627`.
-- Current proof: `proof/0370-deliver-recoverable-leased.txt`, tree `b786ecd`.
-- 0371 base: `5e4594b`.
-- 0371 task document: `odd/tasks/0371-deliver-managed-leased.md`.
-- Latest published release remains unchanged; no tag, release or install changed.
+- Current branch: `feat/0373-review-check-parity`.
+- 0373 T1: `3914eb5`; T1 record: `50831dc`.
+- 0373 T2: `b1b772e`.
+- 0373 close: the commit that carries this file together with
+  `test(review): pin the feature base in correction tests`.
+- 0371 close record is in `stash@{0}`: "0371 final close WIP before 0373
+  review/check parity fix".
+- An older `stash@{1}` from 0364 remains; decide whether to keep or discard it.
 
 ## What is closed
 
-### 0368 · durable detached leases
+### 0372 - durable aborted dispatch
 
-- Derived lease identity binds run and attempt; detached worktrees and strict
-  no-replace lease records are created without touching the real index.
+- Closed at `4d41d86`; durable `Abort` event, deterministic attempt identity,
+  schema-2 dual read and exact journal-proven lease cleanup.
+- Review approved, independent verification verified, full-suite proof green.
+- Follow-up: `review waive` still writes the newest document rather than the one
+  selected by an older feature base.
 
-### 0369 · code-enforced surfaces
+### 0373 - review and check parity
 
-- Exact and descendant mission surfaces are byte/case-sensitive; raw no-rename
-  diffs, untracked entries and non-regular modes fail closed.
+- T1 shares one risk-aware coverage contract between `review` and `check`, and
+  validates merged feature-wide coverage on the final correction unit.
+- T2 aligns the commit-msg hook and plain `check --message` on `feat/NNNN-slug`,
+  proves the task document in the staged index, and gives branch selection the
+  same precedence as `--feature` over the trailer lane.
+- The close answered T1's follow-up: the three correction tests now assert the
+  base the feature candidate was read with (`abc1234`), and reading it against the
+  empty tree turns all three red.
+- The verdict came from `opencode/gpt-6.2-sol`, not from the model that produced
+  the proof: the gate rejects a verdict signed by the same model, because that is
+  a second reading of the same weights instead of a second opinion.
 
-### 0370 · authoritative lease recovery
+## What is pending
 
-- Run-journal settlement is the only stale proof; pending, missing, unknown or
-  unreadable evidence preserves the lease. No TTL or age-based deletion exists.
-- A strict schema-1 `.recovered` tombstone is published no-replace before cleanup,
-  blocks identity reuse and permits crash resumption.
-- Worktree and git-registry pruning happen before original-record unlink; vanished
-  records are success without skipping worktree cleanup, and changed records are
-  preserved.
-- Unrecorded worktrees and malformed, foreign or non-regular entries are reported
-  and preserved.
-- `fsx.RemoveRecord` uses no-follow regular-file checks and distinguishes a
-  post-unlink directory-sync failure.
+### 0371 close
 
-## Decisions taken
+1. Switch to `feat/0371-deliver-managed-leased` and restore `stash@{0}`.
+2. Run the full-feature review against base `5e4594b`; the 0373 coverage fix now
+   makes review and check demand the same rows. Plan the independent judge before
+   the proof: whoever runs `odachi check --run` cannot also sign the verdict.
+3. Run independent verification, `odachi check --run "go test ./..." --timeout
+   1800`, then commit the close - all artifacts for the exact closing tree, in
+   one tree, because a verification is bound to the tree it read.
 
-- The human chose a fresh feature boundary instead of raising 0370 to 4000 lines.
-- 0370 accepted `Slice: 3000`; T1 measured 2698 authored lines.
-- 0371 receives managed dispatch and output-tree capture.
-- Every implementation, correction, review and verification actor uses a fresh
-  session. No worker receives an implicit isolated worktree.
-- No lease or dispatch action grants delivery authority.
+## Next feature
 
-## Next actions
+Open 0374 for the review transport bottleneck. `odachi review` still has a fixed
+600-second deadline, carries the whole prompt, and DeepSeek can read the frozen
+candidate without returning JSON before the deadline. The working fallback used
+this session was:
 
-1. Ask the 0371 slice question again before writing code: estimate ~2000 authored
-   lines for dispatch plus output capture; proposed `Slice: 2200`. The question was
-   deferred when the human closed the session and must not be treated as accepted.
-2. Implement 0371 T1: resolve idempotency before worktree creation, issue one fresh
-   grant and session per attempt, and fail the attempt on non-zero exit or candidate
-   mismatch.
-3. Implement 0371 T2: capture the worker output tree before cleanup and close the
-   lease without granting delivery authority.
-4. Keep review candidates small enough for the 140 KB reviewer prompt budget; run
-   `golangci-lint` on every partial candidate because unused test helpers can block
-   an otherwise approved review.
+- build the branch binary in the temp folder;
+- export the exact tree with `git archive` from the staged tree;
+- run the `odachi-reviewer` subagent on the frozen snapshot;
+- attach its JSON with `odachi review --attach`.
+
+0374 should decide between a configurable/per-lens deadline, a typed
+`inconclusive` transport outcome, and the optional gentle-ai host relay. Do not
+raise the limit silently.
+
+It should also name the cost this close discovered: when review mode is on, every
+closing tree owes a verdict from a model other than the proof's, and a
+verification bound to that same tree. A close that writes its record after the
+verdict spends both twice. 0374 should decide whether the record lane can be
+exempt from a second verification, or whether the close must always be written
+before the judge is paid.
 
 ## Verification and limits
 
-- 0370 T1 has approved review, independent verification and green
-  `odachi check --run "go test ./..." --timeout 1800` proof.
-- Focused fsx, app/lease and domain/lease tests, vet, gofmt and golangci-lint passed.
-- The concurrency test uses deterministic no-replace loss plus a real publish; no
-  `-race` run was performed. Recover-level non-regular record coverage is by code
-  reading rather than a dedicated test.
-- 0371 has no source implementation, no slice acceptance and no proof yet.
-- No live model call, push, PR, merge, tag, release or install was performed.
+- 0373 full-suite proof, independent verification and verdict name one tree: the
+  commit that carries this file.
+- The previous verdict of tree `4a2f3056` and the one of tree `eb6d2fea` are no
+  longer the close's evidence: a verdict describes the bytes it judged.
+- 0371 has no final review or proof on this branch; its work is stashed, not lost.
+- No push, pull request, merge, tag, release or install was performed.
 
 The tool counts this line for the tree it describes, copied from `odachi summary`:
 
-total: 369 features · 927 steps done of 958 · 0 open questions
+total: 371 features · 930 steps done of 961 · 0 open questions
