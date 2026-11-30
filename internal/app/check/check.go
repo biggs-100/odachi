@@ -951,7 +951,27 @@ func (r *runner) currentFeature() (*tasks.Document, *Result) {
 	if len(docs) == 0 {
 		return nil, nil
 	}
+	// Review resolves an explicit base the same way, so the two verbs judge one
+	// tree against one vision. A default, empty or unknown base names no document
+	// and keeps the newest one; the explicit --feature selector above still wins.
+	if want := r.explicitFeatureBase(); want != "" {
+		if doc := tasks.AtBase(docs, want); doc != nil {
+			return doc, nil
+		}
+	}
 	return &docs[len(docs)-1], nil
+}
+
+// explicitFeatureBase is the base the human named when it can belong to a
+// feature. The default base means HEAD and the empty tree means "nothing
+// committed yet": neither is a commit a task document records, so neither may
+// move the feature away from the newest document.
+func (r *runner) explicitFeatureBase() string {
+	base := strings.TrimSpace(r.opts.Base)
+	if base == "" || base == head || base == EmptyTree {
+		return ""
+	}
+	return base
 }
 
 // recordedProof is the proof already on disk for this feature. Without --proof

@@ -9,6 +9,7 @@ import (
 	"github.com/biggs-100/odachi/internal/app/check"
 	"github.com/biggs-100/odachi/internal/domain/gate"
 	"github.com/biggs-100/odachi/internal/domain/proof"
+	"github.com/biggs-100/odachi/internal/domain/taskdoc"
 	"github.com/biggs-100/odachi/internal/domain/undone"
 )
 
@@ -160,6 +161,69 @@ func TestANamedFeatureIsNotReplacedByATrailer(t *testing.T) {
 	}
 	if !strings.Contains(strings.Join(got.Lines, "\n"), "proof/0007-turnos.txt") {
 		t.Fatalf("the run does not name the document it was told to judge:\n%s", strings.Join(got.Lines, "\n"))
+	}
+}
+
+// TestAnExplicitBaseSelectsTheDocumentReviewSelects: review and check have to
+// judge one tree against one vision. A run that names the older feature's base
+// asks that document, whole or abbreviated; an explicit --feature still wins,
+// and a base no document records keeps the newest document.
+func TestAnExplicitBaseSelectsTheDocumentReviewSelects(t *testing.T) {
+	const (
+		olderBase = "4c731875f8d24af429d3d0fc7991d42b234a995d"
+		newerBase = "9b1e6c2a7f4d8e0b3c5a7d9e1f2b4c6d8e0f1a3b"
+		question  = "¿se puede cancelar?"
+	)
+	seed := readyFiles()
+	seed["odd/tasks/0007-turnos.md"] = taskdoc.TaskDoc{
+		Title:        "turnos",
+		Base:         olderBase,
+		Requirements: []taskdoc.Requirement{{ID: "R1", Text: "reservar turnos"}},
+		DoneWhen:     []string{"reservo un turno"},
+		Steps:        []taskdoc.Step{{ID: "T1", Text: "reservar un turno", Requirement: "R1"}},
+		History:      []string{`L1 · PREGUNTA P1 · "` + question + `"`},
+	}.Render()
+	seed["odd/tasks/0008-otro.md"] = taskdoc.TaskDoc{
+		Title:        "otro",
+		Base:         newerBase,
+		Requirements: []taskdoc.Requirement{{ID: "R1", Text: "otra cosa"}},
+		DoneWhen:     []string{"otra cosa pasa"},
+		Steps:        []taskdoc.Step{{ID: "T1", Text: "otra cosa", Requirement: "R1"}},
+		History:      []string{`L1 · "otra cosa"`},
+	}.Render()
+
+	cases := []struct {
+		name         string
+		opts         check.Options
+		wantQuestion bool
+	}{
+		{name: "the exact older base asks its document", opts: check.Options{Base: olderBase}, wantQuestion: true},
+		{name: "an abbreviated older base asks its document", opts: check.Options{Base: olderBase[:7]}, wantQuestion: true},
+		{name: "an explicit feature still wins", opts: check.Options{Base: olderBase, Feature: 8}},
+		{name: "an unknown base keeps the newest", opts: check.Options{Base: "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef"}},
+		{name: "the default base keeps the newest", opts: check.Options{Base: "HEAD"}},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := run(t, newFakeFiles(seed), &fakeGit{tree: currentTree}, tc.opts)
+			said := strings.Join(got.Lines, "\n")
+			if tc.wantQuestion {
+				if got.Code != int(gate.NeedsDecision) || got.Reason != gate.ReasonOpenQuestion {
+					t.Fatalf("code = %d (%s), want the older document and its question: %s", got.Code, got.Reason, said)
+				}
+				if !strings.Contains(said, question) {
+					t.Errorf("the run does not carry the older document's question:\n%s", said)
+				}
+				return
+			}
+			if got.Code != int(gate.Ready) {
+				t.Fatalf("code = %d (%s): %s\n%s", got.Code, got.Reason, got.Message, said)
+			}
+			if strings.Contains(said, question) {
+				t.Errorf("the run carried the older document's question:\n%s", said)
+			}
+		})
 	}
 }
 

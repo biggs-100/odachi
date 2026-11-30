@@ -1,6 +1,6 @@
 # deliver-durable-aborted
 Base: e2ecc0b3be2fb181debc7d06d7a073aa419ca3c9
-Slice: 3000 - T1 measured 2689 authored lines; durable abort schema, domain, journal, cleanup, views and tests remain one coherent feature
+Slice: 4000 - review/check base alignment brought the feature to 3567 authored lines; durable abort and shared document selection remain one reviewed infrastructure boundary
 
 ## Requirements (verbatim, from the user)
 R1 · "Deliver durable aborted managed-dispatch records so pre-append failures are journaled before exact lease cleanup and same-key retries cannot leak another lease"
@@ -45,3 +45,6 @@ L26 · COMMIT · "Review infrastructure fix d638af2 threads the gate document in
 L27 · PRUEBA · "The local odachi binary reduced the review-fix prompt to 17.3 KiB and DeepSeek approved tree a403ff864f5ef2f325eb153633d37ce3f416342f with no findings"
 L28 · COMMIT · "T1 closed at 58ebef0 with durable Abort events, deterministic attempt identity, schema 2 dual-read, exact journal-proven lease cleanup and blocked status views"
 L29 · PRUEBA · "DeepSeek approved tree 7f73bf5eed72c00e758bde0ef3b030f254728533 with no findings and independently verified the same tree against all four 0372 done-when promises"
+L30 · OFICIO · "Raise 0372 Slice from 3000 to 4000 after review/check base alignment measured 3567 authored lines" (porque The human accepted the infrastructure overage so review and check can select the same older feature document when 0371 closes)
+L31 · PREGUNTA P8 · "The review/check base-alignment fix brings 0372 to 3567 authored lines. Raise Slice from 3000 to 4000 or revert the fix?"
+L32 · VOS P8 · "Subir a 4000 (Recommended)"

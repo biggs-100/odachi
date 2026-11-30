@@ -217,6 +217,91 @@ func NotFound(docs []Document, number int) string {
 	return fmt.Sprintf("there is no feature %04d in %s; the ones odachi reads are %s", number, Dir, fewNames(names))
 }
 
+// commitAbbrev is the shortest hexadecimal abbreviation this package accepts as
+// a commit: git's own default, long enough that two trees rarely share it. A
+// task document records the short hash git printed when its feature started.
+const commitAbbrev = 7
+
+// defaultBase is the ref a run names when the human names none, and emptyTree is
+// git's hash of the empty tree: the base of a project with no commit yet. Neither
+// is a commit a document records, so neither may move the vision.
+const (
+	defaultBase = "HEAD"
+	emptyTree   = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+)
+
+// AtBase returns the document whose recorded Base is the commit this run names,
+// or nil when none records it. An exact record wins. A document may keep the
+// short hash git printed while the run names the full one, or the other way
+// round, so a unique hexadecimal abbreviation of at least seven characters
+// matches in either direction. An ambiguous prefix is a guess between two
+// features, a shorter one is not a commit, and an empty, default or unknown base
+// names no document: each answers nil, and the caller keeps the newest document
+// it already had.
+func AtBase(docs []Document, base string) *Document {
+	base = strings.TrimSpace(base)
+	if base == "" || base == defaultBase || base == emptyTree {
+		return nil
+	}
+
+	var exact, abbreviated *Document
+	abbreviatedCount := 0
+	for i := range docs {
+		recorded := strings.TrimSpace(docs[i].Doc.Base)
+		switch {
+		case recorded == base:
+			exact = &docs[i]
+		case sameCommitPrefix(recorded, base):
+			abbreviatedCount++
+			abbreviated = &docs[i]
+		}
+	}
+	if exact != nil {
+		return exact
+	}
+	if abbreviatedCount == 1 {
+		return abbreviated
+	}
+	return nil
+}
+
+// sameCommitPrefix reports whether one side is a hexadecimal abbreviation of the
+// other, in either direction. Abbreviations shorter than git's default are not
+// compared: a few characters are a guess.
+func sameCommitPrefix(a, b string) bool {
+	if a == "" || b == "" || a == b {
+		return false
+	}
+	short, long := a, b
+	if len(short) > len(long) {
+		short, long = long, short
+	}
+	if len(short) < commitAbbrev || len(short) == len(long) {
+		return false
+	}
+	if !isHex(short) || !isHex(long) {
+		return false
+	}
+	return strings.HasPrefix(long, short)
+}
+
+// isHex reports whether every character of s is a hexadecimal digit.
+func isHex(s string) bool {
+	if s == "" {
+		return false
+	}
+	for _, r := range s {
+		switch {
+		case r >= '0' && r <= '9':
+		case r >= 'a' && r <= 'f':
+		case r >= 'A' && r <= 'F':
+		default:
+			return false
+		}
+	}
+	return true
+}
+
 // Totals is the one line that counts the project: how many features, how many
 // steps are done of how many, and how many questions wait for an answer. It is
 // rendered here because `summary` prints it and `doctor` compares it with the

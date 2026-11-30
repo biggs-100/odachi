@@ -4006,9 +4006,12 @@ func lightVision(doc *tasks.Document) (text, rel string, problem *Result) {
 // so the two verbs cannot judge one tree against different visions. A new run
 // asks the newest document, whatever base it started from -a document records a
 // commit and the review is asked about a ref, and comparing the two found no
-// document at all on the default base (0182)-. A correction asks the document its
-// predecessor judged against, because the newest one may belong to a later
-// feature the correction has nothing to say about.
+// document at all on the default base (0182)-, unless the human named a feature
+// base a document records: that document's feature is the one being reviewed,
+// and the newest may belong to a later feature whose requirement was never
+// written for these bytes. A correction asks the document its predecessor judged
+// against, because the newest one may belong to a later feature the correction
+// has nothing to say about.
 func (r *runner) gateDocument(base string) (*tasks.Document, *Result) {
 	docs, err := tasks.All(r.files, r.opts.Dir)
 	if err != nil {
@@ -4020,14 +4023,26 @@ func (r *runner) gateDocument(base string) (*tasks.Document, *Result) {
 	}
 
 	if strings.TrimSpace(r.opts.Since) == "" {
+		if want := r.explicitFeatureBase(); want != "" {
+			if doc := tasks.AtBase(docs, want); doc != nil {
+				return doc, nil
+			}
+		}
 		return &docs[len(docs)-1], nil
 	}
-	for i := len(docs) - 1; i >= 0; i-- {
-		if docs[i].Doc.Base == base {
-			return &docs[i], nil
-		}
+	return tasks.AtBase(docs, base), nil
+}
+
+// explicitFeatureBase is the base the human named when it can belong to a
+// feature. The default base means HEAD and the empty tree means "nothing here
+// yet": neither is a commit a task document records, so neither may move the
+// vision away from the newest document.
+func (r *runner) explicitFeatureBase() string {
+	base := strings.TrimSpace(r.opts.Base)
+	if base == "" || base == DefaultBase || base == EmptyTree {
+		return ""
 	}
-	return nil, nil
+	return base
 }
 
 // brief reads brief.md. A brief that keeps one numbered block per feature is cut
