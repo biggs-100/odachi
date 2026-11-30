@@ -13,7 +13,7 @@ R1 · "Deliver durable aborted managed-dispatch records so pre-append failures a
 - go test ./... and odachi check --run are green
 
 ## Steps
-- [ ] T1 · record durable aborted dispatches before exact lease cleanup   R1 · route:delegated/odachi-worker · skills:tests,security,data,slices,use-modern-go
+- [x] T1 · record durable aborted dispatches before exact lease cleanup   R1 · route:delegated/odachi-worker · skills:tests,security,data,slices,use-modern-go · tree:7f73bf5eed72c00e758bde0ef3b030f254728533
 
 ## History
 L1 · "Deliver durable aborted managed-dispatch records so pre-append failures are journaled before exact lease cleanup and same-key retries cannot leak another lease"
@@ -43,3 +43,5 @@ L24 · VOS P7 · "Autorizar fix de brief (Recommended)"
 L25 · OFICIO · "Scope odachi review prompts to the current feature's numbered brief block, preserve whole-brief fallback and select the predecessor block for corrections" (porque the accumulated brief made the 0372 prompt 275.4 KiB while the current feature block is enough to judge the candidate)
 L26 · COMMIT · "Review infrastructure fix d638af2 threads the gate document into brief selection and adds multi-block, correction and fallback regressions"
 L27 · PRUEBA · "The local odachi binary reduced the review-fix prompt to 17.3 KiB and DeepSeek approved tree a403ff864f5ef2f325eb153633d37ce3f416342f with no findings"
+L28 · COMMIT · "T1 closed at 58ebef0 with durable Abort events, deterministic attempt identity, schema 2 dual-read, exact journal-proven lease cleanup and blocked status views"
+L29 · PRUEBA · "DeepSeek approved tree 7f73bf5eed72c00e758bde0ef3b030f254728533 with no findings and independently verified the same tree against all four 0372 done-when promises"
