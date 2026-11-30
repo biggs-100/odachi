@@ -350,6 +350,143 @@ R1 · "a change that fits one line is written as one line"
 	}
 }
 
+// TestAMultiBlockBriefCarriesOnlyTheCurrentFeatureBlock: a brief that accumulated
+// one block per feature grows without bound, and handing the reviewer every
+// feature's words is the cost this cut removes. The prompt carries the block of
+// the feature being reviewed, and nothing older.
+func TestAMultiBlockBriefCarriesOnlyTheCurrentFeatureBlock(t *testing.T) {
+	p := newProject()
+	p.files.files[fullPath("brief.md")] = []byte(`# turnos
+
+## 0166 · a-line-that-can-close
+
+## What must exist
+- the previous feature's line
+
+## Done when
+- the previous feature closes
+
+## 0167 · three-tests-pin
+
+## What must exist
+- reservar turnos for the pinned lane
+
+## Done when
+- the pinned lane is reviewed
+`)
+	p.files.files[fullPath("odd/tasks/0166-a-line-that-can-close.md")] = []byte(`# a-line-that-can-close
+Base: ` + lightBase + `
+
+## Requirements (verbatim, from the user)
+R1 · "the previous feature's line"
+
+## Steps
+- [x] T1 · the lane   R1
+`)
+	p.files.files[fullPath("odd/tasks/0167-three-tests-pin.md")] = []byte(`# three-tests-pin
+Base: ` + lightBase + `
+
+## Requirements (verbatim, from the user)
+R1 · "three tests pin the light lane's refusals"
+
+## Steps
+- [ ] T1 · three tests pin the light lane's refusals   R1
+`)
+
+	result := p.run(review.Options{Base: lightBase})
+
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+	if !strings.Contains(result.Prompt, "reservar turnos for the pinned lane") {
+		t.Errorf("the prompt does not carry the current feature's block:\n%s", result.Prompt)
+	}
+	if strings.Contains(result.Prompt, "the previous feature's line") {
+		t.Errorf("the prompt carries a previous feature's block:\n%s", result.Prompt)
+	}
+	if strings.Contains(result.Prompt, "the previous feature closes") {
+		t.Errorf("the prompt carries a previous feature's Done-when block:\n%s", result.Prompt)
+	}
+}
+
+// TestACorrectionCarriesThePredecessorFeatureBriefBlock: a correction belongs to
+// the feature its verdict judged, and the brief block comes from that feature's
+// base, not from the newest open one.
+func TestACorrectionCarriesThePredecessorFeatureBriefBlock(t *testing.T) {
+	p := newProject()
+	p.files.files[storePath(correctedTree)] = []byte(verdictFor(t, correctedTree, otherBase, []string{"risk"}))
+	p.files.files[fullPath("brief.md")] = []byte(`# turnos
+
+## 0166 · a-line-that-can-close
+
+## What must exist
+- the predecessor's line
+
+## 0167 · the-newer-feature
+
+## What must exist
+- the newer feature's line
+`)
+	p.files.files[fullPath("odd/tasks/0166-a-line-that-can-close.md")] = []byte(`# a-line-that-can-close
+Base: ` + otherBase + `
+
+## Requirements (verbatim, from the user)
+R1 · "the predecessor's line"
+
+## Steps
+- [ ] T1 · the lane   R1
+`)
+	p.files.files[fullPath("odd/tasks/0167-the-newer-feature.md")] = []byte(`# the-newer-feature
+Base: ` + lightBase + `
+
+## Requirements (verbatim, from the user)
+R1 · "the newer feature's line"
+
+## Steps
+- [ ] T1 · the newer lane   R1
+`)
+
+	result := p.run(review.Options{Since: correctedTree})
+
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+	if !strings.Contains(result.Prompt, "the predecessor's line") {
+		t.Errorf("the prompt does not carry the predecessor's block:\n%s", result.Prompt)
+	}
+	if strings.Contains(result.Prompt, "the newer feature's line") {
+		t.Errorf("the prompt carries a newer feature's block:\n%s", result.Prompt)
+	}
+}
+
+// TestANormalFeatureWithNoNumberedBlockFallsBackToTheWholeBrief: a brief written
+// before the numbered blocks still judges a normal feature, so a missing block is
+// not a missing vision.
+func TestANormalFeatureWithNoNumberedBlockFallsBackToTheWholeBrief(t *testing.T) {
+	p := newProject()
+	p.files.files[fullPath("odd/tasks/0167-three-tests-pin.md")] = []byte(`# three-tests-pin
+Base: ` + lightBase + `
+
+## Requirements (verbatim, from the user)
+R1 · "three tests pin the light lane's refusals"
+
+## Steps
+- [ ] T1 · three tests pin the light lane's refusals   R1
+`)
+
+	result := p.run(review.Options{Base: lightBase})
+
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+	if !strings.Contains(result.Prompt, "reservar turnos") {
+		t.Errorf("the prompt does not carry the whole brief:\n%s", result.Prompt)
+	}
+	if !strings.Contains(result.Prompt, "Listo cuando") {
+		t.Errorf("the prompt carries only part of a brief with no numbered block:\n%s", result.Prompt)
+	}
+}
+
 // TestATaskDocumentThatCannotBeReadIsNamed: a failed read is not an absence. The
 // review says which document it could not read instead of falling back to a brief
 // it did not judge this feature against.

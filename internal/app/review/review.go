@@ -25,6 +25,7 @@ import (
 	"github.com/biggs-100/odachi/internal/app/check/changecontext"
 	"github.com/biggs-100/odachi/internal/app/tasks"
 	"github.com/biggs-100/odachi/internal/domain/oneline"
+	"github.com/biggs-100/odachi/internal/domain/quote"
 	domain "github.com/biggs-100/odachi/internal/domain/review"
 	"github.com/biggs-100/odachi/internal/domain/scope"
 )
@@ -3930,7 +3931,8 @@ func (r *runner) candidateForReview() (candidate, *Result) {
 // vision is what the prompt carries as what the human asked for. A light feature
 // writes no brief -the line is the vision- so the review reads the document the
 // gate would take and carries the requirement it quotes, naming the file it came
-// from. Everything else reads brief.md, as it always has.
+// from. Everything else reads the block brief.md keeps for that feature, and a
+// brief with no block for it still reads whole, as it always has.
 func (r *runner) vision(base string) (string, *Result) {
 	claimed, problem := r.trailerVision()
 	if problem != nil {
@@ -3940,12 +3942,20 @@ func (r *runner) vision(base string) (string, *Result) {
 		return claimed, nil
 	}
 
-	text, rel, problem := r.lightVision(base)
+	// The document is resolved once: it names the feature whose block the brief
+	// keeps, and asking twice could read two different documents between the two
+	// questions.
+	doc, problem := r.gateDocument(base)
+	if problem != nil {
+		return "", problem
+	}
+
+	text, rel, problem := lightVision(doc)
 	if problem != nil {
 		return "", problem
 	}
 	if text == "" {
-		return r.brief()
+		return r.brief(doc)
 	}
 	return "(this feature is one line: no brief was written, and the vision below is the " +
 		"requirement " + rel + " carries)\n\n" + text, nil
@@ -3981,11 +3991,7 @@ func (r *runner) openDocumentAt(base string) (bool, *Result) {
 // feature is what the gate judges, and a closed light document still names its
 // line. A folder or a document that cannot be read is refused, never read as "no
 // document" (ADR 0038).
-func (r *runner) lightVision(base string) (text, rel string, problem *Result) {
-	doc, problem := r.gateDocument(base)
-	if problem != nil {
-		return "", "", problem
-	}
+func lightVision(doc *tasks.Document) (text, rel string, problem *Result) {
 	if doc == nil || !doc.Doc.Light {
 		return "", "", nil
 	}
@@ -4024,10 +4030,14 @@ func (r *runner) gateDocument(base string) (*tasks.Document, *Result) {
 	return nil, nil
 }
 
-// brief reads brief.md. A missing brief is a state, not an error: the review is
-// still possible, and the prompt says the brief is missing instead of the verb
-// holding a second gate it does not own.
-func (r *runner) brief() (string, *Result) {
+// brief reads brief.md. A brief that keeps one numbered block per feature is cut
+// to the block of the feature this run judges: carrying every feature's words is
+// the size this prompt used to pay forever. A brief with no block for it -one
+// written before the blocks existed- is carried whole, so an old project stays
+// reviewable. A missing brief is a state, not an error: the review is still
+// possible, and the prompt says the brief is missing instead of the verb holding a
+// second gate it does not own.
+func (r *runner) brief(doc *tasks.Document) (string, *Result) {
 	path := fullPath(r.opts.Dir, briefFile)
 	exists, err := r.files.Exists(path)
 	if err != nil {
@@ -4044,6 +4054,11 @@ func (r *runner) brief() (string, *Result) {
 		return "", &problem
 	}
 	if trimmed := strings.TrimSpace(string(data)); trimmed != "" {
+		if doc != nil {
+			if block := strings.TrimSpace(quote.Block(trimmed, fmt.Sprintf("%04d", doc.Number))); block != "" {
+				return block, nil
+			}
+		}
 		return trimmed, nil
 	}
 	return noBrief, nil
