@@ -9,7 +9,8 @@ mode = "on"
 # 2026-11-28: 0366 T4 measured 125 KB; the human raised the limit for full-candidate review
 # measured 2026-11-29: 0371 T1 measured 208 KiB; the human raised the limit to review it whole
 # measured 2026-11-30: 0372 T1 measured 272.4 KiB; the human raised the limit to review it whole
-max_prompt_kb = 320
+# measured 2026-11-30: 0371 final integration measured 365.9 KiB; the human raised the limit to review it whole
+max_prompt_kb = 400
 # odachi clean --apply keeps this many review records -the newest trees- and this many prompts
 # a prompt is the question, not the evidence: it is the biggest file in the store and nothing reads it
 keep_verdicts = 10
