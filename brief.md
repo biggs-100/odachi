@@ -1825,3 +1825,27 @@
 - There is no sensitive data in the first version.
 - First usable version: this week.
 - Wants to learn: how to dispatch bounded workers with fresh authority and capture output trees without granting delivery authority.
+
+## 0372 · deliver-durable-aborted
+
+## What must exist
+- Deliver durable aborted managed-dispatch records so pre-append failures are journaled before exact lease cleanup and same-key retries cannot leak another lease
+
+## Done when
+- grant, session, binding and initial dispatch-append failures leave a durable aborted-attempt record with the failure reason before cleanup
+- a same-key retry returns the recorded abort without creating another lease, grant, session or prompt
+- status exposes the blocked or failed run outcome and the abort reason without inventing an attempt that never had authority
+- cleanup runs only after durable abort evidence and still preserves foreign or changed lease records
+- go test ./... and odachi check --run are green
+
+## Not included (first version)
+- run start, worker resume and new actor-result storage
+- TTL or age-based lease deletion and cleanup without journal evidence
+- commit, push, pull request, merge, tag, release or install authority
+- remote execution or multi-user leases
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
+- Wants to learn: how a failed dispatch becomes durable authority for cleanup without weakening the journal as the source of truth.
