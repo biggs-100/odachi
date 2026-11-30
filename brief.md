@@ -1849,3 +1849,26 @@
 - There is no sensitive data in the first version.
 - First usable version: this week.
 - Wants to learn: how a failed dispatch becomes durable authority for cleanup without weakening the journal as the source of truth.
+
+## 0373 · deliver-one-risk
+
+## What must exist
+- Deliver one risk-aware review coverage contract shared by review and check, feature-wide correction validation, and hook feature-selection parity
+
+## Done when
+- a verdict written by review for a candidate and base is accepted by check without another paid review when commits declare risks
+- a correction validates merged feature-wide coverage and names any missing unchanged path and lens before storing a verdict
+- the commit-message hook selects the same feature document as interactive check for the staged candidate
+- a regression reproduces the 0371 run_test resilience gap and proves the shared rule closes it
+- go test ./... and odachi check --run are green
+
+## Not included (first version)
+- weakening named-risk coverage or changing the risk-to-lens table
+- rewriting or deleting immutable stored verdicts
+- new review authority, delivery actions or remote execution
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
+- Wants to learn: how two verbs share one coverage contract without making corrections re-answer unchanged files.
