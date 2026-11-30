@@ -119,10 +119,12 @@ type DispatchDeps struct {
 // when that settlement is durable but exact-lease cleanup still needs replay.
 // Replayed is true when the key was already recorded. Aborted names a dispatch
 // that failed before its attempt had authority: Abort is the durable record and
-// the run is Blocked with no attempt of its own.
+// the run is Blocked with no attempt of its own. Notice is the announcement of a
+// lock that was taken over; empty when the lock was free.
 type DispatchResult struct {
 	Code           int
 	Message        string
+	Notice         string
 	Run            run.Run
 	Event          run.Event
 	Attempt        run.Attempt
@@ -141,7 +143,7 @@ type DispatchResult struct {
 // The key is reconciled before a lease, grant or session is created. The clone
 // lock covers that reconciliation through the pending dispatch append; after the
 // append, a retry returns the recorded attempt instead of spawning another actor.
-func Dispatch(ctx context.Context, opts DispatchOptions, deps DispatchDeps) DispatchResult {
+func Dispatch(ctx context.Context, opts DispatchOptions, deps DispatchDeps) (result DispatchResult) {
 	if opts.Runtime == "" {
 		opts.Runtime = "opencode"
 	}
@@ -159,7 +161,12 @@ func Dispatch(ctx context.Context, opts DispatchOptions, deps DispatchDeps) Disp
 	if held.Refusal != "" {
 		return blockedDispatch(ErrInvalidDispatch, held.Refusal)
 	}
-	defer func() { _ = held.Release() }()
+	// Every return path keeps the takeover notice: a dispatch that blocks after
+	// taking an abandoned lock still has to say the lock was not ours.
+	defer func() {
+		_ = held.Release()
+		result.Notice = held.Notice
+	}()
 
 	runsRoot := store.Path(opts.StoreRoot, store.Runs)
 	journal, err := deps.Reconstruct(runsRoot, opts.RunID)
@@ -335,18 +342,18 @@ func Dispatch(ctx context.Context, opts DispatchOptions, deps DispatchDeps) Disp
 	}
 
 	cleanup, cleanupErr := closeDispatchLease(attemptCtx, deps, closeRequest(pending, created.Record))
-	result := DispatchResult{
+	settledResult := DispatchResult{
 		Code: CodeOK, Message: "worker output captured; run is verifying",
 		Run: settled, Event: settleEvent, Attempt: succeeded, Lease: created,
 		Output: execution.Output, ExitCode: execution.ExitCode, Cleanup: cleanup,
 	}
 	if cleanupErr != nil {
-		result.Code = CodeBlocked
-		result.PartialSuccess = true
-		result.Err = cleanupErr
-		result.Message = "worker output settled, but lease cleanup is incomplete: " + oneLine(cleanupErr.Error())
+		settledResult.Code = CodeBlocked
+		settledResult.PartialSuccess = true
+		settledResult.Err = cleanupErr
+		settledResult.Message = "worker output settled, but lease cleanup is incomplete: " + oneLine(cleanupErr.Error())
 	}
-	return result
+	return settledResult
 }
 
 func validateDispatchOptions(opts DispatchOptions) error {

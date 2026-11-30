@@ -297,12 +297,13 @@ func runDispatchWithWriters(dir string, args []string, stdout, stderr io.Writer,
 		Reconstruct: runstore.Reconstruct, Apply: runstore.Apply,
 		Now: time.Now, Lock: &osLock{},
 	})
-	return reportRunDispatch(result, asJSON, stdout, stderr)
+	return reportRunDispatch(result, id, asJSON, stdout, stderr)
 }
 
 type runDispatchReport struct {
 	Code           int                `json:"code"`
 	Message        string             `json:"message"`
+	Notice         string             `json:"notice,omitempty"`
 	RunID          string             `json:"run_id"`
 	State          string             `json:"state,omitempty"`
 	Revision       uint64             `json:"revision,omitzero"`
@@ -319,9 +320,12 @@ type runDispatchReport struct {
 	Cleanup        *lease.Outcome     `json:"cleanup,omitempty"`
 }
 
-func reportRunDispatch(result delegate.DispatchResult, asJSON bool, stdout, stderr io.Writer) int {
+// reportRunDispatch prints one dispatch. runID is the identity the caller named:
+// an early refusal carries no run in its result, and the human still asked about
+// this one.
+func reportRunDispatch(result delegate.DispatchResult, runID rundomain.RunID, asJSON bool, stdout, stderr io.Writer) int {
 	report := runDispatchReport{
-		Code: result.Code, Message: result.Message, RunID: result.Run.ID.String(),
+		Code: result.Code, Message: result.Message, Notice: result.Notice, RunID: runID.String(),
 		Replayed: result.Replayed, PartialSuccess: result.PartialSuccess,
 		Aborted: result.Aborted, Abort: result.Abort,
 		Output: result.Output, ExitCode: result.ExitCode,
@@ -343,6 +347,12 @@ func reportRunDispatch(result delegate.DispatchResult, asJSON bool, stdout, stde
 	}
 	if asJSON {
 		return writeRunJSON(report, result.Code, stdout, stderr)
+	}
+	// The lock's announcement comes before the verb's own answer: taking over an
+	// abandoned lock is something the human has to know, even when the dispatch
+	// then blocks.
+	if report.Notice != "" {
+		_, _ = fmt.Fprintln(stdout, report.Notice)
 	}
 	if result.Aborted && result.Abort != nil {
 		_, _ = fmt.Fprintf(stderr, "abort: %s · %s\n", result.Abort.Stage, result.Abort.Reason)

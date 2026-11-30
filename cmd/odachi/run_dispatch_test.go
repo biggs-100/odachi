@@ -17,6 +17,7 @@ import (
 	"github.com/biggs-100/odachi/internal/app/delegate"
 	grantapp "github.com/biggs-100/odachi/internal/app/grant"
 	"github.com/biggs-100/odachi/internal/app/lease"
+	"github.com/biggs-100/odachi/internal/app/lock"
 	"github.com/biggs-100/odachi/internal/app/runstore"
 	"github.com/biggs-100/odachi/internal/app/start"
 	domaingrant "github.com/biggs-100/odachi/internal/domain/grant"
@@ -491,5 +492,106 @@ func TestRunDispatchAbortRecordsBlockedAndReplaysWithoutASecondLease(t *testing.
 	}
 	if after.Run.Revision != journal.Run.Revision || len(after.Run.Attempts) != 0 {
 		t.Fatalf("replay moved the journal: revision %d attempts %d", after.Run.Revision, len(after.Run.Attempts))
+	}
+}
+
+// plantStaleLock leaves an abandoned lock in the clone store, old enough for
+// run dispatch to take it over and announce that it did.
+func plantStaleLock(t *testing.T, root string) {
+	t.Helper()
+	path := filepath.Join(root, lock.File)
+	written := time.Now().Add(-2 * lock.StaleAfter)
+	if err := os.WriteFile(path, []byte(lock.NewLine("start", 4321, written)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(path, written, written); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestRunDispatchJSONNamesTheCallerRunIDOnRefusals: an early refusal has no run
+// in its result, so the JSON still has to name the run the caller asked about.
+func TestRunDispatchJSONNamesTheCallerRunIDOnRefusals(t *testing.T) {
+	dir, id := seedManagedDispatchJournal(t)
+	root, err := store.Root(dir, gitRepo{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	closer := func(string) delegate.LeaseCloser { return realDispatchCloser(dir, root) }
+	for _, testCase := range []struct {
+		name string
+		args []string
+	}{
+		{
+			name: "stale revision",
+			args: []string{"--run", id.String(), "--expected", "3", "--key", "dispatch-stale", "--role", "worker", "--json"},
+		},
+		{
+			name: "invalid model",
+			args: []string{"--run", id.String(), "--expected", "2", "--key", "dispatch-model", "--role", "worker", "--model", "claude sonnet", "--json"},
+		},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			code, stdout, stderr := runDispatchWithBoundaries(dir, testCase.args, &dispatchWritingRuntime{}, closer)
+			if code != start.CodeBlocked {
+				t.Fatalf("code = %d, want %d; stderr = %s", code, start.CodeBlocked, stderr)
+			}
+			var payload struct {
+				Code  int    `json:"code"`
+				RunID string `json:"run_id"`
+			}
+			if err := json.Unmarshal([]byte(stdout), &payload); err != nil {
+				t.Fatalf("dispatch output is not JSON: %v\n%s", err, stdout)
+			}
+			if payload.RunID != id.String() {
+				t.Fatalf("run_id = %q, want the caller's run %q", payload.RunID, id.String())
+			}
+		})
+	}
+}
+
+// TestRunDispatchSurfacesATakenOverLockInJSONAndHumanOutput: a dispatch that
+// took over an abandoned lock announces it before its own answer, in both
+// machine and human output, and still names the caller's run.
+func TestRunDispatchSurfacesATakenOverLockInJSONAndHumanOutput(t *testing.T) {
+	dir, id := seedManagedDispatchJournal(t)
+	root, err := store.Root(dir, gitRepo{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	closer := func(string) delegate.LeaseCloser { return realDispatchCloser(dir, root) }
+	runtime := &dispatchWritingRuntime{}
+
+	plantStaleLock(t, root)
+	code, stdout, stderr := runDispatchWithBoundaries(dir, []string{
+		"--run", id.String(), "--expected", "2", "--key", "dispatch-notice", "--role", "worker", "--json",
+	}, runtime, closer)
+	if code != start.CodeOK {
+		t.Fatalf("code = %d, stderr = %s", code, stderr)
+	}
+	var payload struct {
+		Code   int    `json:"code"`
+		RunID  string `json:"run_id"`
+		Notice string `json:"notice"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &payload); err != nil {
+		t.Fatalf("dispatch output is not JSON: %v\n%s", err, stdout)
+	}
+	if payload.RunID != id.String() {
+		t.Fatalf("run_id = %q, want the caller's run %q", payload.RunID, id.String())
+	}
+	if !strings.Contains(payload.Notice, "there was an old lock from start") {
+		t.Fatalf("notice = %q, want the taken-over lock announcement", payload.Notice)
+	}
+
+	plantStaleLock(t, root)
+	code, stdout, stderr = runDispatchWithBoundaries(dir, []string{
+		"--run", id.String(), "--expected", "2", "--key", "dispatch-notice", "--role", "worker",
+	}, runtime, closer)
+	if code != start.CodeOK {
+		t.Fatalf("human code = %d, stderr = %s", code, stderr)
+	}
+	if !strings.Contains(stdout, "there was an old lock from start") {
+		t.Fatalf("human output = %q, want the taken-over lock announcement", stdout)
 	}
 }

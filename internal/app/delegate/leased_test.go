@@ -700,6 +700,63 @@ func TestLeasedDispatchFailedAttemptCleanupFailureRetriesWithoutRespending(t *te
 	}
 }
 
+// fakeDispatchLock reports what the adapter saw: a taken-over abandoned lock,
+// announced in the stale line, or a live refusal.
+type fakeDispatchLock struct {
+	notice   string
+	refusal  string
+	released int
+}
+
+func (fake *fakeDispatchLock) Acquire(string, string) (bool, string, error) {
+	if fake.refusal != "" {
+		return false, fake.refusal, nil
+	}
+	return true, fake.notice, nil
+}
+
+func (fake *fakeDispatchLock) Release() error {
+	fake.released++
+	return nil
+}
+
+// TestLeasedDispatchKeepsTheTakenOverLockNotice: taking over an abandoned lock
+// is an announcement the human has to see, so a successful dispatch and a
+// dispatch that settles a failed attempt both carry it instead of dropping it.
+func TestLeasedDispatchKeepsTheTakenOverLockNotice(t *testing.T) {
+	const notice = "there was an old lock from start, 20m0s ago; I took it"
+
+	t.Run("success", func(t *testing.T) {
+		fixture := newLeasedFixture(t)
+		guard := &fakeDispatchLock{notice: notice}
+		fixture.deps.Lock = guard
+
+		result := delegate.Dispatch(t.Context(), fixture.opts, fixture.deps)
+		if result.Code != delegate.CodeOK || result.Notice != notice {
+			t.Fatalf("Dispatch() = %+v, want a successful dispatch that keeps the takeover notice", result)
+		}
+		if guard.released != 1 {
+			t.Fatalf("lock releases = %d, want the lock freed once", guard.released)
+		}
+	})
+
+	t.Run("blocked", func(t *testing.T) {
+		fixture := newLeasedFixture(t)
+		guard := &fakeDispatchLock{notice: notice}
+		fixture.deps.Lock = guard
+		fixture.deps.Runtime = failingRuntime{result: delegate.HandleResult{ExitCode: 9}, handle: &fakeFreshHandle{result: delegate.HandleResult{ExitCode: 9}}}
+
+		result := delegate.Dispatch(t.Context(), fixture.opts, fixture.deps)
+		if result.Code != delegate.CodeBlocked || result.Notice != notice {
+			t.Fatalf("Dispatch() = %+v, want a blocked dispatch that keeps the takeover notice", result)
+		}
+		assertFailedAttempt(t, fixture, result)
+		if guard.released != 1 {
+			t.Fatalf("lock releases = %d, want the lock freed once", guard.released)
+		}
+	})
+}
+
 func TestLeasedDispatchReplayOfPendingAttemptDoesNotRespawnOrClean(t *testing.T) {
 	fixture := newLeasedFixture(t)
 	key, err := run.ParseIdempotencyKey("dispatch-pending")
