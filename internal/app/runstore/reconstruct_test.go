@@ -194,7 +194,7 @@ func TestReconstructRefusesAnUnknownSchema(t *testing.T) {
 	if err != nil {
 		t.Fatalf("snapshotPath() error = %v", err)
 	}
-	data := strings.Replace(string(snapshotBytes(t, root, want.ID, 3)), `"schema":1`, `"schema":2`, 1)
+	data := strings.Replace(string(snapshotBytes(t, root, want.ID, 3)), `"schema":2`, `"schema":3`, 1)
 	rewrite(t, path, []byte(data))
 
 	_, err = Reconstruct(root, want.ID)

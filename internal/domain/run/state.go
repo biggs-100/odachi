@@ -105,6 +105,10 @@ const (
 	CommandFinishInline CommandKind = "finish-inline"
 	// CommandBlock stops the run for a human decision.
 	CommandBlock CommandKind = "block"
+	// CommandAbort records a managed dispatch that failed before its attempt
+	// could be appended. It is not a block by prose: the abort payload is the
+	// durable evidence replay and lease cleanup read.
+	CommandAbort CommandKind = "abort"
 	// CommandCancel stops the run by the human's will.
 	CommandCancel CommandKind = "cancel"
 	// CommandInvalidate stops the run because its authorization no longer holds.
@@ -115,7 +119,7 @@ const (
 func (kind CommandKind) Valid() bool {
 	switch kind {
 	case CommandPlan, CommandDispatch, CommandSettle, CommandPassVerification,
-		CommandReclassify, CommandCorrect, CommandFinishInline, CommandBlock, CommandCancel, CommandInvalidate:
+		CommandReclassify, CommandCorrect, CommandFinishInline, CommandBlock, CommandAbort, CommandCancel, CommandInvalidate:
 		return true
 	default:
 		return false
@@ -130,7 +134,7 @@ func Allowed(state State) []CommandKind {
 	case StateAuthorized:
 		return []CommandKind{CommandPlan, CommandBlock, CommandCancel, CommandInvalidate}
 	case StatePlanned:
-		return []CommandKind{CommandDispatch, CommandSettle, CommandReclassify, CommandFinishInline, CommandBlock, CommandCancel, CommandInvalidate}
+		return []CommandKind{CommandDispatch, CommandSettle, CommandReclassify, CommandFinishInline, CommandAbort, CommandBlock, CommandCancel, CommandInvalidate}
 	case StateRunning:
 		return []CommandKind{CommandSettle, CommandBlock, CommandCancel, CommandInvalidate}
 	case StateVerifying:

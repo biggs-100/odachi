@@ -74,6 +74,10 @@ func decodeRun(w runWire) (run.Run, error) {
 	if w.Corrections < 0 {
 		return run.Run{}, fmt.Errorf("%w: corrections %d is negative", run.ErrInvalidRun, w.Corrections)
 	}
+	abort, err := decodeAbort(w.Abort)
+	if err != nil {
+		return run.Run{}, fmt.Errorf("abort: %w", err)
+	}
 
 	decoded := run.Run{
 		ID:              id,
@@ -89,11 +93,64 @@ func decodeRun(w runWire) (run.Run, error) {
 		Corrections:     w.Corrections,
 		Keys:            keys,
 		BlockReason:     w.BlockReason,
+		Abort:           abort,
 	}
 	if err := decoded.Validate(); err != nil {
 		return run.Run{}, err
 	}
 	return decoded, nil
+}
+
+// decodeAbort rebuilds the optional abort of one snapshot. Absence is not an
+// error: only an aborted run carries one.
+func decodeAbort(w *abortWire) (*run.Abort, error) {
+	if w == nil {
+		return nil, nil
+	}
+	runID, err := run.ParseRunID(w.Run)
+	if err != nil {
+		return nil, fmt.Errorf("run identity: %w", err)
+	}
+	key, err := run.ParseIdempotencyKey(w.Key)
+	if err != nil {
+		return nil, fmt.Errorf("key: %w", err)
+	}
+	attempt, err := run.ParseAttemptID(w.Attempt)
+	if err != nil {
+		return nil, fmt.Errorf("attempt identity: %w", err)
+	}
+	lease, err := run.ParseLeaseID(w.Lease)
+	if err != nil {
+		return nil, fmt.Errorf("lease identity: %w", err)
+	}
+	abort := run.Abort{
+		Run:        runID,
+		Key:        key,
+		Attempt:    attempt,
+		Stage:      run.AbortStage(w.Stage),
+		Reason:     w.Reason,
+		Lease:      lease,
+		Owner:      w.Owner,
+		BaseCommit: w.BaseCommit,
+		BaseTree:   w.BaseTree,
+		Surfaces:   slices.Clone(w.Surfaces),
+		CreatedAt:  w.CreatedAt,
+		OccurredAt: w.OccurredAt,
+	}
+	if w.Grant != "" {
+		grantID, err := grant.ParseID(w.Grant)
+		if err != nil {
+			return nil, fmt.Errorf("grant identity: %w", err)
+		}
+		abort.Grant = grantID
+	}
+	if w.Session != "" {
+		abort.Session = grant.SessionID(w.Session)
+	}
+	if err := abort.Validate(); err != nil {
+		return nil, err
+	}
+	return &abort, nil
 }
 
 // decodeEvent rebuilds the domain event a link duplicates. The link is not an
@@ -150,6 +207,11 @@ func decodeEvent(link linkWire) (run.Event, error) {
 		}
 		event.Routing = &routing
 	}
+	abort, err := decodeAbort(link.Abort)
+	if err != nil {
+		return run.Event{}, fmt.Errorf("event abort: %w", err)
+	}
+	event.Abort = abort
 	if err := event.Validate(); err != nil {
 		return run.Event{}, err
 	}

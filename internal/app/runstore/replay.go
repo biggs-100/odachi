@@ -27,14 +27,14 @@ func replayRevision(previous run.Run, event run.Event, stored run.Run, snapshot 
 	if err != nil {
 		return run.Run{}, err
 	}
-	wantSnapshot, err := encodeSnapshot(next)
+	wantSnapshot, err := encodeSnapshotAt(link.Schema, next)
 	if err != nil {
 		return run.Run{}, err
 	}
 	if !bytes.Equal(wantSnapshot, snapshot) {
 		return run.Run{}, fmt.Errorf("the domain produces snapshot %q, the record holds %q", digest(wantSnapshot), digest(snapshot))
 	}
-	wantLink, err := encodeLink(produced, digest(snapshot), previousHash)
+	wantLink, err := encodeLinkAt(link.Schema, produced, digest(snapshot), previousHash)
 	if err != nil {
 		return run.Run{}, err
 	}
@@ -84,6 +84,19 @@ func commandFrom(event run.Event, stored run.Run) (run.Command, error) {
 			return run.Command{}, fmt.Errorf("a block event names no reason")
 		}
 		cmd.Reason = event.Reason
+	case run.CommandAbort:
+		if event.Abort == nil {
+			return run.Command{}, fmt.Errorf("an abort event names no abort")
+		}
+		if stored.Abort == nil {
+			return run.Command{}, fmt.Errorf("an abort event names a snapshot with no abort")
+		}
+		abort := *stored.Abort
+		abort.Surfaces = slices.Clone(abort.Surfaces)
+		if abort.Attempt != event.Abort.Attempt || abort.Stage != event.Abort.Stage {
+			return run.Command{}, fmt.Errorf("the abort event and the snapshot name different aborts")
+		}
+		cmd.Abort = &abort
 	}
 	return cmd, nil
 }

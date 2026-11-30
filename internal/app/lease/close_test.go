@@ -289,3 +289,56 @@ func TestClosePreservesAPendingAttempt(t *testing.T) {
 		t.Fatalf("pending attempt reached git: %v", spy.removals)
 	}
 }
+
+// TestCloseRemovesOnlyTheExactAbortProof: an aborted dispatch is cleanup
+// authority only when the journal holds the same lease binding, and a changed
+// proof preserves the record and its worktree.
+func TestCloseRemovesOnlyTheExactAbortProof(t *testing.T) {
+	tests := []struct {
+		name    string
+		change  func(*applease.AbortProof)
+		aborted bool
+	}{
+		{name: "exact proof", aborted: true},
+		{name: "another lease", aborted: true, change: func(proof *applease.AbortProof) { proof.Lease = "ff" + proof.Lease[2:] }},
+		{name: "another owner", aborted: true, change: func(proof *applease.AbortProof) { proof.Owner = "intruder" }},
+		{name: "another surface", aborted: true, change: func(proof *applease.AbortProof) { proof.Surfaces = []string{"other.txt"} }},
+		{name: "another base", aborted: true, change: func(proof *applease.AbortProof) { proof.BaseCommit = alternateCloseHash(proof.BaseCommit) }},
+		{name: "not recorded", aborted: false},
+	}
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			repo, base := newRepo(t)
+			created := leaseOf(t, repo, base, 11)
+			recordPath, worktreePath := leasePaths(t, repo, created)
+			proof := applease.AbortProofOf(created.Record)
+			if testCase.change != nil {
+				testCase.change(&proof)
+			}
+			spy := &spyGit{}
+
+			outcome, err := applease.Close(t.Context(), repo, closeRequest(created), applease.Recovery{
+				Git: spy, Files: applease.Disk{}, Attempts: &fixedAttempts{aborted: testCase.aborted, proof: proof},
+			})
+			if err != nil {
+				t.Fatalf("Close() error = %v", err)
+			}
+			removed := outcome.WorktreeRemoved && outcome.RecordRemoved
+			wantRemoved := testCase.name == "exact proof"
+			if removed != wantRemoved {
+				t.Fatalf("Close() removed = %v, want %v (outcome %+v)", removed, wantRemoved, outcome)
+			}
+			if wantRemoved {
+				requireMissing(t, recordPath)
+				requireMissing(t, worktreePath)
+				return
+			}
+			requirePresent(t, recordPath)
+			requirePresent(t, worktreePath)
+			requireMissing(t, tombstonePathOf(t, repo, created.Record.ID))
+			if len(spy.removals) != 0 {
+				t.Fatalf("an unproven abort reached git: %v", spy.removals)
+			}
+		})
+	}
+}

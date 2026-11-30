@@ -92,6 +92,9 @@ var (
 	ErrForeignCandidate = errors.New("the evidence names another candidate")
 	// ErrAttemptPending names a second dispatch while one attempt is unresolved.
 	ErrAttemptPending = errors.New("an attempt is already pending")
+	// ErrInvalidAbort is the base error for a pre-append abort the run cannot
+	// record as the failure it claims to be.
+	ErrInvalidAbort = errors.New("invalid aborted dispatch")
 )
 
 // MaxCorrections is the number of correction cycles a run may open. One
@@ -168,6 +171,7 @@ type Run struct {
 	Corrections     int
 	Keys            []IdempotencyKey
 	BlockReason     string
+	Abort           *Abort
 }
 
 // Authorize creates the first revision of a run. The authority and the routing
@@ -296,6 +300,9 @@ func (r Run) Validate() error {
 		return err
 	}
 	if err := r.validateBlockReason(); err != nil {
+		return err
+	}
+	if err := r.validateAbort(); err != nil {
 		return err
 	}
 	if r.State == StateReady {
@@ -468,6 +475,35 @@ func (r Run) validateBlockReason() error {
 	return nil
 }
 
+// validateAbort keeps the dedicated abort event consistent with the run that
+// holds it: an abort is a blocked run, its reason is the block reason, its key
+// is the last key the run used, and it never shares an identity with a real
+// attempt. An abort that breaks any of these is not evidence cleanup can read.
+func (r Run) validateAbort() error {
+	if r.Abort == nil {
+		return nil
+	}
+	if err := r.Abort.Validate(); err != nil {
+		return fmt.Errorf("%w: abort: %w", ErrInvalidRun, err)
+	}
+	if r.State != StateBlocked {
+		return fmt.Errorf("%w: a %s run carries an abort: %w", ErrInvalidRun, r.State, ErrInvalidAbort)
+	}
+	if r.Abort.Run != r.ID {
+		return fmt.Errorf("%w: the abort names run %v: %w", ErrInvalidRun, r.Abort.Run, ErrForeignRun)
+	}
+	if r.Abort.Reason != r.BlockReason {
+		return fmt.Errorf("%w: the abort reason %q is not the block reason %q", ErrInvalidRun, r.Abort.Reason, r.BlockReason)
+	}
+	if len(r.Keys) == 0 || r.Keys[len(r.Keys)-1] != r.Abort.Key {
+		return fmt.Errorf("%w: the abort key %q is not the run's last key", ErrInvalidRun, r.Abort.Key)
+	}
+	if slices.ContainsFunc(r.Attempts, func(attempt Attempt) bool { return attempt.ID == r.Abort.Attempt }) {
+		return fmt.Errorf("%w: %v is both an attempt and an abort", ErrInvalidRun, r.Abort.Attempt)
+	}
+	return nil
+}
+
 // Command is one intent to move the run. Expected is the CAS guard the store
 // compares before it appends; Key is the idempotency identity that makes a
 // retry reconcile with the recorded outcome instead of replaying it.
@@ -479,6 +515,7 @@ type Command struct {
 	Attempt   *Attempt
 	Candidate *Candidate
 	Routing   *Routing
+	Abort     *Abort
 	Reason    string
 }
 
@@ -498,6 +535,9 @@ func (c Command) Validate() error {
 	}
 	if c.Kind != CommandReclassify && c.Routing != nil {
 		return fmt.Errorf("%w: %s carries a routing", ErrInvalidCommand, c.Kind)
+	}
+	if c.Kind != CommandAbort && c.Abort != nil {
+		return fmt.Errorf("%w: %s carries an abort", ErrInvalidCommand, c.Kind)
 	}
 
 	switch c.Kind {
@@ -560,6 +600,22 @@ func (c Command) Validate() error {
 		if err := canonicalReason(c.Reason); err != nil {
 			return fmt.Errorf("%w: %w", ErrInvalidCommand, err)
 		}
+	case CommandAbort:
+		if c.Abort == nil {
+			return fmt.Errorf("%w: %s carries no abort", ErrInvalidCommand, c.Kind)
+		}
+		if err := c.Abort.Validate(); err != nil {
+			return fmt.Errorf("%w: %w", ErrInvalidCommand, err)
+		}
+		if c.Abort.Run != c.RunID || c.Abort.Key != c.Key {
+			return fmt.Errorf("%w: the abort names another run or key", ErrInvalidCommand)
+		}
+		if c.Attempt != nil || c.Candidate != nil {
+			return fmt.Errorf("%w: %s carries another payload", ErrInvalidCommand, c.Kind)
+		}
+		if c.Reason != "" {
+			return fmt.Errorf("%w: %s carries a reason; the abort owns it", ErrInvalidCommand, c.Kind)
+		}
 	default:
 		if c.Attempt != nil || c.Candidate != nil {
 			return fmt.Errorf("%w: %s carries a payload", ErrInvalidCommand, c.Kind)
@@ -585,6 +641,7 @@ type Event struct {
 	CandidateOrigin CandidateOrigin
 	Attempt         *AttemptID
 	Routing         *Routing
+	Abort           *Abort
 	Reason          string
 }
 
@@ -624,6 +681,22 @@ func (e Event) Validate() error {
 		if e.State != StateBlocked {
 			return fmt.Errorf("%w: a block event names state %s", ErrInvalidRun, e.State)
 		}
+	} else if e.Kind == CommandAbort {
+		if e.Abort == nil {
+			return fmt.Errorf("%w: an abort event carries no abort", ErrInvalidRun)
+		}
+		if err := e.Abort.Validate(); err != nil {
+			return fmt.Errorf("%w: event abort: %w", ErrInvalidRun, err)
+		}
+		if e.State != StateBlocked {
+			return fmt.Errorf("%w: an abort event names state %s", ErrInvalidRun, e.State)
+		}
+		if e.Abort.Run != e.RunID || e.Abort.Key != e.Key {
+			return fmt.Errorf("%w: the event abort names another run or key", ErrInvalidRun)
+		}
+		if err := canonicalReason(e.Reason); err != nil || e.Reason != e.Abort.Reason {
+			return fmt.Errorf("%w: the event abort reason is not the event reason", ErrInvalidRun)
+		}
 	} else if e.Kind == CommandSettle && e.State == StateBlocked {
 		// A settle that exhausts the correction budget records its failed
 		// attempt and then blocks with the canonical reason.
@@ -647,6 +720,9 @@ func (e Event) Validate() error {
 		}
 	} else if e.Routing != nil {
 		return fmt.Errorf("%w: a %s event carries a routing", ErrInvalidRun, e.Kind)
+	}
+	if e.Kind != CommandAbort && e.Abort != nil {
+		return fmt.Errorf("%w: a %s event carries an abort", ErrInvalidRun, e.Kind)
 	}
 	return nil
 }
@@ -843,6 +919,21 @@ func (r Run) Apply(cmd Command) (Run, Event, error) {
 	case CommandBlock:
 		next.BlockReason = cmd.Reason
 		next.State = StateBlocked
+	case CommandAbort:
+		// The abort is durable evidence of a dispatch that never had
+		// authority, so it records no attempt: the candidate, the corrections
+		// and the attempts stay exactly as they were. It is only reachable from
+		// Planned, where a worker dispatch would have started.
+		if r.State != StatePlanned {
+			return Run{}, Event{}, fmt.Errorf("%w: %s from %s", ErrIllegalTransition, cmd.Kind, r.State)
+		}
+		abort := cmd.Abort.clone()
+		if slices.ContainsFunc(r.Attempts, func(existing Attempt) bool { return existing.ID == abort.Attempt }) {
+			return Run{}, Event{}, fmt.Errorf("%w: %v", ErrDuplicateIdentity, abort.Attempt)
+		}
+		next.Abort = &abort
+		next.BlockReason = abort.Reason
+		next.State = StateBlocked
 	case CommandCancel:
 		next.State = StateCancelled
 	case CommandInvalidate:
@@ -874,6 +965,10 @@ func (r Run) Apply(cmd Command) (Run, Event, error) {
 		routing := next.Routing.clone()
 		event.Routing = &routing
 	}
+	if cmd.Kind == CommandAbort {
+		abort := next.Abort.clone()
+		event.Abort = &abort
+	}
 	if err := event.Validate(); err != nil {
 		return Run{}, Event{}, err
 	}
@@ -890,6 +985,10 @@ func (r Run) clone() Run {
 		next.Attempts[i] = attempt.clone()
 	}
 	next.Keys = slices.Clone(r.Keys)
+	if r.Abort != nil {
+		abort := r.Abort.clone()
+		next.Abort = &abort
+	}
 	return next
 }
 

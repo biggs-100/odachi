@@ -1,6 +1,7 @@
 package runstore
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -108,7 +109,7 @@ func TestLatestRefusesAnUnknownSchema(t *testing.T) {
 	if err != nil {
 		t.Fatalf("snapshotPath() error = %v", err)
 	}
-	data := strings.Replace(string(snapshotBytes(t, root, planned.ID, 1)), `"schema":1`, `"schema":2`, 1)
+	data := strings.Replace(string(snapshotBytes(t, root, planned.ID, 1)), `"schema":2`, `"schema":3`, 1)
 	rewrite(t, path, []byte(data))
 
 	if _, err := Latest(root, planned.ID); !errors.Is(err, ErrSchemaUnknown) {
@@ -132,7 +133,7 @@ func TestLatestRefusesAHostileDocument(t *testing.T) {
 		name string
 		data string
 	}{
-		{"unknown field", strings.Replace(original, `"schema":1`, `"schema":1,"extra":true`, 1)},
+		{"unknown field", strings.Replace(original, `"schema":2`, `"schema":2,"extra":true`, 1)},
 		{"trailing value", original + `{}`},
 		{"null document", `null`},
 		{"invalid state", strings.Replace(original, `"state":"authorized"`, `"state":"paused"`, 1)},
@@ -303,3 +304,167 @@ func TestLatestRefusesNegativeCorrections(t *testing.T) {
 		t.Fatalf("Latest() error = %v, want corruption from negative corrections", err)
 	}
 }
+
+// TestReconstructReadsASchemaOneJournal: the previous encoding stays readable
+// without migrating or rewriting its bytes. The pair is published exactly as a
+// schema-1 writer would have written it.
+func TestReconstructReadsASchemaOneJournal(t *testing.T) {
+	root := t.TempDir()
+	genesis := genesisRun(t)
+	next, event, err := genesis.Apply(commandFor(t, genesis, "plan-1", run.CommandPlan))
+	if err != nil {
+		t.Fatalf("Apply(plan) error = %v", err)
+	}
+	writePairAt(t, root, SchemaV1, genesis, next, event)
+
+	journal, err := Reconstruct(root, genesis.ID)
+	if err != nil {
+		t.Fatalf("Reconstruct(schema 1) error = %v", err)
+	}
+	if journal.Run.Revision != 2 || journal.Run.State != run.StatePlanned || len(journal.Events) != 1 {
+		t.Fatalf("reconstructed run = %+v, want the planned revision", journal.Run)
+	}
+}
+
+// TestReconstructReadsASchemaTwoAbortJournal: the new encoding is proven end to
+// end, including the abort payload the link and snapshot share.
+func TestReconstructReadsASchemaTwoAbortJournal(t *testing.T) {
+	root := t.TempDir()
+	planned := plannedRun(t, root)
+	aborted, event, err := Apply(root, abortCommandFor(t, planned, "abort-1"))
+	if err != nil {
+		t.Fatalf("Apply(abort) error = %v", err)
+	}
+
+	journal, err := Reconstruct(root, planned.ID)
+	if err != nil {
+		t.Fatalf("Reconstruct(schema 2) error = %v", err)
+	}
+	if journal.Run.State != run.StateBlocked || journal.Run.Abort == nil || journal.Run.Abort.Stage != run.AbortGrantIssue {
+		t.Fatalf("reconstructed run = %+v, want the durable abort", journal.Run)
+	}
+	if len(journal.Run.Attempts) != 0 {
+		t.Fatalf("the abort journal holds %d attempts", len(journal.Run.Attempts))
+	}
+	if len(journal.Events) != 2 || journal.Events[1].Kind != run.CommandAbort || journal.Events[1].Abort == nil {
+		t.Fatalf("events = %+v, want the abort event", journal.Events)
+	}
+	if journal.Run.Revision != aborted.Revision || journal.Events[1].Sequence != event.Sequence {
+		t.Fatal("the reconstructed abort is not the record that was published")
+	}
+}
+
+// TestSchemaOneRecordCarryingAnAbortIsRefused: the old encoding cannot express
+// an abort, so a schema-1 document that carries one is corrupt instead of being
+// read as a compatible record.
+func TestSchemaOneRecordCarryingAnAbortIsRefused(t *testing.T) {
+	root := t.TempDir()
+	planned := plannedRun(t, root)
+	dir, err := runDir(root, planned.ID)
+	if err != nil {
+		t.Fatalf("runDir() error = %v", err)
+	}
+	aborted, _, err := planned.Apply(abortCommandFor(t, planned, "abort-1"))
+	if err != nil {
+		t.Fatalf("Apply(abort) error = %v", err)
+	}
+	forged, err := json.Marshal(snapshotWire{Schema: SchemaV1, Run: wireRun(aborted)})
+	if err != nil {
+		t.Fatalf("json.Marshal() error = %v", err)
+	}
+	path, err := snapshotPath(dir, aborted.Revision)
+	if err != nil {
+		t.Fatalf("snapshotPath() error = %v", err)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	rewrite(t, path, forged)
+
+	if _, _, err := readSnapshot(dir, planned.ID, aborted.Revision); !errors.Is(err, ErrSnapshotCorrupt) {
+		t.Fatalf("readSnapshot() error = %v, want a schema-1 abort refusal", err)
+	}
+}
+
+// writePairAt publishes one revision as a writer of the given schema would
+// have: the snapshot first, then the link that hashes it.
+func writePairAt(t *testing.T, root string, schema int, previous, next run.Run, event run.Event) {
+	t.Helper()
+	dir, err := runDir(root, previous.ID)
+	if err != nil {
+		t.Fatalf("runDir() error = %v", err)
+	}
+	previousData, err := encodeSnapshotAt(schema, previous)
+	if err != nil {
+		t.Fatalf("encodeSnapshotAt(previous) error = %v", err)
+	}
+	path, err := snapshotPath(dir, previous.Revision)
+	if err != nil {
+		t.Fatalf("snapshotPath() error = %v", err)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, previousData, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	nextData, err := encodeSnapshotAt(schema, next)
+	if err != nil {
+		t.Fatalf("encodeSnapshotAt(next) error = %v", err)
+	}
+	nextPath, err := snapshotPath(dir, next.Revision)
+	if err != nil {
+		t.Fatalf("snapshotPath() error = %v", err)
+	}
+	if err := os.WriteFile(nextPath, nextData, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	linkData, err := encodeLinkAt(schema, event, digest(nextData), digest(previousData))
+	if err != nil {
+		t.Fatalf("encodeLinkAt() error = %v", err)
+	}
+	linkPath, err := eventPath(dir, event.Sequence)
+	if err != nil {
+		t.Fatalf("eventPath() error = %v", err)
+	}
+	if err := os.MkdirAll(filepath.Dir(linkPath), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(linkPath, linkData, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// abortCommandFor is one pre-append abort over the planned revision.
+func abortCommandFor(t *testing.T, r run.Run, key string) run.Command {
+	t.Helper()
+	cmd := commandFor(t, r, key, run.CommandAbort)
+	abort := fixtureAbort(t, r, cmd.Key)
+	cmd.Abort = &abort
+	return cmd
+}
+
+// fixtureAbort is the exact abort one failed dispatch records: the deterministic
+// attempt identity, the lease the dispatch created and the stage it stopped at.
+func fixtureAbort(t *testing.T, r run.Run, key run.IdempotencyKey) run.Abort {
+	t.Helper()
+	attempt, err := run.AttemptIDFor(r.ID, key)
+	if err != nil {
+		t.Fatalf("AttemptIDFor() error = %v", err)
+	}
+	lease, err := run.ParseLeaseID(abortLeaseHash)
+	if err != nil {
+		t.Fatalf("ParseLeaseID() error = %v", err)
+	}
+	return run.Abort{
+		Run: r.ID, Key: key, Attempt: attempt, Stage: run.AbortGrantIssue,
+		Reason: "the delegation grant could not be issued",
+		Lease:  lease, Owner: "odachi/run",
+		BaseCommit: r.Candidate.Base, BaseTree: r.Candidate.Tree,
+		Surfaces:   []string{surface},
+		CreatedAt:  "2026-11-29T10:00:00Z",
+		OccurredAt: "2026-11-29T10:00:05Z",
+	}
+}
+
+const abortLeaseHash = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"

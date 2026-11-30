@@ -110,14 +110,16 @@ type DispatchDeps struct {
 	Reconstruct  func(string, run.RunID) (runstore.Journal, error)
 	Apply        func(string, run.Command) (run.Run, run.Event, error)
 	Now          func() time.Time
-	NewAttemptID func() (run.AttemptID, error)
+	AttemptIDFor func(run.RunID, run.IdempotencyKey) (run.AttemptID, error)
 	Lock         lock.Lock
 }
 
 // DispatchResult is the durable outcome plus the resources this call observed.
 // A successful worker settles Verifying before cleanup. PartialSuccess is true
 // when that settlement is durable but exact-lease cleanup still needs replay.
-// Replayed is true when the key was already recorded.
+// Replayed is true when the key was already recorded. Aborted names a dispatch
+// that failed before its attempt had authority: Abort is the durable record and
+// the run is Blocked with no attempt of its own.
 type DispatchResult struct {
 	Code           int
 	Message        string
@@ -130,6 +132,8 @@ type DispatchResult struct {
 	Cleanup        lease.Outcome
 	PartialSuccess bool
 	Replayed       bool
+	Aborted        bool
+	Abort          *run.Abort
 	Err            error
 }
 
@@ -163,7 +167,7 @@ func Dispatch(ctx context.Context, opts DispatchOptions, deps DispatchDeps) Disp
 		return blockedDispatch(err, "could not prove the run journal: "+oneLine(err.Error()))
 	}
 	if index := slices.IndexFunc(journal.Events, func(event run.Event) bool { return event.Key == opts.Key }); index >= 0 {
-		return replayDispatch(ctx, opts, deps, journal, journal.Events[index])
+		return replayRecorded(ctx, opts, deps, journal, journal.Events[index])
 	}
 	if err := deps.validate(); err != nil {
 		return blockedDispatch(err, err.Error())
@@ -200,62 +204,63 @@ func Dispatch(ctx context.Context, opts DispatchOptions, deps DispatchDeps) Disp
 	attemptCtx, cancel := context.WithTimeout(ctx, current.Authority.Timeout)
 	defer cancel()
 
-	attemptID, err := deps.NewAttemptID()
+	attemptID, err := deps.attemptIDFor(current.ID, opts.Key)
 	if err != nil {
-		return blockedDispatch(err, "could not create the attempt identity: "+oneLine(err.Error()))
+		return blockedDispatch(err, "could not derive the attempt identity: "+oneLine(err.Error()))
 	}
 	created, err := deps.Leases.Create(lease.Request{
 		RepoDir: opts.Dir, Run: current.ID, Attempt: attemptID, Owner: "odachi/" + current.ID.String(),
 		Base: current.Candidate.Base, Surfaces: mission.Surfaces,
 	})
 	if err != nil {
+		if errors.Is(err, lease.ErrLeaseHeld) {
+			return reconcileHeldLease(ctx, opts, deps, runsRoot, current, err)
+		}
 		return blockedDispatch(err, "could not create the worker lease: "+oneLine(err.Error()))
 	}
 
 	issued, err := deps.Grants.Issue(attemptCtx, binding)
 	if err != nil {
-		return blockedDispatch(err, "could not issue the delegation grant: "+oneLine(err.Error()))
+		return abortBeforeAppend(ctx, opts, deps, runsRoot, current, created, attemptID, run.AbortGrantIssue, err, domaingrant.ID{}, "")
 	}
 	if issued.State != domaingrant.StateIssued || issued.Binding != binding {
-		return blockedDispatch(fmt.Errorf("%w: the issued grant is not bound to this dispatch", ErrInvalidDispatch), "the issued grant is not bound to this dispatch")
+		return abortBeforeAppend(ctx, opts, deps, runsRoot, current, created, attemptID, run.AbortGrantIssue,
+			fmt.Errorf("%w: the issued grant is not bound to this dispatch", ErrInvalidDispatch), issued.ID, "")
 	}
 	claimed, err := deps.Grants.Claim(attemptCtx, issued.ID)
 	if err != nil {
-		return blockedDispatch(err, "could not claim the delegation grant: "+oneLine(err.Error()))
+		return abortBeforeAppend(ctx, opts, deps, runsRoot, current, created, attemptID, run.AbortGrantClaim, err, issued.ID, "")
 	}
 	if claimed.ID != issued.ID || claimed.State != domaingrant.StateClaimed || claimed.Binding != binding {
-		return blockedDispatch(fmt.Errorf("%w: the claimed grant changed identity", ErrInvalidDispatch), "the claimed grant does not match this dispatch")
+		return abortBeforeAppend(ctx, opts, deps, runsRoot, current, created, attemptID, run.AbortGrantClaim,
+			fmt.Errorf("%w: the claimed grant changed identity", ErrInvalidDispatch), issued.ID, "")
 	}
 	handle, err := deps.Runtime.StartFresh(attemptCtx, FreshRequest{Dir: created.Worktree, Model: opts.Model})
 	if err != nil {
-		failGrant(attemptCtx, deps.Grants, issued.ID)
-		return blockedDispatch(err, "could not create a fresh worker session: "+oneLine(err.Error()))
+		return abortBeforeAppend(ctx, opts, deps, runsRoot, current, created, attemptID, run.AbortStartFresh, err, issued.ID, "")
 	}
 	if handle == nil {
-		failGrant(attemptCtx, deps.Grants, issued.ID)
-		return blockedDispatch(fmt.Errorf("%w: the runtime returned no fresh handle", ErrInvalidDispatch), "the runtime returned no fresh worker handle")
+		return abortBeforeAppend(ctx, opts, deps, runsRoot, current, created, attemptID, run.AbortStartFresh,
+			fmt.Errorf("%w: the runtime returned no fresh handle", ErrInvalidDispatch), issued.ID, "")
 	}
 	session := handle.Session()
 	if err := validateFreshSession(session); err != nil {
-		failGrant(attemptCtx, deps.Grants, issued.ID)
-		return blockedDispatch(err, "the runtime reported an unusable session: "+oneLine(err.Error()))
+		return abortBeforeAppend(ctx, opts, deps, runsRoot, current, created, attemptID, run.AbortSession, err, issued.ID, "")
 	}
 	if _, err := domainreview.NormalizeModel(session.Model); err != nil {
-		failGrant(attemptCtx, deps.Grants, issued.ID)
-		return blockedDispatch(fmt.Errorf("%w: observed model: %w", ErrInvalidDispatch, err), "the runtime reported an unusable model")
+		return abortBeforeAppend(ctx, opts, deps, runsRoot, current, created, attemptID, run.AbortSession,
+			fmt.Errorf("%w: observed model: %w", ErrInvalidDispatch, err), issued.ID, session.ID)
 	}
 	if _, err := claimed.BindSession(session.ID); err != nil {
-		failGrant(attemptCtx, deps.Grants, issued.ID)
-		return blockedDispatch(err, "the fresh session is not bindable: "+oneLine(err.Error()))
+		return abortBeforeAppend(ctx, opts, deps, runsRoot, current, created, attemptID, run.AbortSession, err, issued.ID, session.ID)
 	}
 	bound, err := deps.Grants.BindSession(attemptCtx, issued.ID, session.ID)
 	if err != nil {
-		failGrant(attemptCtx, deps.Grants, issued.ID)
-		return blockedDispatch(err, "could not bind the fresh session: "+oneLine(err.Error()))
+		return abortBeforeAppend(ctx, opts, deps, runsRoot, current, created, attemptID, run.AbortBindSession, err, issued.ID, session.ID)
 	}
 	if bound.ID != issued.ID || bound.Session != session.ID || bound.State != domaingrant.StateBound {
-		failGrant(attemptCtx, deps.Grants, issued.ID)
-		return blockedDispatch(fmt.Errorf("%w: the grant did not bind the fresh session", ErrInvalidDispatch), "the grant did not bind the fresh session")
+		return abortBeforeAppend(ctx, opts, deps, runsRoot, current, created, attemptID, run.AbortBindSession,
+			fmt.Errorf("%w: the grant did not bind the fresh session", ErrInvalidDispatch), issued.ID, session.ID)
 	}
 
 	pending := run.Attempt{
@@ -268,8 +273,7 @@ func Dispatch(ctx context.Context, opts DispatchOptions, deps DispatchDeps) Disp
 		RunID: current.ID, Expected: current.Revision, Key: opts.Key, Kind: run.CommandDispatch, Attempt: &pending,
 	})
 	if err != nil {
-		failGrant(attemptCtx, deps.Grants, issued.ID)
-		return blockedDispatch(err, "could not record the worker dispatch: "+oneLine(err.Error()))
+		return reconcileDispatchAppend(ctx, opts, deps, runsRoot, current, created, attemptID, err, issued.ID, session.ID)
 	}
 	if err := held.Release(); err != nil {
 		return failDispatch(attemptCtx, opts, deps, running, event, pending, created, session, HandleResult{}, err)
@@ -393,11 +397,18 @@ func (deps DispatchDeps) validate() error {
 		return fmt.Errorf("%w: the worktree fence is missing", ErrInvalidDispatch)
 	case deps.Now == nil:
 		return fmt.Errorf("%w: the clock is missing", ErrInvalidDispatch)
-	case deps.NewAttemptID == nil:
-		return fmt.Errorf("%w: the attempt identity source is missing", ErrInvalidDispatch)
 	default:
 		return nil
 	}
+}
+
+// attemptIDFor is the deterministic identity source: the production default
+// derives from the run and the key, so a retry reaches the same lease.
+func (deps DispatchDeps) attemptIDFor(runID run.RunID, key run.IdempotencyKey) (run.AttemptID, error) {
+	if deps.AttemptIDFor == nil {
+		return run.AttemptIDFor(runID, key)
+	}
+	return deps.AttemptIDFor(runID, key)
 }
 
 func dispatchPrompt(opts DispatchOptions, current run.Run, mission run.Mission, files Files) (string, error) {

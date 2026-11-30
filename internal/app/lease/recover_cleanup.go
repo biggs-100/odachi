@@ -106,16 +106,13 @@ func recoverFresh(ctx context.Context, repoDir, storeRoot string, recovery Recov
 				outcome.Err = err
 				return outcome
 			}
-			settled, evidenceErr := recovery.Attempts.Settled(ctx, record.Run, record.Attempt)
+			proved, evidenceErr := settlementOf(ctx, recovery.Attempts, record)
 			if evidenceErr != nil {
 				outcome.Kind = domainlease.KindUnclassifiable
 				outcome.Err = fmt.Errorf("lease: could not prove the attempt of %s: %w", id, evidenceErr)
 				return outcome
 			}
-			settlement = domainlease.SettlementRunning
-			if settled {
-				settlement = domainlease.SettlementSettled
-			}
+			settlement = proved
 		case errors.Is(readErr, ErrLeaseMissing):
 			// The record vanished between the listing and the read. Nothing was
 			// proven settled, so the observed presences are the whole evidence
@@ -184,13 +181,13 @@ func resumeTombstone(ctx context.Context, repoDir, storeRoot string, recovery Re
 		return outcome
 	}
 
-	settled, evidenceErr := recovery.Attempts.Settled(ctx, tombstone.Run, tombstone.Attempt)
+	settled, evidenceErr := settlementOf(ctx, recovery.Attempts, tombstone)
 	if evidenceErr != nil {
 		outcome.Kind = domainlease.KindUnclassifiable
 		outcome.Err = fmt.Errorf("lease: could not prove the tombstoned attempt of %s: %w", id, evidenceErr)
 		return outcome
 	}
-	if !settled {
+	if settled != domainlease.SettlementSettled {
 		outcome.Settlement = domainlease.SettlementRunning
 		outcome.Kind = domainlease.KindLiveOrUnknown
 		outcome.Detail = "the tombstoned attempt is not settled"

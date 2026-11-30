@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -58,7 +59,15 @@ type fakeLeaseCreator struct {
 	createErr error
 }
 
+// Create refuses a repeated run/attempt identity the way the durable lease does,
+// so a retry that reached the same deterministic identity meets the fence
+// instead of allocating a second lease.
 func (fake *fakeLeaseCreator) Create(request lease.Request) (lease.Lease, error) {
+	for _, existing := range fake.requests {
+		if existing.Run == request.Run && existing.Attempt == request.Attempt {
+			return lease.Lease{}, fmt.Errorf("%w: the lease of %s/%s already exists", lease.ErrLeaseHeld, request.Run, request.Attempt)
+		}
+	}
 	fake.requests = append(fake.requests, request)
 	if fake.createErr != nil {
 		return lease.Lease{}, fake.createErr
@@ -225,7 +234,6 @@ func newLeasedFixtureWithPendingDecision(t *testing.T, pendingDecision bool) lea
 	worktrees := &fakeWorktrees{log: log}
 	trees := &fakeTrees{tree: leasedOther, log: log}
 	closer := &fakeCloser{log: log}
-	attemptSeed := byte(10)
 	nowCalls := 0
 	deps := delegate.DispatchDeps{
 		Files: files, Grants: grants, Leases: leases, Runtime: runtime,
@@ -236,12 +244,6 @@ func newLeasedFixtureWithPendingDecision(t *testing.T, pendingDecision bool) lea
 		Now: func() time.Time {
 			nowCalls++
 			return time.Date(2026, 11, 29, 10, nowCalls-1, 0, 0, time.UTC)
-		},
-		NewAttemptID: func() (run.AttemptID, error) {
-			attemptSeed++
-			var id run.AttemptID
-			id[0], id[31] = attemptSeed, attemptSeed
-			return id, nil
 		},
 	}
 	key, err = run.ParseIdempotencyKey("dispatch-1")

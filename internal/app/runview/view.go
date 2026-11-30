@@ -12,6 +12,7 @@ import (
 	"strconv"
 
 	"github.com/biggs-100/odachi/internal/app/runstore"
+	"github.com/biggs-100/odachi/internal/domain/grant"
 	"github.com/biggs-100/odachi/internal/domain/run"
 )
 
@@ -63,6 +64,25 @@ type StatusView struct {
 	Corrections      int               `json:"corrections"`
 	Attempts         []AttemptView     `json:"attempts"`
 	PendingAttempt   string            `json:"pending_attempt,omitempty"`
+	Abort            *AbortView        `json:"abort,omitempty"`
+}
+
+// AbortView is the durable record of a dispatch that failed before its attempt
+// had authority: the exact lease it created and the stage it stopped at. It is
+// the reason a blocked run carries and the only evidence cleanup reads.
+type AbortView struct {
+	Attempt    string   `json:"attempt"`
+	Stage      string   `json:"stage"`
+	Reason     string   `json:"reason"`
+	Lease      string   `json:"lease"`
+	Owner      string   `json:"owner"`
+	BaseCommit string   `json:"base_commit"`
+	BaseTree   string   `json:"base_tree"`
+	Surfaces   []string `json:"surfaces"`
+	CreatedAt  string   `json:"created_at"`
+	OccurredAt string   `json:"occurred_at"`
+	Grant      string   `json:"grant,omitempty"`
+	Session    string   `json:"session,omitempty"`
 }
 
 // AuthorizationView is the human's authorization as the run stored it.
@@ -181,6 +201,7 @@ type EventView struct {
 	Attempt         string        `json:"attempt,omitempty"`
 	Reason          string        `json:"reason,omitempty"`
 	Routing         *RoutingView  `json:"routing,omitempty"`
+	Abort           *AbortView    `json:"abort,omitempty"`
 }
 
 // FailureView is the typed answer for a journal this tool refuses to present.
@@ -226,6 +247,7 @@ func Status(journal runstore.Journal) StatusView {
 		Corrections:     record.Corrections,
 		Attempts:        attempts,
 		PendingAttempt:  pending,
+		Abort:           abortView(record.Abort),
 	}
 }
 
@@ -253,7 +275,11 @@ func Next(journal runstore.Journal) NextView {
 		view.Action = "recover"
 		view.Command = runstore.RecoveryCommand(record.ID)
 		view.Exit = ExitBlocked
-		view.Description = "the run is blocked; recover it before any other command"
+		if record.Abort != nil {
+			view.Description = "the run is blocked by a recorded abort; recover it before any other command"
+		} else {
+			view.Description = "the run is blocked; recover it before any other command"
+		}
 	case run.StateCancelled, run.StateInvalidated:
 		view.Action = "none"
 		view.Description = "the run is terminal; no command follows"
@@ -319,6 +345,7 @@ func Events(journal runstore.Journal) EventsView {
 			routing := routingView(*event.Routing)
 			view.Routing = &routing
 		}
+		view.Abort = abortView(event.Abort)
 		events[i] = view
 	}
 	return EventsView{Count: len(events), Events: events}
@@ -436,6 +463,32 @@ func taskView(task run.Task) TaskView {
 
 func candidateView(candidate run.Candidate) CandidateView {
 	return CandidateView{Base: candidate.Base, Tree: candidate.Tree}
+}
+
+// abortView projects the optional abort. A run that never aborted carries none.
+func abortView(abort *run.Abort) *AbortView {
+	if abort == nil {
+		return nil
+	}
+	view := &AbortView{
+		Attempt:    abort.Attempt.String(),
+		Stage:      string(abort.Stage),
+		Reason:     abort.Reason,
+		Lease:      abort.Lease.String(),
+		Owner:      abort.Owner,
+		BaseCommit: abort.BaseCommit,
+		BaseTree:   abort.BaseTree,
+		Surfaces:   stringsOf(abort.Surfaces),
+		CreatedAt:  abort.CreatedAt,
+		OccurredAt: abort.OccurredAt,
+	}
+	if abort.Grant != (grant.ID{}) {
+		view.Grant = abort.Grant.String()
+	}
+	if abort.Session != "" {
+		view.Session = string(abort.Session)
+	}
+	return view
 }
 
 func attemptView(attempt run.Attempt) AttemptView {

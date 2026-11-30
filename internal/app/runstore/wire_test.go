@@ -115,7 +115,7 @@ func TestSnapshotBytesAreCanonicalForAnAuthorizedRun(t *testing.T) {
 		t.Fatalf("encodeSnapshot() error = %v", err)
 	}
 	candidate := `{"base":"` + baseHash + `","tree":"` + treeHash + `"}`
-	want := `{"schema":1,"run":{"id":"` + id.String() + `","step":"` + step.String() +
+	want := `{"schema":2,"run":{"id":"` + id.String() + `","step":"` + step.String() +
 		`","revision":1,"state":"authorized","authority":{"mode":"change","task":{"path":"` + taskPath +
 		`","digest":"` + strings.Repeat("a", 64) + `","step":"T5","requirement":"R1"},"candidate":` + candidate +
 		`,"surfaces":["` + surface + `"],"commands":["` + command + `"],"policy":3,"timeout_ns":1800000000000},"routing":{"phase":"implement","evidence":{"calls":1,"lookups":2,"output":3000,"context":9000},"understood":true,"contained_risk":true,"resumable":true,"pending_decision":false,"risks":["contract"],"route":{"kind":"inline","reason":"","trigger":"one file, understood"}},"candidate":` +
@@ -186,5 +186,108 @@ func TestRevisionNamesAreExactAndBounded(t *testing.T) {
 	}
 	if _, err := revisionName(MaxRevision + 1); !errors.Is(err, run.ErrInvalidRevision) {
 		t.Fatalf("revisionName above the bound error = %v", err)
+	}
+}
+
+// TestSnapshotOfAnAbortedRunRoundTripsUnderSchemaTwo: the abort is part of the
+// snapshot, decodes into the same value and re-encodes to the same bytes.
+func TestSnapshotOfAnAbortedRunRoundTripsUnderSchemaTwo(t *testing.T) {
+	root := t.TempDir()
+	planned := plannedRun(t, root)
+	want, _, err := planned.Apply(abortCommandFor(t, planned, "abort-1"))
+	if err != nil {
+		t.Fatalf("Apply(abort) error = %v", err)
+	}
+	data, err := encodeSnapshot(want)
+	if err != nil {
+		t.Fatalf("encodeSnapshot() error = %v", err)
+	}
+	if !strings.HasPrefix(string(data), `{"schema":2,`) {
+		t.Fatalf("snapshot does not record schema 2: %s", data)
+	}
+	if !strings.Contains(string(data), `"abort":{"run":`) {
+		t.Fatalf("snapshot does not carry the abort payload: %s", data)
+	}
+	var wire snapshotWire
+	if err := json.Unmarshal(data, &wire); err != nil {
+		t.Fatalf("json.Unmarshal() error = %v", err)
+	}
+	got, err := decodeRun(wire.Run)
+	if err != nil {
+		t.Fatalf("decodeRun() error = %v", err)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("decoded run = %+v, want %+v", got, want)
+	}
+	again, err := encodeSnapshot(got)
+	if err != nil {
+		t.Fatalf("re-encode error = %v", err)
+	}
+	if !slices.Equal(again, data) {
+		t.Fatal("re-encoding the aborted run changed its bytes")
+	}
+}
+
+// TestSchemaOneCannotEncodeAnAbort: the old encoding has no abort field, so a
+// writer asked for schema 1 over an aborted run refuses instead of dropping the
+// evidence.
+func TestSchemaOneCannotEncodeAnAbort(t *testing.T) {
+	root := t.TempDir()
+	planned := plannedRun(t, root)
+	aborted, _, err := planned.Apply(abortCommandFor(t, planned, "abort-1"))
+	if err != nil {
+		t.Fatalf("Apply(abort) error = %v", err)
+	}
+	if _, err := encodeSnapshotAt(SchemaV1, aborted); !errors.Is(err, run.ErrInvalidAbort) {
+		t.Fatalf("encodeSnapshotAt(schema 1) error = %v, want an abort refusal", err)
+	}
+	plannedData, err := encodeSnapshotAt(SchemaV1, planned)
+	if err != nil {
+		t.Fatalf("encodeSnapshotAt(schema 1) error = %v", err)
+	}
+	if strings.Contains(string(plannedData), `"abort"`) {
+		t.Fatalf("a schema-1 snapshot carries an abort field: %s", plannedData)
+	}
+}
+
+// TestLinkCarriesTheAbortPayload: the link duplicates the abort, so a reader can
+// cross-check the pair without trusting either half.
+func TestLinkCarriesTheAbortPayload(t *testing.T) {
+	planned := plannedRun(t, t.TempDir())
+	_, event, err := planned.Apply(run.Command{
+		RunID:    planned.ID,
+		Expected: planned.Revision,
+		Key:      fixtureKey(t, "abort-1"),
+		Kind:     run.CommandAbort,
+		Abort:    new(fixtureAbort(t, planned, fixtureKey(t, "abort-1"))),
+	})
+	if err != nil {
+		t.Fatalf("Apply(abort) error = %v", err)
+	}
+	data, err := encodeLink(event, strings.Repeat("b", 64), strings.Repeat("c", 64))
+	if err != nil {
+		t.Fatalf("encodeLink() error = %v", err)
+	}
+	var link linkWire
+	if err := json.Unmarshal(data, &link); err != nil {
+		t.Fatalf("json.Unmarshal() error = %v", err)
+	}
+	if link.Abort == nil || link.Abort.Stage != string(run.AbortGrantIssue) || link.Abort.Attempt != event.Abort.Attempt.String() {
+		t.Fatalf("link abort = %+v, want the applied payload", link.Abort)
+	}
+	hash, err := linkDigest(link)
+	if err != nil {
+		t.Fatalf("linkDigest() error = %v", err)
+	}
+	changed := link
+	changedAbort := *link.Abort
+	changedAbort.Stage = string(run.AbortDispatchAppend)
+	changed.Abort = &changedAbort
+	other, err := linkDigest(changed)
+	if err != nil {
+		t.Fatalf("linkDigest(changed) error = %v", err)
+	}
+	if other == hash {
+		t.Fatal("the link digest ignores the abort it publishes")
 	}
 }

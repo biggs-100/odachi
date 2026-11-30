@@ -1,6 +1,7 @@
 package runview
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -202,5 +203,29 @@ func TestStatusShowsAttemptsAndThePendingAttemptID(t *testing.T) {
 	view = Status(runstore.Journal{Run: record})
 	if view.PendingAttempt != "" {
 		t.Fatalf("no pending attempt must project an empty id, got %q", view.PendingAttempt)
+	}
+}
+
+// TestStatusShowsABlockedAbortWithZeroAttempts: the durable abort is the reason
+// and the payload, and no attempt is invented for a dispatch that never had
+// authority.
+func TestStatusShowsABlockedAbortWithZeroAttempts(t *testing.T) {
+	journal := abortedJournal(t)
+	view := Status(journal)
+
+	if view.State != run.StateBlocked.String() {
+		t.Fatalf("state = %s, want blocked", view.State)
+	}
+	if len(view.Attempts) != 0 || view.PendingAttempt != "" {
+		t.Fatalf("attempts = %+v pending %q, want none", view.Attempts, view.PendingAttempt)
+	}
+	if view.BlockReason != journal.Run.Abort.Reason {
+		t.Fatalf("block reason = %q, want the abort reason", view.BlockReason)
+	}
+	if view.Abort == nil || view.Abort.Stage != string(run.AbortGrantIssue) || view.Abort.Attempt != journal.Run.Abort.Attempt.String() {
+		t.Fatalf("abort = %+v, want the durable payload", view.Abort)
+	}
+	if view.Abort.Lease != journal.Run.Abort.Lease.String() || !slices.Equal(view.Abort.Surfaces, journal.Run.Abort.Surfaces) {
+		t.Fatalf("abort = %+v, want the exact lease binding", view.Abort)
 	}
 }

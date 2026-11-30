@@ -30,8 +30,11 @@ func readSnapshot(dir string, id run.RunID, revision run.Revision) (run.Run, []b
 		}
 		return run.Run{}, nil, fmt.Errorf("%w: %w", ErrSnapshotCorrupt, err)
 	}
-	if wire.Schema != Schema {
+	if !supportedSchema(wire.Schema) {
 		return run.Run{}, nil, fmt.Errorf("%w: %d", ErrSchemaUnknown, wire.Schema)
+	}
+	if wire.Schema == SchemaV1 && wire.Run.Abort != nil {
+		return run.Run{}, nil, fmt.Errorf("%w: schema %d cannot carry an abort", ErrSnapshotCorrupt, wire.Schema)
 	}
 	stored, err := decodeRun(wire.Run)
 	if err != nil {
@@ -60,8 +63,11 @@ func readEvent(dir string, id run.RunID, revision run.Revision) (linkWire, run.E
 		}
 		return linkWire{}, run.Event{}, fmt.Errorf("%w: %w", ErrSnapshotCorrupt, err)
 	}
-	if link.Schema != Schema {
+	if !supportedSchema(link.Schema) {
 		return linkWire{}, run.Event{}, fmt.Errorf("%w: %d", ErrSchemaUnknown, link.Schema)
+	}
+	if link.Schema == SchemaV1 && link.Abort != nil {
+		return linkWire{}, run.Event{}, fmt.Errorf("%w: event %d records schema %d with an abort", ErrSnapshotCorrupt, revision, link.Schema)
 	}
 	if link.RunID != id.String() {
 		return linkWire{}, run.Event{}, fmt.Errorf("%w: event %d names run %q", ErrForeignEntry, revision, link.RunID)
@@ -171,6 +177,20 @@ func crossCheck(stored run.Run, link linkWire, event run.Event) error {
 		return attempt.ID == *event.Attempt
 	}) {
 		return fmt.Errorf("%w: event %d names attempt %v the snapshot does not hold", ErrSnapshotCorrupt, event.Sequence, *event.Attempt)
+	}
+	if event.Abort != nil || stored.Abort != nil {
+		wantAbort := wireAbortOrNil(stored.Abort)
+		want, err := json.Marshal(wantAbort)
+		if err != nil {
+			return fmt.Errorf("%w: %w", ErrSnapshotCorrupt, err)
+		}
+		got, err := json.Marshal(link.Abort)
+		if err != nil {
+			return fmt.Errorf("%w: %w", ErrSnapshotCorrupt, err)
+		}
+		if !bytes.Equal(want, got) {
+			return fmt.Errorf("%w: event %d carries another abort than the snapshot", ErrSnapshotCorrupt, event.Sequence)
+		}
 	}
 	if link.Routing == nil {
 		return nil

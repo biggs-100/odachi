@@ -234,3 +234,27 @@ func TestFailureMapsRefusalsToStableTokensAndExits(t *testing.T) {
 		})
 	}
 }
+
+// TestEventsExposeTheAbortPayload: the event log carries the abort exactly as
+// the journal recorded it, without a fabricated attempt id.
+func TestEventsExposeTheAbortPayload(t *testing.T) {
+	journal := abortedJournal(t)
+	view := Events(journal)
+
+	if view.Count != 2 {
+		t.Fatalf("count = %d, want two events", view.Count)
+	}
+	last := view.Events[1]
+	if last.Kind != string(run.CommandAbort) || last.Abort == nil {
+		t.Fatalf("last event = %+v, want the abort", last)
+	}
+	if last.Attempt != "" {
+		t.Fatalf("abort event names an attempt %q", last.Attempt)
+	}
+	if last.Abort.Attempt != journal.Run.Abort.Attempt.String() || last.Abort.Stage != string(run.AbortGrantIssue) {
+		t.Fatalf("event abort = %+v, want the recorded abort", last.Abort)
+	}
+	if last.Reason != journal.Run.Abort.Reason {
+		t.Fatalf("event reason = %q, want the abort reason", last.Reason)
+	}
+}

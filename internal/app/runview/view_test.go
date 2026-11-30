@@ -217,3 +217,53 @@ func settledAttempt() run.Attempt {
 		Outcome:       run.OutcomeSucceeded,
 	}
 }
+
+// abortedJournal is one proven journal whose last revision is a durable abort:
+// Blocked, two keys, zero attempts and the abort payload the event duplicates.
+func abortedJournal(t *testing.T) runstore.Journal {
+	t.Helper()
+	record := baseRun(t)
+	record.State = run.StateBlocked
+	record.Routing = delegatedRouting(run.RoleWorker)
+	record.Revision = 3
+	planKey, err := run.ParseIdempotencyKey("plan-1")
+	if err != nil {
+		t.Fatalf("ParseIdempotencyKey(plan) error = %v", err)
+	}
+	abortKey, err := run.ParseIdempotencyKey("abort-1")
+	if err != nil {
+		t.Fatalf("ParseIdempotencyKey(abort) error = %v", err)
+	}
+	record.Keys = []run.IdempotencyKey{planKey, abortKey}
+	attempt, err := run.AttemptIDFor(record.ID, abortKey)
+	if err != nil {
+		t.Fatalf("AttemptIDFor() error = %v", err)
+	}
+	lease, err := run.ParseLeaseID(strings.Repeat("ab", 32))
+	if err != nil {
+		t.Fatalf("ParseLeaseID() error = %v", err)
+	}
+	abort := run.Abort{
+		Run: record.ID, Key: abortKey, Attempt: attempt, Stage: run.AbortGrantIssue,
+		Reason: "the delegation grant could not be issued",
+		Lease:  lease, Owner: "odachi/" + record.ID.String(),
+		BaseCommit: baseHash, BaseTree: treeHash,
+		Surfaces:   []string{"internal/app/runview/view.go"},
+		CreatedAt:  "2026-11-29T10:00:00Z",
+		OccurredAt: "2026-11-29T10:00:05Z",
+	}
+	record.Abort = &abort
+	record.BlockReason = abort.Reason
+	candidate := run.Candidate{Base: baseHash, Tree: treeHash}
+	return runstore.Journal{Run: record, Events: []run.Event{
+		{
+			RunID: record.ID, Sequence: 2, Expected: 1, Key: planKey, Kind: run.CommandPlan,
+			State: run.StatePlanned, Candidate: candidate, CandidateOrigin: run.CandidateAuthority,
+		},
+		{
+			RunID: record.ID, Sequence: 3, Expected: 2, Key: abortKey, Kind: run.CommandAbort,
+			State: run.StateBlocked, Candidate: candidate, CandidateOrigin: run.CandidateAuthority,
+			Abort: &abort, Reason: abort.Reason,
+		},
+	}}
+}

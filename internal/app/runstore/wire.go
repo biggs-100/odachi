@@ -22,12 +22,17 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/biggs-100/odachi/internal/domain/grant"
 	"github.com/biggs-100/odachi/internal/domain/run"
 )
 
 const (
-	// Schema is the only durable encoding this package writes or accepts.
-	Schema = 1
+	// Schema is the encoding this package writes and the newest it accepts.
+	Schema = 2
+	// SchemaV1 is the previous encoding, still readable and never written for
+	// new evidence. It has no abort field and no migration: its bytes stay as
+	// they were published.
+	SchemaV1 = 1
 	// MaxRecordBytes bounds every snapshot and link this package reads, so a
 	// damaged or hostile file cannot make a reader allocate without limit. The
 	// bound is generous for one run: a full attempt is a few hundred bytes.
@@ -71,6 +76,28 @@ type runWire struct {
 	Corrections     int           `json:"corrections"`
 	Keys            []string      `json:"keys"`
 	BlockReason     string        `json:"block_reason"`
+	Abort           *abortWire    `json:"abort,omitempty"`
+}
+
+// abortWire mirrors run.Abort: the dedicated record of a dispatch that failed
+// before its attempt had authority. It is absent from a run that never aborted,
+// so a schema-1 document re-encodes byte for byte and a schema-1 reader refuses
+// a document that carries one.
+type abortWire struct {
+	Run        string   `json:"run"`
+	Key        string   `json:"key"`
+	Attempt    string   `json:"attempt"`
+	Stage      string   `json:"stage"`
+	Reason     string   `json:"reason"`
+	Lease      string   `json:"lease"`
+	Owner      string   `json:"owner"`
+	BaseCommit string   `json:"base_commit"`
+	BaseTree   string   `json:"base_tree"`
+	Surfaces   []string `json:"surfaces"`
+	CreatedAt  string   `json:"created_at"`
+	OccurredAt string   `json:"occurred_at"`
+	Grant      string   `json:"grant,omitempty"`
+	Session    string   `json:"session,omitempty"`
 }
 
 // authorityWire mirrors run.Authority. The wall-clock bound is nanoseconds, so
@@ -172,35 +199,70 @@ type linkWire struct {
 	CandidateOrigin string        `json:"candidate_origin"`
 	Attempt         string        `json:"attempt,omitempty"`
 	Routing         *routingWire  `json:"routing,omitempty"`
+	Abort           *abortWire    `json:"abort,omitempty"`
 	Reason          string        `json:"reason"`
 	SnapshotHash    string        `json:"snapshot_hash"`
 	PreviousHash    string        `json:"previous_hash"`
 	Hash            string        `json:"hash"`
 }
 
-// encodeSnapshot returns the canonical bytes of one snapshot. The run is
-// validated first, so this package never publishes a value the domain refuses.
+// encodeSnapshot returns the canonical bytes of one snapshot in the current
+// schema. The run is validated first, so this package never publishes a value
+// the domain refuses.
 func encodeSnapshot(r run.Run) ([]byte, error) {
+	return encodeSnapshotAt(Schema, r)
+}
+
+// encodeSnapshotAt returns the canonical bytes of one snapshot at an explicit
+// schema. Replay needs it to re-encode a record at the schema it was published
+// with; a schema that cannot express the value is refused instead of dropping
+// evidence.
+func encodeSnapshotAt(schema int, r run.Run) ([]byte, error) {
 	if err := r.Validate(); err != nil {
 		return nil, err
 	}
-	return json.Marshal(snapshotWire{Schema: Schema, Run: wireRun(r)})
+	if !supportedSchema(schema) {
+		return nil, fmt.Errorf("%w: %d", ErrSchemaUnknown, schema)
+	}
+	if schema == SchemaV1 && r.Abort != nil {
+		return nil, fmt.Errorf("%w: schema %d cannot carry an abort", run.ErrInvalidAbort, schema)
+	}
+	return json.Marshal(snapshotWire{Schema: schema, Run: wireRun(r)})
 }
 
 // encodeLink returns the canonical bytes of the link that records one event
 // over one snapshot. The hash covers the same tag-ordered link with hash empty,
 // and only then is the digest written into the published document.
 func encodeLink(event run.Event, snapshotHash, previousHash string) ([]byte, error) {
+	return encodeLinkAt(Schema, event, snapshotHash, previousHash)
+}
+
+// encodeLinkAt is encodeLink at an explicit schema, so a replay of a schema-1
+// journal reproduces the bytes that journal published.
+func encodeLinkAt(schema int, event run.Event, snapshotHash, previousHash string) ([]byte, error) {
 	if err := event.Validate(); err != nil {
 		return nil, err
 	}
-	link := wireLink(event, snapshotHash, previousHash)
+	if !supportedSchema(schema) {
+		return nil, fmt.Errorf("%w: %d", ErrSchemaUnknown, schema)
+	}
+	if schema == SchemaV1 && event.Abort != nil {
+		return nil, fmt.Errorf("%w: schema %d cannot carry an abort", run.ErrInvalidAbort, schema)
+	}
+	link := wireLinkAt(schema, event, snapshotHash, previousHash)
 	hash, err := linkDigest(link)
 	if err != nil {
 		return nil, err
 	}
 	link.Hash = hash
 	return json.Marshal(link)
+}
+
+// supportedSchema reports whether this build reads the encoding. The newest
+// schema and its predecessor are readable; anything else is refused as unknown,
+// which is how an older binary meets a newer journal.
+func supportedSchema(schema int) bool {
+	return schema == Schema || schema == SchemaV1
 }
 
 // linkDigest is the SHA-256 of the link with its hash field empty.
@@ -274,7 +336,7 @@ func eventPath(dir string, revision run.Revision) (string, error) {
 }
 
 func wireRun(r run.Run) runWire {
-	return runWire{
+	wire := runWire{
 		ID:              r.ID.String(),
 		Step:            r.Step.String(),
 		Revision:        uint64(r.Revision),
@@ -289,6 +351,36 @@ func wireRun(r run.Run) runWire {
 		Keys:            wireKeys(r.Keys),
 		BlockReason:     r.BlockReason,
 	}
+	if r.Abort != nil {
+		wire.Abort = wireAbort(*r.Abort)
+	}
+	return wire
+}
+
+// wireAbort mirrors one abort. The optional grant and session are absent, never
+// empty strings, so the bytes never depend on how the value was built.
+func wireAbort(a run.Abort) *abortWire {
+	wire := &abortWire{
+		Run:        a.Run.String(),
+		Key:        a.Key.String(),
+		Attempt:    a.Attempt.String(),
+		Stage:      string(a.Stage),
+		Reason:     a.Reason,
+		Lease:      a.Lease.String(),
+		Owner:      a.Owner,
+		BaseCommit: a.BaseCommit,
+		BaseTree:   a.BaseTree,
+		Surfaces:   wireStrings(a.Surfaces),
+		CreatedAt:  a.CreatedAt,
+		OccurredAt: a.OccurredAt,
+	}
+	if a.Grant != (grant.ID{}) {
+		wire.Grant = a.Grant.String()
+	}
+	if a.Session != "" {
+		wire.Session = string(a.Session)
+	}
+	return wire
 }
 
 func wireAuthority(authority run.Authority) authorityWire {
@@ -403,9 +495,21 @@ func wireOptionalAttempt(id run.AttemptID) string {
 	return id.String()
 }
 
-func wireLink(event run.Event, snapshotHash, previousHash string) linkWire {
+// wireAbortOrNil is the optional abort in link form: a run that never aborted
+// publishes no field.
+func wireAbortOrNil(a *run.Abort) *abortWire {
+	if a == nil {
+		return nil
+	}
+	return wireAbort(*a)
+}
+
+// wireLinkAt mirrors one event at an explicit schema. A schema-1 journal
+// re-encodes its own bytes, and a schema the value cannot be expressed in is
+// refused before it is published.
+func wireLinkAt(schema int, event run.Event, snapshotHash, previousHash string) linkWire {
 	link := linkWire{
-		Schema:          Schema,
+		Schema:          schema,
 		RunID:           event.RunID.String(),
 		Sequence:        uint64(event.Sequence),
 		Expected:        uint64(event.Expected),
@@ -424,6 +528,9 @@ func wireLink(event run.Event, snapshotHash, previousHash string) linkWire {
 	if event.Routing != nil {
 		routing := wireRouting(*event.Routing)
 		link.Routing = &routing
+	}
+	if event.Abort != nil {
+		link.Abort = wireAbort(*event.Abort)
 	}
 	return link
 }

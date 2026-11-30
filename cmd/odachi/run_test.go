@@ -421,7 +421,10 @@ func domainFutureActions(t *testing.T) map[string]struct{} {
 // stay outside this set.
 func TestRunFutureActionVocabularyMatchesTheDomain(t *testing.T) {
 	wantActions := domainFutureActions(t)
+	// dispatch is implemented and abort is the coordinator's own record: neither
+	// is a verb a human reaches through `odachi run`.
 	delete(wantActions, string(rundomain.CommandDispatch))
+	delete(wantActions, string(rundomain.CommandAbort))
 	want := slices.Sorted(maps.Keys(wantActions))
 	got := slices.Sorted(maps.Keys(runFutureActions))
 	if !slices.Equal(got, want) {

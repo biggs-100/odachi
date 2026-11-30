@@ -300,3 +300,23 @@ func TestNextNamesOneExactActionPerState(t *testing.T) {
 		})
 	}
 }
+
+// TestNextSendsABlockedAbortToRecovery: a recorded abort never suggests a
+// dispatch; the one next action is recovery.
+func TestNextSendsABlockedAbortToRecovery(t *testing.T) {
+	journal := abortedJournal(t)
+	view := Next(journal)
+
+	if view.Action != "recover" || view.Exit != ExitBlocked {
+		t.Fatalf("next = %+v, want blocked recovery", view)
+	}
+	if !strings.Contains(view.Command, "recover") {
+		t.Fatalf("command = %q, want the recovery verb", view.Command)
+	}
+	if strings.Contains(view.Command, "dispatch") {
+		t.Fatalf("command = %q suggests a dispatch", view.Command)
+	}
+	if !strings.Contains(view.Description, "abort") {
+		t.Fatalf("description = %q, want the recorded abort named", view.Description)
+	}
+}

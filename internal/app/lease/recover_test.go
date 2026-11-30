@@ -29,6 +29,8 @@ import (
 // only authoritative fact a recovery run reads.
 type fixedAttempts struct {
 	settled bool
+	aborted bool
+	proof   applease.AbortProof
 	err     error
 	calls   []string
 }
@@ -36,6 +38,27 @@ type fixedAttempts struct {
 func (attempts *fixedAttempts) Settled(_ context.Context, runID run.RunID, attemptID run.AttemptID) (bool, error) {
 	attempts.calls = append(attempts.calls, runID.String()+"/"+attemptID.String())
 	return attempts.settled, attempts.err
+}
+
+// Aborted answers from the pinned flag, and only for the proof the test named:
+// a different binding is never cleanup authority.
+func (attempts *fixedAttempts) Aborted(_ context.Context, proof applease.AbortProof) (bool, error) {
+	if !attempts.aborted || attempts.err != nil {
+		return false, attempts.err
+	}
+	return sameAbortProof(proof, attempts.proof), nil
+}
+
+// sameAbortProof compares the whole binding, including the surface order.
+func sameAbortProof(left, right applease.AbortProof) bool {
+	return left.Run == right.Run &&
+		left.Attempt == right.Attempt &&
+		left.Lease == right.Lease &&
+		left.Owner == right.Owner &&
+		left.BaseCommit == right.BaseCommit &&
+		left.BaseTree == right.BaseTree &&
+		slices.Equal(left.Surfaces, right.Surfaces) &&
+		left.CreatedAt == right.CreatedAt
 }
 
 // spyGit records every worktree removal a recovery run asks for, and can fail it.
@@ -561,6 +584,15 @@ func (attempts *pairedAttempts) Settled(ctx context.Context, _ run.RunID, _ run.
 	case <-ctx.Done():
 		return false, ctx.Err()
 	}
+}
+
+// Aborted keeps the paired fake's answer pinned: the race tests never rely on an
+// abort, so an abort proof is never cleanup authority here.
+func (attempts *pairedAttempts) Aborted(ctx context.Context, _ applease.AbortProof) (bool, error) {
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	return false, nil
 }
 
 // tombstoneRaceFiles models the no-replace tombstone publication: exactly one
@@ -1428,4 +1460,167 @@ func TestJournalFailsClosedOnMalformedEvidence(t *testing.T) {
 	if settled {
 		t.Fatal("Settled() = true from malformed evidence")
 	}
+}
+
+// TestRecoverRemovesOnlyTheExactAbortProof: recovery accepts an abort as proof
+// of death only for the exact lease binding it names; a changed proof preserves
+// the record, the worktree and publishes no tombstone.
+func TestRecoverRemovesOnlyTheExactAbortProof(t *testing.T) {
+	tests := []struct {
+		name    string
+		change  func(*applease.AbortProof)
+		aborted bool
+		want    domainlease.Kind
+	}{
+		{name: "exact proof", aborted: true, want: domainlease.KindStale},
+		{name: "another lease", aborted: true, change: func(proof *applease.AbortProof) { proof.Lease = "ff" + proof.Lease[2:] }},
+		{name: "another base tree", aborted: true, change: func(proof *applease.AbortProof) { proof.BaseTree = alternateCloseHash(proof.BaseTree) }},
+		{name: "another created at", aborted: true, change: func(proof *applease.AbortProof) { proof.CreatedAt = "2026-11-29T10:00:01Z" }},
+		{name: "not recorded", aborted: false},
+	}
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			repo, base := newRepo(t)
+			created := leaseOf(t, repo, base, 12)
+			recordPath, worktreePath := leasePaths(t, repo, created)
+			proof := applease.AbortProofOf(created.Record)
+			if testCase.change != nil {
+				testCase.change(&proof)
+			}
+			spy := &spyGit{}
+
+			outcomes, err := applease.Recover(t.Context(), repo, applease.Recovery{
+				Git: spy, Files: applease.Disk{}, Attempts: &fixedAttempts{aborted: testCase.aborted, proof: proof},
+			})
+			if err != nil {
+				t.Fatalf("Recover() error = %v", err)
+			}
+			if len(outcomes) != 1 {
+				t.Fatalf("outcomes = %+v, want one lease", outcomes)
+			}
+			removed := outcomes[0].WorktreeRemoved && outcomes[0].RecordRemoved
+			wantRemoved := testCase.want == domainlease.KindStale
+			if removed != wantRemoved {
+				t.Fatalf("Recover() removed = %v, want %v (outcome %+v)", removed, wantRemoved, outcomes[0])
+			}
+			if wantRemoved {
+				requireMissing(t, recordPath)
+				requireMissing(t, worktreePath)
+				return
+			}
+			requirePresent(t, recordPath)
+			requirePresent(t, worktreePath)
+			requireMissing(t, tombstonePathOf(t, repo, created.Record.ID))
+			if len(spy.removals) != 0 {
+				t.Fatalf("an unproven abort reached git: %v", spy.removals)
+			}
+		})
+	}
+}
+
+// TestJournalProvesOnlyAMatchingAbort: the journal answers an abort proof from
+// the run it reconstructs, and every field of the binding must match.
+func TestJournalProvesOnlyAMatchingAbort(t *testing.T) {
+	fixture := newJournalAbortFixture(t)
+	journal := applease.NewJournal(fixture.storeRoot)
+
+	proved, err := journal.Aborted(t.Context(), fixture.proof)
+	if err != nil || !proved {
+		t.Fatalf("Aborted(exact proof) = %v, %v; want true", proved, err)
+	}
+	changed := []struct {
+		name   string
+		change func(*applease.AbortProof)
+	}{
+		{name: "lease", change: func(proof *applease.AbortProof) { proof.Lease = "ff" + proof.Lease[2:] }},
+		{name: "owner", change: func(proof *applease.AbortProof) { proof.Owner = "intruder" }},
+		{name: "base commit", change: func(proof *applease.AbortProof) { proof.BaseCommit = alternateCloseHash(proof.BaseCommit) }},
+		{name: "base tree", change: func(proof *applease.AbortProof) { proof.BaseTree = alternateCloseHash(proof.BaseTree) }},
+		{name: "surfaces", change: func(proof *applease.AbortProof) { proof.Surfaces = []string{"other.txt"} }},
+		{name: "created at", change: func(proof *applease.AbortProof) { proof.CreatedAt = "2026-11-29T10:00:01Z" }},
+		{name: "attempt", change: func(proof *applease.AbortProof) { proof.Attempt = journalAttemptID(77) }},
+	}
+	for _, testCase := range changed {
+		t.Run(testCase.name, func(t *testing.T) {
+			proof := fixture.proof
+			proof.Surfaces = slices.Clone(proof.Surfaces)
+			testCase.change(&proof)
+			proved, err := journal.Aborted(t.Context(), proof)
+			if err != nil {
+				t.Fatalf("Aborted(%s) error = %v", testCase.name, err)
+			}
+			if proved {
+				t.Fatalf("Aborted(%s) = true for a changed binding", testCase.name)
+			}
+		})
+	}
+	if proved, err := journal.Aborted(t.Context(), applease.AbortProof{Run: fixture.run}); err == nil || proved {
+		t.Fatalf("Aborted(incomplete proof) = %v, %v; want a refusal", proved, err)
+	}
+}
+
+// journalAbortFixture is a real run store holding a plan and one durable abort,
+// plus the exact lease binding that abort names.
+type journalAbortFixture struct {
+	storeRoot string
+	run       run.RunID
+	proof     applease.AbortProof
+}
+
+// newJournalAbortFixture writes a planned run and appends the abort a failed
+// dispatch records. The lease identity is the one the lease domain derives, so
+// the proof is the binding a real record would carry.
+func newJournalAbortFixture(t *testing.T) journalAbortFixture {
+	t.Helper()
+	repo, _ := newRepo(t)
+	storeRoot := storeRootOf(t, repo)
+	runsRoot := store.Path(storeRoot, store.Runs)
+	runID := journalRunID(3)
+	if _, err := runstore.Start(runsRoot, runID, run.StepID(runID), journalAuthority(t), journalRouting()); err != nil {
+		t.Fatalf("runstore.Start() error = %v", err)
+	}
+	genesis, err := runstore.Latest(runsRoot, runID)
+	if err != nil {
+		t.Fatalf("runstore.Latest() error = %v", err)
+	}
+	planned, _, err := runstore.Apply(runsRoot, run.Command{
+		RunID: runID, Expected: genesis.Revision, Key: run.IdempotencyKey("plan-1"), Kind: run.CommandPlan,
+	})
+	if err != nil {
+		t.Fatalf("runstore.Apply(plan) error = %v", err)
+	}
+	key, err := run.ParseIdempotencyKey("dispatch-1")
+	if err != nil {
+		t.Fatalf("ParseIdempotencyKey() error = %v", err)
+	}
+	attempt, err := run.AttemptIDFor(runID, key)
+	if err != nil {
+		t.Fatalf("AttemptIDFor() error = %v", err)
+	}
+	lease, err := domainlease.NewID(runID, attempt)
+	if err != nil {
+		t.Fatalf("domainlease.NewID() error = %v", err)
+	}
+	record := domainlease.Record{
+		ID: lease, Run: runID, Attempt: attempt,
+		Owner:      "odachi/" + runID.String(),
+		BaseCommit: planned.Candidate.Base, BaseTree: planned.Candidate.Tree,
+		Surfaces: []string{"internal/app/lease"}, CreatedAt: "2026-11-29T10:00:00Z",
+	}
+	if err := record.Validate(); err != nil {
+		t.Fatalf("lease record is invalid: %v", err)
+	}
+	abort := run.Abort{
+		Run: runID, Key: key, Attempt: attempt, Stage: run.AbortGrantIssue,
+		Reason: "the delegation grant could not be issued",
+		Lease:  run.LeaseID(lease), Owner: record.Owner,
+		BaseCommit: record.BaseCommit, BaseTree: record.BaseTree,
+		Surfaces: record.Surfaces, CreatedAt: record.CreatedAt, OccurredAt: "2026-11-29T10:00:05Z",
+	}
+	if _, _, err := runstore.Apply(runsRoot, run.Command{
+		RunID: runID, Expected: planned.Revision, Key: key, Kind: run.CommandAbort, Abort: &abort,
+	}); err != nil {
+		t.Fatalf("runstore.Apply(abort) error = %v", err)
+	}
+	return journalAbortFixture{storeRoot: storeRoot, run: runID, proof: applease.AbortProofOf(record)}
 }

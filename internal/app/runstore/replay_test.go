@@ -296,6 +296,23 @@ func emptyPayload(t *testing.T, kind run.CommandKind, attempt *run.Attempt, cand
 	}
 }
 
+// abortCommandFromEvent is the abort payload the event names, recovered from the
+// revision it produced: the snapshot is the only durable copy of the body.
+func abortCommandFromEvent(t *testing.T, event run.Event, stored run.Run) run.Command {
+	t.Helper()
+	if event.Abort == nil || stored.Abort == nil {
+		t.Fatal("the abort event or snapshot carries no abort")
+	}
+	cmd, err := commandFrom(event, stored)
+	if err != nil {
+		t.Fatalf("commandFrom(abort) error = %v", err)
+	}
+	if cmd.Abort == nil || cmd.Abort.Attempt != stored.Abort.Attempt || cmd.Kind != run.CommandAbort {
+		t.Fatalf("recovered command = %+v, want the stored abort", cmd)
+	}
+	return cmd
+}
+
 // sameAttempt compares the durable body of two attempts, including the mission
 // slices a command must carry unchanged.
 func sameAttempt(t *testing.T, got, want run.Attempt) {
@@ -366,4 +383,45 @@ func forgeUnreachableTail(t *testing.T, root string, id run.RunID) {
 		t.Fatalf("eventPath() error = %v", err)
 	}
 	rewrite(t, eventFile, linkData)
+}
+
+// TestReplayAbortIsByteStableAndIdempotent: the abort is a domain transition the
+// journal proves, and replaying its key writes nothing and returns the same
+// bytes and the same evidence.
+func TestReplayAbortIsByteStableAndIdempotent(t *testing.T) {
+	root := t.TempDir()
+	planned := plannedRun(t, root)
+	cmd := abortCommandFor(t, planned, "abort-1")
+	blocked, _, err := Apply(root, cmd)
+	if err != nil {
+		t.Fatalf("Apply(abort) error = %v", err)
+	}
+	before := snapshotBytes(t, root, planned.ID, blocked.Revision)
+
+	replayed, event, err := Apply(root, cmd)
+	if err != nil {
+		t.Fatalf("Apply(abort replay) error = %v", err)
+	}
+	if replayed.Revision != blocked.Revision || replayed.State != run.StateBlocked || replayed.Abort == nil {
+		t.Fatalf("replayed run = %+v, want the recorded abort", replayed)
+	}
+	if event.Kind != run.CommandAbort || event.Abort == nil || event.Abort.Attempt != blocked.Abort.Attempt {
+		t.Fatalf("replayed event = %+v, want the recorded abort event", event)
+	}
+	after := snapshotBytes(t, root, planned.ID, blocked.Revision)
+	if !slices.Equal(before, after) {
+		t.Fatal("replaying the abort key rewrote the recorded snapshot")
+	}
+
+	journal, err := Reconstruct(root, planned.ID)
+	if err != nil {
+		t.Fatalf("Reconstruct() error = %v", err)
+	}
+	if len(journal.Events) != 2 || journal.Events[1].Abort == nil {
+		t.Fatalf("journal events = %+v, want the abort event", journal.Events)
+	}
+	recovered := abortCommandFromEvent(t, journal.Events[1], journal.Run)
+	if recovered.Abort.Stage != run.AbortGrantIssue {
+		t.Fatalf("recovered abort stage = %s", recovered.Abort.Stage)
+	}
 }

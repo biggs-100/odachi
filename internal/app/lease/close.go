@@ -142,13 +142,13 @@ func Close(ctx context.Context, repoDir string, request CloseRequest, recovery R
 		return outcome, err
 	}
 
-	settled, err := recovery.Attempts.Settled(ctx, request.Run, request.Attempt)
+	settled, err := settlementOf(ctx, recovery.Attempts, expected)
 	if err != nil {
 		outcome.Kind = domainlease.KindUnclassifiable
 		return outcome, fmt.Errorf("lease: could not prove the attempt of %s: %w", id, err)
 	}
 	outcome.Settlement = domainlease.SettlementRunning
-	if !settled {
+	if settled != domainlease.SettlementSettled {
 		outcome.Kind = domainlease.KindLiveOrUnknown
 		outcome.Detail = "the attempt is not settled"
 		return outcome, nil

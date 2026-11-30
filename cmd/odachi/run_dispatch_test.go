@@ -372,3 +372,124 @@ func TestRunDispatchNamesItsRequiredFlags(t *testing.T) {
 		}
 	}
 }
+
+// dispatchBadSessionRuntime creates a session the run must refuse, so the
+// dispatch fails after its lease exists and before any attempt is journaled.
+type dispatchBadSessionRuntime struct {
+	calls int
+}
+
+func (runtime *dispatchBadSessionRuntime) StartFresh(_ context.Context, _ delegate.FreshRequest) (delegate.FreshHandle, error) {
+	runtime.calls++
+	return dispatchBadSessionHandle{}, nil
+}
+
+type dispatchBadSessionHandle struct{}
+
+func (dispatchBadSessionHandle) Session() delegate.Session {
+	return delegate.Session{Model: "vendor/default"}
+}
+
+func (dispatchBadSessionHandle) Execute(context.Context, delegate.WorkerExecutionRequest) (delegate.HandleResult, error) {
+	return delegate.HandleResult{}, errors.New("a refused session must never execute")
+}
+
+// TestRunDispatchAbortRecordsBlockedAndReplaysWithoutASecondLease: a pre-append
+// failure is a durable abort the CLI reports, status shows with zero attempts,
+// and a same-key retry answers from the journal instead of a second lease.
+func TestRunDispatchAbortRecordsBlockedAndReplaysWithoutASecondLease(t *testing.T) {
+	dir, id := seedManagedDispatchJournal(t)
+	root, err := store.Root(dir, gitRepo{})
+	if err != nil {
+		t.Fatalf("store.Root() error = %v", err)
+	}
+	runsRoot := store.Path(root, store.Runs)
+	args := []string{"--run", id.String(), "--expected", "2", "--key", "dispatch-abort", "--role", "worker", "--json"}
+	closer := func(string) delegate.LeaseCloser { return realDispatchCloser(dir, root) }
+
+	code, stdout, stderr := runDispatchWithBoundaries(dir, args, &dispatchBadSessionRuntime{}, closer)
+	if code != start.CodeBlocked {
+		t.Fatalf("code = %d, want %d; stderr = %s", code, start.CodeBlocked, stderr)
+	}
+	var payload struct {
+		Code     int              `json:"code"`
+		State    string           `json:"state"`
+		Replayed bool             `json:"replayed"`
+		Aborted  bool             `json:"aborted"`
+		Abort    *rundomain.Abort `json:"abort"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &payload); err != nil {
+		t.Fatalf("dispatch output is not JSON: %v\n%s", err, stdout)
+	}
+	if payload.Code != start.CodeBlocked || payload.State != "blocked" || !payload.Aborted || payload.Abort == nil {
+		t.Fatalf("payload = %+v, want a blocked durable abort", payload)
+	}
+	if payload.Abort.Stage != rundomain.AbortSession {
+		t.Fatalf("abort stage = %s, want %s", payload.Abort.Stage, rundomain.AbortSession)
+	}
+
+	journal, err := runstore.Reconstruct(runsRoot, id)
+	if err != nil {
+		t.Fatalf("Reconstruct() error = %v", err)
+	}
+	if journal.Run.State != rundomain.StateBlocked || len(journal.Run.Attempts) != 0 || journal.Run.Abort == nil {
+		t.Fatalf("run = %+v, want a blocked run with zero attempts", journal.Run)
+	}
+	leaseID, err := domainlease.ParseID(payload.Abort.Lease.String())
+	if err != nil {
+		t.Fatalf("ParseID(abort lease) error = %v", err)
+	}
+	if _, err := lease.Read(root, leaseID); !errors.Is(err, lease.ErrLeaseMissing) {
+		t.Fatalf("lease read after abort cleanup = %v, want the exact lease removed", err)
+	}
+
+	code, status, stderr := runDir(t, dir, []string{"run", "status", "--run", id.String(), "--json"}, "")
+	if code != start.CodeOK {
+		t.Fatalf("status code = %d; stderr = %s", code, stderr)
+	}
+	var statusPayload struct {
+		Status struct {
+			State    string            `json:"state"`
+			Attempts []json.RawMessage `json:"attempts"`
+			Abort    *struct {
+				Stage string `json:"stage"`
+			} `json:"abort"`
+			BlockReason string `json:"block_reason"`
+		} `json:"status"`
+	}
+	if err := json.Unmarshal([]byte(status), &statusPayload); err != nil {
+		t.Fatalf("status output is not JSON: %v\n%s", err, status)
+	}
+	if statusPayload.Status.State != "blocked" || len(statusPayload.Status.Attempts) != 0 || statusPayload.Status.Abort == nil {
+		t.Fatalf("status = %+v, want a blocked run with zero attempts and an abort", statusPayload.Status)
+	}
+	if statusPayload.Status.BlockReason != payload.Abort.Reason {
+		t.Fatalf("block reason = %q, want the abort reason", statusPayload.Status.BlockReason)
+	}
+
+	code, replay, stderr := runDispatchWithBoundaries(dir, args, &dispatchBadSessionRuntime{}, closer)
+	if code != start.CodeBlocked {
+		t.Fatalf("replay code = %d, want %d; stderr = %s", code, start.CodeBlocked, stderr)
+	}
+	var replayPayload struct {
+		Replayed bool             `json:"replayed"`
+		Aborted  bool             `json:"aborted"`
+		Abort    *rundomain.Abort `json:"abort"`
+	}
+	if err := json.Unmarshal([]byte(replay), &replayPayload); err != nil {
+		t.Fatalf("replay output is not JSON: %v\n%s", err, replay)
+	}
+	if !replayPayload.Replayed || !replayPayload.Aborted || replayPayload.Abort == nil {
+		t.Fatalf("replay = %+v, want the recorded abort", replayPayload)
+	}
+	if replayPayload.Abort.Attempt != payload.Abort.Attempt {
+		t.Fatalf("replay abort attempt = %v, want the recorded %v", replayPayload.Abort.Attempt, payload.Abort.Attempt)
+	}
+	after, err := runstore.Reconstruct(runsRoot, id)
+	if err != nil {
+		t.Fatalf("Reconstruct(after replay) error = %v", err)
+	}
+	if after.Run.Revision != journal.Run.Revision || len(after.Run.Attempts) != 0 {
+		t.Fatalf("replay moved the journal: revision %d attempts %d", after.Run.Revision, len(after.Run.Attempts))
+	}
+}

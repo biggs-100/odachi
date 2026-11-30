@@ -35,11 +35,11 @@ func TestThisRepositoryNamesAModelForEveryLens(t *testing.T) {
 // TestThisRepositoryPinsThePromptLimit: a frozen candidate names one directory
 // in the prompt; it does not inline the tree. The budget itself is deliberate
 // project policy, not a number that drifts with whatever prompt is being paid
-// for: the human approved 240 KB for 0371 T1 after measuring a 208 KiB candidate,
-// and a different number takes a deliberate edit, the way the pinned bytes in
-// bytes.baseline do.
+// for: the human approved 320 KB for 0372 T1 after measuring a 272.4 KiB
+// candidate, and a different number takes a deliberate edit, the way the pinned
+// bytes in bytes.baseline do.
 func TestThisRepositoryPinsThePromptLimit(t *testing.T) {
-	const wantMaxPromptKB = 240
+	const wantMaxPromptKB = 320
 
 	data, err := os.ReadFile(filepath.Join("..", "..", "odd", "review.toml"))
 	if err != nil {
@@ -50,6 +50,6 @@ func TestThisRepositoryPinsThePromptLimit(t *testing.T) {
 		t.Fatalf("odd/review.toml does not decode: %v", err)
 	}
 	if config.MaxPromptKB != wantMaxPromptKB {
-		t.Errorf("odd/review.toml says %d KB, want %d: the 240 KB budget is project policy approved for 0371 T1, and the reviewer reads the frozen tree instead of carrying it in the prompt", config.MaxPromptKB, wantMaxPromptKB)
+		t.Errorf("odd/review.toml says %d KB, want %d: the 320 KB budget is project policy approved for 0372 T1, and the reviewer reads the frozen tree instead of carrying it in the prompt", config.MaxPromptKB, wantMaxPromptKB)
 	}
 }

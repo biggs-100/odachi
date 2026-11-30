@@ -170,6 +170,7 @@ CorrectionRequired ── correct(new candidate) ──▶ Planned
 | --- | --- | --- |
 | `authorized` | `plan` | `planned` |
 | `planned` | `dispatch` (worker) | `running` |
+| `planned` | `abort` | `blocked` |
 | `planned` | `dispatch` (explorer) | `planned` |
 | `planned` | `dispatch` (reviewer) | `reviewing` |
 | `planned` | `dispatch` (verifier) | `validating` |
@@ -249,8 +250,95 @@ that names another run. Evidence that names another candidate is refused at the
 moment it is recorded, so a verdict, a receipt or a worker output can never be
 attributed to bytes it did not read.
 
-### Worker lease versus immutable candidate
+### The aborted dispatch
 
+A managed dispatch creates its lease before it can append its attempt: the
+grant, the session and the binding all happen first. A failure in that window
+used to leave a lease the journal did not explain, so a retry could not tell
+whether it was the same intent or a second spawn. The durable abort closes that
+hole without weakening the attempt.
+
+An `abort` command is one dedicated event, separate from `Attempts`. The domain
+refuses an attempt without a grant and a session, and it keeps that invariant:
+every `Attempt` in a run still names authority that existed. The abort is the
+record of a dispatch that never reached authority, and it carries:
+
+| Part | Field | Why |
+| --- | --- | --- |
+| run and key | `Run`, `Key` | the caller's intent, exactly as dispatched |
+| attempt identity | `Attempt` | derived from the run and the key, never random |
+| failure stage | `Stage` | `grant-issue`, `grant-claim`, `start-fresh`, `session`, `bind-session`, `dispatch-append` |
+| reason | `Reason` | one bounded canonical line: the stage and the cause |
+| lease identity | `Lease` | the canonical identity the lease domain derives from run and attempt |
+| lease binding | `Owner`, `BaseCommit`, `BaseTree`, `Surfaces`, `CreatedAt` | the exact lease the cleanup must recognize |
+| occurrence | `OccurredAt` | when the abort was recorded |
+| optional authority | `Grant`, `Session` | present only when the failure happened after they existed |
+
+The attempt identity is **deterministic**: `AttemptIDFor(run, key)` hashes a
+domain tag, the run identity and the key, length-prefixed. The same run and key
+therefore always name the same attempt and the same lease, so a retry meets the
+lease's no-replace fence instead of allocating a second checkout. `NewAttemptID`
+is reserved for callers that need an opaque identity with no intent behind it.
+
+`abort` is accepted only from `Planned`, because that is where a worker
+dispatch would have started. It leaves the candidate, the corrections and the
+attempts exactly as they were, sets the block reason to the abort reason and
+moves the run to `Blocked`. Terminal dominance applies: nothing reopens it.
+
+#### Failure order
+
+The order is the contract, and it is the same for every pre-append failure:
+
+1. Append the abort while the journal is still the planned revision the dispatch
+   read.
+2. Fail the grant, best-effort, with a detached context.
+3. Only after the abort is durable, close the exact lease the abort names.
+
+| Situation | Journal | Lease | Result |
+| --- | --- | --- | --- |
+| pre-append failure, same Planned revision | exact abort appended | revoked, then closed | `Blocked` with the abort |
+| abort append fails or its outcome is unknown | reconciled only | preserved | `Blocked`; a retry reconciles |
+| initial append CAS conflict, key absent | foreign revision kept | preserved, no rebase | `Blocked`; never respawned |
+| initial append I/O or unknown, same revision | one abort attempt | closed only if it lands | `Blocked` with or without the abort |
+| initial append I/O or unknown, dispatch recorded | the recorded attempt | preserved, pending | `Blocked`; no respawn |
+| initial append I/O or unknown, abort recorded | the recorded abort | closed on replay | `Blocked`, replayed |
+| same key retried, lease held, key absent | reconciled only | preserved | `Blocked`; no second lease |
+| same key retried, abort recorded | the recorded abort | cleanup retried only | `Blocked`, replayed |
+
+A retry of the original key spends no lease, grant, session or prompt: it
+reconciles the key, returns the durable abort and retries only the cleanup that
+did not finish.
+
+#### Schema compatibility
+
+The run journal writes **schema 2** and reads **schema 1 and 2**, with no
+migration and no rewrite. The abort is an optional field: a schema-1 document
+re-encodes byte for byte because the field is absent, and a schema-1 document
+that carries an abort is refused as corrupt instead of read as compatible.
+Replay re-encodes each revision at the schema that revision was published with,
+so a schema-1 journal still proves its own bytes. An older binary that speaks
+only schema 1 refuses a schema-2 record as unknown, which is the intended
+failure: it must not read new evidence as an older shape.
+
+The abort participates in every proof the journal already has: it is part of the
+snapshot, the link duplicates it, `crossCheck` requires the two halves to name
+the same abort, and the link hash covers it.
+
+#### Cleanup authority
+
+Lease cleanup no longer accepts "the attempt settled" as its only proof. It
+proves one durable record dead when either a terminal attempt outcome exists or
+the journal recorded an abort whose **whole** lease binding matches the record it
+inspected: run, attempt, lease identity, owner, base commit and tree, surfaces
+and creation instant. `Close` and `Recover` preserve a foreign or changed
+record; a boolean settlement check was not enough to tell an aborted lease from
+a live one.
+
+Because the abort is a `Blocked` run, status shows the block reason and the
+abort with zero attempts, events carry the abort payload, and `next` names
+`recover` — never a dispatch.
+
+### Worker lease versus immutable candidate
 A worker attempt is dispatched into a leased worktree: it may edit inside the
 authorized surfaces and its output tree may differ from the candidate it was
 handed. A successful settlement makes that output tree the run's candidate, and

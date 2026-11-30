@@ -173,7 +173,7 @@ func newIntegrationFixture(t *testing.T, seed byte) integrationFixture {
 		Closer:      integrationLeaseCloser{dir: dir, root: root},
 		Enforcer:    lease.Enforcer{Worktrees: integrationGit{}},
 		Reconstruct: runstore.Reconstruct, Apply: runstore.Apply,
-		Now: time.Now, NewAttemptID: run.NewAttemptID,
+		Now: time.Now,
 	}
 	return integrationFixture{
 		dir: dir, root: root, runsRoot: runsRoot, runID: runID, planned: planned, grants: grants, runtime: runtime,

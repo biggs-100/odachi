@@ -57,6 +57,9 @@ func runDomainActions() map[string]struct{} {
 	// prints for a journal that cannot be proven.
 	actions["recover"] = struct{}{}
 	delete(actions, string(rundomain.CommandDispatch))
+	// abort is the coordinator's own record of a failed dispatch, not a verb a
+	// human runs: dispatching records it, so it never becomes a CLI suggestion.
+	delete(actions, string(rundomain.CommandAbort))
 	return actions
 }
 
@@ -292,7 +295,7 @@ func runDispatchWithWriters(dir string, args []string, stdout, stderr io.Writer,
 		Closer:  closer(root),
 		Runtime: runtime, Enforcer: lease.Enforcer{Worktrees: runGit{}},
 		Reconstruct: runstore.Reconstruct, Apply: runstore.Apply,
-		Now: time.Now, NewAttemptID: rundomain.NewAttemptID, Lock: &osLock{},
+		Now: time.Now, Lock: &osLock{},
 	})
 	return reportRunDispatch(result, asJSON, stdout, stderr)
 }
@@ -305,6 +308,8 @@ type runDispatchReport struct {
 	Revision       uint64             `json:"revision,omitzero"`
 	Replayed       bool               `json:"replayed"`
 	PartialSuccess bool               `json:"partial_success,omitzero"`
+	Aborted        bool               `json:"aborted,omitzero"`
+	Abort          *rundomain.Abort   `json:"abort,omitempty"`
 	Attempt        *rundomain.Attempt `json:"attempt,omitempty"`
 	Grant          string             `json:"grant,omitempty"`
 	Session        string             `json:"session,omitempty"`
@@ -318,6 +323,7 @@ func reportRunDispatch(result delegate.DispatchResult, asJSON bool, stdout, stde
 	report := runDispatchReport{
 		Code: result.Code, Message: result.Message, RunID: result.Run.ID.String(),
 		Replayed: result.Replayed, PartialSuccess: result.PartialSuccess,
+		Aborted: result.Aborted, Abort: result.Abort,
 		Output: result.Output, ExitCode: result.ExitCode,
 	}
 	if result.Run.Revision != 0 {
@@ -337,6 +343,9 @@ func reportRunDispatch(result delegate.DispatchResult, asJSON bool, stdout, stde
 	}
 	if asJSON {
 		return writeRunJSON(report, result.Code, stdout, stderr)
+	}
+	if result.Aborted && result.Abort != nil {
+		_, _ = fmt.Fprintf(stderr, "abort: %s · %s\n", result.Abort.Stage, result.Abort.Reason)
 	}
 	if result.Code != start.CodeOK {
 		_, _ = fmt.Fprintln(stderr, "odachi: "+result.Message)
@@ -476,6 +485,9 @@ func runStatusLines(view runview.StatusView) []string {
 	}
 	if view.BlockReason != "" {
 		lines = append(lines, "block reason: "+view.BlockReason)
+	}
+	if view.Abort != nil {
+		lines = append(lines, fmt.Sprintf("abort: %s · attempt %s · lease %s", view.Abort.Stage, view.Abort.Attempt, view.Abort.Lease))
 	}
 	return lines
 }

@@ -24,7 +24,7 @@ func TestApplyWritesTheSnapshotBeforeTheLink(t *testing.T) {
 	}
 	link := readLink(t, root, id, 2)
 	if link.Schema != Schema || link.Sequence != 2 || link.Expected != 1 {
-		t.Fatalf("link = %+v, want schema 1 sequence 2 expected 1", link)
+		t.Fatalf("link = %+v, want schema 2 sequence 2 expected 1", link)
 	}
 	if link.Key != "plan-1" || link.Kind != string(run.CommandPlan) || link.State != run.StatePlanned.String() {
 		t.Fatalf("link = %+v, want the plan command and planned state", link)
