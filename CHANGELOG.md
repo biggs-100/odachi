@@ -9,7 +9,27 @@ not a version.
 
 ## Unreleased
 
+## v0.66.0 - 2026-11-30
+
 - **Delivered artifacts are checked where they arrive.** Feature 0362 makes the existing `writing` and `ui-craft` skills verify source correctness, the rendered or exported artifact and its behavior at the real destination, with unavailable checks reported as `not verified`. External copy, metrics and media now carry creator/source, usage rights, version/date and generated or demo status; UI readback checks actual link responses and media dimensions, while aesthetic direction stays a human decision. Patch (0362).
+
+- **Every managed worker, reviewer and verifier now runs on one fresh, single-use grant.** odachi issues an opaque grant bound to one task or immutable candidate and one fresh OpenCode session, and refuses replay, resume, duplicate or foreign session identities before evidence is stored. Delegation attempts, review units and draws, and verifier runs each get a distinct grant and session, and corrections use new sessions. A tool-sealed runtime receipt records grant, session, model, role and candidate binding under verification schema 2 and ignores model-supplied executor claims, while legacy `--exec` stays explicitly unmanaged. Minor (0364).
+
+- **A run now has one authorization and a state machine.** odachi defines the Run/Step/Attempt state machine with expected-revision compare-and-swap, role-derived missions, candidate provenance and organic delegation routing in ADR 0057. The pure domain enforces inline completion and read-only boundaries before any model is started; no command exists in this slice, and 0366 adds the journal and the read-only views. Minor (0365).
+
+- **A run can be read without spending a model token.** `odachi run status`, `odachi run next` and `odachi run events` read a versioned snapshot and a contiguous hash-linked event log that reconstruct the same revision, routing, candidate, attempts and block reason after a restart. `next` names exactly one action and the exact command that performs it, while a truncated, foreign or hash-mismatched event fails closed and names one recovery command. `odachi delegate` refuses a mission without its exact task, requirement, surfaces, commands, skills and return bound. Minor (0366).
+
+- **A managed worker now works in a durable detached lease.** Each lease is a no-replace record binding run, attempt, owner, base tree and authorized surfaces, and the worker runs in a detached worktree at that authorized base. The lease is the authority later recovery reads, and no lease action grants delivery authority. Minor (0368).
+
+- **A managed worker cannot edit outside its mission surfaces.** Surface enforcement runs before and after execution and refuses untracked files, deletions, renames and non-regular entries as well as ordinary out-of-scope edits. The rule is enforced in code, not in the worker's prompt, so the worker stays inside the files the mission named. Patch (0369).
+
+- **A crashed lease can be recovered without deleting live work.** Recovery uses the run journal as the only proof of staleness: a pending or unknown attempt is left intact and age never authorizes deletion. A settled attempt publishes a durable `<id>.recovered` tombstone, so cleanup authority survives a crash and the identity cannot be reused. Worktree paths with no run or attempt binding are reported, never deleted, and a failed cleanup is reported rather than sealed. Patch (0370).
+
+- **A managed worker can be dispatched into a lease and its output captured.** Dispatch resolves idempotency before it creates a worktree, uses one fresh grant and session per attempt, and fails the attempt on a non-zero exit or candidate mismatch; a pending routing decision is refused before authority is spent and an abandoned lock is named on every return path. Worker output is captured as an immutable Git object referenced by the run journal before cleanup, and the exact lease closes only after durable success or failure settlement, with failed cleanup reported as blocked partial success. No dispatch or lease action grants delivery authority. Minor (0371).
+
+- **A failed dispatch is recorded before its lease is cleaned up.** Grant, session, binding and initial journal-append failures leave a durable aborted-attempt record with the reason, so a same-key retry returns the recorded abort instead of allocating another lease, grant, session or prompt. The journal writes schema 2 and reads schemas 1 and 2 without migrating existing records, and status exposes the blocked or failed outcome without inventing an attempt that never had authority. Cleanup runs only after that durable evidence and still preserves foreign or changed lease records. Patch (0372).
+
+- **One review verdict now serves both review and check.** Review and check read the same risk-aware coverage contract: when commits declare risks, a verdict written for a candidate and base is accepted by check without another paid review. A correction validates merged feature-wide coverage and names any unchanged path or lens still missing before it stores a verdict, and the commit-message hook selects the same feature document as interactive check for the staged candidate. A regression reproduces the 0371 `run_test` resilience gap and proves the shared rule closes it. Patch (0373).
 
 ## v0.65.0 - 2026-11-24
 

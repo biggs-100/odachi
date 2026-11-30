@@ -57,6 +57,17 @@ const (
 	// must not be able to run anything by being cloned, and the agreement to
 	// execute it belongs to the person who cloned it.
 	Checks = "checks.toml"
+	// Runs holds one directory per local run: the versioned snapshots and the
+	// hash-linked events that reconstruct it. A run is evidence only this clone
+	// produced, so it stays beside the other clone-local records.
+	Runs = "runs"
+	// Worktrees holds one detached worktree per managed attempt: the directory a
+	// leased worker edits. It hangs from the store so it dies with the clone and
+	// is shared by every worktree of the same clone, never by the project's tree.
+	Worktrees = "worktrees"
+	// Leases holds one record per managed attempt: the durable binding of a
+	// worktree to its run, attempt, owner, base tree and edit surfaces.
+	Leases = "leases"
 )
 
 // Git is the one fact the store needs from the repository: where its common

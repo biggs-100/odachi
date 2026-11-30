@@ -226,6 +226,94 @@ func TestFeatureSelectsByNumber(t *testing.T) {
 	}
 }
 
+// atBaseFull is a real-looking commit: a document may record the short hash git
+// printed when its feature started while a run names the full one, or the other
+// way round.
+const atBaseFull = "4c731875f8d24af429d3d0fc7991d42b234a995d"
+
+// docAtBase is a task document whose only interesting fact is the base it
+// records, which is the question AtBase answers.
+func docAtBase(title, base string) tasks.Document {
+	return tasks.Document{Doc: taskdoc.TaskDoc{Title: title, Base: base}}
+}
+
+// TestAtBaseExactMatchWins: the document whose recorded Base is the commit the
+// run names is the one to judge, even when another document abbreviates it.
+func TestAtBaseExactMatchWins(t *testing.T) {
+	docs := []tasks.Document{
+		docAtBase("abbreviated", atBaseFull[:7]),
+		docAtBase("exact", atBaseFull),
+	}
+
+	got := tasks.AtBase(docs, atBaseFull)
+	if got == nil || got.Doc.Title != "exact" {
+		t.Fatalf("AtBase = %+v, want the exact document", got)
+	}
+}
+
+// TestAtBaseUniquePrefixMatchesEitherDirection: an abbreviation is the same
+// commit only while no other document could claim it, and either side may be
+// the short spelling.
+func TestAtBaseUniquePrefixMatchesEitherDirection(t *testing.T) {
+	cases := []struct {
+		name     string
+		recorded string
+		base     string
+	}{
+		{name: "the document keeps the short hash", recorded: atBaseFull[:7], base: atBaseFull},
+		{name: "the run names the short hash", recorded: atBaseFull, base: atBaseFull[:7]},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			docs := []tasks.Document{docAtBase("only", tc.recorded)}
+
+			got := tasks.AtBase(docs, tc.base)
+			if got == nil || got.Doc.Title != "only" {
+				t.Fatalf("AtBase = %+v, want the unique prefix match", got)
+			}
+		})
+	}
+}
+
+// TestAtBaseAmbiguousPrefixIsAGuess: two documents claim the same prefix, so the
+// answer is nil and the caller keeps the newest document it already had.
+func TestAtBaseAmbiguousPrefixIsAGuess(t *testing.T) {
+	docs := []tasks.Document{
+		docAtBase("first", "abc1234aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
+		docAtBase("second", "abc1234bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"),
+	}
+
+	if got := tasks.AtBase(docs, "abc1234"); got != nil {
+		t.Fatalf("AtBase = %+v, want nil for an ambiguous prefix", got)
+	}
+}
+
+// TestAtBaseShortPrefixIsNotACommit: fewer than git's seven characters is not an
+// abbreviation a run may act on.
+func TestAtBaseShortPrefixIsNotACommit(t *testing.T) {
+	docs := []tasks.Document{docAtBase("only", "abc1234"+strings.Repeat("d", 33))}
+
+	if got := tasks.AtBase(docs, "abc123"); got != nil {
+		t.Fatalf("AtBase = %+v, want nil for a prefix shorter than seven", got)
+	}
+}
+
+// TestAtBaseDefaultAndEmptyNameNoDocument: HEAD is a ref and "" is no base; a
+// document records a commit, so neither moves the vision away from the newest.
+func TestAtBaseDefaultAndEmptyNameNoDocument(t *testing.T) {
+	docs := []tasks.Document{
+		docAtBase("head", "HEAD"),
+		docAtBase("empty", ""),
+	}
+
+	for _, base := range []string{"", "HEAD"} {
+		if got := tasks.AtBase(docs, base); got != nil {
+			t.Errorf("AtBase(%q) = %+v, want nil", base, got)
+		}
+	}
+}
+
 // TestTotalsIsTheOneLine: `summary` prints this line and `doctor` compares it
 // with the one docs/next-session.md cites. Two renderers would be two spellings,
 // and the comparison would fail on a file that is right.

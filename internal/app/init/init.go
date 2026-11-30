@@ -74,6 +74,17 @@ const hookMarkerES = "# odachi: no se commitea sin prueba de este árbol"
 // explaining anything. If that path later stops existing it falls back to
 // `odachi` from PATH, and the last line stays the rule: no commit without a
 // green check.
+//
+// The hook reads the feature number from a feat/NNNN-slug branch only
+// (feat/0373-slug -> 0373) and passes it as --feature only when the document
+// odd/tasks/0373-*.md is in the index the commit will carry, the same snapshot
+// `check --message` reads: a document only on disk or removed from the index
+// names no feature, and the hook keeps the command it always ran. The number
+// loses its leading zeros because the flag parses an int: 0373 would be read as
+// an octal literal; the document is still looked up under the padded name it is
+// stored with. A branch like release/2026-11 names no feature at all, and the
+// hook never names a base: a raw fork-point SHA would become the change base and
+// disarm the default-branch refusal.
 func hookFor(exe string) string {
 	if exe == "" {
 		exe = "odachi"
@@ -81,7 +92,13 @@ func hookFor(exe string) string {
 	return "#!/bin/sh\n" + hookMarker +
 		"\nODACHI='" + exe + "'" +
 		"\n[ -x \"$ODACHI\" ] || ODACHI=odachi" +
-		"\n\"$ODACHI\" check --message \"$1\" --quiet || exit 1\n"
+		"\nFEATURE=$(git rev-parse --abbrev-ref HEAD 2>/dev/null | sed -n 's#^feat/\\([0-9][0-9][0-9][0-9]\\)[-_].*#\\1#p')" +
+		"\nFEATURE_ARG=$(printf '%s' \"$FEATURE\" | sed 's#^0*##')" +
+		"\nif [ -n \"$FEATURE\" ] && git ls-files --cached \"odd/tasks/$FEATURE-*.md\" | grep -q .; then" +
+		"\n\"$ODACHI\" check --message \"$1\" --quiet --feature \"$FEATURE_ARG\" || exit 1" +
+		"\nelse" +
+		"\n\"$ODACHI\" check --message \"$1\" --quiet || exit 1" +
+		"\nfi\n"
 }
 
 // Options is one `odachi init` invocation.
@@ -712,6 +729,15 @@ func ownGate(content string) bool {
 		case line == hookMarker, line == hookMarkerOld, line == hookMarkerES:
 		case strings.HasPrefix(line, "ODACHI="):
 		case line == `[ -x "$ODACHI" ] || ODACHI=odachi`:
+		case strings.HasPrefix(line, "FEATURE="), strings.HasPrefix(line, "FEATURE_ARG="):
+		// The guard line changed after the branch-parity fix; every shape stays
+		// odachi's, because a hook written by an older release is retired here and
+		// must not be mistaken for a human's. The current shape proves the
+		// document in the staged index; the older one read the worktree.
+		case line == `if [ -n "$FEATURE" ]; then`,
+			line == `if [ -n "$FEATURE" ] && ls odd/tasks/"$FEATURE"-*.md >/dev/null 2>&1; then`,
+			line == `if [ -n "$FEATURE" ] && git ls-files --cached "odd/tasks/$FEATURE-*.md" | grep -q .; then`,
+			line == "else", line == "fi":
 		case strings.HasPrefix(line, `"$ODACHI" check`):
 		default:
 			return false

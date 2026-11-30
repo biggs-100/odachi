@@ -138,6 +138,26 @@ func Head(root string) (string, error) {
 	return strings.TrimSpace(out), nil
 }
 
+// Branch is the name of the branch HEAD is on. The message lane reads the
+// feature from it: `feat/0373-slug` selects the same task document the commit-msg
+// hook passes as --feature, so one staged candidate is judged once.
+//
+// A detached HEAD sits on no branch and answers "": CI checks a pull request out
+// that way, and "no name" is the fallback the lane already had, not a failure. A
+// repository git cannot read is an error, and the caller keeps the fallback
+// instead of guessing a feature from a broken answer.
+func Branch(root string) (string, error) {
+	out, err := run(root, "rev-parse", "--abbrev-ref", "HEAD")
+	if err != nil {
+		return "", err
+	}
+	name := strings.TrimSpace(out)
+	if name == "HEAD" {
+		return "", nil
+	}
+	return name, nil
+}
+
 // HeadTree is the tree HEAD carries: the bytes of the last commit. A step is
 // remembered by these bytes because a rebase rewrites the commit, never the tree.
 // A repository with no commit has no tree, and the error says so.

@@ -24,7 +24,9 @@ import (
 
 	"github.com/biggs-100/odachi/internal/app/check/changecontext"
 	"github.com/biggs-100/odachi/internal/app/tasks"
+	"github.com/biggs-100/odachi/internal/domain/change"
 	"github.com/biggs-100/odachi/internal/domain/oneline"
+	"github.com/biggs-100/odachi/internal/domain/quote"
 	domain "github.com/biggs-100/odachi/internal/domain/review"
 	"github.com/biggs-100/odachi/internal/domain/scope"
 )
@@ -447,7 +449,7 @@ func (r *runner) sizeNote(text string) []string {
 // prepared first, exactly as for the printed form: the verdict lives inside the
 // candidate, so the directory has to be ignored before the tree is hashed.
 func (r *runner) promptText(cand candidate) (text, tree string, selected []string, problem *Result) {
-	selected, problem = r.selectLenses(cand.paths, cand.diff)
+	selected, problem = r.selectLenses(cand)
 	if problem != nil {
 		return "", "", nil, problem
 	}
@@ -492,7 +494,7 @@ func (r *runner) promptInput(cand candidate, selected []string) (domain.PromptIn
 	// The prompt must not claim the evidence chose lenses somebody added: the
 	// lenses section states what the evidence asked for and what --lens added on
 	// top, in the caller's words when they gave any.
-	required := domain.Lenses(domain.Assess(cand.paths, cand.diff))
+	required := r.evidenceLenses(cand.base, cand.paths, cand.diff)
 
 	var scope *domain.Scope
 	if added := domain.Raised(required, selected); len(added) > 0 {
@@ -1127,8 +1129,8 @@ func (r *runner) exec() Result {
 	// required is what the evidence asks for, before any flag adds to it: the
 	// scope record is the difference between this and what the run was told to
 	// judge, so the two are measured from the same reading of the candidate.
-	required := domain.Lenses(domain.Assess(cand.paths, cand.diff))
-	selected, problem := r.selectLenses(cand.paths, cand.diff)
+	required := r.evidenceLenses(cand.base, cand.paths, cand.diff)
+	selected, problem := r.selectLenses(cand)
 	if problem != nil {
 		return *problem
 	}
@@ -1261,7 +1263,13 @@ func (r *runner) exec() Result {
 		// One answer to one lens is one draw, however many parts it was asked in: the
 		// parts of a round are one response, and the count is per response.
 		stamped := make(map[string]bool, len(round.units))
-		for _, unit := range round.units {
+		for ui, unit := range round.units {
+			// The merged coverage of a correction is the last unit's question: a round
+			// lands every lens it was asked for before its last unit stores, so that is
+			// where the whole feature is validated. An earlier unit answers only the
+			// rows it was asked for, and a row a later unit will answer must not refuse
+			// it. A later round re-answers the same rows, never new ones.
+			final := ui == len(round.units)-1
 			paid := draw{unit: unit, n: round.n, of: round.of}
 			command := unit.command
 			group := lensGroup{lenses: unit.lenses, model: unit.model}
@@ -1418,7 +1426,7 @@ func (r *runner) exec() Result {
 			// cannot lose it and a reviewer's edits cannot move it. The collision that
 			// stops paying twice for a lens allows the ones this run was told to top up.
 			permitted := append(append([]string{}, todo...), landed...)
-			last = r.storeIn(parsed, unit.work, cand.base, unit.lenses, permitted, cand.paths)
+			last = r.storeIn(parsed, unit.work, cand.base, unit.lenses, permitted, cand.paths, final)
 			if last.Code != CodeOK {
 				if len(landed) == 0 {
 					return last
@@ -2062,7 +2070,7 @@ func (r *runner) store(parsed domain.Verdict, base string, judged []string) Resu
 	if problem != nil {
 		return *problem
 	}
-	return r.storeIn(parsed, work, base, judged, nil, nil)
+	return r.storeIn(parsed, work, base, judged, nil, nil, true)
 }
 
 // collision is the first lens an answer shares with the verdict already stored
@@ -2092,7 +2100,7 @@ func collision(sealed, existing, landed []string) string {
 // lenses its earlier parts landed, and that is the only reason an existing verdict
 // may be merged instead of refused. A caller that passed nothing is a second run
 // over bytes somebody already judged, whatever shape the candidate has.
-func (r *runner) storeIn(parsed domain.Verdict, work *worktree, base string, judged, landed, allowed []string) Result {
+func (r *runner) storeIn(parsed domain.Verdict, work *worktree, base string, judged, landed, allowed []string, final bool) Result {
 	tree := work.tree
 
 	// The floor is one reading of the candidate: it fixes the class this verdict
@@ -2123,7 +2131,7 @@ func (r *runner) storeIn(parsed domain.Verdict, work *worktree, base string, jud
 			}
 		}
 	} else {
-		stamped, problem = r.stampLenses(parsed, floor.Class)
+		stamped, problem = r.stampLenses(parsed, base, floor.Class)
 		if problem != nil {
 			return *problem
 		}
@@ -2296,7 +2304,7 @@ func (r *runner) storeIn(parsed domain.Verdict, work *worktree, base string, jud
 	// cannot be rewritten, so a verdict written with a hole would leave the tree
 	// with no way out. The answer is refused before it is filed, and the refusal
 	// names the rows while the reviewer's answer is still in hand.
-	gaps, problem := r.uncoveredBy(sealed, work, asked)
+	gaps, problem := r.uncoveredBy(sealed, work, asked, final)
 	if problem != nil {
 		return *problem
 	}
@@ -2311,10 +2319,14 @@ func (r *runner) storeIn(parsed domain.Verdict, work *worktree, base string, jud
 	// authority. A run's own groups pass judged, and exec files the record once for
 	// the whole selection instead of once per group.
 	if judged == nil {
-		if problem := r.widenedRefusal(tree, domain.Lenses(floor.Class), sealed.Lenses); problem != nil {
+		// The scope is measured against the same rule the stamp used: the class of
+		// the candidate plus the lens each declared risk names is what the evidence
+		// asks for, so an attached answer that covers it raised nothing.
+		required := r.evidenceLenses(base, work.paths, work.diff)
+		if problem := r.widenedRefusal(tree, required, sealed.Lenses); problem != nil {
 			return *problem
 		}
-		if problem := r.fileScope(tree, domain.Lenses(floor.Class), sealed.Lenses); problem != nil {
+		if problem := r.fileScope(tree, required, sealed.Lenses); problem != nil {
 			return *problem
 		}
 	}
@@ -2470,20 +2482,30 @@ func (r *runner) stillBlockingLine(tree string, findings []domain.Finding, evide
 		id, answers.RefutedBy(id, finding, evidence), domain.RequiredWitnesses(finding), finding.EvidenceClass())
 }
 
-// stampLenses records the lenses this candidate's class asks for, plus the ones
-// the human asked for, and whatever an attached verdict declared on its own. The
-// class comes from the floor, the same reading the prompt used. When exactly one
-// lens answers this tree, every finding without a lens is its answer: with one
-// specialist running, the attribution is not in doubt.
-func (r *runner) stampLenses(verdict domain.Verdict, class domain.Tier) (domain.Verdict, *Result) {
+// stampLenses records the lenses this candidate's class asks for, the lens each
+// risk the commits declared names, the ones the human asked for, and whatever an
+// attached verdict declared on its own. The class comes from the floor, the same
+// reading the prompt used; the declared risks come from the range's base, because
+// an attached answer is not asked to declare what the gate will demand. A declared
+// lens joins only where the class already asks for one: a document asks for
+// nothing, and stamping a risk's lens on it would make the answer look wider than
+// its evidence and demand a --because for a scope no reading could fill (0301,
+// 0373). When exactly one lens answers this tree, every finding without a lens is
+// its answer: with one specialist running, the attribution is not in doubt.
+func (r *runner) stampLenses(verdict domain.Verdict, base string, class domain.Tier) (domain.Verdict, *Result) {
 	extra, err := domain.ParseLenses(r.opts.Lens)
 	if err != nil {
 		problem := blocked(oneLine(err.Error()) + "; I wrote nothing")
 		return domain.Verdict{}, &problem
 	}
 
+	required := domain.Lenses(class)
+	if len(required) > 0 {
+		required = domain.Add(required, domain.LensesForRisk(r.declaredRisks(base)))
+	}
+
 	stamped := verdict
-	stamped.Lenses = domain.Add(domain.Add(domain.Lenses(class), extra), verdict.Lenses)
+	stamped.Lenses = domain.Add(required, domain.Add(extra, verdict.Lenses))
 
 	if len(stamped.Lenses) == 1 {
 		for i, finding := range stamped.Findings {
@@ -2582,20 +2604,44 @@ func (r *runner) stampBlob(what, path string) (string, *Result) {
 // was paid for and the file can no longer be rewritten.
 //
 // A lens this run did not claim is not a gap: it is a lens another run was
-// asked for. A file git cannot measure is not one either - a deleted path owes
-// no answer about bytes that are not here.
-func (r *runner) uncoveredBy(verdict domain.Verdict, work *worktree, asked []string) ([]domain.Gap, *Result) {
+// asked for. A correction is the exception, but only its final unit: the verdict
+// that unit completes answers every path of the feature for the lenses its commits
+// declared, so that is where the merged coverage is validated. An earlier unit of a
+// split correction answers only the rows it was asked for; a row a later unit will
+// answer is not its gap, and refusing it there would throw away a paid answer. A
+// file git cannot measure is not one either - a deleted path owes no answer about
+// bytes that are not here.
+func (r *runner) uncoveredBy(verdict domain.Verdict, work *worktree, asked []string, final bool) ([]domain.Gap, *Result) {
 	claimed := make(map[string]bool, len(asked))
 	for _, lens := range asked {
 		claimed[strings.ToLower(strings.TrimSpace(lens))] = true
 	}
 
-	need := domain.Need(work.paths, work.diff)
+	paths, diff := work.paths, work.diff
+	correction := strings.TrimSpace(r.opts.Since) != "" && work.base != "" && work.base != EmptyTree
+	wholeFeature := correction && final
+	if wholeFeature {
+		// A correction owes the whole feature, not its delta: the verdict it
+		// completes answers the merged candidate -the feature's base against the
+		// tree that stands- and check reads exactly that. Validating the merged
+		// coverage names an unchanged path whose declared lens has no row before
+		// anything a gate would refuse is stored. A base that names no range keeps
+		// the delta: there is nothing to merge with.
+		_, featurePaths, featureDiff, err := r.git.Candidate(r.opts.Dir, work.base)
+		if err != nil {
+			problem := blocked(fmt.Sprintf("could not read the feature the correction completes (base %s): %s; fix the repository and run odachi review --since %s again",
+				work.base, oneLine(err.Error()), strings.TrimSpace(r.opts.Since)))
+			return nil, &problem
+		}
+		paths, diff = featurePaths, featureDiff
+	}
+
+	need := domain.NeedWith(paths, diff, r.declaredRisks(work.base))
 	blobs := make(map[string]string, len(need))
 	for path, lenses := range need {
 		kept := make([]string, 0, len(lenses))
 		for _, lens := range lenses {
-			if claimed[strings.ToLower(lens)] {
+			if wholeFeature || claimed[strings.ToLower(lens)] {
 				kept = append(kept, lens)
 			}
 		}
@@ -3293,14 +3339,49 @@ func passKey(pass domain.Pass) string {
 }
 
 // selectLenses is the selection for one candidate: what the evidence asks for,
-// the path class raised by the diff's content, plus what the flags asked for.
-// Extra lenses add, never remove.
-func (r *runner) selectLenses(paths []string, diff string) ([]string, *Result) {
+// the path class raised by the diff's content and by the risks the commits
+// declared, plus what the flags asked for. Extra lenses add, never remove.
+func (r *runner) selectLenses(cand candidate) ([]string, *Result) {
 	extra, problem := r.lensFlag()
 	if problem != nil {
 		return nil, problem
 	}
-	return domain.Add(domain.Lenses(domain.Assess(paths, diff)), extra), nil
+	return domain.Add(r.evidenceLenses(cand.base, cand.paths, cand.diff), extra), nil
+}
+
+// evidenceLenses is the one rule both verbs select from: the lenses the candidate's
+// paths and diff ask for, plus the lens each risk the commits declared names. It is
+// the flat twin of `NeedWith`, which check applies per path, and the shared
+// `NamedRisks` read is what makes the two agree about the same commits. The declared
+// lens is added only where the path evidence already asks for one: a document asks
+// for no lens, and a risk declared beside it does not turn prose into a code review
+// (0301). A base that names no range -empty, or the empty tree- declares nothing:
+// reading the whole history there would attribute some other feature's risk to this
+// candidate.
+func (r *runner) evidenceLenses(base string, paths []string, diff string) []string {
+	required := domain.Lenses(domain.Assess(paths, diff))
+	if len(required) == 0 {
+		return required
+	}
+	return domain.Add(required, domain.LensesForRisk(r.declaredRisks(base)))
+}
+
+// declaredRisks is what the commits of the candidate's range declared about what
+// the change can hurt. It reads the same helper check reads, so the lens a review
+// asks for is the lens the gate demands.
+func (r *runner) declaredRisks(base string) []string {
+	base = strings.TrimSpace(base)
+	if base == "" || base == EmptyTree {
+		return nil
+	}
+	messages, err := r.git.Messages(r.opts.Dir, base)
+	if err != nil {
+		// A range git cannot read declares nothing here: the run keeps the
+		// selection the paths alone ask for, and the gate's own refusal names the
+		// unreadable range.
+		return nil
+	}
+	return change.NamedRisks(messages)
 }
 
 // lensFlag is the --lens vocabulary, parsed once. A flag that names no lens is
@@ -3322,7 +3403,7 @@ func (r *runner) requiredLenses(work *worktree) []string {
 	if problem != nil {
 		extra = nil
 	}
-	return domain.Add(domain.Lenses(domain.Assess(work.paths, work.diff)), extra)
+	return domain.Add(r.evidenceLenses(work.base, work.paths, work.diff), extra)
 }
 
 // widenedRefusal refuses a run that would raise this tree's scope without saying
@@ -3930,7 +4011,8 @@ func (r *runner) candidateForReview() (candidate, *Result) {
 // vision is what the prompt carries as what the human asked for. A light feature
 // writes no brief -the line is the vision- so the review reads the document the
 // gate would take and carries the requirement it quotes, naming the file it came
-// from. Everything else reads brief.md, as it always has.
+// from. Everything else reads the block brief.md keeps for that feature, and a
+// brief with no block for it still reads whole, as it always has.
 func (r *runner) vision(base string) (string, *Result) {
 	claimed, problem := r.trailerVision()
 	if problem != nil {
@@ -3940,12 +4022,20 @@ func (r *runner) vision(base string) (string, *Result) {
 		return claimed, nil
 	}
 
-	text, rel, problem := r.lightVision(base)
+	// The document is resolved once: it names the feature whose block the brief
+	// keeps, and asking twice could read two different documents between the two
+	// questions.
+	doc, problem := r.gateDocument(base)
+	if problem != nil {
+		return "", problem
+	}
+
+	text, rel, problem := lightVision(doc)
 	if problem != nil {
 		return "", problem
 	}
 	if text == "" {
-		return r.brief()
+		return r.brief(doc)
 	}
 	return "(this feature is one line: no brief was written, and the vision below is the " +
 		"requirement " + rel + " carries)\n\n" + text, nil
@@ -3981,11 +4071,7 @@ func (r *runner) openDocumentAt(base string) (bool, *Result) {
 // feature is what the gate judges, and a closed light document still names its
 // line. A folder or a document that cannot be read is refused, never read as "no
 // document" (ADR 0038).
-func (r *runner) lightVision(base string) (text, rel string, problem *Result) {
-	doc, problem := r.gateDocument(base)
-	if problem != nil {
-		return "", "", problem
-	}
+func lightVision(doc *tasks.Document) (text, rel string, problem *Result) {
 	if doc == nil || !doc.Doc.Light {
 		return "", "", nil
 	}
@@ -4000,9 +4086,12 @@ func (r *runner) lightVision(base string) (text, rel string, problem *Result) {
 // so the two verbs cannot judge one tree against different visions. A new run
 // asks the newest document, whatever base it started from -a document records a
 // commit and the review is asked about a ref, and comparing the two found no
-// document at all on the default base (0182)-. A correction asks the document its
-// predecessor judged against, because the newest one may belong to a later
-// feature the correction has nothing to say about.
+// document at all on the default base (0182)-, unless the human named a feature
+// base a document records: that document's feature is the one being reviewed,
+// and the newest may belong to a later feature whose requirement was never
+// written for these bytes. A correction asks the document its predecessor judged
+// against, because the newest one may belong to a later feature the correction
+// has nothing to say about.
 func (r *runner) gateDocument(base string) (*tasks.Document, *Result) {
 	docs, err := tasks.All(r.files, r.opts.Dir)
 	if err != nil {
@@ -4014,20 +4103,36 @@ func (r *runner) gateDocument(base string) (*tasks.Document, *Result) {
 	}
 
 	if strings.TrimSpace(r.opts.Since) == "" {
+		if want := r.explicitFeatureBase(); want != "" {
+			if doc := tasks.AtBase(docs, want); doc != nil {
+				return doc, nil
+			}
+		}
 		return &docs[len(docs)-1], nil
 	}
-	for i := len(docs) - 1; i >= 0; i-- {
-		if docs[i].Doc.Base == base {
-			return &docs[i], nil
-		}
-	}
-	return nil, nil
+	return tasks.AtBase(docs, base), nil
 }
 
-// brief reads brief.md. A missing brief is a state, not an error: the review is
-// still possible, and the prompt says the brief is missing instead of the verb
-// holding a second gate it does not own.
-func (r *runner) brief() (string, *Result) {
+// explicitFeatureBase is the base the human named when it can belong to a
+// feature. The default base means HEAD and the empty tree means "nothing here
+// yet": neither is a commit a task document records, so neither may move the
+// vision away from the newest document.
+func (r *runner) explicitFeatureBase() string {
+	base := strings.TrimSpace(r.opts.Base)
+	if base == "" || base == DefaultBase || base == EmptyTree {
+		return ""
+	}
+	return base
+}
+
+// brief reads brief.md. A brief that keeps one numbered block per feature is cut
+// to the block of the feature this run judges: carrying every feature's words is
+// the size this prompt used to pay forever. A brief with no block for it -one
+// written before the blocks existed- is carried whole, so an old project stays
+// reviewable. A missing brief is a state, not an error: the review is still
+// possible, and the prompt says the brief is missing instead of the verb holding a
+// second gate it does not own.
+func (r *runner) brief(doc *tasks.Document) (string, *Result) {
 	path := fullPath(r.opts.Dir, briefFile)
 	exists, err := r.files.Exists(path)
 	if err != nil {
@@ -4044,6 +4149,11 @@ func (r *runner) brief() (string, *Result) {
 		return "", &problem
 	}
 	if trimmed := strings.TrimSpace(string(data)); trimmed != "" {
+		if doc != nil {
+			if block := strings.TrimSpace(quote.Block(trimmed, fmt.Sprintf("%04d", doc.Number))); block != "" {
+				return block, nil
+			}
+		}
 		return trimmed, nil
 	}
 	return noBrief, nil

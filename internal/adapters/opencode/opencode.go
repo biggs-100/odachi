@@ -1,8 +1,8 @@
 // Package opencode is the fresh-only OpenCode runtime edge. Every managed
 // invocation creates exactly one new session through the documented V2 HTTP API
-// and reports the observed session identity and model; it offers no resume,
-// continue or fork operation, and no caller-supplied session value reaches
-// OpenCode.
+// and reports the observed session identity, model and assistant answer; it
+// offers no resume, continue or fork operation, and no caller-supplied session
+// value reaches OpenCode.
 package opencode
 
 import (
@@ -12,10 +12,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	grant "github.com/biggs-100/odachi/internal/domain/grant"
+	domainreview "github.com/biggs-100/odachi/internal/domain/review"
 )
 
 // Typed failures at the runtime boundary. A caller decides what each one means
@@ -73,22 +76,33 @@ type Session struct {
 // Adapter creates fresh OpenCode sessions over the injected runner boundary.
 type Adapter struct {
 	runner Runner
-	mu     sync.Mutex
-	seen   map[string]struct{}
+	// pollInterval is the pause between two actor polls. Tests lower it; the
+	// zero value falls back to the package default.
+	pollInterval time.Duration
+	mu           sync.Mutex
+	seen         map[string]struct{}
 }
 
 // New builds an adapter over the supplied runner. The runner is the only edge
 // that reaches OpenCode, so tests inject a fake and never spawn a live model.
 func New(runner Runner) *Adapter {
-	return &Adapter{runner: runner, seen: make(map[string]struct{})}
+	return &Adapter{runner: runner, pollInterval: defaultPollInterval, seen: make(map[string]struct{})}
 }
 
-// CreateFreshSession is the whole managed runtime surface. It takes no session,
+// CreateFreshSession is the whole fresh-session surface. It takes no session,
 // continue, fork or resume value: the request is a fixed POST /api/session with
 // an empty body, so OpenCode must mint a new session identity every time. The
 // reported identity and model are the observed response facts, validated before
 // they are returned; a duplicate identity is refused instead of reported twice.
 func (adapter *Adapter) CreateFreshSession(ctx context.Context) (Session, error) {
+	return adapter.createSession(ctx, "", "")
+}
+
+// createSession mints one fresh session, optionally at an absolute directory and
+// optionally for one explicit model. Every caller shares this request builder so
+// the empty location, the bound location, the default model and the explicit
+// override cannot drift into different create shapes.
+func (adapter *Adapter) createSession(ctx context.Context, dir, model string) (Session, error) {
 	if adapter.runner == nil {
 		return Session{}, fmt.Errorf("%w: no runtime runner is configured", ErrRequest)
 	}
@@ -96,7 +110,11 @@ func (adapter *Adapter) CreateFreshSession(ctx context.Context) (Session, error)
 		return Session{}, classifyContext(err)
 	}
 
-	out, err := adapter.runner.Run(ctx, Request{Method: createMethod, Path: createPath, Body: createBody})
+	body, err := sessionCreateBody(dir, model)
+	if err != nil {
+		return Session{}, err
+	}
+	out, err := adapter.runner.Run(ctx, Request{Method: createMethod, Path: createPath, Body: body})
 	if err != nil {
 		return Session{}, classifyRunError(ctx, err)
 	}
@@ -112,6 +130,91 @@ func (adapter *Adapter) CreateFreshSession(ctx context.Context) (Session, error)
 		return Session{}, err
 	}
 	return session, nil
+}
+
+// sessionCreateBody keeps the empty request byte-for-byte the constant the
+// fresh-only surface pinned, and binds a non-empty directory as the documented
+// location and a non-empty model as the documented override. A relative
+// directory is refused: the API accepts an absolute path. The model is validated
+// here, before the create call, because the body builder is the last place that
+// runs before a paid session is spent.
+func sessionCreateBody(dir, model string) (string, error) {
+	if dir == "" && model == "" {
+		return createBody, nil
+	}
+	payload := createPayload{}
+	if dir != "" {
+		if !filepath.IsAbs(dir) {
+			return "", fmt.Errorf("%w: session directory %q is not absolute", ErrRequest, dir)
+		}
+		payload.Location = &locationPayload{Directory: dir}
+	}
+	if model != "" {
+		override, err := parseModelOverride(model)
+		if err != nil {
+			return "", err
+		}
+		payload.Model = &createModelPayload{
+			ProviderID: override.Provider,
+			ID:         override.ID,
+			Variant:    override.Variant,
+		}
+	}
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return "", fmt.Errorf("%w: %w", ErrRequest, err)
+	}
+	return string(raw), nil
+}
+
+type createPayload struct {
+	Location *locationPayload    `json:"location,omitempty"`
+	Model    *createModelPayload `json:"model,omitempty"`
+}
+
+type locationPayload struct {
+	Directory string `json:"directory"`
+}
+
+// createModelPayload is the documented model member of the create request. It
+// mirrors modelRef on the write side, except that an absent variant is omitted:
+// an empty string is not an effort the runtime accepts.
+type createModelPayload struct {
+	ProviderID string `json:"providerID"`
+	ID         string `json:"id"`
+	Variant    string `json:"variant,omitempty"`
+}
+
+// modelOverride is one explicit model identity decomposed the way the create
+// body spells it: a provider, a model id and, when the human named one, a variant
+// that is an effort of the same model rather than a second identity.
+type modelOverride struct {
+	Provider string
+	ID       string
+	Variant  string
+}
+
+// parseModelOverride validates an explicit override with the one model alphabet
+// the domain owns, then splits provider/name#variant. It fails closed: an empty
+// provider or name, an empty variant, a second # or shell code is an identity the
+// runtime would have to guess about, and no request is worth spending on it.
+func parseModelOverride(value string) (modelOverride, error) {
+	normalized, err := domainreview.NormalizeModel(value)
+	if err != nil {
+		return modelOverride{}, fmt.Errorf("%w: %w", ErrMalformedModel, err)
+	}
+	if normalized == "" {
+		return modelOverride{}, ErrMissingModel
+	}
+	identity, variant, hasVariant := strings.Cut(normalized, "#")
+	if hasVariant && (variant == "" || strings.Contains(variant, "#")) {
+		return modelOverride{}, fmt.Errorf("%w: model %q names no single variant", ErrMalformedModel, value)
+	}
+	provider, id, found := strings.Cut(identity, "/")
+	if !found || provider == "" || id == "" {
+		return modelOverride{}, fmt.Errorf("%w: model %q is not provider/name", ErrMalformedModel, value)
+	}
+	return modelOverride{Provider: provider, ID: id, Variant: variant}, nil
 }
 
 // record refuses to report the same session identity twice. Each managed

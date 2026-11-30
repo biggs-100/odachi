@@ -1,84 +1,91 @@
 # Next session
 
-Feature 0364 is closed locally on `feat/0364-grant-domain`. The final reviewed tree is
-`1633db9ae44a88d1324e291c085c1559ba7216c4`; T11 committed at `8d69c50` and the task
-document close committed at `86b8228`. Nothing in this handover authorizes push,
-pull request, merge, tag, release or install.
+Session closed on 2026-11-30 on `feat/0373-review-check-parity`. Feature 0373 is
+closed: its two steps and the test-base pin its own review asked for share one
+commit with this handoff, and that commit's tree is the one the proof, the verdict
+and the verification name. Nothing in this handover authorizes push, pull request,
+merge, tag, release or install.
 
 ## Current locations
 
-- Authorized worktree: `C:\Users\USER\odachi-worktrees\0364-grant-slices`.
-- Original checkout: `C:\Users\USER\Desktop\dev-biggz\odachi` still preserves the
-  earlier aggregate grant diff; it is not authoritative for 0364.
-- Final proof: `proof/0364-fresh-runtime-grants.txt`.
-- Final review: approved on tree `1633db9ae44a88d1324e291c085c1559ba7216c4`
-  against base `aa5c5f6c7ed366193ab162c80e7f436f4ec520ea`, with risk,
-  readability, reliability and resilience lenses.
-- Final independent verification: verified on the same tree.
-- Latest published release remains `v0.65.0`; no release or install was changed.
+- Authoritative checkout: `C:\Users\USER\Desktop\dev-biggz\odachi`.
+- Current branch: `feat/0373-review-check-parity`.
+- 0373 T1: `3914eb5`; T1 record: `50831dc`.
+- 0373 T2: `b1b772e`.
+- 0373 close: the commit that carries this file together with
+  `test(review): pin the feature base in correction tests`.
+- 0371 close record is in `stash@{0}`: "0371 final close WIP before 0373
+  review/check parity fix".
+- An older `stash@{1}` from 0364 remains; decide whether to keep or discard it.
 
-## What 0364 delivered
+## What is closed
 
-- One-shot grant domain identities and validated lifecycle transitions.
-- Durable atomic grant-record storage with permanent claim markers.
-- Exactly-once claim under concurrency and terminal-dominant reconstruction.
-- Session binding and deterministic terminal-race linearization.
-- A fresh-only OpenCode adapter with no resume, continue or fork input.
-- Managed delegation, review and verifier orchestration with distinct grants
-  and fresh sessions per attempt, unit and draw.
-- Tool-derived sealed runtime receipts, verification schema 2 and receipt-aware
-  evidence export.
-- Domain/check schema-2 reading and deterministic frozen-directory snapshots.
-- An opt-in deterministic OpenCode runtime-control harness proving one spawn per
-  grant, replay refusal without a second spawn, no resume argv, distinct actor
-  sessions and candidate-mutation refusal.
+### 0372 - durable aborted dispatch
 
-## Decisions taken
+- Closed at `4d41d86`; durable `Abort` event, deterministic attempt identity,
+  schema-2 dual read and exact journal-proven lease cleanup.
+- Review approved, independent verification verified, full-suite proof green.
+- Follow-up: `review waive` still writes the newest document rather than the one
+  selected by an older feature base.
 
-- The human selected DeepSeek V4.1 Flash for fresh workers.
-- T7 required a correction after independent verification found non-zero worker
-  exits were recorded as successful.
-- T10 required a correction after independent verification found model-supplied
-  `by` identity could enter sealed evidence.
-- T11 was re-sliced: schema 2/check and a deterministic runtime harness stay in
-  0364; production actor transport, model binding and review mutation policy
-  move to a future feature.
-- The human accepted `Slice: 12000` because T1-T11 were independently reviewed
-  and verified; the final aggregate reached 11495 authored lines.
+### 0373 - review and check parity
 
-## What is not yet delivered
+- T1 shares one risk-aware coverage contract between `review` and `check`, and
+  validates merged feature-wide coverage on the final correction unit.
+- T2 aligns the commit-msg hook and plain `check --message` on `feat/NNNN-slug`,
+  proves the task document in the staged index, and gives branch selection the
+  same precedence as `--feature` over the trailer lane.
+- The close answered T1's follow-up: the three correction tests now assert the
+  base the feature candidate was read with (`abc1234`), and reading it against the
+  empty tree turns all three red.
+- The verdict came from `opencode/gpt-6.2-sol`, not from the model that produced
+  the proof: the gate rejects a verdict signed by the same model, because that is
+  a second reading of the same weights instead of a second opinion.
 
-T12 is deferred and must start as a new feature because the 400-line gate refuses
-another step in 0364. It owns:
+## What is pending
 
-- production CLI actor transport for managed delegation, review and verification;
-- selection and durable binding of the observed model;
-- candidate-mutation refusal for managed review;
-- live OpenCode/model E2E, separate from the deterministic control harness;
-- cross-checking sealed receipts against the durable grant journal before stamping.
+### 0371 close
 
-The current harness uses a deterministic control executable, not the installed
-OpenCode binary or a live model. No user-facing managed CLI path is wired yet.
+1. Switch to `feat/0371-deliver-managed-leased` and restore `stash@{0}`.
+2. Run the full-feature review against base `5e4594b`; the 0373 coverage fix now
+   makes review and check demand the same rows. Plan the independent judge before
+   the proof: whoever runs `odachi check --run` cannot also sign the verdict.
+3. Run independent verification, `odachi check --run "go test ./..." --timeout
+   1800`, then commit the close - all artifacts for the exact closing tree, in
+   one tree, because a verification is bound to the tree it read.
 
-## Next actions
+## Next feature
 
-1. Decide whether to deliver 0364 first: push the branch and open the planned
-   task-sized PR chain. This requires explicit human authorization.
-2. Start the T12 follow-up feature for production runtime transport and policy.
-3. Then resume 0363 T6: scope waivers and validate verdicts before paperwork
-   exemption. 0363 T1-T5 are already merged; T6-T28 remain open.
+Open 0374 for the review transport bottleneck. `odachi review` still has a fixed
+600-second deadline, carries the whole prompt, and DeepSeek can read the frozen
+candidate without returning JSON before the deadline. The working fallback used
+this session was:
+
+- build the branch binary in the temp folder;
+- export the exact tree with `git archive` from the staged tree;
+- run the `odachi-reviewer` subagent on the frozen snapshot;
+- attach its JSON with `odachi review --attach`.
+
+0374 should decide between a configurable/per-lens deadline, a typed
+`inconclusive` transport outcome, and the optional gentle-ai host relay. Do not
+raise the limit silently.
+
+It should also name the cost this close discovered: when review mode is on, every
+closing tree owes a verdict from a model other than the proof's, and a
+verification bound to that same tree. A close that writes its record after the
+verdict spends both twice. 0374 should decide whether the record lane can be
+exempt from a second verification, or whether the close must always be written
+before the judge is paid.
 
 ## Verification and limits
 
-- `odachi check --run "go test ./..." --timeout 1800` is green on the reviewed
-  closing tree.
-- The opt-in harness passes with `ODACHI_OPENCODE_RUNTIME_TEST=1` and skips in the
-  ordinary suite.
-- Non-blocking review warnings remain: duplicate review units, validation order
-  before freeze, some refusal-branch coverage, stale staging recovery, and the
-  managed-result comment. They are recorded in the final verdict, not hidden.
-- No live model call, push, PR, merge, tag, release or install was performed.
+- 0373 full-suite proof, independent verification and verdict name one tree: the
+  commit that carries this file.
+- The previous verdict of tree `4a2f3056` and the one of tree `eb6d2fea` are no
+  longer the close's evidence: a verdict describes the bytes it judged.
+- 0371 has no final review or proof on this branch; its work is stashed, not lost.
+- No push, pull request, merge, tag, release or install was performed.
 
 The tool counts this line for the tree it describes, copied from `odachi summary`:
 
-total: 362 features · 908 steps done of 931 · 0 open questions
+total: 371 features · 930 steps done of 961 · 0 open questions

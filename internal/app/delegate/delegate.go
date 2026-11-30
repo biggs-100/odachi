@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/biggs-100/odachi/internal/domain/oneline"
+	"github.com/biggs-100/odachi/internal/domain/run"
 	"github.com/biggs-100/odachi/internal/domain/taskdoc"
 )
 
@@ -36,6 +37,14 @@ type Options struct {
 	Surfaces []string
 	// Commands are the verification commands the worker must run.
 	Commands []string
+	// Reason is the named trigger from the domain's closed vocabulary.
+	// PrepareMission requires it; the legacy Run path leaves the route to its
+	// caller and ignores it.
+	Reason run.Reason
+	// Trigger is the one-line evidence that launched this delegation.
+	Trigger string
+	// ReturnBound is the approximate return the actor may carry, in tokens.
+	ReturnBound int
 	// Resolver answers where a skill name lives. It is the same order every
 	// client reads: the project's copy first, then the machine's.
 	Resolver Resolver
@@ -77,16 +86,27 @@ func Run(opts Options, files Files) Result {
 	return result
 }
 
-// prepare validates the delegation once and returns both the prompt and the
-// canonical facts a managed grant is bound to. A refusal returns no prepared
-// delegation.
-func prepare(opts Options, files Files) (prepared, Result) {
+// delegation is the task context both entry points read: the parsed document,
+// the delegated step and the canonical facts a managed grant binds. One loader
+// keeps the legacy prompt and the strict mission from parsing the document
+// differently.
+type delegation struct {
+	step           taskdoc.Step
+	taskPath       string
+	taskDigest     [sha256.Size]byte
+	requirement    taskdoc.Requirement
+	hasRequirement bool
+}
+
+// load reads the task doc the parent names and finds the delegated step. A
+// refusal names the file, the missing step or the route that is not delegated.
+func load(opts Options, files Files) (delegation, Result) {
 	if strings.TrimSpace(opts.TaskDoc) == "" {
-		return prepared{}, blocked(`missing the task doc: write odachi delegate odd/tasks/<file>.md --step T1`)
+		return delegation{}, blocked(`missing the task doc: write odachi delegate odd/tasks/<file>.md --step T1`)
 	}
 	stepID := strings.ToUpper(strings.TrimSpace(opts.Step))
 	if stepID == "" {
-		return prepared{}, blocked(`missing the step: write odachi delegate odd/tasks/<file>.md --step T1`)
+		return delegation{}, blocked(`missing the step: write odachi delegate odd/tasks/<file>.md --step T1`)
 	}
 
 	path := opts.TaskDoc
@@ -100,32 +120,50 @@ func prepare(opts Options, files Files) (prepared, Result) {
 
 	data, err := files.Read(abs)
 	if err != nil {
-		return prepared{}, blocked("could not read " + opts.TaskDoc + ": " + oneLine(err.Error()))
+		return delegation{}, blocked("could not read " + opts.TaskDoc + ": " + oneLine(err.Error()))
 	}
 	doc := taskdoc.Parse(string(data))
 
 	step, ok := stepByID(doc, stepID)
 	if !ok {
-		return prepared{}, blocked(fmt.Sprintf("the task doc has no step %s; its steps are %s", stepID, stepIDs(doc)))
+		return delegation{}, blocked(fmt.Sprintf("the task doc has no step %s; its steps are %s", stepID, stepIDs(doc)))
 	}
 	if step.Route != taskdoc.RouteDelegated {
-		return prepared{}, blocked(fmt.Sprintf("step %s runs %s, not delegated: a step the parent runs needs no prompt", stepID, routeOf(step)))
+		return delegation{}, blocked(fmt.Sprintf("step %s runs %s, not delegated: a step the parent runs needs no prompt", stepID, routeOf(step)))
 	}
 
-	skills, problem := resolve(opts.Resolver, step.Skills)
+	requirement, hasRequirement := requirementOf(doc, step.Requirement)
+	return delegation{
+		step:           step,
+		taskPath:       abs,
+		taskDigest:     sha256.Sum256(data),
+		requirement:    requirement,
+		hasRequirement: hasRequirement,
+	}, Result{Code: CodeOK, Task: opts.TaskDoc}
+}
+
+// prepare validates the delegation once and returns both the prompt and the
+// canonical facts a managed grant is bound to. A refusal returns no prepared
+// delegation.
+func prepare(opts Options, files Files) (prepared, Result) {
+	loaded, result := load(opts, files)
+	if result.Code != CodeOK {
+		return prepared{}, result
+	}
+
+	skills, problem := resolve(opts.Resolver, loaded.step.Skills)
 	if problem != "" {
 		return prepared{}, blocked(problem)
 	}
 
-	requirement, hasRequirement := requirementOf(doc, step.Requirement)
-
-	prompt := compose(abs, step, requirement, hasRequirement, opts.Surfaces, opts.Commands, skills)
+	prompt := compose(loaded.taskPath, loaded.step, loaded.requirement, loaded.hasRequirement, opts.Surfaces, opts.Commands, skills, nil)
+	result.Prompt = prompt
 	return prepared{
 		prompt:     prompt,
-		step:       step,
-		taskPath:   abs,
-		taskDigest: sha256.Sum256(data),
-	}, Result{Code: CodeOK, Prompt: prompt, Task: opts.TaskDoc}
+		step:       loaded.step,
+		taskPath:   loaded.taskPath,
+		taskDigest: loaded.taskDigest,
+	}, result
 }
 
 // skill is one resolved path, in the order the step declared it.
@@ -153,13 +191,21 @@ func resolve(resolver Resolver, names []string) ([]skill, string) {
 
 // compose writes the prompt the worker reads. The skills section is always
 // present: when the step owes none it says so, because an absent section is what
-// the worker refuses.
-func compose(taskDoc string, step taskdoc.Step, requirement taskdoc.Requirement, hasRequirement bool, surfaces, commands []string, skills []skill) string {
+// the worker refuses. A nil route writes the legacy prompt; a delegated route
+// adds the exact contract the run records, so the actor reads the same role,
+// reason, trigger and return bound the coordinator will enforce.
+func compose(taskDoc string, step taskdoc.Step, requirement taskdoc.Requirement, hasRequirement bool, surfaces, commands []string, skills []skill, route *run.Route) string {
 	var b strings.Builder
 
 	fmt.Fprintf(&b, "# %s · %s\n\n", step.ID, step.Text)
 	fmt.Fprintf(&b, "Task doc: %s\n", taskDoc)
 	fmt.Fprintf(&b, "Step: %s · %s\n", step.ID, step.Text)
+	if route != nil && route.Mission != nil {
+		fmt.Fprintf(&b, "Role: %s\n", route.Mission.Role)
+		fmt.Fprintf(&b, "Reason: %s\n", route.Reason)
+		fmt.Fprintf(&b, "Trigger: %s\n", route.Trigger)
+		fmt.Fprintf(&b, "Return bound: %d\n", route.Mission.ReturnBound)
+	}
 
 	if hasRequirement {
 		fmt.Fprintf(&b, "\nRequirement %s (verbatim):\n> %s\n", requirement.ID, requirement.Text)

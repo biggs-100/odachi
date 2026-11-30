@@ -618,6 +618,10 @@ func (gitRepo) Ancestor(root, older, newer string) (bool, error) {
 	return gitx.Ancestor(root, older, newer)
 }
 
+// Branch names the branch HEAD is on, or "" for a detached HEAD: the message lane
+// reads the feature from it so the hook and a plain check agree (0373).
+func (gitRepo) Branch(root string) (string, error) { return gitx.Branch(root) }
+
 // OnDefaultBranch answers whether HEAD sits on the branch this clone follows for
 // a base, and names it: a detached HEAD has no name, so the answer comes from the
 // commits, and a clone with no local default branch answers no.

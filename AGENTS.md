@@ -22,8 +22,10 @@ Five hard rules. They are not advice: `odachi check` enforces them.
    Review approval never authorizes push, pull request, merge, tag or release.
 5. Small pieces, one commit each. One task-doc step, one commit.
 
-A step another agent runs is handed with `odachi delegate <taskdoc> --step T1`:
-it composes the prompt with the surfaces, the commands and the skills the plan recorded.
+A step another agent runs is handed with `odachi delegate <taskdoc> --step T1 --reason <reason>
+--trigger "<evidence>" --return-bound <tokens> --surface <path> --command "<command>"`:
+the surfaces and the commands come from the invocation (at least one of each), and the
+skills are the ones the plan recorded. A hand-off missing any of them is refused.
 
 The method has a name: Proof-Driven Development (ADR 0031). The proof is the
 atom: a green run of this tree, in `proof/`, named by the tree that produced it.

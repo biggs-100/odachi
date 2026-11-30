@@ -9,6 +9,7 @@ import (
 	"github.com/biggs-100/odachi/internal/app/check"
 	"github.com/biggs-100/odachi/internal/domain/gate"
 	"github.com/biggs-100/odachi/internal/domain/proof"
+	"github.com/biggs-100/odachi/internal/domain/taskdoc"
 	"github.com/biggs-100/odachi/internal/domain/undone"
 )
 
@@ -160,6 +161,69 @@ func TestANamedFeatureIsNotReplacedByATrailer(t *testing.T) {
 	}
 	if !strings.Contains(strings.Join(got.Lines, "\n"), "proof/0007-turnos.txt") {
 		t.Fatalf("the run does not name the document it was told to judge:\n%s", strings.Join(got.Lines, "\n"))
+	}
+}
+
+// TestAnExplicitBaseSelectsTheDocumentReviewSelects: review and check have to
+// judge one tree against one vision. A run that names the older feature's base
+// asks that document, whole or abbreviated; an explicit --feature still wins,
+// and a base no document records keeps the newest document.
+func TestAnExplicitBaseSelectsTheDocumentReviewSelects(t *testing.T) {
+	const (
+		olderBase = "4c731875f8d24af429d3d0fc7991d42b234a995d"
+		newerBase = "9b1e6c2a7f4d8e0b3c5a7d9e1f2b4c6d8e0f1a3b"
+		question  = "¿se puede cancelar?"
+	)
+	seed := readyFiles()
+	seed["odd/tasks/0007-turnos.md"] = taskdoc.TaskDoc{
+		Title:        "turnos",
+		Base:         olderBase,
+		Requirements: []taskdoc.Requirement{{ID: "R1", Text: "reservar turnos"}},
+		DoneWhen:     []string{"reservo un turno"},
+		Steps:        []taskdoc.Step{{ID: "T1", Text: "reservar un turno", Requirement: "R1"}},
+		History:      []string{`L1 · PREGUNTA P1 · "` + question + `"`},
+	}.Render()
+	seed["odd/tasks/0008-otro.md"] = taskdoc.TaskDoc{
+		Title:        "otro",
+		Base:         newerBase,
+		Requirements: []taskdoc.Requirement{{ID: "R1", Text: "otra cosa"}},
+		DoneWhen:     []string{"otra cosa pasa"},
+		Steps:        []taskdoc.Step{{ID: "T1", Text: "otra cosa", Requirement: "R1"}},
+		History:      []string{`L1 · "otra cosa"`},
+	}.Render()
+
+	cases := []struct {
+		name         string
+		opts         check.Options
+		wantQuestion bool
+	}{
+		{name: "the exact older base asks its document", opts: check.Options{Base: olderBase}, wantQuestion: true},
+		{name: "an abbreviated older base asks its document", opts: check.Options{Base: olderBase[:7]}, wantQuestion: true},
+		{name: "an explicit feature still wins", opts: check.Options{Base: olderBase, Feature: 8}},
+		{name: "an unknown base keeps the newest", opts: check.Options{Base: "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef"}},
+		{name: "the default base keeps the newest", opts: check.Options{Base: "HEAD"}},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := run(t, newFakeFiles(seed), &fakeGit{tree: currentTree}, tc.opts)
+			said := strings.Join(got.Lines, "\n")
+			if tc.wantQuestion {
+				if got.Code != int(gate.NeedsDecision) || got.Reason != gate.ReasonOpenQuestion {
+					t.Fatalf("code = %d (%s), want the older document and its question: %s", got.Code, got.Reason, said)
+				}
+				if !strings.Contains(said, question) {
+					t.Errorf("the run does not carry the older document's question:\n%s", said)
+				}
+				return
+			}
+			if got.Code != int(gate.Ready) {
+				t.Fatalf("code = %d (%s): %s\n%s", got.Code, got.Reason, got.Message, said)
+			}
+			if strings.Contains(said, question) {
+				t.Errorf("the run carried the older document's question:\n%s", said)
+			}
+		})
 	}
 }
 
@@ -365,5 +429,169 @@ func TestATrailerWithNoMergeBaseIsRefused(t *testing.T) {
 	}
 	if !strings.Contains(got.Message, "origin/main") {
 		t.Fatalf("the refusal does not name the base it could not resolve: %q", got.Message)
+	}
+}
+
+// hookFeaturePair is the pair the hook parity tests seed: 0007 carries an open
+// question, 0008 is the newest and asks none. The two lanes judge one staged
+// candidate, so they have to read the same one of these two documents.
+const (
+	hookOlderBase = "4c731875f8d24af429d3d0fc7991d42b234a995d"
+	hookNewerBase = "9b1e6c2a7f4d8e0b3c5a7d9e1f2b4c6d8e0f1a3b"
+	hookQuestion  = "¿se puede cancelar?"
+)
+
+func hookFeaturePair() map[string]string {
+	seed := readyFiles()
+	seed["odd/tasks/0007-turnos.md"] = taskdoc.TaskDoc{
+		Title:        "turnos",
+		Base:         hookOlderBase,
+		Requirements: []taskdoc.Requirement{{ID: "R1", Text: "reservar turnos"}},
+		DoneWhen:     []string{"reservo un turno"},
+		Steps:        []taskdoc.Step{{ID: "T1", Text: "reservar un turno", Requirement: "R1"}},
+		History:      []string{`L1 · PREGUNTA P1 · "` + hookQuestion + `"`},
+	}.Render()
+	seed["odd/tasks/0008-otro.md"] = taskdoc.TaskDoc{
+		Title:        "otro",
+		Base:         hookNewerBase,
+		Requirements: []taskdoc.Requirement{{ID: "R1", Text: "otra cosa"}},
+		DoneWhen:     []string{"otra cosa pasa"},
+		Steps:        []taskdoc.Step{{ID: "T1", Text: "otra cosa", Requirement: "R1"}},
+		History:      []string{`L1 · "otra cosa"`},
+	}.Render()
+	return seed
+}
+
+// TestAMessageWithTheFeatureSelectsTheOlderDocument: the commit-msg hook names
+// the branch's feature as --feature, so the message lane judges the document
+// interactive check selects instead of unconditionally the newest. A message
+// that names no feature keeps the newest document.
+func TestAMessageWithTheFeatureSelectsTheOlderDocument(t *testing.T) {
+	cases := []struct {
+		name         string
+		feature      int
+		wantQuestion bool
+	}{
+		{name: "the branch feature asks the older document", feature: 7, wantQuestion: true},
+		{name: "no feature keeps the newest document"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			files := withMessage(hookFeaturePair(), "a plain commit, no trailer\n")
+
+			got := run(t, files, messageGit(), check.Options{Feature: tc.feature, Message: commitMessage})
+
+			said := strings.Join(got.Lines, "\n")
+			if tc.wantQuestion {
+				if got.Code != int(gate.NeedsDecision) || got.Reason != gate.ReasonOpenQuestion {
+					t.Fatalf("code = %d (%s), want the older document and its question: %s", got.Code, got.Reason, said)
+				}
+				if !strings.Contains(said, hookQuestion) {
+					t.Errorf("the message lane does not carry the older document's question:\n%s", said)
+				}
+				return
+			}
+			if got.Code != int(gate.Ready) {
+				t.Fatalf("code = %d (%s): %s\n%s", got.Code, got.Reason, got.Message, said)
+			}
+			if strings.Contains(said, hookQuestion) {
+				t.Errorf("the message lane carried the older document's question:\n%s", said)
+			}
+		})
+	}
+}
+
+// TestAMessageLaneReadsTheFeatureItsBranchNames: the hook passes --feature from
+// the branch, so a plain `check --message` has to reach the same document from
+// the same branch. Without that read the hook judged 0007 and the interactive
+// run judged 0008 for one staged candidate -one commit, two questions.
+func TestAMessageLaneReadsTheFeatureItsBranchNames(t *testing.T) {
+	cases := []struct {
+		name         string
+		branch       string
+		branchErr    error
+		wantQuestion bool
+	}{
+		{name: "a feat branch whose document exists selects it", branch: "feat/0007-turnos", wantQuestion: true},
+		{name: "the default branch keeps the newest document", branch: "main"},
+		{name: "a release branch keeps the newest document", branch: "release/2026-11"},
+		{name: "a feat branch with no document keeps the newest", branch: "feat/0009-otra"},
+		{name: "a number that is not four digits names no feature", branch: "feat/007-turnos"},
+		{name: "a branch with no slug names no feature", branch: "feat/0007"},
+		{name: "a detached HEAD keeps the newest document"},
+		{name: "a branch git cannot name keeps the newest", branchErr: errors.New("git could not read the branch")},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			files := withMessage(hookFeaturePair(), "a plain commit, no trailer\n")
+			git := messageGit()
+			git.branch, git.branchErr = tc.branch, tc.branchErr
+
+			got := run(t, files, git, check.Options{Message: commitMessage})
+
+			said := strings.Join(got.Lines, "\n")
+			if tc.wantQuestion {
+				if got.Code != int(gate.NeedsDecision) || got.Reason != gate.ReasonOpenQuestion {
+					t.Fatalf("code = %d (%s), want the branch's document and its question: %s", got.Code, got.Reason, said)
+				}
+				if !strings.Contains(said, hookQuestion) {
+					t.Errorf("the message lane does not carry the branch document's question:\n%s", said)
+				}
+				return
+			}
+			if got.Code != int(gate.Ready) {
+				t.Fatalf("code = %d (%s): %s\n%s", got.Code, got.Reason, got.Message, said)
+			}
+			if strings.Contains(said, hookQuestion) {
+				t.Errorf("the message lane carried a question the branch does not name:\n%s", said)
+			}
+		})
+	}
+}
+
+// TestABranchFeatureIsNotReplacedByATrailer: a feat/NNNN branch names the same
+// feature the hook passes as --feature, so the plain message lane has to keep
+// that document too. A closed document no longer lets a trailer take its place
+// when the branch already proved it: otherwise one staged candidate is judged
+// against two different features, and the trailer owes a proof nobody asked for.
+func TestABranchFeatureIsNotReplacedByATrailer(t *testing.T) {
+	// A closed document that still carries an open question: ready in every
+	// other way, so only the document the lane selects decides the verdict.
+	closedWithQuestion := taskdoc.TaskDoc{
+		Title:        "turnos",
+		Requirements: []taskdoc.Requirement{{ID: "R1", Text: "reservar turnos"}},
+		DoneWhen:     []string{"reservo un turno"},
+		Steps:        []taskdoc.Step{{ID: "T1", Text: "reservar un turno", Requirement: "R1", Done: true, Commit: "abc1234"}},
+		History:      []string{`L1 · "reservar turnos"`, `L2 · PREGUNTA P1 · "` + hookQuestion + `"`},
+	}.Render()
+
+	cases := []struct {
+		name string
+		opts check.Options
+	}{
+		{name: "the plain message lane keeps the branch document", opts: check.Options{ChangeBase: "origin/main", Message: commitMessage}},
+		{name: "the hook lane keeps the branch document", opts: check.Options{ChangeBase: "origin/main", Message: commitMessage, Feature: 7}},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			seed := closedFiles()
+			seed["odd/tasks/0007-turnos.md"] = closedWithQuestion
+			files := withMessage(seed, "close the feature\n\nOdachi-Change: "+changeLine+"\n")
+			git := messageGit()
+			git.branch = "feat/0007-turnos"
+
+			got := run(t, files, git, tc.opts)
+
+			said := strings.Join(got.Lines, "\n")
+			if got.Code != int(gate.NeedsDecision) || got.Reason != gate.ReasonOpenQuestion {
+				t.Fatalf("code = %d (%s), want the branch document and its question: %s", got.Code, got.Reason, said)
+			}
+			if !strings.Contains(said, hookQuestion) {
+				t.Errorf("the trailer replaced the branch document:\n%s", said)
+			}
+		})
 	}
 }

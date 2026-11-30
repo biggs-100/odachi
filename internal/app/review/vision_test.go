@@ -273,6 +273,257 @@ R1 · "a change that fits one line is written as one line"
 	}
 }
 
+// unknownBase is a commit no document records: the run names it, so no document
+// can be the one the gate would take for that feature base.
+const unknownBase = "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef"
+
+// twoFeatureBrief is one brief keeping a block per feature: 0166 started at
+// otherBase and 0167 at lightBase, so the block a review carries says which
+// document the run chose.
+const twoFeatureBrief = `# turnos
+
+## 0166 · a-line-that-can-close
+
+## What must exist
+- the previous feature's line
+
+## 0167 · the-newer-feature
+
+## What must exist
+- the newer feature's line
+`
+
+// TestAnExplicitBaseSelectsItsOwnFeatureDocument: two features exist, and the run
+// names the older one's base. The newest document belongs to the newer feature, so
+// reviewing the older candidate against it judges those bytes against a requirement
+// nobody wrote for them. The document whose Base is the one named supplies the
+// brief block instead.
+func TestAnExplicitBaseSelectsItsOwnFeatureDocument(t *testing.T) {
+	p := newProject()
+	p.files.files[fullPath("brief.md")] = []byte(twoFeatureBrief)
+	p.files.files[fullPath("odd/tasks/0166-a-line-that-can-close.md")] = []byte(`# a-line-that-can-close
+Base: ` + otherBase + `
+
+## Requirements (verbatim, from the user)
+R1 · "the previous feature's line"
+
+## Steps
+- [ ] T1 · the lane   R1
+`)
+	p.files.files[fullPath("odd/tasks/0167-the-newer-feature.md")] = []byte(`# the-newer-feature
+Base: ` + lightBase + `
+
+## Requirements (verbatim, from the user)
+R1 · "the newer feature's line"
+
+## Steps
+- [ ] T1 · the newer lane   R1
+`)
+
+	result := p.run(review.Options{Base: otherBase})
+
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+	if !strings.Contains(result.Prompt, "the previous feature's line") {
+		t.Errorf("the prompt does not carry the older feature's block:\n%s", result.Prompt)
+	}
+	if strings.Contains(result.Prompt, "the newer feature's line") {
+		t.Errorf("the prompt carries the newer feature's block:\n%s", result.Prompt)
+	}
+}
+
+// TestAnExplicitBaseNoDocumentRecordsFallsBackToTheNewest: a base that matches no
+// document is not evidence that the newest one is wrong; it is a run whose feature
+// wrote no document at that commit, and the newest document is the question the
+// gate asks.
+func TestAnExplicitBaseNoDocumentRecordsFallsBackToTheNewest(t *testing.T) {
+	p := newProject()
+	p.files.files[fullPath("brief.md")] = []byte(twoFeatureBrief)
+	p.files.files[fullPath("odd/tasks/0166-a-line-that-can-close.md")] = []byte(`# a-line-that-can-close
+Base: ` + otherBase + `
+
+## Requirements (verbatim, from the user)
+R1 · "the previous feature's line"
+
+## Steps
+- [ ] T1 · the lane   R1
+`)
+	p.files.files[fullPath("odd/tasks/0167-the-newer-feature.md")] = []byte(`# the-newer-feature
+Base: ` + lightBase + `
+
+## Requirements (verbatim, from the user)
+R1 · "the newer feature's line"
+
+## Steps
+- [ ] T1 · the newer lane   R1
+`)
+
+	result := p.run(review.Options{Base: unknownBase})
+
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+	if !strings.Contains(result.Prompt, "the newer feature's line") {
+		t.Errorf("the prompt does not carry the newest feature's block:\n%s", result.Prompt)
+	}
+	if strings.Contains(result.Prompt, "the previous feature's line") {
+		t.Errorf("an unknown base selected an older feature's block:\n%s", result.Prompt)
+	}
+}
+
+// TestTheDefaultBaseStillAsksTheNewestDocument: the default base is HEAD and not a
+// feature's start, so it must keep the newest-document rule. Two documents exist
+// and neither records HEAD; the newer one is still the vision.
+func TestTheDefaultBaseStillAsksTheNewestDocument(t *testing.T) {
+	p := newProject()
+	p.files.files[fullPath("brief.md")] = []byte(twoFeatureBrief)
+	p.files.files[fullPath("odd/tasks/0166-a-line-that-can-close.md")] = []byte(`# a-line-that-can-close
+Base: ` + otherBase + `
+
+## Requirements (verbatim, from the user)
+R1 · "the previous feature's line"
+
+## Steps
+- [ ] T1 · the lane   R1
+`)
+	p.files.files[fullPath("odd/tasks/0167-the-newer-feature.md")] = []byte(`# the-newer-feature
+Base: ` + lightBase + `
+
+## Requirements (verbatim, from the user)
+R1 · "the newer feature's line"
+
+## Steps
+- [ ] T1 · the newer lane   R1
+`)
+
+	result := p.run(review.Options{Base: review.DefaultBase})
+
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+	if !strings.Contains(result.Prompt, "the newer feature's line") {
+		t.Errorf("the default base stopped asking the newest document:\n%s", result.Prompt)
+	}
+	if strings.Contains(result.Prompt, "the previous feature's line") {
+		t.Errorf("the default base selected an older feature's block:\n%s", result.Prompt)
+	}
+}
+
+// TestAnAbbreviatedDocumentBaseStillMatchesTheFullHash: `odachi start` records the
+// short hash git printed, and a human may name the full one. A unique abbreviation
+// is the same commit, not a guess; no other document may share it.
+func TestAnAbbreviatedDocumentBaseStillMatchesTheFullHash(t *testing.T) {
+	p := newProject()
+	p.files.files[fullPath("brief.md")] = []byte(twoFeatureBrief)
+	p.files.files[fullPath("odd/tasks/0166-a-line-that-can-close.md")] = []byte(`# a-line-that-can-close
+Base: ` + otherBase[:7] + `
+
+## Requirements (verbatim, from the user)
+R1 · "the previous feature's line"
+
+## Steps
+- [ ] T1 · the lane   R1
+`)
+	p.files.files[fullPath("odd/tasks/0167-the-newer-feature.md")] = []byte(`# the-newer-feature
+Base: ` + lightBase + `
+
+## Requirements (verbatim, from the user)
+R1 · "the newer feature's line"
+
+## Steps
+- [ ] T1 · the newer lane   R1
+`)
+
+	result := p.run(review.Options{Base: otherBase})
+
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+	if !strings.Contains(result.Prompt, "the previous feature's line") {
+		t.Errorf("the abbreviated base did not select its document:\n%s", result.Prompt)
+	}
+	if strings.Contains(result.Prompt, "the newer feature's line") {
+		t.Errorf("the prompt carries the newer feature's block:\n%s", result.Prompt)
+	}
+}
+
+// TestAnAmbiguousBasePrefixFallsBackToTheNewest: two documents record commits
+// that share the prefix the run names, so the prefix points at both. A guess
+// between them would judge the candidate against a feature nobody chose, and the
+// newest document is the answer the gate already had.
+func TestAnAmbiguousBasePrefixFallsBackToTheNewest(t *testing.T) {
+	p := newProject()
+	p.files.files[fullPath("brief.md")] = []byte(twoFeatureBrief)
+	p.files.files[fullPath("odd/tasks/0166-a-line-that-can-close.md")] = []byte(`# a-line-that-can-close
+Base: abc1234aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+
+## Requirements (verbatim, from the user)
+R1 · "the previous feature's line"
+
+## Steps
+- [ ] T1 · the lane   R1
+`)
+	p.files.files[fullPath("odd/tasks/0167-the-newer-feature.md")] = []byte(`# the-newer-feature
+Base: abc1234bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+
+## Requirements (verbatim, from the user)
+R1 · "the newer feature's line"
+
+## Steps
+- [ ] T1 · the newer lane   R1
+`)
+
+	result := p.run(review.Options{Base: "abc1234"})
+
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+	if !strings.Contains(result.Prompt, "the newer feature's line") {
+		t.Errorf("an ambiguous prefix did not fall back to the newest document:\n%s", result.Prompt)
+	}
+	if strings.Contains(result.Prompt, "the previous feature's line") {
+		t.Errorf("an ambiguous prefix selected a feature by guess:\n%s", result.Prompt)
+	}
+}
+
+// TestAShortBasePrefixFallsBackToTheNewest: six characters are not the
+// abbreviation git prints, so the run keeps the newest document.
+func TestAShortBasePrefixFallsBackToTheNewest(t *testing.T) {
+	p := newProject()
+	p.files.files[fullPath("brief.md")] = []byte(twoFeatureBrief)
+	p.files.files[fullPath("odd/tasks/0166-a-line-that-can-close.md")] = []byte(`# a-line-that-can-close
+Base: ` + otherBase + `
+
+## Requirements (verbatim, from the user)
+R1 · "the previous feature's line"
+
+## Steps
+- [ ] T1 · the lane   R1
+`)
+	p.files.files[fullPath("odd/tasks/0167-the-newer-feature.md")] = []byte(`# the-newer-feature
+Base: ` + lightBase + `
+
+## Requirements (verbatim, from the user)
+R1 · "the newer feature's line"
+
+## Steps
+- [ ] T1 · the newer lane   R1
+`)
+
+	result := p.run(review.Options{Base: otherBase[:6]})
+
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+	if !strings.Contains(result.Prompt, "the newer feature's line") {
+		t.Errorf("a short prefix did not fall back to the newest document:\n%s", result.Prompt)
+	}
+	if strings.Contains(result.Prompt, "the previous feature's line") {
+		t.Errorf("a short prefix selected an older feature's block:\n%s", result.Prompt)
+	}
+}
+
 // TestACorrectionAsksTheDocumentItsPredecessorJudged: a correction belongs to the
 // feature its verdict judged, and the newest document may be a later feature. The
 // vision comes from the predecessor's base, not from the newest document the gate
@@ -347,6 +598,194 @@ R1 · "a change that fits one line is written as one line"
 	}
 	if strings.Contains(result.Prompt, "a change that fits one line is written as one line") {
 		t.Errorf("the prompt carries the task document instead of the brief:\n%s", result.Prompt)
+	}
+}
+
+// TestAMultiBlockBriefCarriesOnlyTheCurrentFeatureBlock: a brief that accumulated
+// one block per feature grows without bound, and handing the reviewer every
+// feature's words is the cost this cut removes. The prompt carries the block of
+// the feature being reviewed, and nothing older.
+func TestAMultiBlockBriefCarriesOnlyTheCurrentFeatureBlock(t *testing.T) {
+	p := newProject()
+	p.files.files[fullPath("brief.md")] = []byte(`# turnos
+
+## 0166 · a-line-that-can-close
+
+## What must exist
+- the previous feature's line
+
+## Done when
+- the previous feature closes
+
+## 0167 · three-tests-pin
+
+## What must exist
+- reservar turnos for the pinned lane
+
+## Done when
+- the pinned lane is reviewed
+`)
+	p.files.files[fullPath("odd/tasks/0166-a-line-that-can-close.md")] = []byte(`# a-line-that-can-close
+Base: ` + lightBase + `
+
+## Requirements (verbatim, from the user)
+R1 · "the previous feature's line"
+
+## Steps
+- [x] T1 · the lane   R1
+`)
+	p.files.files[fullPath("odd/tasks/0167-three-tests-pin.md")] = []byte(`# three-tests-pin
+Base: ` + lightBase + `
+
+## Requirements (verbatim, from the user)
+R1 · "three tests pin the light lane's refusals"
+
+## Steps
+- [ ] T1 · three tests pin the light lane's refusals   R1
+`)
+
+	result := p.run(review.Options{Base: lightBase})
+
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+	if !strings.Contains(result.Prompt, "reservar turnos for the pinned lane") {
+		t.Errorf("the prompt does not carry the current feature's block:\n%s", result.Prompt)
+	}
+	if strings.Contains(result.Prompt, "the previous feature's line") {
+		t.Errorf("the prompt carries a previous feature's block:\n%s", result.Prompt)
+	}
+	if strings.Contains(result.Prompt, "the previous feature closes") {
+		t.Errorf("the prompt carries a previous feature's Done-when block:\n%s", result.Prompt)
+	}
+}
+
+// TestACorrectionCarriesThePredecessorFeatureBriefBlock: a correction belongs to
+// the feature its verdict judged, and the brief block comes from that feature's
+// base, not from the newest open one.
+func TestACorrectionCarriesThePredecessorFeatureBriefBlock(t *testing.T) {
+	p := newProject()
+	p.files.files[storePath(correctedTree)] = []byte(verdictFor(t, correctedTree, otherBase, []string{"risk"}))
+	p.files.files[fullPath("brief.md")] = []byte(`# turnos
+
+## 0166 · a-line-that-can-close
+
+## What must exist
+- the predecessor's line
+
+## 0167 · the-newer-feature
+
+## What must exist
+- the newer feature's line
+`)
+	p.files.files[fullPath("odd/tasks/0166-a-line-that-can-close.md")] = []byte(`# a-line-that-can-close
+Base: ` + otherBase + `
+
+## Requirements (verbatim, from the user)
+R1 · "the predecessor's line"
+
+## Steps
+- [ ] T1 · the lane   R1
+`)
+	p.files.files[fullPath("odd/tasks/0167-the-newer-feature.md")] = []byte(`# the-newer-feature
+Base: ` + lightBase + `
+
+## Requirements (verbatim, from the user)
+R1 · "the newer feature's line"
+
+## Steps
+- [ ] T1 · the newer lane   R1
+`)
+
+	result := p.run(review.Options{Since: correctedTree})
+
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+	if !strings.Contains(result.Prompt, "the predecessor's line") {
+		t.Errorf("the prompt does not carry the predecessor's block:\n%s", result.Prompt)
+	}
+	if strings.Contains(result.Prompt, "the newer feature's line") {
+		t.Errorf("the prompt carries a newer feature's block:\n%s", result.Prompt)
+	}
+}
+
+// TestACorrectionSelectsItsDocumentByAbbreviation: the predecessor named the
+// full hash while its document recorded the short one git printed. The
+// correction asks the same document by the same prefix rule the explicit base
+// uses, instead of comparing the two spellings byte for byte.
+func TestACorrectionSelectsItsDocumentByAbbreviation(t *testing.T) {
+	p := newProject()
+	p.files.files[storePath(correctedTree)] = []byte(verdictFor(t, correctedTree, otherBase, []string{"risk"}))
+	p.files.files[fullPath("brief.md")] = []byte(`# turnos
+
+## 0166 · a-line-that-can-close
+
+## What must exist
+- the predecessor's line
+
+## 0167 · the-newer-feature
+
+## What must exist
+- the newer feature's line
+`)
+	p.files.files[fullPath("odd/tasks/0166-a-line-that-can-close.md")] = []byte(`# a-line-that-can-close
+Base: ` + otherBase[:7] + `
+
+## Requirements (verbatim, from the user)
+R1 · "the predecessor's line"
+
+## Steps
+- [ ] T1 · the lane   R1
+`)
+	p.files.files[fullPath("odd/tasks/0167-the-newer-feature.md")] = []byte(`# the-newer-feature
+Base: ` + lightBase + `
+
+## Requirements (verbatim, from the user)
+R1 · "the newer feature's line"
+
+## Steps
+- [ ] T1 · the newer lane   R1
+`)
+
+	result := p.run(review.Options{Since: correctedTree})
+
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+	if !strings.Contains(result.Prompt, "the predecessor's line") {
+		t.Errorf("the abbreviated correction base did not select its document:\n%s", result.Prompt)
+	}
+	if strings.Contains(result.Prompt, "the newer feature's line") {
+		t.Errorf("the correction fell back to the whole brief:\n%s", result.Prompt)
+	}
+}
+
+// TestANormalFeatureWithNoNumberedBlockFallsBackToTheWholeBrief: a brief written
+// before the numbered blocks still judges a normal feature, so a missing block is
+// not a missing vision.
+func TestANormalFeatureWithNoNumberedBlockFallsBackToTheWholeBrief(t *testing.T) {
+	p := newProject()
+	p.files.files[fullPath("odd/tasks/0167-three-tests-pin.md")] = []byte(`# three-tests-pin
+Base: ` + lightBase + `
+
+## Requirements (verbatim, from the user)
+R1 · "three tests pin the light lane's refusals"
+
+## Steps
+- [ ] T1 · three tests pin the light lane's refusals   R1
+`)
+
+	result := p.run(review.Options{Base: lightBase})
+
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+	if !strings.Contains(result.Prompt, "reservar turnos") {
+		t.Errorf("the prompt does not carry the whole brief:\n%s", result.Prompt)
+	}
+	if !strings.Contains(result.Prompt, "Listo cuando") {
+		t.Errorf("the prompt carries only part of a brief with no numbered block:\n%s", result.Prompt)
 	}
 }
 

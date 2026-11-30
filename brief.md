@@ -1584,3 +1584,291 @@
 - Freshness is per worker attempt and per reviewer/verifier process, unit and draw, not per candidate
 - Go owns grant and receipt authority; adapters only execute and report runtime facts
 - Claim tombstones are permanent and never stale-taken-over
+
+## 0365 · run-coordinator
+
+## What must exist
+- "vamos a hacer que nuestro agente odachi tambien tenga un sistema de orquestacion como gentle-ai"
+- "el orquestador tambien tiene que ser organic delegation igual que gentle-ai"
+- `odachi run` records one local run for one task step and binds its authorized scope, task-document digest, candidate base and tree, edit surfaces, commands, policy revision and expected revision
+- the coordinator records authorization, exploration, uncertainty, classification and route decisions, and delegates only for named evidence, parallelism or context triggers with exact surfaces, commands, skills and verification
+- every run mutation uses an expected revision and an idempotency key, so a lost response can be reconciled without paying for a second attempt and replay, foreign or corrupt authority fails closed
+- managed worker, reviewer and verifier attempts reuse one-shot grants and fresh runtime sessions, with leased worker worktrees and immutable read-only candidates for review and verification
+- model selection follows gentle-ai: `--model` is optional, OpenCode resolves its configured or default model, the observed model is persisted, a planned/observed mismatch is recorded without blocking, and variant is effort metadata rather than model identity
+- managed review refuses candidate mutation after execution, and managed verification checks the sealed receipt against the durable grant journal before evidence is stamped
+- `odachi run status`, `next`, `events`, `cancel` and `recover` expose the same state machine through bounded human and JSON output, and an ambiguous outcome always names the read-only status command to run next
+- a run reaches `Ready` only when its required attempts and existing odachi proof, verification and review gates are green; `Ready` never authorizes delivery
+
+## Done when
+- `odachi run start --task <path> --step T1` creates one run and `odachi run status --json` shows its authorization, task digest, candidate identity, policy revision, state and expected revision
+- `odachi run next --json` names exactly one next action and the exact command that performs it, without starting a model or changing the run
+- dispatching twice with the same idempotency key returns the same attempt, and a new key after a terminal attempt is refused without a second spawn
+- killing and restarting the process reconstructs the run, and an ambiguous dispatch reports `NeedsDecision` with `odachi run status` instead of respawning blindly
+- a truncated, foreign or hash-mismatched event fails closed, names the run and gives one recovery command
+- one managed worker attempt runs in a leased worktree with code-enforced edit surfaces, a fresh grant and session, and a non-zero exit or candidate mismatch fails the attempt
+- one managed review and one managed verifier run read the same immutable candidate, use distinct fresh grants and sessions per unit, draw or run, and store no evidence after a snapshot mismatch
+- a sealed verifier receipt is refused unless the durable grant is completed and its grant, session, runtime, observed model, role and candidate binding match the receipt
+- omitting `--model` records OpenCode's resolved default, passing `--model` records the override, and a planned/observed mismatch remains visible in the receipt without changing the verdict
+- one bounded correction creates a new candidate and fresh attempts, while cancel and recover preserve terminal history and never reopen a completed grant
+- the run records change versus read-only authorization, pending human decisions, evidence-budget use, understanding and resumability, named risks, and the inline or delegated route with its trigger evidence
+- small understood, contained and resumable work stays inline; a writer is delegated only for independent parallel units with disjoint surfaces or the long-session context backstop, never for file count, size or price alone
+- `odachi delegate` refuses a mission without a named delegation reason, exact repository-relative surfaces, verification commands and resolved skill paths, and the suite proves workers cannot delegate while parent-owned git and one seam check remain enforced
+- a run reaches `Ready` only when its required attempts and existing odachi proof, verification and review gates are green; `Ready` never authorizes delivery
+- legacy task documents, verdicts and `--exec` remain readable and explicitly unmanaged, and the suite proves `Ready` does not commit, push, merge, tag, release or install
+- `go test ./...` is green and `odachi check --run "go test ./..."` is green
+
+## Not included (first version)
+- a daemon, distributed queue, remote execution or multi-user server, until a second machine needs the same run authority
+- autonomous vision, planning, scope expansion or choosing new requirements, until a human-approved brief can be consumed without reinterpretation
+- commit, push, pull request, merge, tag, release or install actions, until delivery has its own explicit human authorization
+- replacing task-document, proof, verdict or verification schemas, until the coordinator has a measured migration need
+- another model vendor or provider-specific fallback policy, until OpenCode's production transport is proven end to end
+- hard token or dollar budget enforcement, until provider usage contracts are reliable enough to refuse before spend; timeouts, attempt limits and prompt bounds still apply
+- live model calls in ordinary CI, until a separate opt-in spend authorization and secret boundary exists
+- automatic waiver, loop-until-clean or unlimited correction, because a bounded human decision is the exit
+
+## Decisions taken
+- Build a thin sidecar coordinator, not a daemon and not a clone of gentle-ai's prompt policy; the binary coordinates attempts while the existing gates remain the authority for proof and review.
+- Keep organic delegation's semantic decisions in prompt policy and mechanize their evidence: named route triggers, exact mission surfaces, resolved skills, role permissions, parent-owned git and one seam check; never route by file count or size alone.
+- T1 closes the pure domain contract in 0365; the absorbed T12 execution and evidence scope moved to feature 0366 as T1-T9, so transport, model observation, mutation refusal and receipt journal checks keep one end-to-end outcome across an explicit feature boundary.
+- Store versioned snapshots and append-only hash-linked events under `.git/odachi/runs/<run-id>/`, with atomic publication, expected-revision CAS and fail-closed reconstruction.
+- Keep `brief.md`, task documents, proof, verdicts and verification records as human-facing projections and existing authorities; the run store coordinates attempts and never silently rewrites them.
+- Supersede ADR 0007 and ADR 0032 explicitly: odachi gains a local coordinator, but keeps one PDD cycle, one writer per attempt and human-owned delivery.
+- Keep `--managed` as an explicit opt-in and keep `--exec` explicitly unmanaged.
+- Follow gentle-ai's model policy: optional model selection, runtime default resolution, observed-model telemetry, non-blocking mismatch and variant-as-effort.
+- Land the contract, event store and read-only status/next first, before any model spend; then add execution, evidence, correction and recovery slices.
+- Give workers leased worktrees and reviewers/verifiers immutable candidates; no actor receives ambient authority over another actor's candidate.
+- Allow one bounded correction per candidate chain and require a new candidate plus fresh attempts; never loop until clean.
+
+## 0366 · run-coordinator-runtime
+
+## What must exist
+- "Abrir 0366"
+- close the measured 0365 domain gaps before runtime wiring: pending human decisions block inline completion, pending attempts validate their start instant, and commands that cannot persist a reason refuse it
+- `odachi delegate` validates the named delegation reason, exact repository-relative surfaces, verification commands and resolved skill paths before printing a worker mission
+- build on the approved 0365 run domain without changing its authority contract beyond those measured fixes, and persist one local run as versioned snapshots plus append-only hash-linked events under `.git/odachi/runs/<run-id>/`
+- every store mutation compares the expected revision and resolves an idempotency key before append, so retry returns the recorded attempt and ambiguous, foreign, truncated or hash-mismatched evidence fails closed
+- `odachi run status`, `next` and `events --json` read the same state machine and name the next exact command without starting a model
+- production OpenCode transport sends one prompt to one fresh session, waits for completion, reads the assistant response and records the observed model; omitted `--model` uses OpenCode's configured default and mismatch remains non-blocking telemetry
+- managed worker dispatch uses a leased worktree, code-enforced surfaces and role permissions, a fresh grant/session per attempt, bounded timeout and non-zero exit failure
+- managed review and verification read one immutable candidate, use fresh grants/sessions per unit, draw or run, refuse candidate mutation and validate sealed receipts against the durable grant journal before evidence is stamped
+- correction, cancel, recover and `Ready` coordinate the existing odachi proof, review, verification and check gates without inventing delivery authority
+- opt-in live OpenCode controls prove one spawn per grant, replay refusal, distinct actor sessions, resume rejection and candidate-mutation refusal without putting live model calls in ordinary CI
+
+## Done when
+- an inline run with a pending human decision cannot reach `Ready`, a pending attempt with a malformed `StartedAt` is refused at dispatch, and `dispatch`, `settle` or `correct` commands carrying an unrecorded reason are refused
+- `odachi delegate` refuses an incomplete mission and prints the exact task, requirement, surfaces, commands, skills and return bound for a complete one
+- starting one run writes an atomic snapshot and contiguous hash-linked event log that reconstructs the same revision, routing, candidate, attempts and block reason after restart
+- dispatching twice with one idempotency key returns the same attempt without a second spawn, and a new key after a terminal attempt is refused
+- a lost dispatch response reports `NeedsDecision` with `odachi run status`, never a blind respawn, and a corrupt event names the run and one recovery command
+- `odachi run status --json` shows authorization, task digest, candidate identity, policy revision, ODD phase, route reason, state and expected revision
+- `odachi run next --json` names exactly one next action and exact command without changing state or spending model tokens
+- a managed worker runs in a leased worktree, cannot edit outside its mission, receives one fresh grant/session and fails the attempt on non-zero exit or candidate mismatch
+- a managed reviewer and verifier read the same frozen candidate, use distinct fresh grants/sessions, and store no evidence after a snapshot mismatch
+- a sealed verifier receipt is refused unless its completed durable grant matches grant, session, runtime, observed model, role and candidate binding
+- omitting `--model` records OpenCode's resolved default, passing `--model` records the override, and a planned/observed mismatch remains visible without changing the verdict
+- one bounded correction creates a new candidate and fresh attempts; cancel and recover preserve terminal history and never reopen a completed grant
+- legacy task documents, verdicts and `--exec` remain readable and explicitly unmanaged, and the suite proves `Ready` does not commit, push, merge, tag, release or install
+- `go test ./...` is green and `odachi check --run "go test ./..."` is green
+
+## Not included (first version)
+- changing the 0365 domain contract except for a measured defect, until runtime evidence proves the contract wrong
+- a daemon, distributed queue, remote execution or multi-user server, until a second machine needs the same run authority
+- autonomous vision, planning or scope expansion, until a human-approved brief can be consumed without reinterpretation
+- commit, push, pull request, merge, tag, release or install actions, until delivery has its own explicit human authorization
+- replacing task-document, proof, verdict or verification schemas, until the coordinator has a measured migration need
+- another model vendor or provider-specific fallback policy, until OpenCode's production transport is proven end to end
+- hard token or dollar budget enforcement, until provider usage contracts are reliable enough to refuse before spend; timeouts, attempt limits and prompt bounds still apply
+- live model calls in ordinary CI, until a separate opt-in spend authorization and secret boundary exists
+- automatic waiver, loop-until-clean or unlimited correction, because a bounded human decision is the exit
+
+## Decisions taken
+- 0365 owns the pure domain contract and closes at T1; 0366 owns persistence, CLI, production transport, evidence and recovery.
+- Reuse `internal/domain/run`, `internal/app/grant`, the fresh-only OpenCode adapter, managed delegate/review/verify services and `internal/adapters/fsx` snapshots instead of building parallel authorities.
+- Store versioned snapshots and append-only hash-linked events with atomic publication, expected-revision CAS, lookup-before-apply idempotency and fail-closed reconstruction.
+- Keep `brief.md`, task documents, proof, verdicts and verification records as existing authorities; the run store coordinates attempts and never silently rewrites them.
+- Every implementation attempt, correction, review unit and verifier run uses a fresh subagent session; no session continuation counts as a new attempt.
+- Keep `--managed` as an explicit opt-in and keep `--exec` explicitly unmanaged.
+- Follow gentle-ai's model policy: optional model selection, runtime default resolution, observed-model telemetry, non-blocking mismatch and variant-as-effort.
+- Land the measured domain fixes and delegate-mission validation first, then the event store and read-only status/next before model spend; add transport, worker lease, review/verify evidence, recovery and live controls after that.
+- Give workers leased worktrees and reviewers/verifiers immutable candidates; no actor receives ambient authority over another actor's candidate.
+- Allow one bounded correction per candidate chain and require a new candidate plus fresh attempts; never loop until clean.
+
+## 0367 · deliver-the-managed
+
+## What must exist
+- Deliver the managed run coordinator runtime: production OpenCode transport, leased workers, immutable review and verification, receipt validation, recovery and Ready, plus opt-in live controls
+
+## Done when
+- production OpenCode transport sends one prompt to one fresh session, records the resolved default or override and observed model, and keeps mismatch non-blocking
+- managed workers run in leased worktrees with enforced surfaces and role permissions, one fresh grant and session per attempt, bounded timeout, and non-zero or candidate-mismatch failure
+- managed review and verification read one immutable candidate with distinct fresh grants and sessions, refuse candidate mutation, and validate sealed receipts against the durable grant journal
+- bounded correction, cancel, recover and Ready preserve existing proof, review, verification and check gates without delivery authority
+- legacy task documents, verdicts and --exec remain readable and explicitly unmanaged
+- opt-in live OpenCode controls prove one spawn per grant, replay refusal, distinct actor sessions, resume rejection and candidate-mutation refusal without live model calls in ordinary CI
+- go test ./... and odachi check --run are green
+
+## Not included (first version)
+- a daemon, distributed queue, remote execution or multi-user server
+- autonomous vision, planning or scope expansion
+- commit, push, pull request, merge, tag, release or install actions
+- another model vendor or provider-specific fallback
+- live model calls in ordinary CI
+- automatic waiver, loop-until-clean or unlimited correction
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
+- Wants to learn: how to automate managed review, verification and recovery without weakening authority.
+
+## 0368 · deliver-leased-managed
+
+## What must exist
+- Deliver leased managed worker dispatch with code-enforced edit surfaces, fresh grants and sessions, bounded failure, output-tree capture and recoverable cleanup
+
+## Done when
+- each managed worker runs in a detached leased worktree at the authorized base with a durable no-replace lease record binding run, attempt, owner, base tree and surfaces
+- edits outside mission surfaces are refused before and after execution, including untracked files, deletions, renames and non-regular entries
+- stale and orphan leases are recovered without removing live work, and cleanup failure is reported rather than sealed
+- managed dispatch uses one fresh grant and session per attempt, resolves idempotency before worktree creation, and fails the attempt on non-zero exit or candidate mismatch
+- the worker output tree is captured before cleanup and no lease or dispatch action grants delivery authority
+- go test ./... and odachi check --run are green
+
+## Not included (first version)
+- managed review and verification candidates
+- recovery and Ready orchestration
+- remote execution or multi-user leases
+- commit, push, pull request, merge, tag, release or install actions
+- live model calls in ordinary CI
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
+- Wants to learn: how to enforce filesystem surfaces and recover leases without weakening worker authority.
+
+## 0369 · deliver-code-enforced
+
+## What must exist
+- Deliver code-enforced leased worker execution: surface enforcement, stale and orphan recovery, managed dispatch with fresh grants and sessions, output-tree capture and safe cleanup
+
+## Done when
+- edits outside mission surfaces are refused before and after execution, including untracked files, deletions, renames and non-regular entries
+- stale and orphan leases are recovered without removing live work, and cleanup failure is reported rather than sealed
+- managed dispatch resolves idempotency before worktree creation, uses one fresh grant and session per attempt, and fails on non-zero exit or candidate mismatch
+- the worker output tree is captured before cleanup and no lease or dispatch action grants delivery authority
+- go test ./... and odachi check --run are green
+
+## Not included (first version)
+- lease record creation and detached worktree primitives already delivered by 0368
+- managed review and verification candidates
+- recover and Ready orchestration
+- remote execution or multi-user leases
+- commit, push, pull request, merge, tag, release or install actions
+- live model calls in ordinary CI
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
+- Wants to learn: how to enforce filesystem surfaces and recover leases without weakening worker authority.
+
+## 0370 · deliver-recoverable-leased
+
+## What must exist
+- Deliver recoverable leased worker execution: stale and orphan lease recovery, managed dispatch with fresh grants and sessions, output-tree capture and safe cleanup
+
+## Done when
+- stale and orphan leases are recovered without removing live work, and cleanup failure is reported rather than sealed
+- managed dispatch resolves idempotency before worktree creation, uses one fresh grant and session per attempt, and fails on non-zero exit or candidate mismatch
+- the worker output tree is captured before cleanup and no lease or dispatch action grants delivery authority
+- go test ./... and odachi check --run are green
+
+## Not included (first version)
+- lease record creation and detached worktree primitives already delivered by 0368
+- mission surface enforcement already delivered by 0369
+- managed review and verification candidates
+- run recover and Ready orchestration
+- remote execution or multi-user leases
+- commit, push, pull request, merge, tag, release or install actions
+- live model calls in ordinary CI
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
+- Wants to learn: how to recover stale leases and dispatch bounded workers without granting delivery authority.
+
+## 0371 · deliver-managed-leased
+
+## What must exist
+- Deliver managed leased worker dispatch and output-tree capture with fresh grants and sessions, idempotency, bounded failure and safe cleanup
+
+## Done when
+- managed dispatch resolves idempotency before worktree creation, uses one fresh grant and session per attempt, and fails on non-zero exit or candidate mismatch
+- the worker output tree is captured before cleanup and no lease or dispatch action grants delivery authority
+- go test ./... and odachi check --run are green
+
+## Not included (first version)
+- lease record creation and detached worktree primitives already delivered by 0368
+- mission surface enforcement already delivered by 0369
+- authoritative stale and orphan lease recovery already delivered by 0370
+- managed review and verification candidates
+- run recover and Ready orchestration
+- remote execution or multi-user leases
+- commit, push, pull request, merge, tag, release or install actions
+- live model calls in ordinary CI
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
+- Wants to learn: how to dispatch bounded workers with fresh authority and capture output trees without granting delivery authority.
+
+## 0372 · deliver-durable-aborted
+
+## What must exist
+- Deliver durable aborted managed-dispatch records so pre-append failures are journaled before exact lease cleanup and same-key retries cannot leak another lease
+
+## Done when
+- grant, session, binding and initial dispatch-append failures leave a durable aborted-attempt record with the failure reason before cleanup
+- a same-key retry returns the recorded abort without creating another lease, grant, session or prompt
+- status exposes the blocked or failed run outcome and the abort reason without inventing an attempt that never had authority
+- cleanup runs only after durable abort evidence and still preserves foreign or changed lease records
+- go test ./... and odachi check --run are green
+
+## Not included (first version)
+- run start, worker resume and new actor-result storage
+- TTL or age-based lease deletion and cleanup without journal evidence
+- commit, push, pull request, merge, tag, release or install authority
+- remote execution or multi-user leases
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
+- Wants to learn: how a failed dispatch becomes durable authority for cleanup without weakening the journal as the source of truth.
+
+## 0373 · deliver-one-risk
+
+## What must exist
+- Deliver one risk-aware review coverage contract shared by review and check, feature-wide correction validation, and hook feature-selection parity
+
+## Done when
+- a verdict written by review for a candidate and base is accepted by check without another paid review when commits declare risks
+- a correction validates merged feature-wide coverage and names any missing unchanged path and lens before storing a verdict
+- the commit-message hook selects the same feature document as interactive check for the staged candidate
+- a regression reproduces the 0371 run_test resilience gap and proves the shared rule closes it
+- go test ./... and odachi check --run are green
+
+## Not included (first version)
+- weakening named-risk coverage or changing the risk-to-lens table
+- rewriting or deleting immutable stored verdicts
+- new review authority, delivery actions or remote execution
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
+- Wants to learn: how two verbs share one coverage contract without making corrections re-answer unchanged files.
