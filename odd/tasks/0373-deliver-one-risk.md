@@ -13,7 +13,7 @@ R1 · "Deliver one risk-aware review coverage contract shared by review and chec
 - go test ./... and odachi check --run are green
 
 ## Steps
-- [ ] T1 · share risk-aware coverage between review and check and validate corrections feature-wide   R1 · route:delegated/odachi-worker · skills:tests,use-modern-go,slices
+- [x] T1 · share risk-aware coverage between review and check and validate corrections feature-wide   R1 · route:delegated/odachi-worker · skills:tests,use-modern-go,slices · tree:3f28f8de522a3e6df5285c8ae15671ccfdf2afd4
 - [ ] T2 · align commit-message hook feature selection with interactive check   R1 · route:delegated/odachi-worker · skills:tests,use-modern-go,slices
 
 ## History
