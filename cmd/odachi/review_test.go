@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -802,5 +803,111 @@ func TestReviewRefusesAWrittenZeroDraws(t *testing.T) {
 	}
 	if files := storeEntries(t, dir); len(files) != 0 {
 		t.Errorf("the store holds %v, want nothing", files)
+	}
+}
+
+// promptLenses is what a printed prompt asked the reviewer to answer: one section
+// per lens. The answer owes exactly this list, because a row the prompt asked for
+// and the reviewer skipped is a hole, and a row nobody asked for is not a review.
+func promptLenses(out string) []string {
+	var asked []string
+	for _, lens := range []string{"risk", "readability", "reliability", "resilience"} {
+		if strings.Contains(out, "### "+lens) {
+			asked = append(asked, lens)
+		}
+	}
+	return asked
+}
+
+// proofTree reads the tree a proof names: its first line is "# tree <hash>", and
+// the store names an evidence file after exactly that hash.
+func proofTree(t *testing.T, dir, rel string) string {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(rel)))
+	if err != nil {
+		t.Fatalf("read the proof %s: %v", rel, err)
+	}
+	first, _, _ := strings.Cut(string(data), "\n")
+	tree, ok := strings.CutPrefix(strings.TrimSpace(first), "# tree ")
+	if !ok {
+		t.Fatalf("the proof does not name its tree: %q", first)
+	}
+	return strings.TrimSpace(tree)
+}
+
+// TestAReviewOfADeclaredRiskIsAcceptedByCheck is the cross-verb invariant behind
+// 0373: review and check read the same commits, so the lenses a review asks for
+// are exactly the rows the gate demands. A reviewer answers what the prompt asked,
+// and the gate accepts the verdict without paying for a second review - which is
+// what a feature that declares a risk could not do while review ignored the
+// declaration and check did not.
+func TestAReviewOfADeclaredRiskIsAcceptedByCheck(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	initRepo(t, dir)
+	seedProject(t, dir)
+	// The same two lines `odachi init` writes: the proof is evidence about one
+	// tree, so taking one must not move the tree it proves.
+	writeFile(t, dir, ".gitignore", "/proof/\n*.bak-*\n")
+	writeFile(t, dir, "internal/app/turnos.go", "package app\n\nfunc Reservar() string { return \"viejo\" }\n")
+	commitAll(t, dir, "primer turno")
+	base := headOf(t, dir)
+
+	// The feature's commit declares what the change can hurt, and the table maps
+	// that name to the resilience lens.
+	commitEmpty(t, dir, "compartir el turno\n\nRisk: concurrency - the turno is shared between workers\n")
+	writeFile(t, dir, "internal/app/turnos.go", "package app\n\nfunc Reservar() string { return \"nuevo\" }\n")
+	doc := taskdoc.TaskDoc{
+		Title:            "turnos",
+		Base:             base,
+		Requirements:     []taskdoc.Requirement{{ID: "R1", Text: "reservar turnos"}},
+		DoneWhen:         []string{"reservo un turno"},
+		Steps:            []taskdoc.Step{{ID: "T1", Text: "reservar un turno", Requirement: "R1", Done: true, Commit: base}},
+		UndoWaived:       true,
+		UndoWaiverReason: "the proof command is a stub: this fixture judges the review, not the suite",
+		History:          []string{`L1 · "reservar turnos"`},
+	}
+	writeFile(t, dir, "odd/tasks/0001-turnos.md", doc.Render())
+
+	// The prompt is the question a reviewer answers.
+	code, out, errOut := runDir(t, dir, []string{"review", "--base", base}, "")
+	if code != 0 {
+		t.Fatalf("review: code = %d (stdout: %q, stderr: %q)", code, out, errOut)
+	}
+	lenses := promptLenses(out)
+	if !slices.Contains(lenses, "resilience") {
+		t.Fatalf("the review did not ask for resilience although a commit declared concurrency: lenses %v\n%s", lenses, out)
+	}
+
+	// A closed feature that declares a risk also owes the independent verifier.
+	// The first run writes the proof that names the tree; the record is filed for
+	// exactly that tree, because the gate reads the file the tree names. Without
+	// --require-review the verify row is a note, so this run is ready.
+	if code, out, errOut := runDir(t, dir, []string{"check", "--run", "echo ok"}, ""); code != 0 {
+		t.Fatalf("check --run: code = %d, want 0 with the verify row as a note (stdout: %q, stderr: %q)", code, out, errOut)
+	}
+	tree := proofTree(t, dir, "proof/0001-turnos.txt")
+	writeFile(t, dir, ".git/odachi/verifications/"+tree+".json",
+		`{"schema":1,"tree":"`+tree+`","by":"fixture/verifier","at":"2026-01-01T00:00:00Z","verdict":"verified","notes":[]}`)
+
+	// The answer carries one pass per lens the prompt printed, for the code path
+	// the candidate changed: the reviewer answers the question it was asked.
+	const changed = "internal/app/turnos.go"
+	passes := make([]string, 0, len(lenses))
+	for _, lens := range lenses {
+		passes = append(passes, `{"path":"`+changed+`","lens":"`+lens+`"}`)
+	}
+	verdict := filepath.Join(t.TempDir(), "veredicto.json")
+	writeAt(t, verdict, `{"reviewer":"humano",`+declared(t, dir)+`"findings":[],"passes":[`+strings.Join(passes, ",")+`]}`)
+	if code, out, errOut := runDir(t, dir, []string{"review", "--attach", verdict, "--base", base}, ""); code != 0 {
+		t.Fatalf("attach: code = %d (stdout: %q, stderr: %q)", code, out, errOut)
+	}
+
+	code, out, errOut = runDir(t, dir, []string{"check", "--require-review"}, "")
+	if code != 0 {
+		t.Fatalf("check refused the verdict the review wrote: code = %d (stdout: %q, stderr: %q)", code, out, errOut)
+	}
+	if !strings.Contains(out, "ready") {
+		t.Errorf("stdout %q does not report the gate as ready", out)
 	}
 }

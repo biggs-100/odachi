@@ -278,6 +278,13 @@ type fakeGit struct {
 	// candidateCalls counts the one read of the worktree this run asked for.
 	candidateCalls int
 
+	// featurePaths and featureDiff are the whole feature candidate -its base
+	// against the worktree- that a correction validates its merged coverage
+	// against. Empty keeps the bytes Correction answers, which is the single-file
+	// fixtures' shape.
+	featurePaths []string
+	featureDiff  string
+
 	// corrections records the trees a correction measured its delta against.
 	corrections []string
 	// onCorrection changes the fake worktree after the correction delta is read,
@@ -312,6 +319,9 @@ func (g *fakeGit) Candidate(root, base string) (string, []string, string, error)
 	}
 	if g.candidateErr != nil {
 		return "", nil, "", g.candidateErr
+	}
+	if len(g.featurePaths) > 0 {
+		return g.tree, g.featurePaths, g.featureDiff, nil
 	}
 	return g.tree, g.changed, g.diff, nil
 }
@@ -3461,5 +3471,137 @@ func TestTheRefusalOfAVerdictSaysWhatToRun(t *testing.T) {
 	}
 	if !strings.Contains(result.Message, "odachi review --attach veredicto.json") {
 		t.Errorf("the refusal does not say what to run: %s", result.Message)
+	}
+}
+
+// TestReviewAsksForTheLensADeclaredRiskNames is the review half of one shared
+// contract with check: a commit that declares `Risk: concurrency` asks the
+// resilience lens of every changed code path, and a review that selected only what
+// the paths ask for would hand the human a verdict the gate then refuses - after
+// the call was paid for.
+func TestReviewAsksForTheLensADeclaredRiskNames(t *testing.T) {
+	p := newProject()
+	p.git.messages = []string{"share the pool\n\nRisk: concurrency - the workers share the channel\n"}
+
+	result := p.run(review.Options{Base: "abc1234"})
+
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+	if !slices.Contains(result.Lenses, "resilience") {
+		t.Errorf("lenses = %v, want resilience: the commits declared concurrency", result.Lenses)
+	}
+	if !strings.Contains(result.Prompt, "### resilience") {
+		t.Errorf("the prompt does not ask the reviewer for resilience:\n%s", result.Prompt)
+	}
+}
+
+// TestAStoredVerdictCarriesTheDeclaredRiskLens: the lens the commits declared is
+// stamped into the verdict, not only into the prompt. check reads the stored file,
+// so a lens the answer never claimed is a row the gate cannot find.
+func TestAStoredVerdictCarriesTheDeclaredRiskLens(t *testing.T) {
+	p := newProject()
+	p.host.model = "host/default"
+	p.git.messages = []string{"share the pool\n\nRisk: concurrency - the workers share the channel\n"}
+	p.git.blobs = map[string]string{"a.go": gitBlob}
+	p.shell.output = `{"findings":[],"passes":[{"path":"a.go","lens":"reliability"},{"path":"a.go","lens":"resilience"}],"inspection":{"status":"completed","paths":["a.go"]}}`
+
+	result := p.run(review.Options{Exec: "revisor --model {model}", Base: "abc1234"})
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+
+	stored, err := domainreview.Parse(p.files.files[storePath(currentTree)])
+	if err != nil {
+		t.Fatalf("the stored verdict does not parse: %v", err)
+	}
+	for _, lens := range []string{"reliability", "resilience"} {
+		if !slices.Contains(stored.Lenses, lens) {
+			t.Errorf("lenses = %v, want %s: the commits declared concurrency", stored.Lenses, lens)
+		}
+	}
+}
+
+// TestAPassiveCandidateWithADeclaredRiskAsksNoLens is the parity half of the same
+// contract: check adds the lens a declared risk names only where the path floor
+// already asks for one, so a documents-only candidate keeps asking nothing. A
+// review that added resilience to a document would pay for a lens the gate never
+// demands - and the verdict would answer a question nobody asked.
+func TestAPassiveCandidateWithADeclaredRiskAsksNoLens(t *testing.T) {
+	p := newProject()
+	p.git.changed = []string{"docs/guia.md"}
+	p.git.diff = "diff --git a/docs/guia.md b/docs/guia.md\n--- a/docs/guia.md\n+++ b/docs/guia.md\n@@ -1 +1 @@\n-viejo\n+nuevo\n"
+	p.git.messages = []string{"documentar el turno\n\nRisk: concurrency - the workers share the channel\n"}
+
+	result := p.run(review.Options{Base: "abc1234"})
+
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+	if len(result.Lenses) != 0 {
+		t.Errorf("lenses = %v, want none: a document asks for no lens, declared risk or not", result.Lenses)
+	}
+	for _, lens := range []string{"risk", "readability", "reliability", "resilience"} {
+		if strings.Contains(result.Prompt, "### "+lens) {
+			t.Errorf("the prompt asks for %s although the candidate is documents only:\n%s", lens, result.Prompt)
+		}
+	}
+}
+
+// TestAnAttachedVerdictForAPassiveCandidateStoresNoDeclaredLens: the lens a risk
+// names joins the ones the path floor already asks for, so an attached verdict for
+// a documents-only candidate stores no lens at all. Stamping it here made the
+// answer look wider than the evidence and demanded a --because for a scope record
+// no reading of the candidate could honestly fill (0373).
+func TestAnAttachedVerdictForAPassiveCandidateStoresNoDeclaredLens(t *testing.T) {
+	p := newProject()
+	p.git.changed = []string{"docs/guia.md"}
+	p.git.diff = "diff --git a/docs/guia.md b/docs/guia.md\n--- a/docs/guia.md\n+++ b/docs/guia.md\n@@ -1 +1 @@\n-viejo\n+nuevo\n"
+	p.git.messages = []string{"documentar el turno\n\nRisk: concurrency - the workers share the channel\n"}
+	p.files.files[fullPath("veredicto.json")] = []byte(`{"reviewer":"humano","inspection":{"status":"completed","paths":["docs/guia.md"]},"findings":[]}`)
+
+	result := p.run(review.Options{Base: "abc1234", Attach: "veredicto.json"})
+
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0: a document raised nothing, so nothing owes a --because (%s)", result.Code, result.Message)
+	}
+	if strings.Contains(result.Message, "--because") {
+		t.Errorf("message = %q, want no demand for a reason: no scope was raised", result.Message)
+	}
+
+	stored, ok := p.files.files[storePath(currentTree)]
+	if !ok {
+		t.Fatalf("no verdict stored at .git/odachi/reviews/%s.json", currentTree)
+	}
+	parsed, err := domainreview.Parse(stored)
+	if err != nil {
+		t.Fatalf("the stored verdict does not parse: %v", err)
+	}
+	if len(parsed.Lenses) != 0 {
+		t.Errorf("lenses = %v, want none: a document asks for no lens, declared risk or not", parsed.Lenses)
+	}
+}
+
+// TestAPassiveCandidateWithADeclaredRiskStartsNoReviewer: the exec verb reads the
+// same selection, so a documents-only candidate with a declared risk has nothing
+// to pay for. The refusal names the reason instead of starting a reviewer for a
+// lens the gate never demands.
+func TestAPassiveCandidateWithADeclaredRiskStartsNoReviewer(t *testing.T) {
+	p := newProject()
+	p.host.model = "host/default"
+	p.git.changed = []string{"docs/guia.md"}
+	p.git.diff = "diff --git a/docs/guia.md b/docs/guia.md\n--- a/docs/guia.md\n+++ b/docs/guia.md\n@@ -1 +1 @@\n-viejo\n+nuevo\n"
+	p.git.messages = []string{"documentar el turno\n\nRisk: concurrency - the workers share the channel\n"}
+
+	result := p.run(review.Options{Exec: "revisor --model {model}", Base: "abc1234"})
+
+	if result.Code != review.CodeBlocked {
+		t.Fatalf("code = %d, want blocked: there is no lens to pay for (%s)", result.Code, result.Message)
+	}
+	if len(p.shell.commands) != 0 {
+		t.Errorf("the reviewer ran for a candidate that asks for no lens: %v", p.shell.commands)
+	}
+	if !strings.Contains(result.Message, "documents only") {
+		t.Errorf("message = %q, want the passive reason named", result.Message)
 	}
 }

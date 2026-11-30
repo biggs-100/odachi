@@ -1883,14 +1883,12 @@ func (r *runner) riskMessages(base string) ([]string, error) {
 
 // declaredRisks is what the commits of the range and the current commit-msg
 // message declared about their blast radius. Readable history still answers when
-// the current hook file is unreadable; malformed declarations ask for no lens.
+// the current hook file is unreadable; malformed declarations ask for no lens. The
+// names come from the one helper review reads too, so both verbs select from the
+// same declaration.
 func (r *runner) declaredRisks(base string) []string {
 	messages, _ := r.riskMessages(base)
-	risk, err := change.ParseRisk(messages)
-	if err != nil {
-		return nil
-	}
-	return risk.Named
+	return change.NamedRisks(messages)
 }
 
 // riskProblem refuses every invalid declaration on a strict, closed,

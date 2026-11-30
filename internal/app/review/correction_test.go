@@ -438,3 +438,126 @@ func TestASecondCorrectionNeedsNoReason(t *testing.T) {
 		t.Fatalf("the second correction = %d, want 0 (%s)", result.Code, result.Message)
 	}
 }
+
+// TestACorrectionRefusesAnUnchangedPathMissingTheDeclaredRiskRow is the correction
+// half of the shared contract: the verdict a correction stores answers the whole
+// feature, so a lens the commits declared has to cover the paths the fix did not
+// touch. The delta is the only thing this run pays for, but the merged verdict is
+// what check reads - and a hole there is a refusal after the call was paid for.
+func TestACorrectionRefusesAnUnchangedPathMissingTheDeclaredRiskRow(t *testing.T) {
+	p := newProject()
+	p.host.model = "host/default"
+	p.git.changed = []string{"b.go"}
+	p.git.diff = "diff --git a/b.go b/b.go\n--- a/b.go\n+++ b/b.go\n@@ -1 +1 @@\n-viejo\n+nuevo\n"
+	// The feature changed a.go too: the fix touched only b.go, and a.go is the
+	// path whose declared-risk row the predecessor never wrote.
+	p.git.featurePaths = []string{"a.go", "b.go"}
+	p.git.featureDiff = "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -1 +1 @@\n-viejo\n+nuevo\n"
+	p.git.blobs = map[string]string{"a.go": gitBlob, "b.go": gitBlob}
+	p.git.messages = []string{"share the pool\n\nRisk: concurrency - the workers share the channel\n"}
+	p.shell.output = `{"findings":[],"passes":[{"path":"b.go","lens":"reliability"},{"path":"b.go","lens":"resilience"}],"inspection":{"status":"completed","paths":["b.go"]}}`
+	p.files.files[storePath(correctedTree)] = []byte(verdictFor(t, correctedTree, "abc1234", []string{"reliability"},
+		domainreview.Pass{Path: "a.go", Lens: "reliability", Blob: gitBlob}))
+
+	result := p.run(review.Options{Exec: "revisor --model {model}", Since: correctedTree})
+
+	if result.Code != review.CodeBlocked {
+		t.Fatalf("code = %d, want blocked: a.go has no resilience row (%s)", result.Code, result.Message)
+	}
+	said := result.Message + "\n" + strings.Join(result.Lines, "\n")
+	for _, want := range []string{"a.go", "resilience"} {
+		if !strings.Contains(said, want) {
+			t.Errorf("the refusal does not name %q:\n%s", want, said)
+		}
+	}
+	if _, ok := p.files.files[storePath(currentTree)]; ok {
+		t.Errorf("a verdict was stored for a tree the merged verdict does not cover")
+	}
+}
+
+// TestACorrectionSplitByModelDoesNotRefuseItsFirstUnit: a correction is paid in
+// units -one per lens model, or one per part of a prompt that does not fit- and
+// each unit answers only the rows it was asked for. The feature-wide coverage is
+// the final unit's question: refusing the first unit for a row a later unit will
+// answer pays for a review and throws the answer away.
+func TestACorrectionSplitByModelDoesNotRefuseItsFirstUnit(t *testing.T) {
+	p := newProject()
+	p.host.model = "host/default"
+	p.git.changed = []string{"b.go"}
+	p.git.diff = "diff --git a/b.go b/b.go\n--- a/b.go\n+++ b/b.go\n@@ -1 +1 @@\n-viejo\n+nuevo\n"
+	p.git.blobs = map[string]string{"b.go": gitBlob}
+	// The feature's commit declared a risk: the merged verdict owes reliability
+	// and resilience for b.go, and each unit answers one of them.
+	p.git.messages = []string{"share the pool\n\nRisk: concurrency - the workers share the channel\n"}
+	p.shell.script = []fakeAnswer{
+		{output: `{"findings":[],"passes":[{"path":"b.go","lens":"reliability"}],"inspection":{"status":"completed","paths":["b.go"]}}`},
+		{output: `{"findings":[],"passes":[{"path":"b.go","lens":"resilience"}],"inspection":{"status":"completed","paths":["b.go"]}}`},
+	}
+	p.files.files[storePath(correctedTree)] = []byte(verdictFor(t, correctedTree, "abc1234", []string{"reliability"},
+		domainreview.Pass{Path: "b.go", Lens: "reliability", Blob: gitBlob}))
+
+	result := p.run(review.Options{
+		Exec:       "revisor --model {model}",
+		Since:      correctedTree,
+		LensModels: map[string]string{"resilience": "sharp/model"},
+	})
+
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0: the first unit was refused for a row the second answers (%s)", result.Code, result.Message)
+	}
+	if len(p.shell.commands) != 2 {
+		t.Fatalf("commands = %v, want one run per lens model", p.shell.commands)
+	}
+
+	stored, err := domainreview.Parse(p.files.files[storePath(currentTree)])
+	if err != nil {
+		t.Fatalf("the stored verdict does not parse: %v", err)
+	}
+	for _, lens := range []string{"reliability", "resilience"} {
+		if !slices.Contains(stored.Lenses, lens) {
+			t.Errorf("lenses = %v, want %s: the merged verdict answers both", stored.Lenses, lens)
+		}
+	}
+}
+
+// TestACorrectionRefusesWhenItsFinalUnitLeavesTheFeatureUncovered: deferring the
+// merged coverage to the final unit does not weaken it. The units that landed
+// answer the delta, and the last one still owes the unchanged path the declared
+// risk named - so the run is refused and names the row.
+func TestACorrectionRefusesWhenItsFinalUnitLeavesTheFeatureUncovered(t *testing.T) {
+	p := newProject()
+	p.host.model = "host/default"
+	p.git.changed = []string{"b.go"}
+	p.git.diff = "diff --git a/b.go b/b.go\n--- a/b.go\n+++ b/b.go\n@@ -1 +1 @@\n-viejo\n+nuevo\n"
+	// The feature changed a.go too, and its declared risk owes a.go resilience;
+	// the delta only reaches b.go, so no unit can answer that row.
+	p.git.featurePaths = []string{"a.go", "b.go"}
+	p.git.featureDiff = "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -1 +1 @@\n-viejo\n+nuevo\n"
+	p.git.blobs = map[string]string{"a.go": gitBlob, "b.go": gitBlob}
+	p.git.messages = []string{"share the pool\n\nRisk: concurrency - the workers share the channel\n"}
+	p.shell.script = []fakeAnswer{
+		{output: `{"findings":[],"passes":[{"path":"b.go","lens":"reliability"}],"inspection":{"status":"completed","paths":["b.go"]}}`},
+		{output: `{"findings":[],"passes":[{"path":"b.go","lens":"resilience"}],"inspection":{"status":"completed","paths":["b.go"]}}`},
+	}
+	p.files.files[storePath(correctedTree)] = []byte(verdictFor(t, correctedTree, "abc1234", []string{"reliability"},
+		domainreview.Pass{Path: "a.go", Lens: "reliability", Blob: gitBlob}))
+
+	result := p.run(review.Options{
+		Exec:       "revisor --model {model}",
+		Since:      correctedTree,
+		LensModels: map[string]string{"resilience": "sharp/model"},
+	})
+
+	if result.Code != review.CodeBlocked {
+		t.Fatalf("code = %d, want blocked: a.go has no resilience row (%s)", result.Code, result.Message)
+	}
+	if len(p.shell.commands) != 2 {
+		t.Fatalf("commands = %v, want both units to have run before the refusal", p.shell.commands)
+	}
+	said := result.Message + "\n" + strings.Join(result.Lines, "\n")
+	for _, want := range []string{"a.go", "resilience"} {
+		if !strings.Contains(said, want) {
+			t.Errorf("the refusal does not name %q:\n%s", want, said)
+		}
+	}
+}

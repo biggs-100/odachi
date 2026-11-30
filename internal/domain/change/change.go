@@ -110,6 +110,23 @@ func ParseRisk(messages []string) (Risk, error) {
 	return risk, nil
 }
 
+// NamedRisks is the names a range declared through its `Risk:` lines, in the
+// order the commits first said them and without repeats. It is the one read the
+// two verbs that select lenses share: review decides what to ask and check decides
+// what to demand, and a range that meant one thing to the reviewer and another to
+// the gate produced a verdict the gate refused after the call was paid for.
+//
+// A declaration the parser refuses names nothing, which is the answer both callers
+// already gave when each read the line itself: the malformed line keeps its own
+// refusal (the close names it), and it never invents a lens.
+func NamedRisks(messages []string) []string {
+	risk, err := ParseRisk(messages)
+	if err != nil {
+		return nil
+	}
+	return risk.Named
+}
+
 // riskName is the first word of the declaration: the table names one risk, and
 // the rest of the line is the human's prose about it. Case does not decide, and
 // the colon a writer puts after the name is punctuation, not part of it.

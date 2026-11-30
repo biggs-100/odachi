@@ -168,6 +168,28 @@ func TestNoRiskLineIsNotADeclaration(t *testing.T) {
 	}
 }
 
+// NamedRisks is the one read of a range's declared names, shared by the two verbs
+// that select lenses: review and check ask the same commits the same question, so
+// a range cannot mean one thing to the reviewer and another to the gate. A range
+// whose declaration the parser refuses names nothing, which is the answer both
+// callers already gave when they read the line themselves.
+func TestNamedRisksIsTheOneReadOfTheDeclaredNames(t *testing.T) {
+	named := change.NamedRisks([]string{
+		"share the pool\n\nRisk: concurrency - the workers share the channel\n",
+		"second\n\nRisk: contract\n",
+	})
+	if !slices.Equal(named, []string{"concurrency", "contract"}) {
+		t.Errorf("NamedRisks = %q, want [concurrency contract]", named)
+	}
+
+	if got := change.NamedRisks([]string{"something\n\nRisk:   \n"}); got != nil {
+		t.Errorf("a malformed declaration named %q, want nothing", got)
+	}
+	if got := change.NamedRisks(nil); got != nil {
+		t.Errorf("a range with no messages named %q, want nothing", got)
+	}
+}
+
 // An empty line is not `none`: it answered nothing, and reading it as harmless is
 // the silence this parser exists to refuse.
 func TestAnEmptyRiskLineIsRefused(t *testing.T) {
