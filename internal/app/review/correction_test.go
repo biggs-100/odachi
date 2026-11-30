@@ -439,6 +439,18 @@ func TestASecondCorrectionNeedsNoReason(t *testing.T) {
 	}
 }
 
+// assertFeatureBase pins the base the feature-wide read asked for. The merged
+// verdict is measured against the feature's base, and the fake answers every base
+// alike: without this row a run that read the whole repository against the empty
+// tree instead would pass every correction test while refusing every correction.
+func assertFeatureBase(t *testing.T, p *project) {
+	t.Helper()
+	want := []string{"abc1234"}
+	if !slices.Equal(p.git.bases, want) {
+		t.Errorf("feature candidate asked with bases %v, want %v: the merged verdict is measured against the feature base", p.git.bases, want)
+	}
+}
+
 // TestACorrectionRefusesAnUnchangedPathMissingTheDeclaredRiskRow is the correction
 // half of the shared contract: the verdict a correction stores answers the whole
 // feature, so a lens the commits declared has to cover the paths the fix did not
@@ -464,6 +476,7 @@ func TestACorrectionRefusesAnUnchangedPathMissingTheDeclaredRiskRow(t *testing.T
 	if result.Code != review.CodeBlocked {
 		t.Fatalf("code = %d, want blocked: a.go has no resilience row (%s)", result.Code, result.Message)
 	}
+	assertFeatureBase(t, p)
 	said := result.Message + "\n" + strings.Join(result.Lines, "\n")
 	for _, want := range []string{"a.go", "resilience"} {
 		if !strings.Contains(said, want) {
@@ -508,6 +521,7 @@ func TestACorrectionSplitByModelDoesNotRefuseItsFirstUnit(t *testing.T) {
 	if len(p.shell.commands) != 2 {
 		t.Fatalf("commands = %v, want one run per lens model", p.shell.commands)
 	}
+	assertFeatureBase(t, p)
 
 	stored, err := domainreview.Parse(p.files.files[storePath(currentTree)])
 	if err != nil {
@@ -554,6 +568,7 @@ func TestACorrectionRefusesWhenItsFinalUnitLeavesTheFeatureUncovered(t *testing.
 	if len(p.shell.commands) != 2 {
 		t.Fatalf("commands = %v, want both units to have run before the refusal", p.shell.commands)
 	}
+	assertFeatureBase(t, p)
 	said := result.Message + "\n" + strings.Join(result.Lines, "\n")
 	for _, want := range []string{"a.go", "resilience"} {
 		if !strings.Contains(said, want) {
