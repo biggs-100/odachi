@@ -64,3 +64,5 @@ L46 · PREGUNTA P6 · "Choose Beam Free, MiMo-V2.6-Flash, or leave verification 
 L47 · VOS P6 · "vuelve a intentar con deepseek flash v4.1"
 L48 · PRUEBA · "All three authorized DeepSeek Flash V4.1 verification attempts stopped at the 120-second silence clock; no verification record was created, so the feature cannot close"
 L49 · PENDIENTE · "T1 and T2 remain unchecked until an independent verification record exists for the complete feature and odachi check --run writes green proof"
+L50 · PRUEBA · "Independent verification tree fa0a1af6b95abaab4f05d2bc504ea1ac40ef29b5 was refuted: Grant.Issue, StartFresh, session validation, BindSession and initial Apply failures can create a lease without a journal attempt, return no cleanup, and make the same-key retry create another lease while Close and Recover preserve the orphan"
+L51 · PENDIENTE · "0371 is blocked on durable pre-append failure cleanup; T1 and T2 remain unchecked and no final proof may be written until the refutation is resolved"
