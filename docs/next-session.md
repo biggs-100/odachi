@@ -11,15 +11,30 @@ install.
 - Installed binary: `odachi 0.66.0` at `%LOCALAPPDATA%\odachi\bin\odachi.exe`. It
   still reads `--feature` as an int on four verbs; the tree that behaves like 0375
   is built with `go build ./cmd/odachi`.
-- Current branch: `feat/0375-one-feature-number`, on top of
-  `feat/0374-verify-and-slice`, which is based on `main` at `732dd61`.
+- Current branch: `feat/0376-one-verdict-lookup`, on top of
+  `feat/0375-one-feature-number`, which sits on `feat/0374-verify-and-slice`
+  (`main` at `732dd61`).
 - `main` and the tag `v0.66.0` name `732dd61`.
+- 0376: opening `460a290`; T1 records the tree it produced; the close commit
+  carries this file and the task record.
 - 0375: opening `5153dbd`; T1 `d38cc89`, tree
-  `879d2b120d622b40f37c31ddfac2232b1965eb2b`; the close commit carries this file
-  and the task record.
+  `879d2b120d622b40f37c31ddfac2232b1965eb2b`; closed at `ad76498`.
 - The stash from 0364 (`stash@{3}`) remains; decide whether to keep or discard it.
 
 ## What is closed
+
+### 0376 - one verdict lookup
+
+- `lastVerdictTree` read every record in the review store and asked git about
+  each one: up to three processes per verdict, 24.6 s of a 29 s check on a 206
+  record store. It reads the store newest first now and stops at the first
+  verdict whose base covers the feature.
+- Measured on this repo: `check` 60 s -> 1.6 s, `check --no-review` 35 s -> 1.8 s.
+- The guard is a pair: 40 seeded verdicts must cost at most six git questions for
+  one answer, and an older covering verdict still answers when the newer one began
+  inside the feature.
+- The commit hook did not get faster: its 210 s is `StagedFile` rebuilding the
+  staged tree on every artifact read, which is 0377's subject, not this fence's.
 
 ### 0375 - one feature number
 
@@ -41,6 +56,10 @@ install.
 
 ### Follow-ups this close named
 
+- **The commit hook is still 210 s.** `check --message` reads every artifact
+  through `StagedFile`, and each read rebuilds the staged tree (`git write-tree`
+  plus its entries): 200 task documents, 200 rebuilds. A cache of the tree for the
+  run, or one read of a directory, is the shape; it is 0377.
 - `review waive` still writes the newest document rather than the one selected by
   an older feature base (from 0372's close). It was left out of 0375's fence on
   purpose.
