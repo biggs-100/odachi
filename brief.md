@@ -1872,3 +1872,27 @@
 - There is no sensitive data in the first version.
 - First usable version: this week.
 - Wants to learn: how two verbs share one coverage contract without making corrections re-answer unchanged files.
+
+## 0374 · deliver-a-verifier
+
+## What must exist
+- Deliver a verifier that names the feature it verifies and a Slice that measures the feature's own work, so a back-fill close is not handed the newest document's words or charged for another feature's lines
+
+## Done when
+- `odachi verify --feature NNN` composes the prompt from that feature's requirement, done-when and declared risks, and the prompt names the document it read
+- without the flag the verb keeps choosing the newest document and says so in the prompt, so nothing that works today changes its words
+- `odachi check --feature NNN --run` measures the Slice over the commits the document records, and a branch that integrated another closed feature reports its own lines
+- a regression pins the integrated-feature case: the measured number is the feature's commits plus its uncommitted delta, and the integrated lines are not charged
+- a feature whose own commits exceed its Slice still refuses, naming the number and the accepted overage
+- go test ./... and odachi check --run are green
+
+## Not included (first version)
+- no change to how a verdict or a verification is stored, sealed or refused
+- no rewriting of an older feature's numbers: the rule measures the next close
+- no new verb: the selector is a flag on verify, and the Slice keeps its line in the task document
+- the CI lesson about file-system spellings is recorded where the ADR lives, not fixed here
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
