@@ -393,3 +393,28 @@ R1 · "el turno se reserva una sola vez"
 		t.Errorf("the prompt does not name the document it read:\n%s", out)
 	}
 }
+
+// TestVerifyAsksTheRequirementTheHumanLastChanged: `ask --change` keeps the
+// original sentence in R1 and the human's new words in the history. A verifier fed
+// only R1 judges a clause the human already dropped, and the close is refused for a
+// promise nobody still wants (0379).
+func TestVerifyAsksTheRequirementTheHumanLastChanged(t *testing.T) {
+	dir := verifyProject(t)
+
+	code, _, errOut := runDir(t, dir, []string{"ask", "--change", "the gate blocks when no verdict exists", "--req", "R1"}, "")
+	if code != 0 {
+		t.Fatalf("ask --change = %d, want 0 (%s)", code, normalize(errOut))
+	}
+	commitAll(t, dir, "the human changed the requirement")
+
+	code, out, errOut := runDir(t, dir, []string{"verify"}, "")
+	if code != 0 {
+		t.Fatalf("verify = %d, want 0 (%s)", code, normalize(errOut))
+	}
+	if !strings.Contains(normalize(out), normalize("the gate blocks when no verdict exists")) {
+		t.Errorf("the verifier was not asked about the changed requirement:\n%s", normalize(out))
+	}
+	if strings.Contains(normalize(out), normalize("no se verifica a s")) {
+		t.Errorf("the verifier still reads R1's superseded words:\n%s", normalize(out))
+	}
+}
