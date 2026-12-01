@@ -1898,3 +1898,24 @@
 - It is used from the computer.
 - There is no sensitive data in the first version.
 - First usable version: this week.
+
+## 0375 · one-feature-number
+
+## What must exist
+- Every verb that takes --feature reads the padded number a human copies from a task document, through one parser: 0374 selects feature 374 and 08 is accepted, never octal 252 and never a refusal for a leading zero
+
+## Done when
+- odachi check --feature 0374, plan --feature 0374, ask --feature 0374 and progress --feature 0374 all select feature 374, and --feature 08 and --feature 09 are accepted as 8 and 9
+- verify and the other four verbs read the number through the same parser in one file, and a value that is not a number is refused naming the value it read
+- go test ./... and odachi check --run are green
+
+## Not included (first version)
+- no change to what a verb does once it has the number
+- review waive keeps writing the newest document: its follow-up is a feature of its own
+- no new verb and no new flag
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
+- Wants to learn: how five call sites share one parse without each verb learning about the others.
