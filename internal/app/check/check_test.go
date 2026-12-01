@@ -262,6 +262,12 @@ type fakeGit struct {
 	resolveCalls  int
 	ancestorCalls int
 
+	// stagedFileCalls and stagedBatchCalls count how a run read the staged tree:
+	// one batched question per listing is the promise, one process per document
+	// was the cost (0377).
+	stagedFileCalls  int
+	stagedBatchCalls int
+
 	// messages is the range a document-less change carries, and messagesErr is
 	// the repository failing to answer it.
 	messages    []string
@@ -371,6 +377,7 @@ func (g *fakeGit) StagedCandidate(root, base string) (string, []string, string, 
 }
 
 func (g *fakeGit) StagedFile(root, path string) ([]byte, bool, error) {
+	g.stagedFileCalls++
 	if g.stagedFiles == nil {
 		return nil, false, nil
 	}
@@ -381,6 +388,32 @@ func (g *fakeGit) StagedFile(root, path string) ([]byte, bool, error) {
 	}
 	data, err := g.stagedFiles.Read(key)
 	return data, true, err
+}
+
+// StagedFiles answers the batched question the artifact decode asks, and counts
+// it: every artifact of one commit is one question (0377).
+func (g *fakeGit) StagedFiles(root string, paths []string) (map[string][]byte, error) {
+	g.stagedBatchCalls++
+	got := make(map[string][]byte, len(paths))
+	if g.stagedFiles == nil {
+		return got, nil
+	}
+	for _, path := range paths {
+		key := filepath.Join(root, filepath.FromSlash(path))
+		exists, err := g.stagedFiles.Exists(key)
+		if err != nil {
+			return nil, err
+		}
+		if !exists {
+			continue
+		}
+		data, err := g.stagedFiles.Read(key)
+		if err != nil {
+			return nil, err
+		}
+		got[path] = data
+	}
+	return got, nil
 }
 
 func (g *fakeGit) StagedList(root, dir string) ([]string, error) {

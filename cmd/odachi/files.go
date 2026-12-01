@@ -677,6 +677,12 @@ func (gitRepo) StagedFile(root, path string) ([]byte, bool, error) {
 	return gitx.StagedFile(root, path)
 }
 
+// StagedFiles reads several artifacts in one question: one batched read is one
+// git process instead of one per file (0377).
+func (gitRepo) StagedFiles(root string, paths []string) (map[string][]byte, error) {
+	return gitx.StagedFiles(root, paths)
+}
+
 func (gitRepo) StagedList(root, dir string) ([]string, error) {
 	return gitx.StagedList(root, dir)
 }

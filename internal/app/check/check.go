@@ -218,6 +218,10 @@ type Git interface {
 	StagedCandidate(root, base string) (tree string, paths []string, diff string, err error)
 	// StagedFile reads one project file from the tree the index will commit.
 	StagedFile(root, path string) ([]byte, bool, error)
+	// StagedFiles reads several of those files in one question: the message lane
+	// reads every artifact of the project, and one batch is one git process
+	// instead of one per file (0377).
+	StagedFiles(root string, paths []string) (map[string][]byte, error)
 	// StagedList names the immediate entries of a staged project directory.
 	StagedList(root, dir string) ([]string, error)
 	// Between names the paths that differ between two trees. The proof gate knows
