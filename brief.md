@@ -1940,3 +1940,25 @@
 - There is no sensitive data in the first version.
 - First usable version: this week.
 - Wants to learn: how a lookup turns O(all records) into O(the answer).
+
+## 0377 · one-staged-tree
+
+## What must exist
+- the commit hook reads the index once per run instead of rebuilding the staged tree for every artifact: two hundred documents cost one write-tree, and the hook stops paying three and a half minutes per commit
+
+## Done when
+- reading every document of one index asks git for the staged tree once, not once per file
+- a second read of the same index answers from the first, and a changed index is read again
+- check --message on this repository drops from 210 s to under 20 s
+- go test ./... and odachi check --run are green
+
+## Not included (first version)
+- no change to what the staged bytes are or which files the hook reads
+- no new verb and no new flag
+- the full suite keeps its cost: only the repeated tree rebuild changes
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
+- Wants to learn: how a cache is only right when its key is the whole input.
