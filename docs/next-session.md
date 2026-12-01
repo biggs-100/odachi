@@ -1,91 +1,99 @@
 # Next session
 
-Session closed on 2026-11-30 on `feat/0373-review-check-parity`. Feature 0373 is
-closed: its two steps and the test-base pin its own review asked for share one
-commit with this handoff, and that commit's tree is the one the proof, the verdict
-and the verification name. Nothing in this handover authorizes push, pull request,
-merge, tag, release or install.
+Session closed on 2026-11-30. `v0.66.0` is published, installed and verified;
+0371 closed; 0374 is open with T1 done and T2 planned. Nothing in this handover
+authorizes push, pull request, merge, tag, release or install.
 
 ## Current locations
 
 - Authoritative checkout: `C:\Users\USER\Desktop\dev-biggz\odachi`.
-- Current branch: `feat/0373-review-check-parity`.
-- 0373 T1: `3914eb5`; T1 record: `50831dc`.
-- 0373 T2: `b1b772e`.
-- 0373 close: the commit that carries this file together with
-  `test(review): pin the feature base in correction tests`.
-- 0371 close record is in `stash@{0}`: "0371 final close WIP before 0373
-  review/check parity fix".
-- An older `stash@{1}` from 0364 remains; decide whether to keep or discard it.
+- Installed binary: `odachi 0.66.0` at `%LOCALAPPDATA%\odachi\bin\odachi.exe`.
+- Current branch: `feat/0374-verify-and-slice`, based on `main` at `732dd61`.
+- `main` and the tag `v0.66.0` both name `732dd61` (the merge of PR #747).
+- 0374 opening record: `3a5b355`; T1 code: `59217cf`; T1 record: `4f8d1f9`;
+  T2 rewrite: `a0bea8a`.
+- 0371 close: `24e85e9` on `feat/0371-deliver-managed-leased`, merged by `ab4ed87`.
+- `stash@{1}` from 0364 remains; decide whether to keep or discard it.
 
 ## What is closed
 
-### 0372 - durable aborted dispatch
+### v0.66.0 - published
 
-- Closed at `4d41d86`; durable `Abort` event, deterministic attempt identity,
-  schema-2 dual read and exact journal-proven lease cleanup.
-- Review approved, independent verification verified, full-suite proof green.
-- Follow-up: `review waive` still writes the newest document rather than the one
-  selected by an older feature base.
+- PR [#747](https://github.com/biggs-100/odachi/pull/747) merged after the four
+  required checks went green (`gate` on ubuntu, macOS and Windows, `checks` on
+  linux), and `release.yml` published signed binaries with provenance, SBOMs and
+  cosign-signed checksums.
+- The notes name ten features, 0362 to 0373; 0363 and 0367 stayed out because
+  they are unfinished.
+- The tag points at the trunk tip, and CI runs `go test ./...` itself before
+  goreleaser, so a red tree cannot publish.
 
-### 0373 - review and check parity
+### 0371 - managed leased dispatch
 
-- T1 shares one risk-aware coverage contract between `review` and `check`, and
-  validates merged feature-wide coverage on the final correction unit.
-- T2 aligns the commit-msg hook and plain `check --message` on `feat/NNNN-slug`,
-  proves the task document in the staged index, and gives branch selection the
-  same precedence as `--feature` over the trailer lane.
-- The close answered T1's follow-up: the three correction tests now assert the
-  base the feature candidate was read with (`abc1234`), and reading it against the
-  empty tree turns all three red.
-- The verdict came from `opencode/gpt-6.2-sol`, not from the model that produced
-  the proof: the gate rejects a verdict signed by the same model, because that is
-  a second reading of the same weights instead of a second opinion.
+- Closed at `24e85e9` on tree `e583eb4c`, with a four-lens verdict from
+  `opencode-go/hy4-flash` against base `5e4594b`, an independent verification
+  naming thirteen probes, and a full-suite proof. Slice moved to 7400 because
+  the candidate measured 7209 authored lines: the feature's own work plus the
+  0373 open record the branch carried.
+- The lock takeover notice landed at `9e43535`: `Dispatch` copies the
+  abandoned-lock notice on its deferred release, so every return path keeps it.
+
+### 0374 T1 - the verifier reads the feature it is told
+
+- Closed at `59217cf` on tree `5fffb13`: `odachi verify --feature NNN` reads that
+  document through `tasks.Feature`, and the prompt names the file it read. The
+  default still reads the newest document, so no existing close changed words.
 
 ## What is pending
 
-### 0371 close
+### 0374 T2 - the measured prompt decides
 
-1. Switch to `feat/0371-deliver-managed-leased` and restore `stash@{0}`.
-2. Run the full-feature review against base `5e4594b`; the 0373 coverage fix now
-   makes review and check demand the same rows. Plan the independent judge before
-   the proof: whoever runs `odachi check --run` cannot also sign the verdict.
-3. Run independent verification, `odachi check --run "go test ./..." --timeout
-   1800`, then commit the close - all artifacts for the exact closing tree, in
-   one tree, because a verification is bound to the tree it read.
+- The plan is written in `odd/tasks/0374-deliver-a-verifier.md` and in the
+  brief's `## 0374` block. What it says:
+  - the close stops refusing for the 400-line verifier slice and for a Slice
+    overage; the number is printed as context and the accepted-overage line stops
+    being a gate;
+  - the candidate whose review prompt does not fit is the one that refuses,
+    naming the measured size against `max_prompt_kb` and how to split;
+  - a candidate that fits closes whatever its line count, and the report carries
+    the number and the limit it was measured against;
+  - a regression pins both sides, and an ADR records why volume stopped deciding.
+- Expected surfaces: `internal/domain/gate` (drop `ReasonVerifySlice`),
+  `internal/app/check` (measure and name the prompt), the new ADR under
+  `docs/decisions/`, and the tests that pin each side. The review and
+  verification of the close cost one model each, and the verdict must come from a
+  model other than the one that runs the proof.
 
-## Next feature
+### Open features
 
-Open 0374 for the review transport bottleneck. `odachi review` still has a fixed
-600-second deadline, carries the whole prompt, and DeepSeek can read the frozen
-candidate without returning JSON before the deadline. The working fallback used
-this session was:
+- 0363 (workflow hardening, 5 of 28 steps) and 0367 (managed, 2 of 8) remain
+  open on their own branches and are already excluded from the release notes.
 
-- build the branch binary in the temp folder;
-- export the exact tree with `git archive` from the staged tree;
-- run the `odachi-reviewer` subagent on the frozen snapshot;
-- attach its JSON with `odachi review --attach`.
+## Lessons this session paid for
 
-0374 should decide between a configurable/per-lens deadline, a typed
-`inconclusive` transport outcome, and the optional gentle-ai host relay. Do not
-raise the limit silently.
-
-It should also name the cost this close discovered: when review mode is on, every
-closing tree owes a verdict from a model other than the proof's, and a
-verification bound to that same tree. A close that writes its record after the
-verdict spends both twice. 0374 should decide whether the record lane can be
-exempt from a second verification, or whether the close must always be written
-before the judge is paid.
+- Path identity is not path spelling. macOS resolves `/var` to `/private/var` and
+  a Windows runner's `%TEMP%` can be named `RUNNER~1`; `gitx.SamePath` now decides
+  by identity on the longest existing prefix, and it lives in one place.
+- The trunk refuses direct pushes (GH013: pull request plus four required
+  checks), and a tag pushed before the merge publishes a commit that is not on
+  the trunk. The order is: branch, PR, checks, merge, tag.
+- `odachi start --brief brief.md` reads the whole accumulated brief, so it unites
+  every feature's promises. A new block comes from `--outcome`, `--done` and
+  `--exclude`; `--brief` is for a draft, not for the next block.
+- A feature's Slice measures everything between its base and the branch tip, and
+  that is why it grows when another feature lands inside it. T2 replaces that
+  authority with the measured prompt; until it lands, raise a Slice only with a
+  recorded human decision.
 
 ## Verification and limits
 
-- 0373 full-suite proof, independent verification and verdict name one tree: the
-  commit that carries this file.
-- The previous verdict of tree `4a2f3056` and the one of tree `eb6d2fea` are no
-  longer the close's evidence: a verdict describes the bytes it judged.
-- 0371 has no final review or proof on this branch; its work is stashed, not lost.
-- No push, pull request, merge, tag, release or install was performed.
+- 0371 and 0373 closed with a verdict, a verification and a proof naming one
+  tree each; the v0.66.0 tag names the trunk tip, and its release workflow
+  re-ran the suite.
+- 0374 T1 is proven by `go test ./internal/app/verify ./cmd/odachi`; 0374 T2 has
+  no code yet.
+- Nothing was pushed beyond `main` and the tag: the feature branches stay local.
 
 The tool counts this line for the tree it describes, copied from `odachi summary`:
 
-total: 371 features · 930 steps done of 961 · 0 open questions
+total: 372 features · 933 steps done of 963 · 0 open questions
