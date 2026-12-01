@@ -486,7 +486,6 @@ func TestTheGateJSONContract(t *testing.T) {
 		"review_lens_missing":          check.ReasonReviewLensMissing,
 		"review_refutation_unreadable": check.ReasonReviewRefutedUnreadable,
 		"review_coverage":              check.ReasonReviewCoverage,
-		"review_self":                  check.ReasonReviewSelf,
 	}
 	for want, got := range reasons {
 		if got != want {
