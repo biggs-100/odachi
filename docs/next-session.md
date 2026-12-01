@@ -1,41 +1,36 @@
 # Next session
 
-Session closed on 2026-11-30, after `v0.66.0` went out. 0374 is closed: the
-verifier reads the feature it is told, and a close no longer refuses for a count
-of lines. Nothing here authorizes push, pull request, merge, tag, release or
+Session closed on 2026-11-30, after 0375 landed locally. 0375 is closed: the five
+verbs that take `--feature` read the padded number a human copies through one
+parser. Nothing here authorizes push, pull request, merge, tag, release or
 install.
 
 ## Current locations
 
 - Authoritative checkout: `C:\Users\USER\Desktop\dev-biggz\odachi`.
 - Installed binary: `odachi 0.66.0` at `%LOCALAPPDATA%\odachi\bin\odachi.exe`. It
-  still carries the old rule; the tree that behaves like 0374 is built with
-  `go build ./cmd/odachi`.
-- Current branch: `feat/0374-verify-and-slice`, based on `main` at `732dd61`.
+  still reads `--feature` as an int on four verbs; the tree that behaves like 0375
+  is built with `go build ./cmd/odachi`.
+- Current branch: `feat/0375-one-feature-number`, on top of
+  `feat/0374-verify-and-slice`, which is based on `main` at `732dd61`.
 - `main` and the tag `v0.66.0` name `732dd61`.
-- 0374: opening `3a5b355`; T1 `59217cf`; T1 record `4f8d1f9`; T2 `32e9d00`; the
-  close commit carries this file and the task record.
-- `stash@{1}` from 0364 remains; decide whether to keep or discard it.
+- 0375: opening `5153dbd`; T1 `d38cc89`, tree
+  `879d2b120d622b40f37c31ddfac2232b1965eb2b`; the close commit carries this file
+  and the task record.
+- The stash from 0364 (`stash@{3}`) remains; decide whether to keep or discard it.
 
 ## What is closed
 
-### v0.66.0
+### 0375 - one feature number
 
-- Published through PR [#747](https://github.com/biggs-100/odachi/pull/747) and the
-  tag on `732dd61`; ten features, 0362 to 0373, signed binaries with provenance.
-- The trunk rejects direct pushes: branch, pull request, four checks, merge, tag.
-
-### 0374 - the verifier's feature and the measured prompt
-
-- T1: `odachi verify --feature NNN` reads that document through the shared
-  resolver, and the prompt names the file it read. The default still reads the
-  newest document.
-- T2: the gate lost `ReasonVerifySlice`, `VerificationLines` and `SliceAccepted`.
-  A number of lines prints as context -"the candidate is N authored lines; the
-  task doc expects M"- and what refuses for size is the review's measured prompt
-  against `max_prompt_kb`. ADR 0058 records it, superseding ADR 0055 in part.
-- The close's own review found that the new gate test repeated one state three
-  times; the fix is in the closing tree.
+- `cmd/odachi/feature.go` owns the parser: it trims the text, strips the leading
+  zeros and refuses what is not a number by naming it. `verify` reads through the
+  same function, so its behaviour did not change.
+- `check`, `plan`, `ask` and `progress` read the flag as text and convert it once,
+  after the flags are parsed: `--feature 0374` is 374 and `--feature 08` is
+  accepted, instead of octal 252 and a refused flag.
+- The fixture pairs `0252` and `0374`, and writes `0008` as `08`: the octal
+  reading fails it by naming the wrong document, not by luck.
 
 ## What is pending
 
@@ -46,37 +41,30 @@ install.
 
 ### Follow-ups this close named
 
-- **The other `--feature` flags still read their number as Go's octal**:
-  `check --feature 0374`, `plan --feature 0374`, `ask --feature 0374` and
-  `progress --feature 0374` are 252, and `--feature 08` or `--feature 09` are
-  rejected outright. `verify` strips the padding now (its own review found it), and
-  the hook already converts the padded branch number to decimal. One shared parser
-  for the rest is a feature of its own.
 - `review waive` still writes the newest document rather than the one selected by
-  an older feature base (from 0372's close).
+  an older feature base (from 0372's close). It was left out of 0375's fence on
+  purpose.
+- No verb reads the number as octal anymore: the caveat 0374's close carried ends
+  here.
 
 ## Lessons this session paid for
 
-- Path identity is not path spelling: macOS resolves `/var` to `/private/var` and a
-  Windows runner's `%TEMP%` can be `RUNNER~1`; `gitx.SamePath` decides by identity
-  on the longest existing prefix, in one place.
-- `odachi start --brief brief.md` reads the whole accumulated brief and unites
-  every feature's promises. A new block comes from `--outcome`, `--done`,
-  `--exclude`.
-- Volume composes the review, evidence decides the close (ADR 0058). A line count
-  that integrates another feature's work says nothing about reviewability.
-- A test that rebuilds one state in a loop asserts nothing: the reviewer caught it
-  in this feature's own close.
+- A flag that takes a number a human copies from a file name is text, not an int.
+  The int spelling fails silently towards another document -0252 instead of
+  0374-, which is worse than a refusal.
+- `odachi start --force` appends a block to `brief.md`; it does not replace the
+  accumulated brief. The refusal without `--force` reads like a dead end.
+- The suite's installer tests take ten to fifteen seconds each: the close's
+  `check --run "go test ./..."` needs `--timeout 2400`, not the 900 default. A
+  timeout there is not a slow tree, it is the wrong budget.
+- A test file name is not a new file: `cmd/odachi/feature_test.go` already existed,
+  and writing it as if it were new destroys other tests. Read before writing.
 
 ## Verification and limits
 
-- The closing tree carries its verdict, its independent verification and its proof;
-  `go test ./...` is green on it.
-- Nothing was pushed beyond `main` and the tag: `feat/0374-verify-and-slice` stays
-  local until a pull request asks for it.
-- `--feature` on `verify` accepts the padded form; on the other verbs, pass the
-  number without leading zeros until the shared parser lands.
-
-The tool counts this line for the tree it describes, copied from `odachi summary`:
-
-total: 372 features · 934 steps done of 963 · 0 open questions
+- The closing tree carries its verdict, its independent verification (the commit
+  declares `Risk: contract`) and its proof; `go test ./...` is green on it.
+- Nothing was pushed: `feat/0374-verify-and-slice` and
+  `feat/0375-one-feature-number` stay local until a pull request asks for them.
+- `--feature` on every verb now accepts the padded form; the number without
+  leading zeros keeps working.
