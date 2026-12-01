@@ -9,6 +9,16 @@ not a version.
 
 ## Unreleased
 
+## v0.67.0 - 2026-12-01
+
+- **The gate answers in seconds.** `odachi check` scanned the whole review store and asked git about every verdict to decide which one spoke for the feature: 24.6 seconds of a 29 second run on this repository's 206 records. It reads the store newest first now and stops at the first verdict whose base covers the feature. Measured here: `check` 60 s to 1.6 s. Patch (0376).
+
+- **A commit is no longer the slowest thing a developer does.** The commit-msg hook read every artifact through `StagedFile`, and each read copied the index and asked git for its tree again: two hundred task documents, two hundred rebuilds, 210 seconds per commit. A run answers the index once -keyed by the index's own bytes, so a changed index is read again- and a listing returns its documents from one `cat-file --batch`. Measured here: `check --message` 210 s to 2.3 s. Patch (0377).
+
+- **`--feature` reads the number a human copies.** `check`, `plan`, `ask` and `progress` took the flag as an int, so `0374` was octal 252 -another document- and `08` was refused outright; `verify` had been fixed alone. One parser in `cmd/odachi/feature.go` serves all five, and a value that is not a number is refused naming it. Minor (0375).
+
+- **A close is judged by what the review can read, not by how many lines it carries.** `odachi verify --feature NNN` reads that feature's words and names the document it read, and the gate prints the candidate's line count as context while the review prompt's measured size against `max_prompt_kb` is what refuses. ADR 0058 supersedes ADR 0055 in part. Minor (0374).
+
 ## v0.66.0 - 2026-11-30
 
 - **Delivered artifacts are checked where they arrive.** Feature 0362 makes the existing `writing` and `ui-craft` skills verify source correctness, the rendered or exported artifact and its behavior at the real destination, with unavailable checks reported as `not verified`. External copy, metrics and media now carry creator/source, usage rights, version/date and generated or demo status; UI readback checks actual link responses and media dimensions, while aesthetic direction stays a human decision. Patch (0362).
