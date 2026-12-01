@@ -8,7 +8,7 @@ R1 · "a step cannot close while its work is uncommitted: plan --done refuses a 
 ## Done when
 
 ## Steps
-- [ ] T1 · a step cannot close while its work is uncommitted: plan --done refuses a worktree that differs from HEAD   R1
+- [x] T1 · a step cannot close while its work is uncommitted: plan --done refuses a worktree that differs from HEAD   R1 · tree:2ca0d8991fcfc736c5fee98adebf5e06136dc834
 
 ## History
 L1 · "a step cannot close while its work is uncommitted: plan --done refuses a worktree that differs from HEAD"
