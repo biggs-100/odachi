@@ -26,6 +26,27 @@ func run(root string, args ...string) (string, error) {
 	return runEnv(root, nil, args...)
 }
 
+// runInput is run with the given bytes on the command's stdin, which is how
+// `git cat-file --batch` takes its list of objects: one process for many blobs
+// instead of one process per blob (0377).
+func runInput(root, input string, args ...string) (string, error) {
+	cmd := execGit(root, args...)
+	cmd.Stdin = strings.NewReader(input)
+
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+
+	if err := cmd.Run(); err != nil {
+		msg := strings.TrimSpace(stderr.String())
+		if msg == "" {
+			msg = strings.TrimSpace(stdout.String())
+		}
+		return "", fmt.Errorf("git %s: %w: %s", strings.Join(args, " "), err, msg)
+	}
+	return stdout.String(), nil
+}
+
 // runEnv is run with extra environment variables, used to point git at a
 // throwaway index file so a tree can be read without touching the real one.
 func runEnv(root string, env []string, args ...string) (string, error) {

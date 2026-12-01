@@ -396,10 +396,10 @@ func closeGuidance(rel string, opts Options) string {
 }
 
 // closingSentence is what a close adds to the one line a person reads: the
-// authored lines accumulated since the feature's base, that base, and the limit
-// the feature's own close applies to them. A step owes no verifier, so the number
-// is a record and never a refusal: past the limit the sentence only says what
-// follows, in the gate's words, and the step still closes (0339).
+// authored lines accumulated since the feature's base, that base, and the number
+// the method writes for one task beside them. A step owes no verifier, and since
+// 0374 a line count refuses nothing anywhere: the sentence is a record of how big
+// the work was, and the step closes either way (0339).
 //
 // A count nobody could take is named as such, with why and with no number: a
 // figure invented at the close would be a claim the diff never made.
@@ -407,11 +407,7 @@ func closingSentence(m measurement) string {
 	if !m.took() {
 		return "the count was not taken: " + m.why
 	}
-	if m.lines > gate.SliceLines {
-		return fmt.Sprintf("%d authored lines since base %s, past the %d a close that owes a verifier may carry: this step owes no verifier and closes anyway, and the rest of the work belongs to a feature of its own",
-			m.lines, shortBase(m.base), gate.SliceLines)
-	}
-	return fmt.Sprintf("%d authored lines since base %s, of the %d a close that owes a verifier may carry",
+	return fmt.Sprintf("%d authored lines since base %s, beside the %d the method writes for one task",
 		m.lines, shortBase(m.base), gate.SliceLines)
 }
 

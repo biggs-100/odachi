@@ -289,13 +289,14 @@ func runAsk(dir string, args []string, stdout, stderr io.Writer) int {
 	flags.SetOutput(io.Discard)
 
 	var (
-		opts   ask.Options
-		asJSON bool
+		opts        ask.Options
+		featureFlag string
+		asJSON      bool
 	)
 
 	flags.StringVar(&opts.Answer, "answer", "", "the human's answer to an open question")
 	flags.StringVar(&opts.For, "for", "", "P<n> of the question being answered (required when two or more are open)")
-	flags.IntVar(&opts.Feature, "feature", 0, "the feature number to write to (default: the highest)")
+	flags.StringVar(&featureFlag, "feature", "", "the feature number to write to, padded or not (default: the highest)")
 	flags.StringVar(&opts.Craft, "craft", "", "decision the agent took without asking")
 	flags.StringVar(&opts.Because, "because", "", "why the agent took that decision (required with --craft)")
 	flags.StringVar(&opts.Change, "change", "", "a requirement the human changed, in their words")
@@ -323,6 +324,12 @@ func runAsk(dir string, args []string, stdout, stderr io.Writer) int {
 		return start.CodeBlocked
 	}
 
+	feature, err := featureNumber(featureFlag)
+	if err != nil {
+		_, _ = fmt.Fprintln(stderr, "odachi: "+oneLine(err.Error()))
+		return start.CodeBlocked
+	}
+	opts.Feature = feature
 	opts.Dir = dir
 	return reportAsk(ask.Run(opts, disk(dir)), asJSON, stdout, stderr)
 }
@@ -333,8 +340,9 @@ func runPlan(dir string, args []string, stdout, stderr io.Writer) int {
 	flags.SetOutput(io.Discard)
 
 	var (
-		opts   plan.Options
-		asJSON bool
+		opts        plan.Options
+		featureFlag string
+		asJSON      bool
 	)
 
 	flags.StringVar(&opts.Requirement, "req", "", "R<n> of the requirement the new step is tied to")
@@ -343,7 +351,7 @@ func runPlan(dir string, args []string, stdout, stderr io.Writer) int {
 	flags.Var((*stringList)(&opts.Skills), "skill", "skill a delegated step owes (repeatable)")
 	flags.StringVar(&opts.Done, "done", "", "T<n> of the step that is marked done")
 	flags.StringVar(&opts.Commit, "commit", "", "commit that closed the step (goes with --done)")
-	flags.IntVar(&opts.Feature, "feature", 0, "the feature number to write to (default: the highest)")
+	flags.StringVar(&featureFlag, "feature", "", "the feature number to write to, padded or not (default: the highest)")
 	flags.BoolVar(&asJSON, "json", false, "machine output")
 
 	// The documented shape starts with the step text, so a leading argument is
@@ -386,6 +394,12 @@ func runPlan(dir string, args []string, stdout, stderr io.Writer) int {
 		}
 	}
 
+	feature, err := featureNumber(featureFlag)
+	if err != nil {
+		_, _ = fmt.Fprintln(stderr, "odachi: "+oneLine(err.Error()))
+		return start.CodeBlocked
+	}
+	opts.Feature = feature
 	opts.Dir = dir
 	opts.Git = gitRepo{}
 	return reportPlan(plan.Run(opts, disk(dir)), asJSON, stdout, stderr)
@@ -470,7 +484,7 @@ func runProgress(dir string, args []string, stdout, stderr io.Writer) int {
 
 	var asJSON bool
 	flags.BoolVar(&asJSON, "json", false, "machine output: the same report as one object")
-	feature := flags.Int("feature", 0, "the feature number to report on (default: the highest)")
+	featureFlag := flags.String("feature", "", "the feature number to report on, padded or not (default: the highest)")
 
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -485,6 +499,12 @@ func runProgress(dir string, args []string, stdout, stderr io.Writer) int {
 		return start.CodeBlocked
 	}
 
+	feature, err := featureNumber(*featureFlag)
+	if err != nil {
+		_, _ = fmt.Fprintln(stderr, "odachi: "+oneLine(err.Error()))
+		return start.CodeBlocked
+	}
+
 	enabled, err := reviewapp.Enabled(dir, osFiles{}, reviewModeCodec{})
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "odachi: "+oneLine(err.Error()))
@@ -495,10 +515,10 @@ func runProgress(dir string, args []string, stdout, stderr io.Writer) int {
 		Dir:        dir,
 		Store:      storeRoot(dir),
 		ReviewMode: enabled,
-		Feature:    *feature,
+		Feature:    feature,
 		// The gate's own rule, asked instead of re-derived: one owner, one answer.
 		Review: func() (bool, string, error) {
-			return check.ReviewOwed(check.Options{Dir: dir, Store: storeRoot(dir), ReviewMode: enabled, Feature: *feature}, osFiles{}, gitRepo{})
+			return check.ReviewOwed(check.Options{Dir: dir, Store: storeRoot(dir), ReviewMode: enabled, Feature: feature}, osFiles{}, gitRepo{})
 		},
 	}, osFiles{}, gitRepo{})
 
@@ -535,10 +555,11 @@ func runCheck(dir string, args []string, stdout, stderr io.Writer) int {
 	flags.SetOutput(io.Discard)
 
 	var (
-		opts     check.Options
-		asJSON   bool
-		noReview bool
-		ci       bool
+		opts        check.Options
+		featureFlag string
+		asJSON      bool
+		noReview    bool
+		ci          bool
 	)
 
 	flags.StringVar(&opts.Run, "run", "", "run the command, capture the output and write proof/<NNNN>-<slug>.txt")
@@ -557,7 +578,7 @@ func runCheck(dir string, args []string, stdout, stderr io.Writer) int {
 	flags.BoolVar(&opts.RequireReview, "require-review", false, "requires a valid review verdict and, for a named Risk, independent verification (default: project mode at a non-passive close)")
 	flags.BoolVar(&noReview, "no-review", false, "bypasses this run's review and verification gate (CI: no clone store and no model calls)")
 	flags.BoolVar(&asJSON, "json", false, "machine output")
-	flags.IntVar(&opts.Feature, "feature", 0, "the feature number to judge (default: the highest)")
+	flags.StringVar(&featureFlag, "feature", "", "the feature number to judge, padded or not (default: the highest)")
 
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -571,6 +592,12 @@ func runCheck(dir string, args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "odachi: extra argument: %s; odachi check only takes flags (run odachi check -h)\n", flags.Arg(0))
 		return start.CodeBlocked
 	}
+	feature, err := featureNumber(featureFlag)
+	if err != nil {
+		_, _ = fmt.Fprintln(stderr, "odachi: "+oneLine(err.Error()))
+		return start.CodeBlocked
+	}
+	opts.Feature = feature
 	if opts.TimeoutSeconds <= 0 {
 		_, _ = fmt.Fprintln(stderr, "odachi: --timeout has to be greater than zero seconds; run odachi check -h to see the flags")
 		return start.CodeBlocked
@@ -1999,6 +2026,8 @@ verify flags:
                   it the verb prints the prompt and runs nobody
   --model id      the model that replaces {model} in --exec (default: the verify key in
                   odd/review.toml, then the model of the session odachi runs in)
+  --feature N     the feature number whose words the verifier reads (default: the newest),
+                  for the close that lands after a newer feature opened
   --timeout n     seconds the verifier may take (default 1800)
 
 plan flags:

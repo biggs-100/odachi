@@ -1872,3 +1872,93 @@
 - There is no sensitive data in the first version.
 - First usable version: this week.
 - Wants to learn: how two verbs share one coverage contract without making corrections re-answer unchanged files.
+
+## 0374 · deliver-a-verifier
+
+## What must exist
+- Deliver a verifier that names the feature it verifies and a close that refuses what cannot be reviewed whole, so a back-fill close is not handed the newest document's words and a feature's line count composes the review instead of blocking the close
+
+## Done when
+- `odachi verify --feature NNN` composes the prompt from that feature's requirement, done-when and declared risks, and the prompt names the document it read
+- without the flag the verb keeps choosing the newest document and says so in the prompt, so nothing that works today changes its words
+- `odachi check --feature NNN --run` stops refusing a close for the 400-line verifier slice and for a Slice overage: the number is printed as context, and the accepted-overage line stops being a gate
+- a candidate whose review prompt does not fit is the one that refuses, and the line names the measured size against `max_prompt_kb` and how to split
+- a candidate that fits closes whatever its line count, and the report carries the number and the limit it was measured against
+- a regression pins both sides: a tree over its Slice closes when the prompt fits, and a tree under it refuses when the prompt does not
+- an ADR records why volume stopped deciding the close and what replaced it
+- go test ./... and odachi check --run are green
+
+## Not included (first version)
+- no change to how a verdict or a verification is stored, sealed or refused
+- no rewriting of an older feature's numbers: the rule measures the next close
+- no new verb: the selector is a flag on verify, and the Slice keeps its line in the task document
+- the CI lesson about file-system spellings is recorded where the ADR lives, not fixed here
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
+
+## 0375 · one-feature-number
+
+## What must exist
+- Every verb that takes --feature reads the padded number a human copies from a task document, through one parser: 0374 selects feature 374 and 08 is accepted, never octal 252 and never a refusal for a leading zero
+
+## Done when
+- odachi check --feature 0374, plan --feature 0374, ask --feature 0374 and progress --feature 0374 all select feature 374, and --feature 08 and --feature 09 are accepted as 8 and 9
+- verify and the other four verbs read the number through the same parser in one file, and a value that is not a number is refused naming the value it read
+- go test ./... and odachi check --run are green
+
+## Not included (first version)
+- no change to what a verb does once it has the number
+- review waive keeps writing the newest document: its follow-up is a feature of its own
+- no new verb and no new flag
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
+- Wants to learn: how five call sites share one parse without each verb learning about the others.
+
+## 0376 · one-verdict-lookup
+
+## What must exist
+- check answers which verdict speaks for a feature without asking git about every verdict in the store: the newest covering verdict decides, and the rest is never resolved
+
+## Done when
+- a feature with 200 stored verdicts pays one ancestry question, not 200, and the verdict line still names the newest verdict whose base covers the feature
+- a verdict whose base is a later commit still never speaks for the feature
+- go test ./... and odachi check --run are green
+
+## Not included (first version)
+- no change to what a verdict is or how it is stored
+- no new verb and no new flag
+- the review lane keeps its own cost: only the gate's lookup changes
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
+- Wants to learn: how a lookup turns O(all records) into O(the answer).
+
+## 0377 · one-staged-tree
+
+## What must exist
+- the commit hook reads the index once per run instead of rebuilding the staged tree for every artifact: two hundred documents cost one write-tree, and the hook stops paying three and a half minutes per commit
+
+## Done when
+- reading every document of one index asks git for the staged tree once, not once per file
+- a second read of the same index answers from the first, and a changed index is read again
+- check --message on this repository drops from 210 s to under 20 s
+- go test ./... and odachi check --run are green
+
+## Not included (first version)
+- no change to what the staged bytes are or which files the hook reads
+- no new verb and no new flag
+- the full suite keeps its cost: only the repeated tree rebuild changes
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
+- Wants to learn: how a cache is only right when its key is the whole input.

@@ -63,11 +63,11 @@ func sliceDiff(n int) string {
 	return b.String()
 }
 
-// TestACloseThatOwesAVerifierAndPassesTheSliceBlocks: a verifier spent on a tree
-// nobody can finish is a verdict that cannot land, so the close measures its
-// candidate before spending it and names the number it read, the limit, and the
-// door: the rest of the work is a feature of its own (0331).
-func TestACloseThatOwesAVerifierAndPassesTheSliceBlocks(t *testing.T) {
+// TestACloseThatOwesAVerifierAsksForTheRecord: a verifier that has not signed this
+// tree is what the close owes, whatever the candidate's size: the row names the
+// record and the command that writes it, and the size travels in the report as
+// context (0374).
+func TestACloseThatOwesAVerifierAsksForTheRecord(t *testing.T) {
 	files, git := closedRiskFixture()
 	git.diff = sliceDiff(401)
 
@@ -76,17 +76,11 @@ func TestACloseThatOwesAVerifierAndPassesTheSliceBlocks(t *testing.T) {
 	if result.Code != 1 {
 		t.Fatalf("code = %d, want 1: a 401-line close that owes a verifier passed (%s)", result.Code, result.Message)
 	}
-	if result.Reason != gate.ReasonVerifySlice {
-		t.Fatalf("reason = %q, want %q: the close paid the record before weighing the tree", result.Reason, gate.ReasonVerifySlice)
+	if result.Reason != gate.ReasonVerifyMissing {
+		t.Fatalf("reason = %q, want %q: the record is what the close owes", result.Reason, gate.ReasonVerifyMissing)
 	}
-	lines := result.Message + "\n" + result.Next
-	for _, want := range []string{"401", "400"} {
-		if !strings.Contains(lines, want) {
-			t.Errorf("the refusal does not name %q: %s", want, lines)
-		}
-	}
-	if !strings.HasPrefix(result.Next, "odachi ") || !strings.Contains(result.Next, "odachi start") {
-		t.Errorf("next = %q, want the door that starts the rest as a feature of its own", result.Next)
+	if !strings.HasPrefix(result.Next, "odachi ") || !strings.Contains(result.Next, "odachi verify") {
+		t.Errorf("next = %q, want the command that writes the record", result.Next)
 	}
 }
 
@@ -217,36 +211,30 @@ func TestACandidatePastTheSliceWithItsRecordCloses(t *testing.T) {
 	result := run(t, files, git, check.Options{NoReview: true, RequireReview: true})
 
 	if result.Code != 0 {
-		t.Fatalf("code = %d, want 0: a 401-line close whose record exists was refused as a slice (%s / next %s)", result.Code, result.Message, result.Next)
+		t.Fatalf("code = %d, want 0: a 401-line close whose record exists was refused (%s / next %s)", result.Code, result.Message, result.Next)
 	}
-	if result.Reason == gate.ReasonVerifySlice {
-		t.Fatalf("reason = %q: the closed tree was sent to odachi start to shrink a diff already signed", result.Reason)
+	var said string
+	for _, line := range result.Lines {
+		said += line + "\n"
+	}
+	if !strings.Contains(said, "401 authored lines") {
+		t.Errorf("the ready report does not carry the size as context:\n%s", said)
 	}
 }
 
-// TestAnAcceptedOverageAsksForTheRecordInsteadOfTheSlice: the human's acceptance
-// lives in the task document, so a close the size limit would have refused asks for
-// the record the verifier signs and names the reason the human wrote. The size is a
-// settled question; who writes still does not verify itself (0340).
-func TestAnAcceptedOverageAsksForTheRecordInsteadOfTheSlice(t *testing.T) {
+// TestAnAcceptedOverageAsksForTheRecordInsteadOfASize: the task document's Slice
+// line is context the report prints; it never changes the answer, and the close
+// still owes the record the verifier signs. Who writes does not verify itself
+// (0340, 0374).
+func TestAnAcceptedOverageAsksForTheRecordInsteadOfASize(t *testing.T) {
 	files, git := closedRiskFixture()
 	git.diff = sliceDiff(401)
-	doc := reviewableDoc("abc1234", true)
-	accepted := strings.Replace(doc, "Base: abc1234",
-		"Base: abc1234\nSlice: 401 - the tests and the ADR are the change", 1)
-	if accepted == doc {
-		t.Fatalf("the fixture has no base line to carry the acceptance: %s", doc)
-	}
-	files.files[filepath.Join(dir, "odd", "tasks", "0007-turnos.md")] = []byte(accepted)
 
 	result := run(t, files, git, check.Options{NoReview: true, RequireReview: true})
 
 	if result.Reason != gate.ReasonVerifyMissing {
-		t.Fatalf("an accepted 401-line close answered %q, want %q: the size is settled and the record is owed (%s)",
+		t.Fatalf("a 401-line close answered %q, want %q: the record is what it owes (%s)",
 			result.Reason, gate.ReasonVerifyMissing, result.Message)
-	}
-	if !strings.Contains(result.Message, "the tests and the ADR are the change") {
-		t.Errorf("the row does not name the reason that paid for the overage: %s", result.Message)
 	}
 	if !strings.Contains(result.Next, "odachi verify") {
 		t.Errorf("next = %q, want the command that writes the record", result.Next)
@@ -282,9 +270,6 @@ func TestADiffGitCannotReadNamesNoNumber(t *testing.T) {
 
 	result := run(t, files, git, check.Options{NoReview: true, RequireReview: true})
 
-	if result.Reason == gate.ReasonVerifySlice {
-		t.Fatalf("a diff git could not read refused the close as a slice: %s", result.Message)
-	}
 	if strings.Contains(result.Message, "401") || strings.Contains(result.Message, "400") {
 		t.Errorf("the refusal invented a number: %s", result.Message)
 	}
@@ -410,9 +395,6 @@ func TestAStoreNobodyCanProbeIsNamedAndDoesNotFireTheSlice(t *testing.T) {
 
 	result := run(t, files, git, check.Options{NoReview: true, RequireReview: true})
 
-	if result.Reason == gate.ReasonVerifySlice {
-		t.Fatalf("reason = %q: a store nobody could probe fired the slice, so the close claims the store is empty (%s)", result.Reason, result.Message)
-	}
 	if !strings.Contains(result.Message, "store could not be looked at") {
 		t.Errorf("the refusal does not say the store could not be looked at: %s", result.Message)
 	}
@@ -465,9 +447,6 @@ func TestATreeThatCannotNameARecordAgreesWithAnUnprobeableStore(t *testing.T) {
 
 	result := run(t, files, git, check.Options{NoReview: true, RequireReview: true})
 
-	if result.Reason == gate.ReasonVerifySlice {
-		t.Fatalf("reason = %q: a tree that cannot name its record fired the slice, the opposite answer to a store nobody can probe (%s)", result.Reason, result.Message)
-	}
 	if !strings.Contains(result.Message, "store could not be looked at") {
 		t.Errorf("the refusal does not say the store could not be looked at: %s", result.Message)
 	}
@@ -589,13 +568,6 @@ func TestReviewModeBlocksRequiredVerification(t *testing.T) {
 			prepare: func(t *testing.T, files *fakeFiles, _ *fakeGit) {
 				files.files[verifyPath(currentTree)] = []byte(verificationFile(t, currentTree, "otro/modelo", domainverify.Refuted,
 					[]string{"the requirement does not hold"}))
-			},
-		},
-		{
-			name:   "oversize",
-			reason: gate.ReasonVerifySlice,
-			prepare: func(_ *testing.T, _ *fakeFiles, git *fakeGit) {
-				git.diff = sliceDiff(401)
 			},
 		},
 	}
