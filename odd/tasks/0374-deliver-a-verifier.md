@@ -14,7 +14,7 @@ R1 · "Deliver a verifier that names the feature it verifies and a Slice that me
 - go test ./... and odachi check --run are green
 
 ## Steps
-- [ ] T1 · give the verifier a feature selector and name the document it read   R1 · route:inline
+- [x] T1 · give the verifier a feature selector and name the document it read   R1 · route:inline · tree:5fffb13a797904f45097b4420d35539245844445
 - [ ] T2 · measure the Slice over the commits the document records instead of the whole range   R1 · route:inline
 
 ## History
