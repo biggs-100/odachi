@@ -509,13 +509,14 @@ func TestAPlanClosePastTheLimitSaysWhatFollows(t *testing.T) {
 	}
 	for _, want := range []string{
 		strconv.Itoa(gate.SliceLines+1) + " authored lines",
-		strconv.Itoa(gate.SliceLines),
-		"owes no verifier",
-		"the rest of the work belongs to a feature of its own",
+		"beside the " + strconv.Itoa(gate.SliceLines) + " the method writes for one task",
 	} {
 		if !strings.Contains(res.Message, want) {
 			t.Errorf("Message = %q does not name %s", res.Message, want)
 		}
+	}
+	if strings.Contains(res.Message, "belongs to a feature of its own") {
+		t.Errorf("Message = %q still turns the count into a refusal", res.Message)
 	}
 	if step := taskdoc.Parse(files.content(t)).Steps[1]; !step.Done {
 		t.Errorf("step = %+v, want it done", step)

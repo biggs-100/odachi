@@ -55,11 +55,6 @@ const (
 	// cause that did not name what the run expected. A guard that does not fire is
 	// a comment with a test's name on it (0297).
 	ReasonMutationFailed = "mutation_failed"
-	// ReasonVerifySlice is a close that owes a verifier and carries more authored
-	// lines than one verifier can finish: the record would judge a tree too large
-	// to read, so the gate names the number it measured before anybody pays for the
-	// verdict, and the rest belongs to a feature of its own (0331).
-	ReasonVerifySlice = "verification_slice"
 	// ReasonVerifyMissing is a close whose commits declared a risk and whose tree
 	// carries no verification an independent verifier signed: who writes does not
 	// verify itself, and the record is what makes it checkable (0315).
@@ -82,18 +77,12 @@ const (
 	nextVerify     = "odachi verify --exec \"<command>\""
 )
 
-// SliceLines is how many lines a candidate may author when the tree that closes
-// the feature owes it a verifier: 400, the number the method already writes for
-// one task. Past it the verdict would read a tree nobody can finish in one
-// sitting, and the rest of the work belongs to a feature of its own (0331).
+// SliceLines is the number the method writes for one task. It is context, not a
+// gate: volume stopped deciding a close when the verifier's own limits -its
+// deadline and its silence clock- began measuring what a verifier can finish, and
+// the review's prompt limit measures what a reviewer can read whole. A number of
+// lines says how big the work was, never whether it may land (0374).
 const SliceLines = 400
-
-// sliceAccepted reports whether the task document accepts this candidate's size:
-// the accepted number must reach what the tree authors and the reason must be
-// written, because an acceptance nobody can read accepts nothing (0340).
-func (s State) sliceAccepted() bool {
-	return s.SliceAccepted >= s.VerificationLines && strings.TrimSpace(s.SliceReason) != ""
-}
 
 // Reasons is every reason the gate can answer with, in the order the constants
 // declare them. It exists so the rulebook can point at one: a rule enforced by
@@ -116,7 +105,6 @@ func Reasons() []string {
 		ReasonUndoMissed,
 		ReasonUndoMissing,
 		ReasonMutationFailed,
-		ReasonVerifySlice,
 		ReasonVerifyMissing,
 		ReasonVerifyRefuted,
 	}
@@ -203,19 +191,6 @@ type State struct {
 	// them and `odachi start` cannot write one. A close with no record at all owns
 	// the number and the door that starts the rest as a feature of its own (0331).
 	VerificationRecordFound bool
-	// VerificationLines is what the candidate costs, when the close owes a
-	// verifier: the authored lines of the feature's diff, measured before the
-	// record is looked for. Past SliceLines the verifier would judge a tree nobody
-	// can finish, and the gate names the number it read -but only while the record
-	// is missing, because a tree already signed has no verdict left to spend (0331).
-	VerificationLines int
-	// SliceAccepted is how many authored lines the human accepts for this close and
-	// SliceReason is the sentence that pays for it, both read from the task
-	// document. An acceptance covers a candidate only when it reaches the measured
-	// number: accepting 420 while the tree authors 438 accepts nothing, and the
-	// gate says so instead of pretending the number moved (0340).
-	SliceAccepted int
-	SliceReason   string
 	// VerificationRefuted holds the notes of a record that answered refuted: the
 	// verifier ran, it read these bytes, and the requirement does not hold.
 	VerificationRefuted []string
@@ -352,27 +327,15 @@ func evaluate(s State) Result {
 	// record that exists and answers nothing here -it speaks for another tree, or
 	// nobody can read it- earns the row that names it, because the record for the
 	// tree that stands is what resolves it and `odachi start` cannot write one. It
-	// comes before the plain missing case on purpose -an over-limit close with no
-	// record earns the better diagnosis, the number and the slice, not the absence
-	// (0315).
-	case s.VerificationLines > SliceLines && len(s.VerificationMissing) > 0 && !s.VerificationRecordFound && !s.sliceAccepted():
-		message := fmt.Sprintf("the candidate is %d authored lines and the limit for a close that owes a verifier is %d: the verifier would be handed a tree it cannot finish; the rest of the work belongs to a feature of its own, or the human accepts the overage with \"Slice: <lines> - <reason>\" in the task doc",
-			s.VerificationLines, SliceLines)
-		if s.SliceAccepted > 0 {
-			message += fmt.Sprintf("; the task doc accepts %d and this tree authors %d", s.SliceAccepted, s.VerificationLines)
-		}
-		return Result{Code: NeedsWork, Reason: ReasonVerifySlice, Message: message, Next: nextStart}
 	// A close that declared a risk owes the record an independent verifier leaves,
 	// and the rule is the one the catalog already states: who writes does not verify
 	// itself. It is NeedsWork because the agent can run the verifier; the record,
-	// not a sentence in a task document, is what the gate reads (0315). An oversize
-	// the human accepted is a settled question, and the row that asks for the record
-	// names the number and the reason instead of hiding them (0340).
+	// not a sentence in a task document, is what the gate reads (0315). The size of
+	// the candidate is not part of this row: the verifier's own deadline and its
+	// silence clock are what measure a tree nobody can finish, and a line count
+	// never refused a close (0374).
 	case len(s.VerificationMissing) > 0:
 		message := "the commits declared a risk and this tree has no verification it can read: " + strings.Join(s.VerificationMissing, "; ")
-		if s.VerificationLines > SliceLines && s.sliceAccepted() {
-			message += fmt.Sprintf(" (the task doc accepts %d authored lines: %s)", s.SliceAccepted, s.SliceReason)
-		}
 		return Result{Code: NeedsWork, Reason: ReasonVerifyMissing, Message: message, Next: nextVerify}
 	// The record exists and says the requirement does not hold. The tree does not
 	// close on the words of the person who wrote it, and the notes say what showed

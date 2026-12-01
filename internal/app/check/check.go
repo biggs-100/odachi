@@ -437,14 +437,12 @@ func Run(opts Options, files Files, git Git, shell Shell) Result {
 			// commits declared asks for an independent verifier, and the gate reads
 			// the record instead of a sentence about one (0315).
 			asking, owed := r.verifierOwed(feature)
-			// Before the record is looked for, the candidate is weighed: a verifier
-			// spent on a tree nobody can finish is a verdict that cannot land, and
-			// the close names the number it measured instead (0331).
-			state.VerificationLines = r.verifierLines(feature, owed)
-			// The human's accepted overage lives in the task document, next to the
-			// base and the waivers: read here, the slice stops refusing the size and
-			// the record the verifier signs is what the close still owes (0340).
-			state.SliceAccepted, state.SliceReason = feature.Doc.SliceAccepted, feature.Doc.SliceReason
+			// The size of the candidate is context, not a verdict: the number the
+			// task document expects and the number this tree authors are printed
+			// beside the close, because a human reading the record wants to know how
+			// big the work was. It never refuses anything -the verifier's deadline
+			// and the review's prompt limit measure what can be finished (0374).
+			r.sliceNote = r.sliceContext(feature, owed)
 			state.VerificationMissing, state.VerificationRefuted, state.VerificationRecordFound = r.verification(asking, owed)
 		}
 	}
@@ -566,14 +564,13 @@ func Run(opts Options, files Files, git Git, shell Shell) Result {
 	// project's review mode, a missing, refuted or oversized record is named and the
 	// run stays ready. Strict mode keeps the refusal; --no-review bypasses the mode
 	// for one run. The second evaluation is the same gate without that question.
-	if !r.strictReview() && (verdict.Reason == gate.ReasonVerifyMissing || verdict.Reason == gate.ReasonVerifyRefuted || verdict.Reason == gate.ReasonVerifySlice) {
+	if !r.strictReview() && (verdict.Reason == gate.ReasonVerifyMissing || verdict.Reason == gate.ReasonVerifyRefuted) {
 		note := verdict.Message
 		if next := strings.TrimSpace(verdict.Next); next != "" {
 			note += "; " + next
 		}
 		r.verifyNote = note
 		state.VerificationMissing, state.VerificationRefuted = nil, nil
-		state.VerificationLines = 0
 		verdict = gate.Evaluate(state)
 	}
 	if verdict.Code == gate.Ready {
@@ -665,6 +662,9 @@ type runner struct {
 	// paperworkNote says which tree the proof belongs to when it is not owed
 	// again: the documents that moved since are not the code the suite ran on.
 	paperworkNote string
+	// sliceNote is the size of the candidate beside the size its plan wrote: the
+	// number is context for the human and never a refusal (0374).
+	sliceNote string
 	// reviewNote is what the review has to say when it did not stop the close:
 	// the reminder the hook prints, and the line a ready report carries.
 	reviewNote string
@@ -2073,27 +2073,34 @@ func (r *runner) verifierOwed(feature *tasks.Document) (asking []string, owed bo
 	return asking, true
 }
 
-// verifierLines measures the candidate a close is about to hand a verifier: the
-// authored lines between the feature's base and the tree that stands, counted from
-// the same port the fence and the review read, so nobody has to trust a second
-// measurement. Only a close that owes a verifier has a slice; the rest is zero and
-// the gate never looks at it (0331).
-func (r *runner) verifierLines(feature *tasks.Document, owed bool) int {
+// sliceContext prints the size of the candidate beside the size its plan wrote.
+// It is the number a human reads to know how big the work was, and it refuses
+// nothing: a line count never measured what a verifier can finish or what a
+// reviewer can read whole, and those two have their own limits (0374).
+func (r *runner) sliceContext(feature *tasks.Document, owed bool) string {
 	if !owed {
-		return 0
+		return ""
 	}
 	base, _, _, known := featureReview(feature)
 	if !known || base == "" {
-		return 0
+		return ""
 	}
 	_, _, diff, err := r.candidate(r.opts.Dir, base)
 	if err != nil {
 		// A diff git cannot read is not a measurement, and a number invented here
-		// would refuse a close for work nobody weighed: the rows that read the tree
-		// already name what cannot be read, and this one stays silent.
-		return 0
+		// would describe work nobody weighed: the rows that read the tree already
+		// name what cannot be read, and this one stays silent.
+		return ""
 	}
-	return authorship.Lines(diff)
+	lines := authorship.Lines(diff)
+	// The number the plan wrote when it wrote one; the method's own 400 when it did
+	// not. Either way the report names what the candidate was measured against,
+	// which is the fact a reader wants beside the close (0374).
+	expected := feature.Doc.SliceAccepted
+	if expected == 0 {
+		expected = gate.SliceLines
+	}
+	return fmt.Sprintf("the candidate is %d authored lines; the task doc expects %d", lines, expected)
 }
 
 // verification is what an independent verifier left about this tree, or the reason
@@ -2883,6 +2890,11 @@ func (r *runner) report(verdict gate.Result, haveProof bool) Result {
 	// code, and a silent ready would be the kind of quiet this gate exists to avoid.
 	if r.paperworkNote != "" {
 		result.Lines = append(result.Lines, r.paperworkNote)
+	}
+	// The size of the candidate beside the size the plan wrote: context a human
+	// reads, never a refusal (0374).
+	if r.sliceNote != "" {
+		result.Lines = append(result.Lines, r.sliceNote)
 	}
 	// A close whose proof does not declare a requirement says it out loud: the
 	// promise is what a reviewer reads, and a silence would read as coverage.

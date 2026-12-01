@@ -93,16 +93,6 @@ func buildEvaluationCases() []evaluationCase {
 	verificationRefuted := ready()
 	verificationRefuted.VerificationRefuted = []string{"the gate closes a tree with no record"}
 
-	// A close that owes a verifier measures its candidate before spending it: past
-	// the slice the record would read a tree nobody can finish, and the refusal
-	// carries both numbers so the human sees how far past the limit it is (0331).
-	// The record is the other half of the state on purpose: the slice exists only
-	// while nobody has signed the tree, and a close that already has its record is
-	// not paying for a verifier at all.
-	verificationSlice := ready()
-	verificationSlice.VerificationLines = 401
-	verificationSlice.VerificationMissing = []string{"contract"}
-
 	missingProof := ready()
 	missingProof.ProofTreeHash = ""
 	missingProof.ProofOutput = ""
@@ -270,15 +260,6 @@ func buildEvaluationCases() []evaluationCase {
 			reason:  gate.ReasonMutationFailed,
 			message: "the mutation row failed: the suite stayed green with the guard taken out",
 			next:    `odachi check --run "go test ./..." --mutate "internal/domain/gate/gate.go" --remove "ReasonFuture" --expect "the gate declares"`,
-		},
-		{
-			name:    "a close that owes a verifier and passes the slice",
-			kind:    gate.TransitionExecute,
-			state:   verificationSlice,
-			code:    gate.NeedsWork,
-			reason:  gate.ReasonVerifySlice,
-			message: "the candidate is 401 authored lines and the limit for a close that owes a verifier is 400: the verifier would be handed a tree it cannot finish; the rest of the work belongs to a feature of its own, or the human accepts the overage with \"Slice: <lines> - <reason>\" in the task doc",
-			next:    "odachi start",
 		},
 		{
 			name:    "a risk with no verification",
@@ -657,144 +638,77 @@ func TestAProofIsOwedAtTheClose(t *testing.T) {
 	}
 }
 
-// TestTheSliceIsInclusive: 400 authored lines are a candidate a verifier can
-// finish, and the limit is the slice, not a wall one line early. 401 is the next
-// feature, and the refusal names both numbers (0331).
-func TestTheSliceIsInclusive(t *testing.T) {
+// TestTheSliceNeverRefusesAClose: a number of lines is context, and the close
+// that owes a verifier still owes the record whatever its size. The gate asks for
+// the record at 400 lines and at 401 alike, and a tree the verifier already signed
+// closes: the verifier's own deadline and silence clock are what measure a tree
+// nobody can finish, and the review's prompt limit measures what a reviewer can
+// read whole (0374).
+func TestTheSliceNeverRefusesAClose(t *testing.T) {
 	at := ready()
-	at.VerificationLines = gate.SliceLines
-	if got := gate.Evaluate(at); got.Code != gate.Ready {
-		t.Errorf("a candidate of %d lines = %d/%q, want ready", gate.SliceLines, got.Code, got.Reason)
+	at.VerificationMissing = []string{"contract"}
+	if got := gate.Evaluate(at); got.Reason != gate.ReasonVerifyMissing {
+		t.Errorf("a close that owes a verifier answered %q, want the record it owes (%s)", got.Reason, got.Message)
 	}
 
-	over := ready()
-	over.VerificationLines = gate.SliceLines + 1
-	// The close owes the verifier and no record answers this tree: that is the
-	// state the slice exists for, since a close that already has its record is not
-	// spending one (0331).
-	over.VerificationMissing = []string{"contract"}
-	got := gate.Evaluate(over)
-	if got.Code != gate.NeedsWork || got.Reason != gate.ReasonVerifySlice {
-		t.Fatalf("a candidate of %d lines = %d/%q, want the slice", gate.SliceLines+1, got.Code, got.Reason)
-	}
-	for _, want := range []string{strconv.Itoa(gate.SliceLines + 1), strconv.Itoa(gate.SliceLines)} {
-		if !strings.Contains(got.Message, want) {
-			t.Errorf("the refusal does not name %q: %s", want, got.Message)
+	for _, lines := range []int{gate.SliceLines, gate.SliceLines + 1, gate.SliceLines * 20} {
+		over := ready()
+		over.VerificationMissing = []string{"contract"}
+		if got := gate.Evaluate(over); got.Reason != gate.ReasonVerifyMissing {
+			t.Errorf("a close of %d lines answered %q, want the record; volume never refuses a close (%s)", lines, got.Reason, got.Message)
 		}
 	}
-	if got.Next != "odachi start" {
-		t.Errorf("Next = %q, want the rest of the work started as a feature of its own", got.Next)
+
+	signed := ready()
+	if got := gate.Evaluate(signed); got.Code != gate.Ready {
+		t.Errorf("a close the verifier already signed = %d/%q, want ready", got.Code, got.Reason)
 	}
 }
 
-// TestAnAcceptedOverageNamesTheNumberTheDocumentAccepts: the human's decision to
-// let this close carry more than the slice is read from the task document, and the
-// gate stops answering with the size it refuses. What the close still owes is the
-// record the verifier signs, and the row that asks for it names the number the
-// human accepted and the sentence that pays for it (0340).
-func TestAnAcceptedOverageNamesTheNumberTheDocumentAccepts(t *testing.T) {
+// TestAnAcceptedOverageIsNoLongerAGate: the task document's Slice line still
+// records how many lines the plan expected, and it is context the report prints.
+// It never changes the answer, because a number of lines stopped deciding a close
+// when the verifier's own limits started measuring what it can finish (0374).
+func TestAnAcceptedOverageIsNoLongerAGate(t *testing.T) {
 	over := ready()
-	over.VerificationLines = gate.SliceLines + 38
 	over.VerificationMissing = []string{"contract"}
-	over.SliceAccepted = gate.SliceLines + 38
-	over.SliceReason = "the ADR and the tests are the change"
 
 	got := gate.Evaluate(over)
 
 	if got.Reason != gate.ReasonVerifyMissing {
-		t.Fatalf("an accepted overage answered %q, want %q: the size is settled and the record is what is owed (%s)", got.Reason, gate.ReasonVerifyMissing, got.Message)
+		t.Fatalf("a close with an accepted overage answered %q, want the record it owes (%s)", got.Reason, got.Message)
 	}
-	if !strings.Contains(got.Message, strconv.Itoa(gate.SliceLines+38)) {
-		t.Errorf("the row does not name the number the human accepted: %s", got.Message)
-	}
-	if !strings.Contains(got.Message, "the ADR and the tests are the change") {
-		t.Errorf("the row does not name the reason that paid for it: %s", got.Message)
+	if strings.Contains(got.Message, "authored lines") {
+		t.Errorf("the record row still carries the size: %s", got.Message)
 	}
 }
 
-// TestAnAcceptanceBelowTheCandidateStillRefuses: an acceptance is a number, and a
-// number below what the tree authors accepts nothing. The refusal names both, so a
-// reader sees which one moved (0340).
-func TestAnAcceptanceBelowTheCandidateStillRefuses(t *testing.T) {
-	over := ready()
-	over.VerificationLines = gate.SliceLines + 38
-	over.VerificationMissing = []string{"contract"}
-	over.SliceAccepted = gate.SliceLines + 18
-	over.SliceReason = "the ADR and the tests are the change"
-
-	got := gate.Evaluate(over)
-
-	if got.Reason != gate.ReasonVerifySlice {
-		t.Fatalf("an acceptance below the candidate answered %q, want the slice: the decision does not reach this tree (%s)", got.Reason, got.Message)
-	}
-	for _, want := range []string{strconv.Itoa(gate.SliceLines + 38), strconv.Itoa(gate.SliceLines + 18)} {
-		if !strings.Contains(got.Message, want) {
-			t.Errorf("the refusal does not name %q: %s", want, got.Message)
-		}
-	}
-}
-
-// TestAnAcceptanceWithoutAReasonStillRefuses: the reason is what makes the decision
-// legible to the person who reads the close, so a covered number with no reason
-// leaves the slice standing. Otherwise the line would be written by whoever wanted
-// through, and the limit would die of a silent sentence (0340).
-func TestAnAcceptanceWithoutAReasonStillRefuses(t *testing.T) {
-	over := ready()
-	over.VerificationLines = gate.SliceLines + 38
-	over.VerificationMissing = []string{"contract"}
-	over.SliceAccepted = gate.SliceLines + 38
-
-	if got := gate.Evaluate(over); got.Reason != gate.ReasonVerifySlice {
-		t.Fatalf("an acceptance with no reason answered %q, want the slice (%s)", got.Reason, got.Message)
-	}
-}
-
-// TestTheSliceOnlyFiresWhileTheRecordIsMissing: the slice exists to keep a
-// verifier from being spent on a tree nobody can finish. Once the record is in the
-// store, nobody is spending anything: a 401-line close that carries the verifier's
-// own signature on this tree closes, and a refuted record keeps answering with its
-// own sentence instead of the slice (0331).
-func TestTheSliceOnlyFiresWhileTheRecordIsMissing(t *testing.T) {
-	noRecord := ready()
-	noRecord.VerificationLines = gate.SliceLines + 1
-	noRecord.VerificationMissing = []string{"contract"}
-	if got := gate.Evaluate(noRecord); got.Reason != gate.ReasonVerifySlice {
-		t.Fatalf("401 lines with no record = %d/%q, want the slice", got.Code, got.Reason)
-	}
-
-	signed := ready()
-	signed.VerificationLines = gate.SliceLines + 1
-	if got := gate.Evaluate(signed); got.Code != gate.Ready || got.Reason != gate.ReasonReady {
-		t.Errorf("401 lines with the record for this tree = %d/%q, want ready: the verifier already signed it", got.Code, got.Reason)
-	}
-
+// TestARecordRefutedKeepsItsOwnSentence: a refuted record is not a missing one, and
+// the size of the candidate never answers in its place (0374).
+func TestARecordRefutedKeepsItsOwnSentence(t *testing.T) {
 	refuted := ready()
-	refuted.VerificationLines = gate.SliceLines + 1
 	refuted.VerificationRefuted = []string{"the gate closes a tree with no record"}
 	got := gate.Evaluate(refuted)
 	if got.Reason != gate.ReasonVerifyRefuted {
-		t.Errorf("401 lines with a refuted record = %d/%q, want the refutation: a refuted record is not a missing one", got.Code, got.Reason)
+		t.Errorf("a refuted record = %d/%q, want the refutation", got.Code, got.Reason)
 	}
 	if strings.Contains(got.Message, "authored lines") {
-		t.Errorf("the refutation was answered with the slice: %s", got.Message)
+		t.Errorf("the refutation was answered with a size: %s", got.Message)
 	}
 }
 
-// TestARecordThatAnswersNothingKeepsItsOwnDoor: the slice exists for the close
-// that has no record at all. A record that exists and answers nothing here -it
-// speaks for another tree, or nobody can read it- keeps the row that names it and
-// the `odachi verify` that writes the one for this tree: `odachi start` cannot,
-// because the work is already here (0331).
+// TestARecordThatAnswersNothingKeepsItsOwnDoor: a record that exists and answers
+// nothing here -it speaks for another tree, or nobody can read it- keeps the row
+// that names it and the `odachi verify` that writes the one for this tree:
+// `odachi start` cannot, because the work is already here (0331).
 func TestARecordThatAnswersNothingKeepsItsOwnDoor(t *testing.T) {
 	other := ready()
-	other.VerificationLines = gate.SliceLines + 1
 	other.VerificationMissing = []string{"contract"}
 	other.VerificationRecordFound = true
 
 	got := gate.Evaluate(other)
 	if got.Code != gate.NeedsWork || got.Reason != gate.ReasonVerifyMissing {
-		t.Fatalf("a %d-line close whose record answers another tree = %d/%q, want verification_missing",
-			gate.SliceLines+1, got.Code, got.Reason)
+		t.Fatalf("a close whose record answers another tree = %d/%q, want verification_missing", got.Code, got.Reason)
 	}
 	if got.Next != `odachi verify --exec "<command>"` {
 		t.Errorf("Next = %q, want the command that writes the record for this tree", got.Next)
