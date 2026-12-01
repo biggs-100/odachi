@@ -21,26 +21,25 @@ func (dirtyGit) Stage(string, string) error            { return nil }
 // not for the candidate it already paid for.
 func (dirtyGit) Diff(string, string) (string, error) { return "", nil }
 
-// TestPlanNamesTheFlagWhenItCannotRecordTheTree: the tool already knew it was
-// not recording anything; naming the flag that would is the difference between
-// a note and a dead end.
+// TestPlanNamesTheFlagWhenItCannotRecordTheTree: the refusal has to name the way
+// past it, or the human is left with a step that will not close and no reason why.
 func TestPlanNamesTheFlagWhenItCannotRecordTheTree(t *testing.T) {
 	files := project()
 
 	res := plan.Run(plan.Options{Dir: "raiz", Done: "T2", Git: dirtyGit{}}, files)
 
-	if res.Code != plan.CodeOK {
-		t.Fatalf("Code = %d, want %d (message: %s)", res.Code, plan.CodeOK, res.Message)
+	if res.Code == plan.CodeOK {
+		t.Fatalf("Code = %d, want a refusal: the worktree is not the commit", res.Code)
 	}
-	if !strings.Contains(res.Message, "not the commit") {
-		t.Errorf("message %q does not say why the tree was not recorded", res.Message)
+	if !strings.Contains(res.Message, "not a commit") && !strings.Contains(res.Message, "not the commit") {
+		t.Errorf("message %q does not say why the step did not close", res.Message)
 	}
 	if !strings.Contains(res.Message, "--commit") {
 		t.Errorf("message %q does not name --commit: the human is left with a mark nobody can write", res.Message)
 	}
 	step := lastStep(t, files)
-	if !step.Done {
-		t.Error("Done = false, want true: the step still closes")
+	if step.Done {
+		t.Error("Done = true, want false: a step closes on its commit")
 	}
 	if step.Commit != "" {
 		t.Errorf("Commit = %q, want empty: nothing is guessed", step.Commit)

@@ -689,22 +689,23 @@ func TestPlanDoneRecordsTheTreeItProduced(t *testing.T) {
 	}
 }
 
-// TestPlanDoneRecordsNothingWhenTheWorktreeIsNotTheCommit: marking a step before
-// committing it, or with changes around, would claim bytes the repository cannot
-// back. The step closes -that is legal- with no mark, and the message says why.
-func TestPlanDoneRecordsNothingWhenTheWorktreeIsNotTheCommit(t *testing.T) {
+// TestPlanRefusesToCloseAStepWhoseWorkIsNotACommit: a step closes on the bytes it
+// produced, and a worktree that is not HEAD has none. Closing it anyway leaves a
+// feature marked done over uncommitted work, and from there the proof, the message
+// lane and the hook refuse each other (0381).
+func TestPlanRefusesToCloseAStepWhoseWorkIsNotACommit(t *testing.T) {
 	files := project()
 
 	res := plan.Run(plan.Options{Dir: "raiz", Done: "T2", Git: fakeGit{head: "aaa", worktree: "bbb"}}, files)
 
-	if res.Code != plan.CodeOK {
-		t.Fatalf("Code = %d, want %d (message: %s)", res.Code, plan.CodeOK, res.Message)
+	if res.Code == plan.CodeOK {
+		t.Fatalf("Code = %d, want a refusal: the worktree is not the commit", res.Code)
 	}
-	if !strings.Contains(res.Message, "not recorded") {
-		t.Errorf("Message = %q, want it to say the tree was not recorded", res.Message)
+	if !strings.Contains(res.Message, "--commit") {
+		t.Errorf("Message = %q, want it to name the way past: commit the work or pass --commit", res.Message)
 	}
-	if step := taskdoc.Parse(files.content(t)).Steps[1]; !step.Done || step.Commit != "" {
-		t.Errorf("step = %+v, want done with no mark", step)
+	if step := taskdoc.Parse(files.content(t)).Steps[1]; step.Done {
+		t.Errorf("step = %+v, want it to stay open until its work is a commit", step)
 	}
 }
 
