@@ -68,6 +68,15 @@ faster means making a check cheaper, not restructuring the tests.
 - **`testing.Short()` is the convention for the slow lane** (gentle-ai's
   `go-testing` skill), but here it would save ~46 s of 316: the four PowerShell
   installer tests are the largest single items, not the cause.
+- **A close has an order, and reversing it is expensive.** `plan --done` writes the
+  tick into the task doc, `check` refuses a proof until the tree's declared risk has
+  a verification it can read, and both records are keyed by the tree hash. So:
+  `plan --done`, stage, `verify`, the proof, the commit. Today one Markdown tick
+  written after the proof cost three full `go test ./...` runs (~15 min).
+- **Never kill the wrapper of a running `go test`.** The `go` child survives, holds
+  the build cache lock, and the next run waits its whole timeout printing nothing.
+  `shellcmd.killTree` already does it right on timeout (`taskkill /T`); a killed
+  pwsh wrapper cost 900 s of silence, and the same suite then ran in 331 s.
 - **A promise a measurement refutes is changed as words, not built.** 0378's R1
   promised "the common directory and HEAD come from one invocation"; no check asks
   that pair (`repositoryLives` is reached only from `init` and `role new`), and

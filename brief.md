@@ -1966,11 +1966,11 @@
 ## 0378 · one-check-fewer-git-calls
 
 ## What must exist
-- one check asks git fewer times, so every run of the gate and every test that runs it pays less: a project without origin answers that in one call, and the common directory and HEAD come from one invocation
+- one check asks git fewer times, so every run of the gate and every test that runs it pays less: a project without origin answers that in one call; the common directory and HEAD stay two invocations because no check asks that pair and joining them only serves init
 
 ## Done when
 - a check in a project without origin spends one git process asking for remotes, not four
-- the common directory and HEAD are read in one git invocation
+- the common directory and HEAD stay two invocations: no check asks that pair, and joining them would serve init alone (measured)
 - go test ./... and odachi check --run are green, and cmd/odachi runs faster than it did on the same machine
 
 ## Not included (first version)
