@@ -1,101 +1,88 @@
 # Next session
 
-Session closed on 2026-11-30, after 0375 landed locally. 0375 is closed: the five
-verbs that take `--feature` read the padded number a human copies through one
-parser. Nothing here authorizes push, pull request, merge, tag, release or
-install.
+Session closed on 2026-12-01. Three features merged, one closed locally, and the
+release `v0.67.0` prepared and waiting. Nothing here authorizes push, merge, tag,
+release or install.
 
 ## Current locations
 
 - Authoritative checkout: `C:\Users\USER\Desktop\dev-biggz\odachi`.
-- Installed binary: `odachi 0.66.0` at `%LOCALAPPDATA%\odachi\bin\odachi.exe`. It
-  still reads `--feature` as an int on four verbs; the tree that behaves like 0375
-  is built with `go build ./cmd/odachi`.
-- Current branch: `feat/0377-one-staged-tree`, on top of
-  `feat/0376-one-verdict-lookup`, `feat/0375-one-feature-number` and
-  `feat/0374-verify-and-slice` (`main` at `732dd61`).
-- `main` and the tag `v0.66.0` name `732dd61`.
-- 0377: opening `74a58d3`; T1 `3782efd`, tree
-  `42528b1`; the close commit carries this file and the task record.
-- 0376: opening `460a290`; T1 `255731d`, tree `9fd7463`; closed at `d17dced`.
-- 0375: opening `5153dbd`; T1 `d38cc89`, tree
-  `879d2b120d622b40f37c31ddfac2232b1965eb2b`; closed at `ad76498`.
-- The stash from 0364 (`stash@{3}`) remains; decide whether to keep or discard it.
+- Installed binary: `odachi 0.67.0` at `%LOCALAPPDATA%\odachi\bin\odachi.exe`,
+  built from this tree; the folder was already on the user PATH.
+- Current branch: `feat/0378-fewer-git-calls`, based on `main` at `94e4886`.
+- `main` carries 0374, 0375, 0376 and 0377 (PR #748).
+- 0378: opening `3da8081`; T1 `caf8751`, tree
+  `9118fc3f4692524ffdf84468f66a583e80a24154`, reviewed and verified; **not pushed**.
+- Open pull request: [release/v0.67.0](https://github.com/biggs-100/odachi/pull/749),
+  changelog only. The tag `v0.67.0` is not cut.
+- The stash from 0364 remains; decide whether to keep or discard it.
 
-## What is closed
+## What this session changed, measured
 
-### 0377 - one staged tree
+- `odachi check` 60 s -> 1.6 s on this repo (0376: the verdict lookup asked git
+  about every record in the store).
+- `check --message`, the commit hook, 210 s -> 2.3 s (0377: every artifact read
+  rebuilt the staged tree; the tree is answered once per index now, and a listing
+  returns its documents from one `cat-file --batch`).
+- One check asks git nine times instead of twelve (0378: the remote list comes
+  first, so a project without origin answers in one process).
+- `--feature` reads the padded number on all five verbs (0375).
 
-- The commit-msg hook read every artifact through `StagedFile`, and each read
-  copied the index and asked git for its tree again: two processes per document,
-  two hundred documents, 210 s per commit.
-- The tree is answered once per index now, keyed by the index's own bytes, so a
-  changed index is read again; a listing returns its documents from one
-  `cat-file --batch`, and the reads that follow are answered from that listing.
-- Measured on this repo: `check --message` 210 s -> 2.3 s, `check` 3.5 s -> 2.3 s.
-  The hook stopped being the cost of a commit.
+## What is still slow, and why it is not a defect
 
-### 0376 - one verdict lookup
-
-- `lastVerdictTree` read every record in the review store and asked git about
-  each one: up to three processes per verdict, 24.6 s of a 29 s check on a 206
-  record store. It reads the store newest first now and stops at the first
-  verdict whose base covers the feature.
-- Measured on this repo: `check` 60 s -> 1.6 s, `check --no-review` 35 s -> 1.8 s.
-- The guard is a pair: 40 seeded verdicts must cost at most six git questions for
-  one answer, and an older covering verdict still answers when the newer one began
-  inside the feature.
-- The commit hook did not get faster: its 210 s is `StagedFile` rebuilding the
-  staged tree on every artifact read, which is 0377's subject, not this fence's.
-
-### 0375 - one feature number
-
-- `cmd/odachi/feature.go` owns the parser: it trims the text, strips the leading
-  zeros and refuses what is not a number by naming it. `verify` reads through the
-  same function, so its behaviour did not change.
-- `check`, `plan`, `ask` and `progress` read the flag as text and convert it once,
-  after the flags are parsed: `--feature 0374` is 374 and `--feature 08` is
-  accepted, instead of octal 252 and a refused flag.
-- The fixture pairs `0252` and `0374`, and writes `0008` as `08`: the octal
-  reading fails it by naming the wrong document, not by luck.
+`go test ./...` takes 316-485 s and almost all of it is `cmd/odachi`: 488 tests,
+503 in-process runs of the gate, and each run spawns about nine git processes at
+~45 ms. Measured: `-parallel 16` changes nothing, so the suite already saturates
+the cores; the cost is per-test process spawning, not scheduling. The suite's
+design is right (in-process, one git template, no per-test binary). Making it
+faster means making a check cheaper, not restructuring the tests.
 
 ## What is pending
 
-### Open features
-
-- 0363 (workflow hardening, 5 of 28 steps) and 0367 (managed, 2 of 8), on their
-  own branches, already excluded from the release notes.
-
-### Follow-ups this close named
-
-- The suite is the only cost left: `go test ./...` takes about 5 minutes, almost
-  all of it in `cmd/odachi` (312 s of 316 s). Splitting that package, or teaching
-  the slow installer and doctor tests to skip under `-short`, is the next lever;
-  nothing else in the loop is above ten seconds.
-- `review waive` still writes the newest document rather than the one selected by
-  an older feature base (from 0372's close). It was left out of 0375's fence on
-  purpose.
-- No verb reads the number as octal anymore: the caveat 0374's close carried ends
-  here.
+- Push `feat/0378-fewer-git-calls` and open its PR.
+- Merge the release PR #749, then cut the tag `v0.67.0` on the merge commit: the
+  release workflow signs the binaries. A tag is the human's decision.
+- **Choose the proof by the class of change** (learned from gentle-ai, whose CI
+  shards the slow suite instead of running it locally): documents only -
+  `go build ./...` and `odachi doctor`; one code step - the packages it touched;
+  a feature close - `go test ./...`; CI - the slow package sharded by test name
+  (`^Test[A-M]`, `^TestN`, ...) in parallel jobs. Paying eight minutes of suite
+  for a handoff is a choice nobody reviewed, not a rule.
+- `review waive` still writes the newest document rather than the one an older
+  feature base selects (from 0372's close).
+- 0363 (5 of 28 steps) and 0367 (2 of 8), on their own branches.
 
 ## Lessons this session paid for
 
-- A flag that takes a number a human copies from a file name is text, not an int.
-  The int spelling fails silently towards another document -0252 instead of
-  0374-, which is worse than a refusal.
-- `odachi start --force` appends a block to `brief.md`; it does not replace the
-  accumulated brief. The refusal without `--force` reads like a dead end.
-- The suite's installer tests take ten to fifteen seconds each: the close's
-  `check --run "go test ./..."` needs `--timeout 2400`, not the 900 default. A
-  timeout there is not a slow tree, it is the wrong budget.
-- A test file name is not a new file: `cmd/odachi/feature_test.go` already existed,
-  and writing it as if it were new destroys other tests. Read before writing.
+- **Measure before accusing.** The first two suspects were innocent: removing
+  `proof/` made the gate refuse early (so every timing looked better), and the
+  batch listing "lost" subdirectories only according to a review that was right.
+  The profiler named the real costs.
+- **A cache is only right when its key is the whole input.** The staged tree is
+  keyed by the index's own bytes, so a changed index is read again.
+- **A flag that takes a number a human copies is text.** `0374` as an int is
+  octal 252, and it fails by silently selecting another document.
+- **`odachi review --attach` records the base of the invocation.** Without
+  `--base` it stores HEAD, and the gate then refuses the verdict as judging
+  another diff.
+- **`testing.Short()` is the convention for the slow lane** (gentle-ai's
+  `go-testing` skill), but here it would save ~46 s of 316: the four PowerShell
+  installer tests are the largest single items, not the cause.
+- **A promise a measurement refutes is changed as words, not built.** 0378's R1
+  promised "the common directory and HEAD come from one invocation"; no check asks
+  that pair (`repositoryLives` is reached only from `init` and `role new`), and
+  gentle-ai -the reference implementation- batches only path facts that always
+  resolve (`rev-parse --show-toplevel --git-common-dir --git-dir`,
+  `internal/reviewtransaction/repository_locator.go:941`) while a possibly-unborn
+  HEAD keeps its own process. The verifier refuted the tree, the human changed R1
+  (history L3), and the step reopened instead of the code growing.
+- A stray `odachi.exe` in the repo root shadows the installed binary for a shell,
+  and `odachi doctor` reports it as a broken PATH. Build artifacts belong in the
+  temp folder, never in the tree.
 
 ## Verification and limits
 
-- The closing tree carries its verdict, its independent verification (the commit
-  declares `Risk: contract`) and its proof; `go test ./...` is green on it.
-- Nothing was pushed: `feat/0374-verify-and-slice` and
-  `feat/0375-one-feature-number` stay local until a pull request asks for them.
-- `--feature` on every verb now accepts the padded form; the number without
-  leading zeros keeps working.
+- Every closed feature carries its verdict, its independent verification and its
+  proof; `go test ./...` is green on each closing tree.
+- The proofs live in `proof/`, which is ignored: evidence, not source.
+- `--feature` accepts the padded form on every verb now.
