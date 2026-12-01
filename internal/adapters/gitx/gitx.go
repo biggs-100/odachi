@@ -18,7 +18,13 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync/atomic"
 )
+
+// gitProcesses counts the git processes this process spawned. One check pays it
+// in milliseconds and the suite pays it five hundred times over, so the number is
+// the cost both share (0378).
+var gitProcesses atomic.Int64
 
 // run executes git in root and returns stdout. The error carries git's own
 // stderr, because "exit status 128" alone tells a human nothing.
@@ -30,6 +36,7 @@ func run(root string, args ...string) (string, error) {
 // `git cat-file --batch` takes its list of objects: one process for many blobs
 // instead of one process per blob (0377).
 func runInput(root, input string, args ...string) (string, error) {
+	gitProcesses.Add(1)
 	cmd := execGit(root, args...)
 	cmd.Stdin = strings.NewReader(input)
 
@@ -50,6 +57,7 @@ func runInput(root, input string, args ...string) (string, error) {
 // runEnv is run with extra environment variables, used to point git at a
 // throwaway index file so a tree can be read without touching the real one.
 func runEnv(root string, env []string, args ...string) (string, error) {
+	gitProcesses.Add(1)
 	cmd := execGit(root, args...)
 	cmd.Env = append(cmd.Env, env...)
 
