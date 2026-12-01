@@ -257,6 +257,11 @@ type fakeGit struct {
 	// here resolves to itself, so a test declares only the pair it cares about.
 	commits map[string]string
 
+	// resolveCalls and ancestorCalls count the questions a run asked git, so a
+	// lookup that walks a whole store can be told from one that reads the answer.
+	resolveCalls  int
+	ancestorCalls int
+
 	// messages is the range a document-less change carries, and messagesErr is
 	// the repository failing to answer it.
 	messages    []string
@@ -315,6 +320,7 @@ func (g *fakeGit) TreeHash(root string) (string, error) { return g.tree, nil }
 // spelling resolves to itself unless the test declared that two spellings are one
 // commit: the pair a gate that compares commits must tell apart from two commits.
 func (g *fakeGit) Resolve(root, ref string) (string, error) {
+	g.resolveCalls++
 	trimmed := strings.TrimSpace(ref)
 	if trimmed == "" {
 		return "", errors.New("no ref to resolve")
@@ -448,6 +454,7 @@ func (g *fakeGit) MergeBase(root, ref string) (string, error) {
 // Ancestor answers the ancestry question the review gate asks about a verdict's
 // base, or "no" when the test declared nothing.
 func (g *fakeGit) Ancestor(root, older, newer string) (bool, error) {
+	g.ancestorCalls++
 	if g.ancestor == nil {
 		return false, nil
 	}
