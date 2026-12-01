@@ -8,7 +8,7 @@ R1 · "when the human changed a requirement, the verifier reads the newest chang
 ## Done when
 
 ## Steps
-- [x] T1 · when the human changed a requirement, the verifier reads the newest change and not the superseded sentence   R1
+- [x] T1 · when the human changed a requirement, the verifier reads the newest change and not the superseded sentence   R1 · tree:b6b69492b8068239c946a97a96d48c78a015efe2
 
 ## History
 L1 · "when the human changed a requirement, the verifier reads the newest change and not the superseded sentence"
