@@ -24,6 +24,29 @@ var ErrNoOrigin = errors.New("no origin remote")
 // can see named in the run, not one this function guesses around. A dangling
 // origin/HEAD is unresolved evidence, not permission to choose another branch.
 func RemoteBase(root string) (string, error) {
+	// The remotes come first, in one process: a project that never had an origin
+	// is the common case, and answering it after four ref probes made every check
+	// of such a project pay for three questions it did not owe (0378).
+	names, err := run(root, "remote")
+	if err != nil {
+		// A folder without a repository is not an unresolved origin. Preserve the
+		// typed state so the caller can defer to its usual no-repository refusal.
+		if _, repoErr := CommonDir(root); repoErr != nil {
+			return "", repoErr
+		}
+		return "", fmt.Errorf("could not read git remotes: %w", err)
+	}
+	hasOrigin := false
+	for name := range strings.SplitSeq(names, "\n") {
+		if strings.TrimSpace(name) == "origin" {
+			hasOrigin = true
+			break
+		}
+	}
+	if !hasOrigin {
+		return "", fmt.Errorf("%w: this clone has no origin remote to read a base from; git remote add origin <url>, then git fetch origin", ErrNoOrigin)
+	}
+
 	if out, err := run(root, "symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"); err == nil {
 		ref := strings.TrimPrefix(strings.TrimSpace(out), "refs/remotes/")
 		if ref != "" {
@@ -40,20 +63,5 @@ func RemoteBase(root string) (string, error) {
 		}
 	}
 
-	out, err := run(root, "remote")
-	if err != nil {
-		// A folder without a repository is not an unresolved origin. Preserve the
-		// typed state so the caller can defer to its usual no-repository refusal.
-		if _, repoErr := CommonDir(root); repoErr != nil {
-			return "", repoErr
-		}
-		return "", fmt.Errorf("could not read git remotes: %w", err)
-	}
-	for name := range strings.SplitSeq(out, "\n") {
-		if strings.TrimSpace(name) == "origin" {
-			return "", fmt.Errorf("origin carries no fetched branch this gate can call the base: looked for origin/HEAD, origin/main and origin/master; run git fetch origin and git remote set-head origin --auto, or pass --base <ref>")
-		}
-	}
-
-	return "", fmt.Errorf("%w: this clone has no origin remote to read a base from; git remote add origin <url>, then git fetch origin", ErrNoOrigin)
+	return "", fmt.Errorf("origin carries no fetched branch this gate can call the base: looked for origin/HEAD, origin/main and origin/master; run git fetch origin and git remote set-head origin --auto, or pass --base <ref>")
 }

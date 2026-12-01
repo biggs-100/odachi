@@ -1962,3 +1962,24 @@
 - There is no sensitive data in the first version.
 - First usable version: this week.
 - Wants to learn: how a cache is only right when its key is the whole input.
+
+## 0378 · one-check-fewer-git-calls
+
+## What must exist
+- one check asks git fewer times, so every run of the gate and every test that runs it pays less: a project without origin answers that in one call; the common directory and HEAD stay two invocations because no check asks that pair and joining them only serves init
+
+## Done when
+- a check in a project without origin spends one git process asking for remotes, not four
+- the common directory and HEAD stay two invocations: no check asks that pair, and joining them would serve init alone (measured)
+- go test ./... and odachi check --run are green, and cmd/odachi runs faster than it did on the same machine
+
+## Not included (first version)
+- no change to what a check decides or to which refs it reads
+- no new verb and no new flag
+- the suite's own design is unchanged: only the number of git processes per run moves
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
+- Wants to learn: how the number of processes a tool spawns becomes the cost of every test that runs it.
