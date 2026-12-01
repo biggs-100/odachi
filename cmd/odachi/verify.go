@@ -28,11 +28,16 @@ func runVerify(dir string, args []string, stdout, stderr io.Writer) int {
 		execFlag  string
 		modelFlag string
 		timeout   int
+		feature   int
 	)
 
 	flags.StringVar(&execFlag, "exec", "", "run this command with the prompt on stdin (and {prompt} as a path to it) and store the record it answers")
 	flags.StringVar(&modelFlag, "model", "", "model that replaces {model} in --exec (default: the verify key in odd/review.toml, or the session's)")
 	flags.IntVar(&timeout, "timeout", verifyapp.DefaultTimeout, "seconds the verifier may take")
+	// The newest document is the default, as it always was; the flag exists for
+	// the close that lands after a newer feature opened, where the words that have
+	// to hold are the older feature's (0374).
+	flags.IntVar(&feature, "feature", 0, "the feature number whose words the verifier reads (default: the newest)")
 
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -71,11 +76,12 @@ func runVerify(dir string, args []string, stdout, stderr io.Writer) int {
 
 	// The feature's own words. A project with no task document has nothing to
 	// verify, and the verb says so instead of composing a prompt about nothing.
-	current, err := tasks.Current(osFiles{}, dir)
+	current, err := tasks.Feature(osFiles{}, dir, feature)
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "odachi: "+oneLine(err.Error()))
 		return start.CodeBlocked
 	}
+	opts.Document = current.Rel
 	opts.Requirement = firstRequirement(current.Doc)
 	opts.DoneWhen = current.Doc.DoneWhen
 	opts.Risks = declaredRisks(dir, current.Doc.Base)

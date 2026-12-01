@@ -91,6 +91,10 @@ type Options struct {
 	// sources -the flag, the project's file and the session- in that order; this
 	// verb only refuses a command it cannot fill.
 	Model string
+	// Document is the task document the words below came from, relative to the
+	// project root. The prompt names it, so a close that reads an older feature's
+	// document says so instead of leaving the reader to guess whose words these are.
+	Document string
 	// Requirement is R1 in the human's words, quoted and not rewritten.
 	Requirement string
 	// DoneWhen is what the feature promised, in the order the task document keeps.
@@ -255,6 +259,9 @@ func Prompt(opts Options, tree string) string {
 	var b strings.Builder
 	b.WriteString("You are odachi-verify, the independent verifier of one tree. You did not write it, and you do not fix it: you look for the requirement failing and you say so.\n\n")
 	b.WriteString("Tree: " + tree + "\n\n")
+	if document := strings.TrimSpace(opts.Document); document != "" {
+		b.WriteString("Feature: " + document + "\n\n")
+	}
 	if requirement := strings.TrimSpace(opts.Requirement); requirement != "" {
 		b.WriteString("The requirement, in the human's words:\n" + requirement + "\n\n")
 	}

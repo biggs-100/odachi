@@ -310,3 +310,43 @@ func normalize(text string) string {
 	)
 	return replacer.Replace(text)
 }
+
+// TestVerifySelectsTheFeatureItsFlagNames: one project can hold several features,
+// and a back-fill close verifies the older one. Without the flag the verb keeps
+// reading the newest document, and the prompt names the file it read, so a human
+// reading the answer knows whose words asked for it.
+func TestVerifySelectsTheFeatureItsFlagNames(t *testing.T) {
+	dir := verifyProject(t)
+	writeFile(t, dir, "odd/tasks/0002-el-turno.md", `# el-turno
+
+Base: `+headOf(t, dir)+`
+
+## Requirements (verbatim, from the user)
+R1 · "el turno se reserva una sola vez"
+
+## Done when
+- nobody books the same shift twice
+`)
+
+	code, out, errOut := runDir(t, dir, []string{"verify", "--feature", "1"}, "")
+	if code != 0 {
+		t.Fatalf("verify --feature 1 = %d, want 0 (%s)", code, normalize(errOut))
+	}
+	if !strings.Contains(normalize(out), normalize("quien escribe no se verifica a si mismo")) {
+		t.Errorf("the prompt does not carry the older feature's requirement:\n%s", normalize(out))
+	}
+	if strings.Contains(normalize(out), normalize("el turno se reserva una sola vez")) {
+		t.Errorf("the prompt still carries the newest feature's requirement:\n%s", normalize(out))
+	}
+	if !strings.Contains(out, "0001-la-cerca.md") {
+		t.Errorf("the prompt does not name the document it read:\n%s", out)
+	}
+
+	code, out, errOut = runDir(t, dir, []string{"verify"}, "")
+	if code != 0 {
+		t.Fatalf("verify = %d, want 0 (%s)", code, normalize(errOut))
+	}
+	if !strings.Contains(normalize(out), normalize("el turno se reserva una sola vez")) {
+		t.Errorf("without the flag the verb does not read the newest document:\n%s", normalize(out))
+	}
+}
