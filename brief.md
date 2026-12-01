@@ -1876,14 +1876,16 @@
 ## 0374 · deliver-a-verifier
 
 ## What must exist
-- Deliver a verifier that names the feature it verifies and a Slice that measures the feature's own work, so a back-fill close is not handed the newest document's words or charged for another feature's lines
+- Deliver a verifier that names the feature it verifies and a close that refuses what cannot be reviewed whole, so a back-fill close is not handed the newest document's words and a feature's line count composes the review instead of blocking the close
 
 ## Done when
 - `odachi verify --feature NNN` composes the prompt from that feature's requirement, done-when and declared risks, and the prompt names the document it read
 - without the flag the verb keeps choosing the newest document and says so in the prompt, so nothing that works today changes its words
-- `odachi check --feature NNN --run` measures the Slice over the commits the document records, and a branch that integrated another closed feature reports its own lines
-- a regression pins the integrated-feature case: the measured number is the feature's commits plus its uncommitted delta, and the integrated lines are not charged
-- a feature whose own commits exceed its Slice still refuses, naming the number and the accepted overage
+- `odachi check --feature NNN --run` stops refusing a close for the 400-line verifier slice and for a Slice overage: the number is printed as context, and the accepted-overage line stops being a gate
+- a candidate whose review prompt does not fit is the one that refuses, and the line names the measured size against `max_prompt_kb` and how to split
+- a candidate that fits closes whatever its line count, and the report carries the number and the limit it was measured against
+- a regression pins both sides: a tree over its Slice closes when the prompt fits, and a tree under it refuses when the prompt does not
+- an ADR records why volume stopped deciding the close and what replaced it
 - go test ./... and odachi check --run are green
 
 ## Not included (first version)
