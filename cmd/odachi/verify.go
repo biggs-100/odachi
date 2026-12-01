@@ -5,7 +5,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"strconv"
 	"strings"
 
 	"github.com/biggs-100/odachi/internal/adapters/shellcmd"
@@ -163,25 +162,4 @@ func declaredRisks(dir, base string) []string {
 		return nil
 	}
 	return risk.Named
-}
-
-// featureNumber reads the number a human copies from a task document. The
-// documents are named 0374-slug, and an int flag reads that leading zero as
-// octal: 0374 becomes 252, which silently selects another feature and hands the
-// verifier the wrong requirement -the exact failure this selector exists to end.
-// The padding is stripped, so both spellings name the same feature (0374).
-func featureNumber(text string) (int, error) {
-	trimmed := strings.TrimSpace(text)
-	if trimmed == "" {
-		return 0, nil
-	}
-	digits := strings.TrimLeft(trimmed, "0")
-	if digits == "" {
-		digits = "0"
-	}
-	number, err := strconv.Atoi(digits)
-	if err != nil || number < 0 {
-		return 0, fmt.Errorf("--feature %q is not a feature number: give the digits, padded or not", text)
-	}
-	return number, nil
 }
