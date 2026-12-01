@@ -1919,3 +1919,24 @@
 - There is no sensitive data in the first version.
 - First usable version: this week.
 - Wants to learn: how five call sites share one parse without each verb learning about the others.
+
+## 0376 · one-verdict-lookup
+
+## What must exist
+- check answers which verdict speaks for a feature without asking git about every verdict in the store: the newest covering verdict decides, and the rest is never resolved
+
+## Done when
+- a feature with 200 stored verdicts pays one ancestry question, not 200, and the verdict line still names the newest verdict whose base covers the feature
+- a verdict whose base is a later commit still never speaks for the feature
+- go test ./... and odachi check --run are green
+
+## Not included (first version)
+- no change to what a verdict is or how it is stored
+- no new verb and no new flag
+- the review lane keeps its own cost: only the gate's lookup changes
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
+- Wants to learn: how a lookup turns O(all records) into O(the answer).
