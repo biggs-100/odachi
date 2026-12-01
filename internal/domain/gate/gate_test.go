@@ -638,25 +638,16 @@ func TestAProofIsOwedAtTheClose(t *testing.T) {
 	}
 }
 
-// TestTheSliceNeverRefusesAClose: a number of lines is context, and the close
-// that owes a verifier still owes the record whatever its size. The gate asks for
-// the record at 400 lines and at 401 alike, and a tree the verifier already signed
-// closes: the verifier's own deadline and silence clock are what measure a tree
-// nobody can finish, and the review's prompt limit measures what a reviewer can
-// read whole (0374).
+// TestTheSliceNeverRefusesAClose: a number of lines is not part of the gate's
+// state, and the close that owes a verifier asks for the record. The size variants
+// are pinned where the size is actually measured -the 401-line fixtures in
+// internal/app/check- because a state that no longer carries a number cannot be
+// asked about one (0374).
 func TestTheSliceNeverRefusesAClose(t *testing.T) {
 	at := ready()
 	at.VerificationMissing = []string{"contract"}
 	if got := gate.Evaluate(at); got.Reason != gate.ReasonVerifyMissing {
 		t.Errorf("a close that owes a verifier answered %q, want the record it owes (%s)", got.Reason, got.Message)
-	}
-
-	for _, lines := range []int{gate.SliceLines, gate.SliceLines + 1, gate.SliceLines * 20} {
-		over := ready()
-		over.VerificationMissing = []string{"contract"}
-		if got := gate.Evaluate(over); got.Reason != gate.ReasonVerifyMissing {
-			t.Errorf("a close of %d lines answered %q, want the record; volume never refuses a close (%s)", lines, got.Reason, got.Message)
-		}
 	}
 
 	signed := ready()

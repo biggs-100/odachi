@@ -17,8 +17,10 @@ R1 · "Deliver a verifier that names the feature it verifies and a close that re
 
 ## Steps
 - [x] T1 · give the verifier a feature selector and name the document it read   R1 · route:inline · tree:5fffb13a797904f45097b4420d35539245844445
-- [ ] T2 · let the measured review prompt decide and keep the Slice as context   R1 · route:inline
+- [x] T2 · let the measured review prompt decide and keep the Slice as context   R1 · route:inline · tree:c3d0cbc836a11c3a8daec92d4cad2e2d6fdf8089
 
 ## History
 L1 · "Deliver a verifier that names the feature it verifies and a Slice that measures the feature's own work, so a back-fill close is not handed the newest document's words or charged for another feature's lines"
 L2 · OFICIO · "Let the measured review prompt decide a close and keep the Slice as context" (porque gentle-ai removed volume from its tier decision for the same reason: a five-line authorization edit outranks a five-thousand-line rename, and a line count that integrates another feature's work says nothing about whether this one is reviewable)
+L3 · PRUEBA · "The close stops refusing for size: gate and check pin a 401-line close asking only for the record, the ready report prints the count beside the plan's number, plan --done words it as a comparison, and the oversized review still refuses naming KB and max_prompt_kb; this tree at 674 lines asks only for its verification record"
+L4 · PRUEBA · "The closing review found --feature 0374 read as octal 252; the flag now strips the padding, and a fixture with 0252 and 0374 pins that the padded number selects 0374 and names its document"

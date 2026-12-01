@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 
 	"github.com/biggs-100/odachi/internal/adapters/shellcmd"
@@ -25,10 +26,10 @@ func runVerify(dir string, args []string, stdout, stderr io.Writer) int {
 	flags.SetOutput(io.Discard)
 
 	var (
-		execFlag  string
-		modelFlag string
-		timeout   int
-		feature   int
+		execFlag    string
+		modelFlag   string
+		featureFlag string
+		timeout     int
 	)
 
 	flags.StringVar(&execFlag, "exec", "", "run this command with the prompt on stdin (and {prompt} as a path to it) and store the record it answers")
@@ -36,8 +37,10 @@ func runVerify(dir string, args []string, stdout, stderr io.Writer) int {
 	flags.IntVar(&timeout, "timeout", verifyapp.DefaultTimeout, "seconds the verifier may take")
 	// The newest document is the default, as it always was; the flag exists for
 	// the close that lands after a newer feature opened, where the words that have
-	// to hold are the older feature's (0374).
-	flags.IntVar(&feature, "feature", 0, "the feature number whose words the verifier reads (default: the newest)")
+	// to hold are the older feature's (0374). It is read as text because the number
+	// a human copies from the task document is zero-padded, and an int flag reads a
+	// leading zero as octal: 0374 would be 252.
+	flags.StringVar(&featureFlag, "feature", "", "the feature number whose words the verifier reads, padded or not (default: the newest)")
 
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -49,6 +52,11 @@ func runVerify(dir string, args []string, stdout, stderr io.Writer) int {
 	}
 	if flags.NArg() > 0 {
 		_, _ = fmt.Fprintf(stderr, "odachi: extra argument: %s; odachi verify takes flags only (run odachi verify -h)\n", flags.Arg(0))
+		return start.CodeBlocked
+	}
+	feature, err := featureNumber(featureFlag)
+	if err != nil {
+		_, _ = fmt.Fprintln(stderr, "odachi: "+oneLine(err.Error()))
 		return start.CodeBlocked
 	}
 
@@ -155,4 +163,25 @@ func declaredRisks(dir, base string) []string {
 		return nil
 	}
 	return risk.Named
+}
+
+// featureNumber reads the number a human copies from a task document. The
+// documents are named 0374-slug, and an int flag reads that leading zero as
+// octal: 0374 becomes 252, which silently selects another feature and hands the
+// verifier the wrong requirement -the exact failure this selector exists to end.
+// The padding is stripped, so both spellings name the same feature (0374).
+func featureNumber(text string) (int, error) {
+	trimmed := strings.TrimSpace(text)
+	if trimmed == "" {
+		return 0, nil
+	}
+	digits := strings.TrimLeft(trimmed, "0")
+	if digits == "" {
+		digits = "0"
+	}
+	number, err := strconv.Atoi(digits)
+	if err != nil || number < 0 {
+		return 0, fmt.Errorf("--feature %q is not a feature number: give the digits, padded or not", text)
+	}
+	return number, nil
 }
