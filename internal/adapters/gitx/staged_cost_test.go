@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -74,5 +75,34 @@ func TestAChangedIndexIsReadAgain(t *testing.T) {
 	}
 	if string(body) != "# d\n" {
 		t.Errorf("the changed index was read from the old tree: %q", body)
+	}
+}
+
+// TestAStagedListingKeepsItsSubdirectories: the gate lists one directory and
+// expects the names os.ReadDir would give, subdirectories included. A recursive
+// ls-tree without -t emits no directory entries, so `odd` answered its files and
+// lost `tasks`: the listing telling the gate less than the tree holds (0377).
+func TestAStagedListingKeepsItsSubdirectories(t *testing.T) {
+	root := stagedRepo(t)
+	if err := os.MkdirAll(filepath.Join(root, "odd", "tasks"), 0o755); err != nil {
+		t.Fatalf("mkdir odd/tasks: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "odd", "fence.toml"), []byte("# fence\n"), 0o644); err != nil {
+		t.Fatalf("write fence: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "odd", "tasks", "0001-x.md"), []byte("# x\n"), 0o644); err != nil {
+		t.Fatalf("write task: %v", err)
+	}
+	if out, err := exec.Command("git", "-C", root, "add", "-A").CombinedOutput(); err != nil {
+		t.Fatalf("git add: %v: %s", err, out)
+	}
+
+	names, err := StagedList(root, "odd")
+	if err != nil {
+		t.Fatalf("StagedList(odd): %v", err)
+	}
+	want := "fence.toml,tasks"
+	if strings.Join(names, ",") != want {
+		t.Errorf("StagedList(odd) = %v, want %s", names, want)
 	}
 }

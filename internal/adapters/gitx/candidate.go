@@ -130,7 +130,7 @@ func StagedList(root, dir string) ([]string, error) {
 	names := make([]string, 0, len(entries))
 	for _, entry := range entries {
 		// A path that names a file is not a directory, and the caller hears it.
-		if entry.path == name {
+		if entry.path == name && entry.kind != "tree" {
 			return nil, fmt.Errorf("%s is not a directory", dir)
 		}
 		if !strings.HasPrefix(entry.path, prefix) {
@@ -333,14 +333,15 @@ type stagedTreeEntry struct {
 
 // stagedEntriesOf lists one staged tree once, recursively, and caches the
 // listing: every artifact read of one commit asks the same tree, and one ls-tree
-// answers all of them. Literal pathspecs are not needed here -the tree is an
-// object name, not a filename- but -z keeps paths with newlines readable.
+// answers all of them. -t keeps the directory entries, because a listing of
+// `odd` answers `tasks` as a name even when it has no file of its own; -z keeps
+// paths with newlines readable.
 func stagedEntriesOf(root, tree string) ([]stagedTreeEntry, error) {
 	key := root + "\x00" + tree
 	if cached, ok := stagedTreesByListing.Load(key); ok {
 		return cached.([]stagedTreeEntry), nil
 	}
-	out, err := run(root, "--literal-pathspecs", "ls-tree", "-r", "-z", tree)
+	out, err := run(root, "--literal-pathspecs", "ls-tree", "-r", "-t", "-z", tree)
 	if err != nil {
 		return nil, err
 	}

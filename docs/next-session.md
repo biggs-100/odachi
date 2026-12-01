@@ -11,17 +11,29 @@ install.
 - Installed binary: `odachi 0.66.0` at `%LOCALAPPDATA%\odachi\bin\odachi.exe`. It
   still reads `--feature` as an int on four verbs; the tree that behaves like 0375
   is built with `go build ./cmd/odachi`.
-- Current branch: `feat/0376-one-verdict-lookup`, on top of
-  `feat/0375-one-feature-number`, which sits on `feat/0374-verify-and-slice`
-  (`main` at `732dd61`).
+- Current branch: `feat/0377-one-staged-tree`, on top of
+  `feat/0376-one-verdict-lookup`, `feat/0375-one-feature-number` and
+  `feat/0374-verify-and-slice` (`main` at `732dd61`).
 - `main` and the tag `v0.66.0` name `732dd61`.
-- 0376: opening `460a290`; T1 records the tree it produced; the close commit
-  carries this file and the task record.
+- 0377: opening `74a58d3`; T1 `3782efd`, tree
+  `42528b1`; the close commit carries this file and the task record.
+- 0376: opening `460a290`; T1 `255731d`, tree `9fd7463`; closed at `d17dced`.
 - 0375: opening `5153dbd`; T1 `d38cc89`, tree
   `879d2b120d622b40f37c31ddfac2232b1965eb2b`; closed at `ad76498`.
 - The stash from 0364 (`stash@{3}`) remains; decide whether to keep or discard it.
 
 ## What is closed
+
+### 0377 - one staged tree
+
+- The commit-msg hook read every artifact through `StagedFile`, and each read
+  copied the index and asked git for its tree again: two processes per document,
+  two hundred documents, 210 s per commit.
+- The tree is answered once per index now, keyed by the index's own bytes, so a
+  changed index is read again; a listing returns its documents from one
+  `cat-file --batch`, and the reads that follow are answered from that listing.
+- Measured on this repo: `check --message` 210 s -> 2.3 s, `check` 3.5 s -> 2.3 s.
+  The hook stopped being the cost of a commit.
 
 ### 0376 - one verdict lookup
 
@@ -56,10 +68,10 @@ install.
 
 ### Follow-ups this close named
 
-- **The commit hook is still 210 s.** `check --message` reads every artifact
-  through `StagedFile`, and each read rebuilds the staged tree (`git write-tree`
-  plus its entries): 200 task documents, 200 rebuilds. A cache of the tree for the
-  run, or one read of a directory, is the shape; it is 0377.
+- The suite is the only cost left: `go test ./...` takes about 5 minutes, almost
+  all of it in `cmd/odachi` (312 s of 316 s). Splitting that package, or teaching
+  the slow installer and doctor tests to skip under `-short`, is the next lever;
+  nothing else in the loop is above ten seconds.
 - `review waive` still writes the newest document rather than the one selected by
   an older feature base (from 0372's close). It was left out of 0375's fence on
   purpose.
