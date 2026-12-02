@@ -675,7 +675,15 @@ func run(t *testing.T, files *fakeFiles, git *fakeGit, opts check.Options) check
 	if opts.Message != "" && git.stagedFiles == nil {
 		git.stagedFiles = files
 	}
-	return check.Run(opts, files, git, &fakeShell{})
+	result := check.Run(opts, files, git, &fakeShell{})
+	// A refusal never names the invocation that just ran: `odachi check` asks the
+	// same question and changes nothing, and naming it was the dead end ADR 0060
+	// records. Every refusal this package builds passes through here, so the suite
+	// fails the day one names the verb back (0384).
+	if result.Code != 0 && strings.TrimSpace(result.Next) == "odachi check" {
+		t.Errorf("Next = %q for a blocked result: it names the invocation that just refused, and running it changes nothing", result.Next)
+	}
+	return result
 }
 
 // twoRequirementDoc is a feature that declares two requirements, with the given

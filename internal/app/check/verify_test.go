@@ -401,8 +401,16 @@ func TestAStoreNobodyCanProbeIsNamedAndDoesNotFireTheSlice(t *testing.T) {
 	if !strings.Contains(result.Message, "permission denied") {
 		t.Errorf("the refusal does not carry what the store answered: %s", result.Message)
 	}
-	if !strings.Contains(result.Next, "odachi check") {
-		t.Errorf("next = %q, want the command that asks the question again once a person has looked at the store", result.Next)
+	if !strings.Contains(result.Message, "check the store's permissions") {
+		t.Errorf("the refusal does not name the fix: %s", result.Message)
+	}
+	if strings.TrimSpace(result.Next) != "" {
+		t.Errorf("next = %q: no command of this tool repairs a store it cannot read, and the invocation that just refused changes nothing", result.Next)
+	}
+	for _, line := range result.Lines {
+		if strings.HasPrefix(strings.TrimSpace(line), "next:") {
+			t.Errorf("the refusal prints %q, a continuation no command of this tool can run", line)
+		}
 	}
 }
 
@@ -427,7 +435,7 @@ func TestTheStoreNobodyCanProbeIsNamedOnTheOrdinaryClose(t *testing.T) {
 		t.Fatalf("code = %d, want 0: a store nobody could probe stopped an ordinary close (%s)", result.Code, result.Message)
 	}
 	lines := strings.Join(result.Lines, "\n")
-	for _, want := range []string{"verify:", "store could not be looked at", "permission denied", "odachi check"} {
+	for _, want := range []string{"verify:", "store could not be looked at", "permission denied", "check the store's permissions"} {
 		if !strings.Contains(lines, want) {
 			t.Errorf("the note does not name %q:\n%s", want, lines)
 		}
@@ -453,8 +461,8 @@ func TestATreeThatCannotNameARecordAgreesWithAnUnprobeableStore(t *testing.T) {
 	if !strings.Contains(result.Message, "must be a hash") {
 		t.Errorf("the refusal does not carry what could not answer: %s", result.Message)
 	}
-	if !strings.Contains(result.Next, "odachi check") {
-		t.Errorf("next = %q, want the command that asks the question again once a person has looked at the store", result.Next)
+	if strings.TrimSpace(result.Next) != "" {
+		t.Errorf("next = %q: no command of this tool repairs a store it cannot read, and the invocation that just refused changes nothing", result.Next)
 	}
 }
 

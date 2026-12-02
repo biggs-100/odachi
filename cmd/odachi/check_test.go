@@ -179,6 +179,65 @@ func TestCheckRequireReviewRefusesMissingRiskDeclaration(t *testing.T) {
 	}
 }
 
+// TestTheAmendContinuationClearsTheBlock: a refusal that names `git commit
+// --amend` is only honest if running it changes the state. The commit gains its
+// Risk: line and the gate stops asking for that line -the same door, the same
+// question, a different answer (0384).
+func TestTheAmendContinuationClearsTheBlock(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	initRepo(t, dir)
+	gitIn(t, dir, "config", "user.name", "odachi test")
+	gitIn(t, dir, "config", "user.email", "test@odachi.local")
+	seedProject(t, dir)
+	closeFeature(t, dir)
+	writeFile(t, dir, "internal/app/check/check.go", "package check\n")
+	gitIn(t, dir, "add", "-A")
+	gitIn(t, dir, "commit", "-q", "-m", "base")
+
+	// The feature reads its commits from the base it started at, which is the
+	// only way an amend of the work commit can change what the gate sees.
+	base := gitIn(t, dir, "rev-parse", "HEAD")
+	writeFile(t, dir, "odd/tasks/0001-turnos.md", taskdoc.TaskDoc{
+		Title:        "turnos",
+		Base:         base,
+		Requirements: []taskdoc.Requirement{{ID: "R1", Text: "reservar turnos"}},
+		DoneWhen:     []string{"reservo un turno"},
+		Steps:        []taskdoc.Step{{ID: "T1", Text: "un paso", Requirement: "R1", Done: true}},
+		History:      []string{`L1 · "reservar turnos"`},
+	}.Render())
+	writeFile(t, dir, "internal/app/check/more.go", "package check\n")
+	gitIn(t, dir, "add", "-A")
+	gitIn(t, dir, "commit", "-q", "-m", "the work")
+
+	code, _, errOut := runDir(t, dir, []string{"check", "--require-review"}, "")
+	if code != 1 {
+		t.Fatalf("code = %d, want 1 (stderr: %q)", code, errOut)
+	}
+	if !strings.Contains(errOut, "next: git commit --amend") {
+		t.Fatalf("stderr %q does not name the amend continuation", errOut)
+	}
+
+	gitIn(t, dir, "commit", "-q", "--amend", "-m", "the work\n\nRisk: none - the fixture declares no risk of its own")
+
+	code, out, errOut := runDir(t, dir, []string{"check", "--require-review", "--json"}, "")
+	if code == 0 {
+		return // the amend cleared every block: the command changed the state
+	}
+	var payload struct {
+		Reason  string `json:"reason"`
+		Next    string `json:"next"`
+		Message string `json:"message"`
+	}
+	if err := json.Unmarshal([]byte(out), &payload); err != nil {
+		t.Fatalf("stdout is not JSON: %v\nstdout: %s\nstderr: %s", err, out, errOut)
+	}
+	if payload.Reason == "risk_declaration_invalid" || payload.Next == "git commit --amend" {
+		t.Errorf("after amending the declaration the gate still answers %q with %q: the named command changed nothing (message: %s)",
+			payload.Reason, payload.Next, payload.Message)
+	}
+}
+
 // TestCheckRunWritesTheProof: --run captures the command and its output, with
 // the tree in the header, and the run is ready afterwards.
 // TestCheckRunRecordsTheModelOfThisSession is the wiring, not the app: the
