@@ -1,114 +1,120 @@
 # Next session
 
-Session closed on 2026-12-02. Five features merged, one waiting in a pull request,
-`main` green, and the local gate now runs the code that was merged. Nothing here
-authorizes push, merge, tag, release or install.
+Session closed on 2026-12-02. Three features and one release left `main` green,
+the installed binary comes from the signed release, and two debts are written
+below with the measurement that found them. Nothing here authorizes push, merge,
+tag, release or install.
 
 ## Current locations
 
 - Authoritative checkout: `C:\Users\USER\Desktop\dev-biggz\odachi`, on `main` at
-  `c61622d`.
-- Installed binary: `odachi dev` at `%LOCALAPPDATA%\odachi\bin\odachi.exe`, **built
-  from `feat/0382` before 0383 landed**. Rebuild it from `main` before trusting it:
-  `go build -o "$env:LOCALAPPDATA\odachi\bin\odachi.exe" ./cmd/odachi`.
-- `main` carries 0374-0378 (release `v0.67.0`), then 0379, 0380, 0381 and 0382
-  (PRs #751, #752, #753, #754, merged in that order), then this session's close
-  (#755).
-- **0383 sits in pull request #756 with every check green and is not merged**: a
-  refusal names the fix instead of itself, and ADR 0060 records the rule. Merge it
-  before starting anything else, so 0384 builds on it.
-- Release `v0.67.0` is published: tag on `9ab444e`, binaries signed, SBOM and
-  `install.ps1`/`install.sh` attached.
+  `3b92e55` (the merge of #760).
+- Installed binary: `odachi 0.68.0` from the release at
+  `%LOCALAPPDATA%\odachi\bin\odachi.exe`, installed with `install.ps1` and its
+  signature checked. It predates 0385, so this clone keeps the old behaviour
+  until the next release: a documents-only delta still asks for the undo row.
+- Release `v0.68.0` is published: annotated tag on `570ce18`, the merge commit of
+  #759. Four platforms, SBOM per archive, `checksums.txt`, sigstore signature and
+  both installers attached; the release body is the changelog section verbatim.
+- `main` carries 0379-0385 on top of `v0.67.0`, which tagged `9ab444e`.
 - The stash from 0364 remains; decide whether to keep or discard it.
 
 ## What this session changed, measured
 
-- `odachi verify` asks the requirement as it stands: `ask --change` keeps R1 and
-  writes the human's new words to the history, and `firstRequirement` now reads the
-  newest change. Before this, a changed requirement was judged by its superseded
-  sentence and the close was refused for a promise nobody wanted (0379).
-- A verdict written by the model that produced the proof is a **warning**, not a
-  refusal: `odd/review.toml` names the judge, and the configuration is the maximum
-  authority. `review_self` is retired and ADR 0059 supersedes 0048 and 0056 in part
-  (0380).
-- `plan --done` refuses to close a step whose worktree is not HEAD. That removes the
-  deadlock this session paid for: a closed feature with uncommitted work cannot be
-  proven (`check --run` wants a committing `Risk:`), cannot use the message lane
-  (`--message` and `--run` refuse each other) and cannot be committed (the hook wants
-  the proof) (0381).
-- A tree that differs from a verified one only by documents reuses that verification,
-  so a close pays one verifier instead of two. The lookup walks the feature's commit
-  trees, one `git log --format=%T`, and a refuted record still blocks (0382).
+- **0384: a refusal never names its own invocation.** The gate's evaluation
+  table judges every blocked reason against the invocation that produced the
+  state, the check package's shared test helper (`run` in `check_test.go`) refuses
+  any blocked result whose `Next` is the bare verb, and the unreadable-store block
+  keeps its sentence and prints no `next:` line. `nextCheck` and `nextStore` are
+  gone; a new end-to-end test runs the amend continuation and watches the block
+  clear. Merged in #758.
+- **The gate caught what the agent missed, twice.** The verifier refuted the first
+  close: `check.go` still returned `next: odachi check` for a store nobody can
+  probe, and two tests enshrined it. `golangci-lint` then refused the same tree
+  for an unused variable in the new test, which was also why the reviewer could not
+  store a verdict: the deterministic floor runs before any lens, and it was right
+  both times.
+- **0385: a documents-only delta owes no undo row.** The row reverts a change and
+  reads what the suite says, so a paragraph cannot satisfy it. It is read as
+  evidence for another tree when the feature's commit trees name the tree it judged
+  and the review's classifier calls the delta passive; a recorded miss still
+  speaks, and the note names the tree. Merged in #760.
+- **v0.68.0 released.** Six features written into the changelog (0379-0384), a
+  minor bump because 0380, 0381, 0383 and 0384 change what a person or a script
+  reads, and the tag on the merge commit publishes the signed bytes.
 
 ## The closing chain, as the tool now requires it
 
-1. `odachi verify --exec "<command>"` while the work is staged.
-2. `odachi review --base <feature base> --model <another model> --exec "<command>"`.
-   Without `--base` the verdict records HEAD and does not cover the feature's diff.
-3. `git commit` the work, with the `Risk:` line in the message.
-4. `odachi plan --done T1` (it refuses while the worktree is not HEAD).
-5. `odachi check --run "<the packages this change touched>"`.
-6. `git commit` the step's mark as a documents commit.
+1. `odachi plan --done T1` writes the step's line **before** the proof; the verb
+   stages the document, so the proof describes the tree the commit carries.
+2. Any craft note goes **before** `check --run`, for the same reason.
+3. `odachi verify --exec "<command>"` while the work is staged.
+4. `odachi review --base <feature base> --model <another model> --exec "<command>"`.
+5. `git commit` the work, with the `Risk:` line.
+6. `odachi check --run "<the packages this change touched>"`.
+7. `git commit` the documents, only if 1 and 2 already wrote them.
 
-Measured cost of getting it wrong: three full `go test ./...` runs, one deadlock paid
-with `--no-verify`, and roughly half an hour of wall clock.
+Measured cost of getting it wrong: twice this session a craft note written after
+the proof voided it and cost another run -seconds in 0385, minutes in 0384-.
 
 ## What is pending
 
-- **0384 — the named command must resolve.** ADR 0060 closes the rule at "a refusal
-  names a command"; nothing yet measures whether that command changes the state, and
-  the invariant's negative side is untested -`gate_test.go` asks only for a non-empty
-  `Next`, so a future block naming only its own invocation would pass-. The
-  requirement, in one line: `a block names a command that changes the state, and the
-  suite fails when a refusal names only the invocation that refused`. Two leftovers
-  from 0383 belong here too: the now-dead `nextCheck` in
-  `internal/domain/gate/gate.go`, and the `git commit --amend` continuation that no
-  unit test exercises end to end.
-- **Rebuild the installed binary from `main`** (see Current locations). The one on
-  PATH is a branch build.
+- **The next release is `0.69.0`** by the project's own versioning rule: 0384
+  makes a `next` able to be empty, and 0385 stops a refusal that used to fire.
+  Both are contract changes, so minor, not patch.
+- **A full close no longer fits the proof's 900 s window.** `check.DefaultTimeout`
+  is 900 s in code (`internal/app/check/check.go`), and a close with the undo row
+  runs the proof command twice -once for the proof, once with the change reverted-.
+  This session's first full attempt ended at 900 s; the retry with `--timeout 1800`
+  succeeded. `check_timeout_s` in `odd/review.toml` is not that knob: it bounds one
+  declared review check (`lint`, `govulncheck`), and `main.go` hands it to `review`,
+  not to `check`. The decision is whether the default rises or every full close
+  names the flag.
+- **The PR that got no checks.** #760 received no `pull_request`-triggered run at
+  all; `gh pr checks` said none were reported and `gh run list` showed nothing for
+  the branch. The same workflow was dispatched by hand on the same ref
+  (`gh workflow run gate.yml --ref ...`) and ran green on all four jobs. Worth
+  watching before trusting the PR check list as evidence.
+- **The `v0.67.0` notes omit 0378.** Its bytes are in the tagged tree (the tag is
+  the merge of #750) but the published body lists 0374-0377 only. A release note is
+  written before its tag; correcting it means the changelog section and the GitHub
+  body together, or leaving the gap and saying so in 0.69.0's notes.
 - **The flaky TUI golden:** `TestTUIFooterFramesAcrossNestedStates/models_editor`
   failed on Ubuntu for #754 and passed on rerun of the same commit. A gate that says
   "retry" trains people to retry instead of read. It deserves its own feature.
 - **The tradeoff 0378 left open:** with an origin, `RemoteBase` spends three git
   processes where it spent two, because `git remote` runs before the symref probe.
-  Every cloned repository pays one process per check, and this suite runs the gate
-  about five hundred times. Asking `git remote` only after the symref probe fails
-  gives two and two.
+  Asking `git remote` only after the symref probe fails gives two and two.
 - **`review waive` still writes the newest document** rather than the one an older
   feature base selects (from 0372's close).
-- **The changelog gap:** `v0.67.0`'s notes list 0374-0377; 0378 merged into the same
-  tree after the release PR was written and is not mentioned. A release note is
-  written before its tag, and a feature that merges after it is omitted.
 - 0363 (5 of 28 steps) and 0367 (2 of 8), on their own branches.
 
 ## Lessons this session paid for
 
-- **A close has an order, and reversing it costs a suite per step.** Both records are
-  keyed by the tree hash, so anything that writes a document after the proof moves the
-  tree and voids it. `plan --done` writes a line; write it before the proof.
-- **`plan --done` after a commit, never before.** Before 0381 the verb allowed the
-  opposite and left a state the tool could not finish.
-- **Killing the wrapper of a running `go test` keeps the build cache lock alive.** The
-  next run then waits its whole timeout in silence; `shellcmd.killTree` already does
-  `taskkill /T` on timeout. One killed wrapper cost 900 s.
-- **The gate you run is the binary you installed.** All of this session's CLI closes
-  ran `odachi 0.67.0` from before the session, so three of the four features could not
-  act on their own repositories until the binary was rebuilt.
-- **A strict JSON reader rejects what the prompt did not forbid.** The verifier added
-  a fifth key once; the prompt asked for one object but not for exactly four keys.
-- **A test that cannot fail is worse than no test.** The first version of the 0380
-  accept test seeded a verdict without receipts, so the run blocked on coverage before
-  reaching the note and the assertion passed by vacuity. The independent reviewer
-  caught it.
-- **A bound is a hidden condition.** The first version of 0382 scanned the store's
-  newest eight records; the verifier built eight newer ones and the judged record was
-  never visited. Commit trees removed the failure mode instead of widening the bound.
+- **A document written after the proof voids it.** The rule was already in this
+  file and the agent repeated the mistake twice; the fix is ordering, never
+  `--no-verify`.
+- **A guard that is not exercised is a comment.** 0384's first attempt passed the
+  old invariant while the defect sat in `check.go`; the guard only became real when
+  it was moved next to the helper every refusal goes through, and both layers were
+  probed by injecting the defect.
+- **The deterministic floor runs first for a reason.** Lint found an unused
+  variable that made the reviewer's approved answer look contradictory; the review
+  refused to store it, and the refusal was right.
+- **A model that answers with a preamble breaks a strict JSON reader.** The
+  verifier did it twice; the workaround was to run it with the prompt as a file and
+  keep the JSON line. The prompt asks for one object and nothing else already.
+- **A configuration key's name is not its effect.** `check_timeout_s` reads like the
+  proof's limit and bounds the review's declared tools; the proof's default is a
+  constant in code. Reading the file that consumes a key takes a minute and would
+  have saved a wrong sentence in this one.
 
 ## Verification and limits
 
 - Every closed feature carries its verdict, its independent verification and its
   proof; `go test ./...` is green on each closing tree.
+- `main` is `ready` locally at `3b92e55`: the proof names 0385's tree and only
+  documents moved since.
 - The proofs live in `proof/`, which is ignored: evidence, not source.
-- `cmd/odachi` is 250-330 s of `go test ./...`; `-parallel` changes nothing, so the
-  cost is per-test process spawning. Making the suite faster means making a check
-  cheaper, not restructuring the tests.
+- `cmd/odachi` is 250-330 s of `go test ./...`, and the undo row doubles the full
+  suite; that is the cost the timeout note above is about.
