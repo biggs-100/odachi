@@ -8,7 +8,7 @@ R1 · "a tree that differs from the judged one only by documents owes neither an
 ## Done when
 
 ## Steps
-- [ ] T1 · a tree that differs from the judged one only by documents owes neither another verdict nor another verifier   R1
+- [x] T1 · a tree that differs from the judged one only by documents owes neither another verdict nor another verifier   R1 · tree:5cb2cc579076d9d78d48cf1242c59d6840551571
 
 ## History
 L1 · "a tree that differs from the judged one only by documents owes neither another verdict nor another verifier"
