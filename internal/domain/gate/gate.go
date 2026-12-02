@@ -68,7 +68,6 @@ const (
 // Commands that resolve a block. Every blocked result names one.
 const (
 	nextStart = "odachi start"
-	nextCheck = "odachi check"
 	// nextAsk carries the shape of the answer. A bare `odachi ask` prints usage:
 	// naming it would be a dead end for a human too, and the bench measures exactly
 	// that.

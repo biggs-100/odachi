@@ -96,15 +96,6 @@ const (
 // shows what a changes_requested verdict says.
 const nextReview = "odachi review"
 
-// nextStore is the continuation for a store nobody could look at. No verb repairs
-// a filesystem, so the door is the one that asks the question again once a person
-// has looked: `odachi verify` would write into the store nobody can read, and
-// `odachi start` writes no record at all. `odachi doctor` was the first answer and
-// it is wrong: its seventeen checks never open `.git/odachi/verifications`, so it
-// would print healthy lines and leave the block standing -the dead end the gate
-// refuses to name (0332).
-const nextStore = "odachi check"
-
 // Growth is the store's accounting, answered by the verb that owns the policy.
 // check never deletes: the switch is the human's, and a close only names what it
 // would free.
@@ -557,15 +548,15 @@ func Run(opts Options, files Files, git Git, shell Shell) Result {
 
 	verdict := gate.Evaluate(state)
 	// A store this close could not look at is not a tree with "no verification it
-	// can read": the sentence says the store could not be looked at, and the door is
-	// the verb that reports the health of a clone. The row keeps its reason, so a
+	// can read": the sentence says the store could not be looked at, and it names
+	// the fix in the same breath. The block carries no continuation, because no
+	// verb of this tool repairs a filesystem: naming the check that just refused
+	// would be the round trip ADR 0060 forbids. The row keeps its reason, so a
 	// machine reads the same question it always did; only the words a human acts on
-	// change (0332).
+	// change (0332, 0384).
 	if r.storeNote != "" && verdict.Reason == gate.ReasonVerifyMissing {
-		verdict.Message, verdict.Next = r.storeNote, nextStore
-		// Keep the typed continuation in step with the words: the printed next:
-		// line is sourced from the transition, so both must name the same door.
-		verdict.Transition.Command = nextStore
+		verdict.Message = r.storeNote
+		verdict.Next, verdict.Transition.Command = "", ""
 	}
 	// Verification is evidence from the clone. Without the explicit flag or the
 	// project's review mode, a missing, refuted or oversized record is named and the
@@ -687,7 +678,7 @@ type runner struct {
 	verifyNote string
 	// storeNote is what the close says when it could not look at the store at all:
 	// the sentence the verify row prints instead of claiming there is no record it
-	// can read, and the reason its door is `odachi check` (0332).
+	// can read, and the fix that sentence names (0332).
 	storeNote string
 	// coverNote names the requirements the closing proof does not declare. It is a
 	// note and never a block: the line is a claim the agent wrote, not evidence the
@@ -2946,7 +2937,13 @@ func (r *runner) report(verdict gate.Result, haveProof bool) Result {
 			next = fmt.Sprintf("odachi ask --answer \"<answer>\" --for %s", questions[0].ID)
 			result.Next = next
 		}
-		result.Lines = append(result.Lines, "next: "+next)
+		// A block whose fix is not a command of this tool prints no next: line and
+		// says the fix in its sentence: an empty continuation is the honest answer,
+		// and "next: " with nothing after it is a dead end that looks like a door
+		// (0384).
+		if strings.TrimSpace(next) != "" {
+			result.Lines = append(result.Lines, "next: "+next)
+		}
 		return result
 	}
 

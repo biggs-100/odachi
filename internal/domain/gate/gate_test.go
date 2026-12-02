@@ -41,6 +41,11 @@ type evaluationCase struct {
 // hand lists that must both grow is one list that gets forgotten (0293).
 var evaluationCases = buildEvaluationCases()
 
+// checkInvocation is the command whose run produced every state in the table: the
+// gate is the answer `odachi check` gives. A refusal may name any command but this
+// one, which asks the same question again (0384).
+const checkInvocation = "odachi check"
+
 // buildEvaluationCases names the states once, so a case that isolates one block only
 // breaks that one thing.
 func buildEvaluationCases() []evaluationCase {
@@ -338,6 +343,12 @@ func TestEvaluationOrder(t *testing.T) {
 				}
 			} else if strings.TrimSpace(got.Next) == "" {
 				t.Errorf("Next is empty for blocked reason %q: every refusal names the command that resolves it", tc.reason)
+			}
+			// A block names a command that changes the state, not the command that
+			// just refused: running odachi check again asks the same question, so
+			// naming it is the round trip ADR 0060 records (0384).
+			if tc.code != gate.Ready && got.Next == checkInvocation {
+				t.Errorf("Next = %q for blocked reason %q: it is the invocation that just refused, and running it changes nothing", got.Next, tc.reason)
 			}
 			if strings.Contains(got.Message, "\n") {
 				t.Errorf("Message must be one line, got %q", got.Message)
