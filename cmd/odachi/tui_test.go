@@ -2383,6 +2383,86 @@ func limitedState() tuiState {
 	return in
 }
 
+// frameAfter drives the model the way the keys do and hands it the answers a
+// runtime would deliver, in order. A golden that waits for the machine measures
+// the renderer's repaints, not the screen (0386).
+func frameAfter(t *testing.T, m tuiModel, msgs ...tea.Msg) tuiModel {
+	t.Helper()
+	for _, msg := range msgs {
+		next, _ := m.Update(msg)
+		m = next.(tuiModel)
+	}
+	return m
+}
+
+// frameText is the frame as the eye reads it: no escape codes, and no trailing
+// blank line standing in for the end of the screen (0342).
+func frameText(view string) string {
+	return strings.TrimRight(stripANSI(view), " \t\r\n")
+}
+
+// TestTheFrameEndsWithTheFooterAcrossNestedStates: every section draws its footer
+// last, with the nested control open, and after it closes, and no line runs past
+// the column budget. The frame is View() and not the terminal's stream: bubbletea
+// repaints only the lines that changed, so a probe that answers late lands after
+// the footer in the stream while the screen still puts it above (0343, 0386).
+func TestTheFrameEndsWithTheFooterAcrossNestedStates(t *testing.T) {
+	const (
+		profileKeys = "↑↓ elegir · enter cambiar · esc volver · q salir"
+		sectionKeys = "enter cambiar · esc volver · se aplican en el resumen"
+		pickerKeys  = "↑↓ elegir · enter cambiar · esc volver"
+		editorKeys  = "escribir · enter cambiar · esc volver"
+		checksKeys  = "enter editar · esc volver · se aplican en el resumen"
+		fieldKeys   = "↑↓ campo · enter editar · esc cerrar"
+	)
+	cases := []struct {
+		name        string
+		downs       int
+		state       tuiState
+		defaultKeys string
+		nestedKeys  string
+	}{
+		{"profile picker", 1, limitedState(), profileKeys, pickerKeys},
+		{"models editor", 2, limitedState(), sectionKeys, editorKeys},
+		{"limits editor", 3, limitedState(), sectionKeys, editorKeys},
+		{"checks fields", 4, checkedState(), checksKeys, fieldKeys},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			m := newTUIModel(c.state)
+			m.run = &fakeRun{}
+			msgs := make([]tea.Msg, 0, c.downs+2)
+			for i := 0; i < c.downs; i++ {
+				msgs = append(msgs, tea.KeyMsg{Type: tea.KeyDown})
+			}
+			msgs = append(msgs, tea.KeyMsg{Type: tea.KeyEnter})
+			// The host's answer arrives as a message, the way the runtime delivers
+			// it: the screen never waits for a process in a golden (0386).
+			msgs = append(msgs, catalogMsg{})
+			m = frameAfter(t, m, msgs...)
+
+			if view := frameText(m.View()); !strings.HasSuffix(view, c.defaultKeys) {
+				t.Fatalf("the section's frame does not end with its footer:\n%s", view)
+			}
+
+			m = frameAfter(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+			nested := frameText(m.View())
+			if !strings.HasSuffix(nested, c.nestedKeys) {
+				t.Fatalf("the frame with the control open does not end with its keys:\n%s", nested)
+			}
+			if strings.HasSuffix(nested, c.defaultKeys) {
+				t.Errorf("the frame with the control open still ends with the section footer:\n%s", nested)
+			}
+
+			m = frameAfter(t, m, tea.KeyMsg{Type: tea.KeyEsc})
+			restored := frameText(m.View())
+			if !strings.HasSuffix(restored, c.defaultKeys) {
+				t.Fatalf("closing the control did not restore the section footer:\n%s", restored)
+			}
+		})
+	}
+}
+
 // menuStep finds the hub row that opens a step. A new section is a new row, so a
 // helper that assumed "last" would silently open the wrong screen (0346).
 func menuStep(step tuiStep) int {
