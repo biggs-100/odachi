@@ -3193,12 +3193,15 @@ func refused(shown, reason string) Result {
 // blocked is a result the agent can act on, with the one command that unblocks
 // it already in the message. It carries no gate reason: nothing was evaluated,
 // the project could not be read.
+// blocked is a refusal whose fix is outside the tool: the message names it, and no
+// next line is invented. A generic "run odachi check again" was the dead end 0383
+// removes: the invocation that just refused cannot be the one that clears it, and a
+// block with no exit is a defect, not rigor.
 func blocked(message string) Result {
 	return Result{
 		Code:    int(gate.NeedsWork),
 		Message: message,
-		Next:    "odachi check",
-		Lines:   []string{message, "next: odachi check"},
+		Lines:   []string{message},
 	}
 }
 

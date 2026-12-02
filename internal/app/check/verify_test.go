@@ -494,8 +494,8 @@ func TestARiskTheTableDoesNotCarryIsInvalidInStrictMode(t *testing.T) {
 			t.Errorf("the refusal does not name %q: %s", want, result.Message)
 		}
 	}
-	if result.Next != "odachi check" {
-		t.Errorf("next = %q, want odachi check", result.Next)
+	if result.Next != "git commit --amend" {
+		t.Errorf("next = %q, want git commit --amend", result.Next)
 	}
 }
 

@@ -206,7 +206,7 @@ func buildEvaluationCases() []evaluationCase {
 			code:    gate.NeedsWork,
 			reason:  gate.ReasonRiskDeclaration,
 			message: `the commits do not declare a valid risk: no commit declares a Risk: line; unknown risk "mystery"; amend the commit with a valid Risk: line (Risk: none - <reason> is the none form)`,
-			next:    "odachi check",
+			next:    "git commit --amend",
 		}, {
 			name:    "proof missing",
 			kind:    gate.TransitionExecute,
@@ -336,8 +336,8 @@ func TestEvaluationOrder(t *testing.T) {
 				if got.Next != "" {
 					t.Errorf("Next = %q, want empty for a ready result", got.Next)
 				}
-			} else if !strings.HasPrefix(got.Next, "odachi ") {
-				t.Errorf("Next = %q, want a command starting with %q: every block names what resolves it", got.Next, "odachi ")
+			} else if strings.TrimSpace(got.Next) == "" {
+				t.Errorf("Next is empty for blocked reason %q: every refusal names the command that resolves it", tc.reason)
 			}
 			if strings.Contains(got.Message, "\n") {
 				t.Errorf("Message must be one line, got %q", got.Message)
@@ -367,8 +367,8 @@ func TestRiskDeclarationPrecedesVerificationAndNamesEveryProblem(t *testing.T) {
 			t.Errorf("message %q does not say %q", got.Message, want)
 		}
 	}
-	if got.Next != "odachi check" || got.Transition.Command != "odachi check" || got.Transition.Kind != gate.TransitionExecute {
-		t.Errorf("continuation = %q/%q/%q, want odachi check as executable work", got.Next, got.Transition.Command, got.Transition.Kind)
+	if got.Next != "git commit --amend" || got.Transition.Command != "git commit --amend" || got.Transition.Kind != gate.TransitionExecute {
+		t.Errorf("continuation = %q/%q/%q, want git commit --amend as executable work", got.Next, got.Transition.Command, got.Transition.Kind)
 	}
 }
 

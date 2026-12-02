@@ -890,13 +890,14 @@ func (r *runner) withBlocked(message string) string {
 	return message
 }
 
-// blocked is a result the human can act on, with the command that retries it.
+// blocked is a result the human can act on: the message names the fix, and no next
+// line is invented. Naming the verb that just refused printed a loop; 0383 and ADR
+// 0060 removed it here as well as in check.
 func blocked(message string) Result {
 	return Result{
 		Code:    CodeBlocked,
 		Message: message,
-		Next:    "odachi init",
-		Lines:   []string{message, "next: odachi init"},
+		Lines:   []string{message},
 	}
 }
 
