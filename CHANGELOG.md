@@ -9,6 +9,20 @@ not a version.
 
 ## Unreleased
 
+## v0.68.0 - 2026-12-02
+
+- **A changed requirement is verified as it stands.** `ask --change` kept R1 and wrote the human's new words to the task doc's history, but the verifier still read the superseded sentence, so a close was refused for a promise nobody wanted. It reads the newest change now, and the change keeps its own line. Patch (0379).
+
+- **The same model reviewing and proving is a recommendation, not a refusal.** A verdict written by the model that produced the proof was blocked as self-review; `odd/review.toml` names the judge, and the configuration is the maximum authority. `review_self` is retired, and ADR 0059 supersedes ADR 0048 and 0056 in part. Minor (0380).
+
+- **A step cannot close over a worktree that is not a commit.** `plan --done` used to record a tree the repository could not back, and the state it left could not be proven, committed or messaged: the three refusals pointed at each other. It now refuses, names the commit and the `--commit` door, and the deadlock is gone. Minor (0381).
+
+- **A tree that differs from a verified one only by documents owes neither another verdict nor another verifier.** The lookup walks the feature's commit trees with one `git log --format=%T`, so a close pays one verifier instead of two, and a refuted record still blocks. Patch (0382).
+
+- **A block names the fix that changes the state.** No refusal repeats the invocation that just refused, `git commit --amend` is a legitimate continuation, and a block whose fix is not a command this tool owns says so instead of inventing a next. Minor (0383).
+
+- **The suite fails when a refusal names only the invocation that refused.** The gate's table judges every blocked reason against the invocation that produced the state, the check package's shared test helper judges every refusal it builds, and the unreadable-store block keeps its sentence and prints no `next:` line. `nextCheck` and `nextStore` are gone. Minor (0384).
+
 ## v0.67.0 - 2026-12-01
 
 - **The gate answers in seconds.** `odachi check` scanned the whole review store and asked git about every verdict to decide which one spoke for the feature: 24.6 seconds of a 29 second run on this repository's 206 records. It reads the store newest first now and stops at the first verdict whose base covers the feature. Measured here: `check` 60 s to 1.6 s. Patch (0376).
