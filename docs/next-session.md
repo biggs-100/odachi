@@ -1,18 +1,22 @@
 # Next session
 
-Session closed on 2026-12-02. Four features merged, `main` green, and the local gate
-now runs the code that was merged. Nothing here authorizes push, merge, tag, release
-or install.
+Session closed on 2026-12-02. Five features merged, one waiting in a pull request,
+`main` green, and the local gate now runs the code that was merged. Nothing here
+authorizes push, merge, tag, release or install.
 
 ## Current locations
 
 - Authoritative checkout: `C:\Users\USER\Desktop\dev-biggz\odachi`, on `main` at
-  `178f2b4`.
+  `c61622d`.
 - Installed binary: `odachi dev` at `%LOCALAPPDATA%\odachi\bin\odachi.exe`, **built
-  from `feat/0382` after the merge of 0379-0381 and before 0382 landed**. Rebuild it
-  from `main` before trusting it: `go build -o "$env:LOCALAPPDATA\odachi\bin\odachi.exe" ./cmd/odachi`.
+  from `feat/0382` before 0383 landed**. Rebuild it from `main` before trusting it:
+  `go build -o "$env:LOCALAPPDATA\odachi\bin\odachi.exe" ./cmd/odachi`.
 - `main` carries 0374-0378 (release `v0.67.0`), then 0379, 0380, 0381 and 0382
-  (PRs #751, #752, #753, #754, merged in that order).
+  (PRs #751, #752, #753, #754, merged in that order), then this session's close
+  (#755).
+- **0383 sits in pull request #756 with every check green and is not merged**: a
+  refusal names the fix instead of itself, and ADR 0060 records the rule. Merge it
+  before starting anything else, so 0384 builds on it.
 - Release `v0.67.0` is published: tag on `9ab444e`, binaries signed, SBOM and
   `install.ps1`/`install.sh` attached.
 - The stash from 0364 remains; decide whether to keep or discard it.
