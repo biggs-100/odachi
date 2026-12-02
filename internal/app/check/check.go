@@ -225,6 +225,10 @@ type Git interface {
 	// the two hashes differ; this is what tells a human which file moved, because a
 	// stray backup, an editor and a real edit look identical in one line.
 	Between(root, from, to string) ([]string, error)
+	// CommitTrees names the tree of every commit in a range, newest first: a
+	// verification signed on a worktree became the tree of the commit after it, and
+	// that is the record a documents-only tree may reuse (0382).
+	CommitTrees(root, base string) ([]string, error)
 	// FileAt reads a file from a git ref, which is how the fence is read from a
 	// base branch the candidate cannot edit.
 	FileAt(root, rev, path string) ([]byte, bool, error)
@@ -439,6 +443,7 @@ func Run(opts Options, files Files, git Git, shell Shell) Result {
 			// commits declared asks for an independent verifier, and the gate reads
 			// the record instead of a sentence about one (0315).
 			asking, owed := r.verifierOwed(feature)
+			r.featureBase = feature.Doc.Base
 			// The size of the candidate is context, not a verdict: the number the
 			// task document expects and the number this tree authors are printed
 			// beside the close, because a human reading the record wants to know how
@@ -664,6 +669,12 @@ type runner struct {
 	// paperworkNote says which tree the proof belongs to when it is not owed
 	// again: the documents that moved since are not the code the suite ran on.
 	paperworkNote string
+	// paperworkVerifyNote names the tree a verification speaks for when only
+	// documents moved since, the way the proof's paperwork names its own (0382).
+	paperworkVerifyNote string
+	// featureBase is the feature's own base: the range whose commit trees a
+	// documents-only delta may reuse a verification from (0382).
+	featureBase string
 	// sliceNote is the size of the candidate beside the size its plan wrote: the
 	// number is context for the human and never a refusal (0374).
 	sliceNote string
@@ -1897,6 +1908,72 @@ func (r *runner) requireReview(base string) *Result {
 	return nil
 }
 
+// documentsOnlyVerification answers whether a record in the store judged a tree this
+// one differs from only by documents, and names that tree when it did.
+//
+// The commit trees of the feature are what can answer it: `odachi verify` signs the
+// worktree it read, that worktree becomes the tree of the commit after it, and a
+// later change that moved documents alone leaves the code it judged untouched. The
+// store alone cannot be asked -a record older than the store's newest ones would be
+// skipped by any bound- and the document's mark cannot either, because the mark
+// changes the tree it would compare against (0382).
+func (r *runner) documentsOnlyVerification() (found bool, refuted []string, note string) {
+	trees, err := r.git.CommitTrees(r.opts.Dir, r.featureBase)
+	if err != nil {
+		return false, nil, ""
+	}
+
+	for _, tree := range trees {
+		tree = strings.TrimSpace(tree)
+		if tree == "" || tree == r.tree {
+			continue
+		}
+		paths, err := r.git.Between(r.opts.Dir, tree, r.tree)
+		if err != nil || len(paths) == 0 {
+			continue
+		}
+		// The classifier is the review's own, so the two gates cannot disagree about
+		// what a candidate is, and shipped text still owes the verifier who read it.
+		if reviewdomain.Classify(paths) != reviewdomain.Passive || reviewdomain.ShippedText(paths) {
+			continue
+		}
+		verdict, notes, ok := r.verificationFor(tree)
+		if !ok {
+			continue
+		}
+		switch verdict {
+		case verifydomain.Refuted:
+			// The bytes are the same code, so a refutation speaks here too: paperwork
+			// never turns a refusal into an approval.
+			if len(notes) == 0 {
+				return true, []string{"the verifier said the requirement does not hold and wrote no note"}, ""
+			}
+			return true, notes, ""
+		case verifydomain.Verified:
+			return true, nil, "the verification is for tree " + tree + ", and since then only documents moved"
+		}
+	}
+	return false, nil, ""
+}
+
+// verificationFor reads the record of another tree and reports the verdict it carries,
+// when it is readable and covers that tree.
+func (r *runner) verificationFor(tree string) (string, []string, bool) {
+	rel, err := verifydomain.Path(tree)
+	if err != nil {
+		return "", nil, false
+	}
+	data, err := r.files.Read(filepath.Join(r.opts.Store, filepath.FromSlash(rel)))
+	if err != nil {
+		return "", nil, false
+	}
+	record, err := verifydomain.Parse(data)
+	if err != nil || record.Validate() != nil || !record.Covers(tree) {
+		return "", nil, false
+	}
+	return record.Verdict, record.Notes, true
+}
+
 // storeFile names a path inside the store as the file a human can delete: the
 // absolute path, with forward slashes so a message reads the same on every
 // platform. `odachi check` may run from anywhere, so a project-relative spelling
@@ -2147,6 +2224,16 @@ func (r *runner) verification(asking []string, owed bool) (missing, refuted []st
 		return asking, nil, true
 	}
 	if !exists {
+		// A record written for a tree this one differs from only by documents still
+		// speaks for the same code: the proof and the verdict already read that delta
+		// as paperwork, and the verifier was the only row asking again (0382).
+		if found, refuted, note := r.documentsOnlyVerification(); found {
+			if len(refuted) > 0 {
+				return nil, refuted, true
+			}
+			r.paperworkVerifyNote = note
+			return nil, nil, true
+		}
 		return asking, nil, false
 	}
 	data, err := r.files.Read(path)
@@ -2898,6 +2985,11 @@ func (r *runner) report(verdict gate.Result, haveProof bool) Result {
 	// code, and a silent ready would be the kind of quiet this gate exists to avoid.
 	if r.paperworkNote != "" {
 		result.Lines = append(result.Lines, r.paperworkNote)
+	}
+	// The verifier's twin of that note: a record written for the tree the step
+	// produced, still speaking for this one because only documents moved (0382).
+	if r.paperworkVerifyNote != "" {
+		result.Lines = append(result.Lines, r.paperworkVerifyNote)
 	}
 	// The size of the candidate beside the size the plan wrote: context a human
 	// reads, never a refusal (0374).
