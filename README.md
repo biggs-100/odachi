@@ -524,12 +524,12 @@ store under a name its own bytes decide, and the blockage names the file and
 `odachi review --attach <file>`. Repair it and attach it instead of paying for the
 same review twice.
 
-The verdict and the proof both name the model behind them. With mode on, a
-verdict by the model that produced the proof blocks as self-review. With mode
-off, it is named as **a second reading, not a second opinion**, and review stays
-optional. `--require-review` also refuses a self-review, and
-`odachi review waive --because "<why>"` records the human's decision that this
-feature lands without one. That is **disclosure, not identity**: a model name is
+The verdict and the proof both name the model behind them. A verdict by the model
+that produced the proof is named as **a second reading, not a second opinion** and
+the close goes through: `odd/review.toml` is the human's choice, and a project that
+names one model has said so on purpose. `odachi review waive --because "<why>"`
+records the human's decision that this feature lands without a verdict. That is
+**disclosure, not identity**: a model name is
 a declaration, and a declaration can be lied about; a verdict with no model (a
 human, or one written before the field existed) is still valid.
 
@@ -572,7 +572,8 @@ per non-passive tree. A passive tree with no feature base asks for no verdict
 because there is no lens to answer.
 
 Mode off makes review and verification optional. `--require-review` requires a
-valid review of the current tree and refuses self-review. When a closed feature
+valid review of the current tree, and a verdict by the model that produced the
+proof is named as a warning rather than refused. When a closed feature
 supplies a `Base:`, that includes a passive closing tree: its verdict must judge
 the feature diff even though the closing commit carries only documents. A passive
 tree with no feature base, including a document-less change before one is known,

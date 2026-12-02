@@ -86,10 +86,6 @@ const (
 	// about the bytes git measures now: stale receipts, missing rows, or the
 	// old format that carries no receipts at all.
 	ReasonReviewCoverage = "review_coverage"
-	// ReasonReviewSelf means the verdict names the same model the proof names:
-	// one agent approving the tree it wrote. Both identities are what each side
-	// declared, so this is disclosure, not proof of who signed.
-	ReasonReviewSelf = "review_self"
 	// ReasonReviewUnattributed means the proof names a model and the verdict
 	// names none, so the identity gate has nothing to compare: a silence would
 	// otherwise be the cheapest way past it.
@@ -154,8 +150,9 @@ type Options struct {
 	// proof still carries the bytes when the run ends.
 	Out io.Writer
 	// Model is the model of the session that runs --run, as the host reports it.
-	// It travels into the proof so a verdict by the same model can be refused as
-	// a self-review. Empty means there is no agent to name.
+	// It travels into the proof so a verdict by the same model is named as a second
+	// reading, not a second opinion, without stopping the close. Empty means there
+	// is no agent to name.
 	Model string
 	// RequireReview makes every review and required-verification refusal block
 	// for this run. On its own it asks for a verdict for this exact tree.
@@ -1754,27 +1751,16 @@ func (r *runner) requireReview(base string) *Result {
 	// Identity before coverage: a lens judged by the model that produced the proof
 	// is the tree approving itself. Both names are declarations, and the comparison
 	// is of the model, not of its setting: the same name at another effort is the
-	// same judge.
+	// same judge. It is a warning, not a refusal: odd/review.toml names the judge,
+	// and a project that names one model has said so on purpose (0380).
 	if lenses := selfJudgedLenses(r.proofModel, verdict, required); len(lenses) > 0 {
 		proofShown := strings.TrimSpace(r.proofModel)
 		detail := "(" + proofShown + ")"
 		if verdictShown := verdictModelFor(verdict, lenses[0]); !strings.EqualFold(verdictShown, proofShown) {
 			detail = fmt.Sprintf("(the proof ran %s; the verdict names %s)", proofShown, verdictShown)
 		}
-		message := fmt.Sprintf("the review of %s was written by the model that produced the proof %s: a second reading, not a second opinion",
+		r.reviewNote = fmt.Sprintf("warning: the review of %s was written by the model that produced the proof %s: a second reading, not a second opinion; name another model in odd/review.toml when you want evidence instead",
 			strings.Join(lenses, ", "), detail)
-		problem := Result{
-			Code:    int(gate.NeedsDecision),
-			Reason:  ReasonReviewSelf,
-			Message: message,
-			Next:    "odachi review --model <provider/model>",
-			Lines: []string{
-				message,
-				"next: odachi review --model <provider/model>",
-				"why: a verdict from another model is evidence; the builder's own is not",
-			},
-		}
-		return &problem
 	}
 
 	// Silence is not an identity. The gate compares two declarations, so a verdict

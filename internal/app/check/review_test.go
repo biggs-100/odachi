@@ -869,14 +869,6 @@ func TestReviewModeRefusesInvalidVerdicts(t *testing.T) {
 			},
 		},
 		{
-			name:   "self reviewed",
-			reason: check.ReasonReviewSelf,
-			prepare: func(t *testing.T, files *fakeFiles, _ *fakeGit) {
-				files.files[proofPath()] = []byte(proofFileByModel(currentTree, "provider/model#high"))
-				files.files[reviewPath(currentTree)] = []byte(verdictFileByModel(t, currentTree, "provider/model"))
-			},
-		},
-		{
 			name:   "unattributed",
 			reason: check.ReasonReviewUnattributed,
 			prepare: func(t *testing.T, files *fakeFiles, _ *fakeGit) {
@@ -957,50 +949,72 @@ func TestReviewModeAcceptsAValidIndependentVerdict(t *testing.T) {
 // TestRequireReviewRefusesASelfReview: the proof and the verdict name the same
 // model, so the tree is approving itself. The gate names the identity and the
 // command that fixes it, because "find another reviewer" is not a next step.
-func TestRequireReviewRefusesASelfReview(t *testing.T) {
-	cases := []struct{ name, proof, verdict string }{
+func TestRequireReviewWarnsAboutASelfReview(t *testing.T) {
+	cases := []struct{ name, proofModel, verdictModel string }{
 		{
-			name:    "the same model",
-			proof:   proofFileByModel(currentTree, "provider/model#variant"),
-			verdict: verdictFileByModel(t, currentTree, "provider/model#variant"),
+			name:         "the same model",
+			proofModel:   "provider/model#variant",
+			verdictModel: "provider/model#variant",
 		},
 		{
-			// A self-review must not slip through by spelling the name differently:
-			// model ids are lowercase in the wild, and case is not a second model.
-			name:    "the same model in another case",
-			proof:   proofFileByModel(currentTree, "Provider/Model"),
-			verdict: verdictFileByModel(t, currentTree, "provider/model"),
+			// A self-review named differently is still the same judge: model ids are
+			// lowercase in the wild, and case is not a second model.
+			name:         "the same model in another case",
+			proofModel:   "Provider/Model",
+			verdictModel: "provider/model",
 		},
 		{
 			// The variant is an effort of the same model, not another judge: a
 			// reviewer at #high reading a tree built by the same model is exactly the
-			// second reading this gate has to name.
-			name:    "the same model at another effort",
-			proof:   proofFileByModel(currentTree, "provider/model#high"),
-			verdict: verdictFileByModel(t, currentTree, "provider/model"),
+			// second reading this line has to name.
+			name:         "the same model at another effort",
+			proofModel:   "provider/model#high",
+			verdictModel: "provider/model",
 		},
 	}
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			files := newFakeFiles(readyFiles())
-			files.files[proofPath()] = []byte(tc.proof)
-			files.files[reviewPath(currentTree)] = []byte(tc.verdict)
+			files.files[proofPath()] = []byte(proofFileByModel(currentTree, tc.proofModel))
+			files.files[reviewPath(currentTree)] = []byte(receiptedVerdict(t, tc.verdictModel))
 
 			got := check.Run(check.Options{Dir: dir, Store: store, Base: "HEAD", TimeoutSeconds: 120, RequireReview: true},
 				files, codeChange(), &fakeShell{})
 
-			if got.Reason != check.ReasonReviewSelf {
-				t.Fatalf("Reason = %q, want %q (message: %s)", got.Reason, check.ReasonReviewSelf, got.Message)
+			// 0380: odd/review.toml names the judge, and a project that names one
+			// model has said so on purpose. The gate says what that evidence is worth
+			// and lets the close through.
+			if got.Code != int(gate.Ready) {
+				t.Fatalf("a self-review blocked the close: %d %q (%s)", got.Code, got.Reason, got.Message)
 			}
-			lines := strings.Join(got.Lines, "\n")
-			for _, want := range []string{"provider/model", "odachi review --model"} {
-				if !strings.Contains(strings.ToLower(lines), want) {
-					t.Errorf("the refusal does not carry %q:\n%s", want, lines)
+			lines := strings.ToLower(strings.Join(got.Lines, "\n"))
+			for _, want := range []string{"warning:", "provider/model", "second reading"} {
+				if !strings.Contains(lines, want) {
+					t.Errorf("the report does not carry %q:\n%s", want, strings.Join(got.Lines, "\n"))
 				}
 			}
 		})
 	}
+}
+
+// receiptedVerdict is a verdict the coverage rule can read: one reliability lens
+// judged by model, sealed the way the review verb seals it, receipts included.
+func receiptedVerdict(t *testing.T, model string) string {
+	t.Helper()
+
+	sealed, err := domainreview.Seal(domainreview.Verdict{
+		Reviewer: "reviewer",
+		Lenses:   []string{domainreview.Reliability},
+		Models:   map[string]string{domainreview.Reliability: model},
+		Passes: []domainreview.Pass{
+			{Path: "internal/app/check/check.go", Blob: checkBlob, Lens: domainreview.Reliability},
+		},
+	}, currentTree, "HEAD", reviewInstant)
+	if err != nil {
+		t.Fatalf("sealing the verdict: %v", err)
+	}
+	return string(domainreview.Render(sealed))
 }
 
 // TestRequireReviewRefusesAVerdictThatSaysNobodyJudged: the identity gate compares
@@ -1029,9 +1043,9 @@ func TestRequireReviewRefusesAVerdictThatSaysNobodyJudged(t *testing.T) {
 	}
 }
 
-// TestRequireReviewRefusesOnlyTheLensesTheBuilderJudged: with a model per lens,
+// TestRequireReviewWarnsOnlyAboutTheLensesTheBuilderJudged: with a model per lens,
 // the gate names the lenses that are self-reviewed and leaves the others alone.
-func TestRequireReviewRefusesOnlyTheLensesTheBuilderJudged(t *testing.T) {
+func TestRequireReviewWarnsOnlyAboutTheLensesTheBuilderJudged(t *testing.T) {
 	cases := []struct {
 		name       string
 		models     map[string]string
@@ -1058,6 +1072,9 @@ func TestRequireReviewRefusesOnlyTheLensesTheBuilderJudged(t *testing.T) {
 				Reviewer: "reviewer",
 				Lenses:   []string{"reliability"},
 				Models:   tc.models,
+				Passes: []domainreview.Pass{
+					{Path: "internal/app/check/check.go", Blob: checkBlob, Lens: domainreview.Reliability},
+				},
 			}, currentTree, "HEAD", reviewInstant)
 			if err != nil {
 				t.Fatalf("sealing the seeded verdict: %v", err)
@@ -1067,36 +1084,38 @@ func TestRequireReviewRefusesOnlyTheLensesTheBuilderJudged(t *testing.T) {
 			got := check.Run(check.Options{Dir: dir, Store: store, Base: "HEAD", TimeoutSeconds: 120, RequireReview: true},
 				files, codeChange(), &fakeShell{})
 
-			self := got.Reason == check.ReasonReviewSelf
+			self := strings.Contains(strings.ToLower(got.Note), "second reading")
 			if len(tc.wantSelf) > 0 {
 				if !self {
-					t.Fatalf("Reason = %q, want %q (message: %s)", got.Reason, check.ReasonReviewSelf, got.Message)
+					t.Fatalf("the report does not warn about the self-reviewed lens: %s", got.Note)
 				}
 				for _, lens := range tc.wantSelf {
-					if !strings.Contains(got.Message, lens) {
-						t.Errorf("the refusal does not name the lens %q: %s", lens, got.Message)
+					if !strings.Contains(got.Note, lens) {
+						t.Errorf("the warning does not name the lens %q: %s", lens, got.Note)
 					}
 				}
 				return
 			}
 			if self {
-				t.Fatalf("the gate refused a lens another model judged: %s", got.Message)
+				t.Fatalf("the gate warned about a lens another model judged: %s", got.Note)
 			}
 		})
 	}
 }
 
-// A review by another model, or one that cannot be attributed (a human wrote it,
-// or the proof predates the field, is not a self-review.
+// TestRequireReviewAcceptsAReviewByAnotherModelOrByNobody: a review by another
+// model, and a proof that names none, are not a self-review. Both fixtures carry
+// receipts, so the run reaches the ready path and the assertion about the warning
+// means something: a verdict without coverage blocks earlier and leaves no note at
+// all, which is how the first version of this test passed without testing anything.
 func TestRequireReviewAcceptsAReviewByAnotherModelOrByNobody(t *testing.T) {
 	cases := []struct {
 		name    string
 		proof   string
 		verdict string
 	}{
-		{"another model", proofFileByModel(currentTree, "provider/builder"), verdictFileByModel(t, currentTree, "provider/reviewer")},
-		{"proof without a model", "# tree " + currentTree + "\n# command go test ./...\nok\n", verdictFileByModel(t, currentTree, "provider/reviewer")},
-		{"verdict without a model", proofFileByModel(currentTree, "provider/builder"), verdictFile(t, currentTree, nil)},
+		{"another model", proofFileByModel(currentTree, "provider/builder"), receiptedVerdict(t, "provider/reviewer")},
+		{"proof without a model", "# tree " + currentTree + "\n# command go test ./...\nok\n", receiptedVerdict(t, "provider/reviewer")},
 	}
 
 	for _, tc := range cases {
@@ -1108,8 +1127,11 @@ func TestRequireReviewAcceptsAReviewByAnotherModelOrByNobody(t *testing.T) {
 			got := check.Run(check.Options{Dir: dir, Store: store, Base: "HEAD", TimeoutSeconds: 120, RequireReview: true},
 				files, codeChange(), &fakeShell{})
 
-			if got.Reason == check.ReasonReviewSelf {
-				t.Fatalf("the gate refused a review it cannot attribute to the builder: %s", got.Message)
+			if got.Code != int(gate.Ready) {
+				t.Fatalf("a review by another model blocked the close: %d %q (%s)", got.Code, got.Reason, got.Message)
+			}
+			if strings.Contains(strings.ToLower(got.Note), "second reading") {
+				t.Fatalf("the gate warned about a review it cannot attribute to the builder: %s", got.Note)
 			}
 		})
 	}
