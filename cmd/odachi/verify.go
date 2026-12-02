@@ -133,16 +133,33 @@ func verifyModel(dir, execFlag, name string) (string, error) {
 
 // firstRequirement is R1 when the document carries it, and the first requirement
 // otherwise: the verifier reads the human's sentence, never a rewrite of it.
+//
+// The sentence is the one the human gave last. `ask --change` keeps R1 as it is and
+// writes their new words to the history, so a verifier that read R1 alone would
+// judge a clause they already dropped and refuse a tree nobody disputes (0379).
 func firstRequirement(doc taskdoc.TaskDoc) string {
+	id, text := "", ""
 	for _, requirement := range doc.Requirements {
 		if strings.EqualFold(strings.TrimSpace(requirement.ID), "R1") {
-			return requirement.Text
+			id, text = requirement.ID, requirement.Text
+			break
 		}
 	}
-	if len(doc.Requirements) > 0 {
-		return doc.Requirements[0].Text
+	if text == "" && len(doc.Requirements) > 0 {
+		id, text = doc.Requirements[0].ID, doc.Requirements[0].Text
 	}
-	return ""
+	if text == "" {
+		return ""
+	}
+	for _, event := range doc.Events() {
+		if event.Kind != taskdoc.KindChange || !strings.EqualFold(strings.TrimSpace(event.ID), strings.TrimSpace(id)) {
+			continue
+		}
+		if change := strings.TrimSpace(event.Text); change != "" {
+			text = change
+		}
+	}
+	return text
 }
 
 // declaredRisks is what the feature's commits said they can hurt. A repository
