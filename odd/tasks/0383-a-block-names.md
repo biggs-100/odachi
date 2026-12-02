@@ -8,7 +8,7 @@ R1 · "a block names the command that clears it: no refusal names the verb that 
 ## Done when
 
 ## Steps
-- [ ] T1 · a block names the command that clears it: no refusal names the verb that just refused, and no block is a dead end   R1
+- [x] T1 · a block names the command that clears it: no refusal names the verb that just refused, and no block is a dead end   R1 · tree:5b69bedbbe3b799d612516fa3ca007cb2bba70ad
 
 ## History
 L1 · "a block names the command that clears it: no refusal names the verb that just refused, and no block is a dead end"
