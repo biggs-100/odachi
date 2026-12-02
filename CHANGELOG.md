@@ -9,6 +9,8 @@ not a version.
 
 ## Unreleased
 
+- **The proof stops searching PATH for every git command.** A bare `git` makes Windows stat every directory in PATH for every executable extension, and Go records each stat in the test cache log it revalidates before running a test. `gitx` resolves the binary once per PATH -and again when PATH moves, so a fixture's wrapper still runs- and the fixtures in `cmd/odachi`, `internal/adapters/gitx`, `internal/app/lease` and `internal/app/delegate` ask the same resolver. Measured here: the `cmd/odachi` cache log 45.8 MB to 16.4 MB, its cached run 437.8 s to 119.4 s, `internal/app/lease` cached in 2.6 s, and the whole suite 491.5 s to 152.0 s. Patch (0387).
+
 ## v0.68.0 - 2026-12-02
 
 - **A changed requirement is verified as it stands.** `ask --change` kept R1 and wrote the human's new words to the task doc's history, but the verifier still read the superseded sentence, so a close was refused for a promise nobody wanted. It reads the newest change now, and the change keeps its own line. Patch (0379).

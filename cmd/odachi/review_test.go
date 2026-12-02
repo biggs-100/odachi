@@ -3,7 +3,6 @@ package main
 import (
 	"encoding/json"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -19,7 +18,7 @@ import (
 // headOf is the commit the repository is on: the base a feature starts from.
 func headOf(t *testing.T, dir string) string {
 	t.Helper()
-	out, err := exec.Command("git", "-C", dir, "rev-parse", "HEAD").Output()
+	out, err := gitCommand("-C", dir, "rev-parse", "HEAD").Output()
 	if err != nil {
 		t.Fatalf("git rev-parse HEAD: %v", err)
 	}
@@ -36,7 +35,7 @@ func commitAll(t *testing.T, dir, message string) {
 		{"-c", "user.email=odachi@example.com", "-c", "user.name=odachi", "commit", "-q", "-m", message},
 	}
 	for _, args := range commands {
-		cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+		cmd := gitCommand(append([]string{"-C", dir}, args...)...)
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("git %s: %v: %s", strings.Join(args, " "), err, out)
 		}
@@ -47,7 +46,7 @@ func commitAll(t *testing.T, dir, message string) {
 // uncommitted paths into the range a verdict has to declare.
 func commitEmpty(t *testing.T, dir, message string) {
 	t.Helper()
-	cmd := exec.Command("git", "-C", dir,
+	cmd := gitCommand("-C", dir,
 		"-c", "user.email=odachi@example.com", "-c", "user.name=odachi",
 		"commit", "--allow-empty", "-q", "-m", message)
 	if out, err := cmd.CombinedOutput(); err != nil {
@@ -63,7 +62,7 @@ func commitEmpty(t *testing.T, dir, message string) {
 // refusing the wrong thing.
 func declared(t *testing.T, dir string) string {
 	t.Helper()
-	cmd := exec.Command("git", "-C", dir, "status", "--porcelain", "--untracked-files=all")
+	cmd := gitCommand("-C", dir, "status", "--porcelain", "--untracked-files=all")
 	out, err := cmd.Output()
 	if err != nil {
 		t.Fatalf("git status: %v", err)
@@ -631,7 +630,7 @@ func TestCommitMessageReadsTheStagedReviewMode(t *testing.T) {
 	t.Parallel()
 	dir := changedProject(t)
 	writeFile(t, dir, filepath.ToSlash(layout.Review), "mode = \"on\"\n")
-	stage := exec.Command("git", "-C", dir, "add", "--", filepath.ToSlash(layout.Review), "internal/app/turnos.go")
+	stage := gitCommand("-C", dir, "add", "--", filepath.ToSlash(layout.Review), "internal/app/turnos.go")
 	if out, err := stage.CombinedOutput(); err != nil {
 		t.Fatalf("stage the policy and code: %v: %s", err, out)
 	}

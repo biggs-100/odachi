@@ -429,7 +429,7 @@ func writeProofFile(t *testing.T, path, content string) {
 
 func proofGitCommand(t *testing.T, root string, args ...string) string {
 	t.Helper()
-	cmd := exec.CommandContext(t.Context(), "git", args...)
+	cmd := exec.CommandContext(t.Context(), gitx.Binary(), args...)
 	cmd.Dir = root
 	out, err := cmd.CombinedOutput()
 	if err != nil {

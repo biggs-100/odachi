@@ -15,7 +15,7 @@ func stagedRepo(t *testing.T) string {
 	root := t.TempDir()
 	git := func(args ...string) {
 		t.Helper()
-		cmd := exec.Command("git", append([]string{"-C", root}, args...)...)
+		cmd := exec.Command(gitBinary(), append([]string{"-C", root}, args...)...)
 		cmd.Env = append(os.Environ(),
 			"GIT_AUTHOR_NAME=test", "GIT_AUTHOR_EMAIL=test@example.com",
 			"GIT_COMMITTER_NAME=test", "GIT_COMMITTER_EMAIL=test@example.com")
@@ -65,7 +65,7 @@ func TestAChangedIndexIsReadAgain(t *testing.T) {
 	if err := os.WriteFile(path, []byte("# d\n"), 0o644); err != nil {
 		t.Fatalf("write d.md: %v", err)
 	}
-	if out, err := exec.Command("git", "-C", root, "add", "-A").CombinedOutput(); err != nil {
+	if out, err := exec.Command(gitBinary(), "-C", root, "add", "-A").CombinedOutput(); err != nil {
 		t.Fatalf("git add: %v: %s", err, out)
 	}
 
@@ -93,7 +93,7 @@ func TestAStagedListingKeepsItsSubdirectories(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "odd", "tasks", "0001-x.md"), []byte("# x\n"), 0o644); err != nil {
 		t.Fatalf("write task: %v", err)
 	}
-	if out, err := exec.Command("git", "-C", root, "add", "-A").CombinedOutput(); err != nil {
+	if out, err := exec.Command(gitBinary(), "-C", root, "add", "-A").CombinedOutput(); err != nil {
 		t.Fatalf("git add: %v: %s", err, out)
 	}
 

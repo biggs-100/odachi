@@ -6,18 +6,27 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/biggs-100/odachi/internal/adapters/gitx"
 )
 
 // gitIn runs one git command in dir and returns its trimmed stdout. Tests use it
 // only to build and inspect the temporary repository.
 func gitIn(t *testing.T, dir string, args ...string) string {
 	t.Helper()
-	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+	cmd := gitCommand(append([]string{"-C", dir}, args...)...)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("git %s: %v: %s", strings.Join(args, " "), err, out)
 	}
 	return strings.TrimSpace(string(out))
+}
+
+// gitCommand builds one git command against the binary PATH named once, so a
+// fixture does not pay a path search per command and the suite's cache log stops
+// weighing fifty megabytes (0387).
+func gitCommand(args ...string) *exec.Cmd {
+	return exec.Command(gitx.Binary(), args...)
 }
 
 // projectWithOrigin builds the state a pushed feature is in: a project at its
@@ -41,7 +50,7 @@ func projectWithOrigin(t *testing.T, dir string) {
 	gitIn(t, dir, "branch", "-M", "main")
 
 	origin := filepath.Join(t.TempDir(), "origin.git")
-	if out, err := exec.Command("git", "init", "-q", "--bare", origin).CombinedOutput(); err != nil {
+	if out, err := gitCommand("init", "-q", "--bare", origin).CombinedOutput(); err != nil {
 		t.Fatalf("git init --bare: %v: %s", err, out)
 	}
 	gitIn(t, dir, "remote", "add", "origin", origin)

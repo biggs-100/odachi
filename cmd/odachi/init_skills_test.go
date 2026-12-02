@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -59,7 +58,7 @@ func TestMain(m *testing.M) {
 		fmt.Fprintln(os.Stderr, "could not create a git template: "+err.Error())
 		os.Exit(1)
 	}
-	if out, err := exec.Command("git", "-C", template, "init", "-q").CombinedOutput(); err != nil {
+	if out, err := gitCommand("-C", template, "init", "-q").CombinedOutput(); err != nil {
 		fmt.Fprintln(os.Stderr, "could not prepare the git template: "+err.Error()+": "+string(out))
 		os.Exit(1)
 	}

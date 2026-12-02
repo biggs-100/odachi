@@ -15,7 +15,7 @@ import (
 // it only to build and inspect the temporary repository.
 func git(t *testing.T, root string, args ...string) string {
 	t.Helper()
-	cmd := exec.Command("git", append([]string{"-C", root}, args...)...)
+	cmd := exec.Command(gitx.Binary(), append([]string{"-C", root}, args...)...)
 	cmd.Env = append(os.Environ(), "LC_ALL=C", "GIT_TERMINAL_PROMPT=0", "GIT_ASKPASS=echo")
 	out, err := cmd.CombinedOutput()
 	if err != nil {

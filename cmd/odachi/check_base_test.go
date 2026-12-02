@@ -1,7 +1,6 @@
 package main
 
 import (
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -24,7 +23,7 @@ func claimedChangeProject(t *testing.T, onDefault bool) (dir, base string) {
 	base = headOf(t, dir)
 
 	origin := filepath.Join(t.TempDir(), "origin.git")
-	if out, err := exec.Command("git", "init", "-q", "--bare", origin).CombinedOutput(); err != nil {
+	if out, err := gitCommand("init", "-q", "--bare", origin).CombinedOutput(); err != nil {
 		t.Fatalf("git init --bare: %v: %s", err, out)
 	}
 	gitIn(t, dir, "remote", "add", "origin", origin)
@@ -108,7 +107,7 @@ func TestUnfetchedOriginBlocksCheckAndReview(t *testing.T) {
 	commitAll(t, dir, "base")
 	gitIn(t, dir, "branch", "-M", "main")
 	origin := filepath.Join(t.TempDir(), "origin.git")
-	if out, err := exec.Command("git", "init", "-q", "--bare", origin).CombinedOutput(); err != nil {
+	if out, err := gitCommand("init", "-q", "--bare", origin).CombinedOutput(); err != nil {
 		t.Fatalf("git init --bare: %v: %s", err, out)
 	}
 	gitIn(t, dir, "remote", "add", "origin", origin)

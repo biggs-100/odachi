@@ -2,7 +2,6 @@ package main
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -20,7 +19,7 @@ func initRepoWithCommit(t *testing.T, dir string) {
 		{"-C", dir, "add", "-A"},
 		{"-C", dir, "-c", "user.email=t@example.com", "-c", "user.name=T", "commit", "-q", "-m", "one"},
 	} {
-		if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
+		if out, err := gitCommand(args...).CombinedOutput(); err != nil {
 			t.Fatalf("git %v: %v: %s", args, err, out)
 		}
 	}

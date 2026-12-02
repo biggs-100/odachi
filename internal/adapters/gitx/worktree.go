@@ -397,7 +397,7 @@ func untrackedMode(mode fs.FileMode) string {
 // waiting for a tree it no longer needs. The environment is pinned the same way
 // execGit pins it.
 func runCtx(ctx context.Context, root string, args ...string) (string, error) {
-	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", root}, args...)...)
+	cmd := exec.CommandContext(ctx, gitBinary(), append([]string{"-C", root}, args...)...)
 	cmd.Env = append(os.Environ(), "LC_ALL=C", "GIT_TERMINAL_PROMPT=0", "GIT_ASKPASS=echo")
 
 	var stdout, stderr bytes.Buffer
