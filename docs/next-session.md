@@ -1,97 +1,110 @@
 # Next session
 
-Session closed on 2026-12-01. Three features merged, one closed locally, and the
-release `v0.67.0` prepared and waiting. Nothing here authorizes push, merge, tag,
-release or install.
+Session closed on 2026-12-02. Four features merged, `main` green, and the local gate
+now runs the code that was merged. Nothing here authorizes push, merge, tag, release
+or install.
 
 ## Current locations
 
-- Authoritative checkout: `C:\Users\USER\Desktop\dev-biggz\odachi`.
-- Installed binary: `odachi 0.67.0` at `%LOCALAPPDATA%\odachi\bin\odachi.exe`,
-  built from this tree; the folder was already on the user PATH.
-- Current branch: `feat/0378-fewer-git-calls`, based on `main` at `94e4886`.
-- `main` carries 0374, 0375, 0376 and 0377 (PR #748).
-- 0378: opening `3da8081`; T1 `caf8751`, tree
-  `9118fc3f4692524ffdf84468f66a583e80a24154`, reviewed and verified; **not pushed**.
-- Open pull request: [release/v0.67.0](https://github.com/biggs-100/odachi/pull/749),
-  changelog only. The tag `v0.67.0` is not cut.
+- Authoritative checkout: `C:\Users\USER\Desktop\dev-biggz\odachi`, on `main` at
+  `178f2b4`.
+- Installed binary: `odachi dev` at `%LOCALAPPDATA%\odachi\bin\odachi.exe`, **built
+  from `feat/0382` after the merge of 0379-0381 and before 0382 landed**. Rebuild it
+  from `main` before trusting it: `go build -o "$env:LOCALAPPDATA\odachi\bin\odachi.exe" ./cmd/odachi`.
+- `main` carries 0374-0378 (release `v0.67.0`), then 0379, 0380, 0381 and 0382
+  (PRs #751, #752, #753, #754, merged in that order).
+- Release `v0.67.0` is published: tag on `9ab444e`, binaries signed, SBOM and
+  `install.ps1`/`install.sh` attached.
 - The stash from 0364 remains; decide whether to keep or discard it.
 
 ## What this session changed, measured
 
-- `odachi check` 60 s -> 1.6 s on this repo (0376: the verdict lookup asked git
-  about every record in the store).
-- `check --message`, the commit hook, 210 s -> 2.3 s (0377: every artifact read
-  rebuilt the staged tree; the tree is answered once per index now, and a listing
-  returns its documents from one `cat-file --batch`).
-- One check asks git nine times instead of twelve (0378: the remote list comes
-  first, so a project without origin answers in one process).
-- `--feature` reads the padded number on all five verbs (0375).
+- `odachi verify` asks the requirement as it stands: `ask --change` keeps R1 and
+  writes the human's new words to the history, and `firstRequirement` now reads the
+  newest change. Before this, a changed requirement was judged by its superseded
+  sentence and the close was refused for a promise nobody wanted (0379).
+- A verdict written by the model that produced the proof is a **warning**, not a
+  refusal: `odd/review.toml` names the judge, and the configuration is the maximum
+  authority. `review_self` is retired and ADR 0059 supersedes 0048 and 0056 in part
+  (0380).
+- `plan --done` refuses to close a step whose worktree is not HEAD. That removes the
+  deadlock this session paid for: a closed feature with uncommitted work cannot be
+  proven (`check --run` wants a committing `Risk:`), cannot use the message lane
+  (`--message` and `--run` refuse each other) and cannot be committed (the hook wants
+  the proof) (0381).
+- A tree that differs from a verified one only by documents reuses that verification,
+  so a close pays one verifier instead of two. The lookup walks the feature's commit
+  trees, one `git log --format=%T`, and a refuted record still blocks (0382).
 
-## What is still slow, and why it is not a defect
+## The closing chain, as the tool now requires it
 
-`go test ./...` takes 316-485 s and almost all of it is `cmd/odachi`: 488 tests,
-503 in-process runs of the gate, and each run spawns about nine git processes at
-~45 ms. Measured: `-parallel 16` changes nothing, so the suite already saturates
-the cores; the cost is per-test process spawning, not scheduling. The suite's
-design is right (in-process, one git template, no per-test binary). Making it
-faster means making a check cheaper, not restructuring the tests.
+1. `odachi verify --exec "<command>"` while the work is staged.
+2. `odachi review --base <feature base> --model <another model> --exec "<command>"`.
+   Without `--base` the verdict records HEAD and does not cover the feature's diff.
+3. `git commit` the work, with the `Risk:` line in the message.
+4. `odachi plan --done T1` (it refuses while the worktree is not HEAD).
+5. `odachi check --run "<the packages this change touched>"`.
+6. `git commit` the step's mark as a documents commit.
+
+Measured cost of getting it wrong: three full `go test ./...` runs, one deadlock paid
+with `--no-verify`, and roughly half an hour of wall clock.
 
 ## What is pending
 
-- Push `feat/0378-fewer-git-calls` and open its PR.
-- Merge the release PR #749, then cut the tag `v0.67.0` on the merge commit: the
-  release workflow signs the binaries. A tag is the human's decision.
-- **Choose the proof by the class of change** (learned from gentle-ai, whose CI
-  shards the slow suite instead of running it locally): documents only -
-  `go build ./...` and `odachi doctor`; one code step - the packages it touched;
-  a feature close - `go test ./...`; CI - the slow package sharded by test name
-  (`^Test[A-M]`, `^TestN`, ...) in parallel jobs. Paying eight minutes of suite
-  for a handoff is a choice nobody reviewed, not a rule.
-- `review waive` still writes the newest document rather than the one an older
+- **0384 — the named command must resolve.** ADR 0060 closes the rule at "a refusal
+  names a command"; nothing yet measures whether that command changes the state, and
+  the invariant's negative side is untested -`gate_test.go` asks only for a non-empty
+  `Next`, so a future block naming only its own invocation would pass-. The
+  requirement, in one line: `a block names a command that changes the state, and the
+  suite fails when a refusal names only the invocation that refused`. Two leftovers
+  from 0383 belong here too: the now-dead `nextCheck` in
+  `internal/domain/gate/gate.go`, and the `git commit --amend` continuation that no
+  unit test exercises end to end.
+- **Rebuild the installed binary from `main`** (see Current locations). The one on
+  PATH is a branch build.
+- **The flaky TUI golden:** `TestTUIFooterFramesAcrossNestedStates/models_editor`
+  failed on Ubuntu for #754 and passed on rerun of the same commit. A gate that says
+  "retry" trains people to retry instead of read. It deserves its own feature.
+- **The tradeoff 0378 left open:** with an origin, `RemoteBase` spends three git
+  processes where it spent two, because `git remote` runs before the symref probe.
+  Every cloned repository pays one process per check, and this suite runs the gate
+  about five hundred times. Asking `git remote` only after the symref probe fails
+  gives two and two.
+- **`review waive` still writes the newest document** rather than the one an older
   feature base selects (from 0372's close).
+- **The changelog gap:** `v0.67.0`'s notes list 0374-0377; 0378 merged into the same
+  tree after the release PR was written and is not mentioned. A release note is
+  written before its tag, and a feature that merges after it is omitted.
 - 0363 (5 of 28 steps) and 0367 (2 of 8), on their own branches.
 
 ## Lessons this session paid for
 
-- **Measure before accusing.** The first two suspects were innocent: removing
-  `proof/` made the gate refuse early (so every timing looked better), and the
-  batch listing "lost" subdirectories only according to a review that was right.
-  The profiler named the real costs.
-- **A cache is only right when its key is the whole input.** The staged tree is
-  keyed by the index's own bytes, so a changed index is read again.
-- **A flag that takes a number a human copies is text.** `0374` as an int is
-  octal 252, and it fails by silently selecting another document.
-- **`odachi review --attach` records the base of the invocation.** Without
-  `--base` it stores HEAD, and the gate then refuses the verdict as judging
-  another diff.
-- **`testing.Short()` is the convention for the slow lane** (gentle-ai's
-  `go-testing` skill), but here it would save ~46 s of 316: the four PowerShell
-  installer tests are the largest single items, not the cause.
-- **A close has an order, and reversing it is expensive.** `plan --done` writes the
-  tick into the task doc, `check` refuses a proof until the tree's declared risk has
-  a verification it can read, and both records are keyed by the tree hash. So:
-  `plan --done`, stage, `verify`, the proof, the commit. Today one Markdown tick
-  written after the proof cost three full `go test ./...` runs (~15 min).
-- **Never kill the wrapper of a running `go test`.** The `go` child survives, holds
-  the build cache lock, and the next run waits its whole timeout printing nothing.
-  `shellcmd.killTree` already does it right on timeout (`taskkill /T`); a killed
-  pwsh wrapper cost 900 s of silence, and the same suite then ran in 331 s.
-- **A promise a measurement refutes is changed as words, not built.** 0378's R1
-  promised "the common directory and HEAD come from one invocation"; no check asks
-  that pair (`repositoryLives` is reached only from `init` and `role new`), and
-  gentle-ai -the reference implementation- batches only path facts that always
-  resolve (`rev-parse --show-toplevel --git-common-dir --git-dir`,
-  `internal/reviewtransaction/repository_locator.go:941`) while a possibly-unborn
-  HEAD keeps its own process. The verifier refuted the tree, the human changed R1
-  (history L3), and the step reopened instead of the code growing.
-- A stray `odachi.exe` in the repo root shadows the installed binary for a shell,
-  and `odachi doctor` reports it as a broken PATH. Build artifacts belong in the
-  temp folder, never in the tree.
+- **A close has an order, and reversing it costs a suite per step.** Both records are
+  keyed by the tree hash, so anything that writes a document after the proof moves the
+  tree and voids it. `plan --done` writes a line; write it before the proof.
+- **`plan --done` after a commit, never before.** Before 0381 the verb allowed the
+  opposite and left a state the tool could not finish.
+- **Killing the wrapper of a running `go test` keeps the build cache lock alive.** The
+  next run then waits its whole timeout in silence; `shellcmd.killTree` already does
+  `taskkill /T` on timeout. One killed wrapper cost 900 s.
+- **The gate you run is the binary you installed.** All of this session's CLI closes
+  ran `odachi 0.67.0` from before the session, so three of the four features could not
+  act on their own repositories until the binary was rebuilt.
+- **A strict JSON reader rejects what the prompt did not forbid.** The verifier added
+  a fifth key once; the prompt asked for one object but not for exactly four keys.
+- **A test that cannot fail is worse than no test.** The first version of the 0380
+  accept test seeded a verdict without receipts, so the run blocked on coverage before
+  reaching the note and the assertion passed by vacuity. The independent reviewer
+  caught it.
+- **A bound is a hidden condition.** The first version of 0382 scanned the store's
+  newest eight records; the verifier built eight newer ones and the judged record was
+  never visited. Commit trees removed the failure mode instead of widening the bound.
 
 ## Verification and limits
 
 - Every closed feature carries its verdict, its independent verification and its
   proof; `go test ./...` is green on each closing tree.
 - The proofs live in `proof/`, which is ignored: evidence, not source.
-- `--feature` accepts the padded form on every verb now.
+- `cmd/odachi` is 250-330 s of `go test ./...`; `-parallel` changes nothing, so the
+  cost is per-test process spawning. Making the suite faster means making a check
+  cheaper, not restructuring the tests.
