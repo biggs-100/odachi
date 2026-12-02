@@ -51,6 +51,15 @@ with `--no-verify`, and roughly half an hour of wall clock.
 
 ## What is pending
 
+- **0384 — the named command must resolve.** ADR 0060 closes the rule at "a refusal
+  names a command"; nothing yet measures whether that command changes the state, and
+  the invariant's negative side is untested -`gate_test.go` asks only for a non-empty
+  `Next`, so a future block naming only its own invocation would pass-. The
+  requirement, in one line: `a block names a command that changes the state, and the
+  suite fails when a refusal names only the invocation that refused`. Two leftovers
+  from 0383 belong here too: the now-dead `nextCheck` in
+  `internal/domain/gate/gate.go`, and the `git commit --amend` continuation that no
+  unit test exercises end to end.
 - **Rebuild the installed binary from `main`** (see Current locations). The one on
   PATH is a branch build.
 - **The flaky TUI golden:** `TestTUIFooterFramesAcrossNestedStates/models_editor`
