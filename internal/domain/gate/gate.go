@@ -318,7 +318,7 @@ func evaluate(s State) Result {
 		return Result{Code: NeedsWork, Reason: ReasonRiskDeclaration,
 			Message: "the commits do not declare a valid risk: " + strings.Join(s.RiskProblem, "; ") +
 				"; amend the commit with a valid Risk: line (Risk: none - <reason> is the none form)",
-			Next: nextCheck}
+			Next: "git commit --amend"}
 	// A close that owes a verifier measures its candidate first: a verifier spent
 	// on a tree nobody can finish is a verdict that cannot land, and the rest of
 	// the work is a feature of its own, not the tail of this one (0331). The

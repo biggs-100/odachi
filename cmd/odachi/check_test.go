@@ -169,8 +169,8 @@ func TestCheckRequireReviewRefusesMissingRiskDeclaration(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &payload); err != nil {
 		t.Fatalf("stdout is not JSON: %v\n%s", err, out)
 	}
-	if payload.Reason != "risk_declaration_invalid" || payload.Next != "odachi check" {
-		t.Errorf("JSON reason/next = %q/%q, want risk_declaration_invalid/odachi check", payload.Reason, payload.Next)
+	if payload.Reason != "risk_declaration_invalid" || payload.Next != "git commit --amend" {
+		t.Errorf("JSON reason/next = %q/%q, want risk_declaration_invalid/git commit --amend", payload.Reason, payload.Next)
 	}
 	for _, want := range []string{"no commit declares a Risk: line", "amend the commit", "Risk: none - <reason>"} {
 		if !strings.Contains(payload.Message, want) {
