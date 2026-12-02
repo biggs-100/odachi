@@ -202,8 +202,8 @@ func TestStrictRiskDeclarationRefusesInvalidLines(t *testing.T) {
 				t.Fatalf("Reason = %q, want %q (code %d, message %q)", got.Reason, tc.wantReason, got.Code, got.Message)
 			}
 			if tc.wantReason == invalid {
-				if got.Code != int(gate.NeedsWork) || got.Next != "odachi check" {
-					t.Errorf("invalid risk = %d, next %q; want needs work and odachi check", got.Code, got.Next)
+				if got.Code != int(gate.NeedsWork) || got.Next != "git commit --amend" {
+					t.Errorf("invalid risk = %d, next %q; want needs work and git commit --amend", got.Code, got.Next)
 				}
 				for _, want := range tc.wantWords {
 					if !strings.Contains(got.Message, want) {

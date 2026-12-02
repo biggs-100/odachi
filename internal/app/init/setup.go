@@ -16,7 +16,7 @@ import (
 func RunSetup(opts Options, files Files, skills Skills) Result {
 	r := &runner{dir: ".", files: files, skills: skills, profiles: opts.Profiles, home: opts.Home}
 	if r.home == nil {
-		return blocked("there is no home to install the global half: run odachi setup again")
+		return blocked("there is no home to install the global half: set HOME (USERPROFILE on Windows) to the folder that holds your agent's configuration, then run odachi setup again")
 	}
 	// Setup is the machine half: the craft goes to the home, because before a
 	// project exists the home is the only place a skill can live.

@@ -43,7 +43,7 @@ func (r *runner) writeAgents() *Result {
 
 	updated, err := rules.WithBlockFor(current, voice, r.skillsScope)
 	if err != nil {
-		problem := blocked("could not build the block of " + agentsFile + ": " + oneLine(err.Error()) + "; run odachi init again")
+		problem := blocked("could not build the block of " + agentsFile + ": " + oneLine(err.Error()))
 		return &problem
 	}
 
