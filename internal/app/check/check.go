@@ -2786,6 +2786,16 @@ func (r *runner) undoRow(state *gate.State, feature *tasks.Document, proofPath s
 		return
 	}
 
+	// The row reverts a change and reads what the suite says. A tree that differs
+	// from the one the row judged only by documents adds nothing to revert and
+	// cannot flip a test, so this tree owes no second run; a miss still speaks,
+	// because paperwork never turns a refusal into a pass (0385).
+	if stored, ok := r.documentsOnlyUndo(path); ok {
+		r.applyUndo(state, stored)
+		r.noteUndoPaperwork(stored.Tree)
+		return
+	}
+
 	if r.opts.Run == "" {
 		state.UndoMissing = true
 		return
@@ -2867,15 +2877,65 @@ func (r *runner) undoRow(state *gate.State, feature *tasks.Document, proofPath s
 // another tree is not this tree's answer, and a file this binary cannot read is
 // read the same way: the close takes the row again instead of trusting it.
 func (r *runner) storedUndo(path string) (undone.Evidence, bool) {
+	stored, ok := r.undoEvidence(path)
+	if !ok || stored.Tree != r.tree {
+		return undone.Evidence{}, false
+	}
+	return stored, true
+}
+
+// undoEvidence reads the row the file holds, whoever tree it judged. The tree is the
+// caller's question: one caller wants this tree's row, and another wants the row a
+// documents-only delta may reuse (0385).
+func (r *runner) undoEvidence(path string) (undone.Evidence, bool) {
 	data, err := r.files.Read(path)
 	if err != nil {
 		return undone.Evidence{}, false
 	}
 	stored, err := undone.Parse(string(data))
-	if err != nil || stored.Tree != r.tree {
+	if err != nil {
 		return undone.Evidence{}, false
 	}
 	return stored, true
+}
+
+// documentsOnlyUndo answers whether the row was taken for a tree this one differs
+// from only by documents. The row is evidence keyed by the tree it reverted, so the
+// feature's commit trees are what can name a candidate, and the review's own
+// classifier decides what a documents-only delta is, so the two gates cannot
+// disagree (0385).
+func (r *runner) documentsOnlyUndo(path string) (undone.Evidence, bool) {
+	stored, ok := r.undoEvidence(path)
+	if !ok {
+		return undone.Evidence{}, false
+	}
+	tree := strings.TrimSpace(stored.Tree)
+	if tree == "" || tree == r.tree {
+		return undone.Evidence{}, false
+	}
+	trees, err := r.git.CommitTrees(r.opts.Dir, r.featureBase)
+	if err != nil || !slices.ContainsFunc(trees, func(t string) bool { return strings.TrimSpace(t) == tree }) {
+		return undone.Evidence{}, false
+	}
+	paths, err := r.git.Between(r.opts.Dir, tree, r.tree)
+	if err != nil || len(paths) == 0 {
+		return undone.Evidence{}, false
+	}
+	if reviewdomain.Classify(paths) != reviewdomain.Passive || reviewdomain.ShippedText(paths) {
+		return undone.Evidence{}, false
+	}
+	return stored, true
+}
+
+// noteUndoPaperwork adds why the row is another tree's, and keeps what the row said:
+// a documents-only delta reuses the verdict, not its explanation.
+func (r *runner) noteUndoPaperwork(tree string) {
+	note := "the row is for tree " + strings.TrimSpace(tree) + ", and since then only documents moved"
+	if strings.TrimSpace(r.undoNote) == "" {
+		r.undoNote = note
+		return
+	}
+	r.undoNote += "; " + note
 }
 
 // writeUndo keeps the row as evidence and names it when it could not be kept.
