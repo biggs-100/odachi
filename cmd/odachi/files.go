@@ -700,6 +700,10 @@ func (gitRepo) Correction(root, tree string) (string, []string, string, error) {
 
 func (gitRepo) Between(root, from, to string) ([]string, error) { return gitx.Between(root, from, to) }
 
+// CommitTrees names the tree of each commit in a range, newest first: the record a
+// documents-only close may reuse is one of them (0382).
+func (gitRepo) CommitTrees(root, base string) ([]string, error) { return gitx.CommitTrees(root, base) }
+
 func (gitRepo) AddedDeps(root, base string) ([]string, error) {
 	return gitx.AddedDeps(root, base)
 }

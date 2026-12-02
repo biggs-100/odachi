@@ -247,6 +247,11 @@ type fakeGit struct {
 	between      []string
 	betweenErr   error
 	betweenCalls int
+	// commitTrees is the range's commit trees, and commitTreesErr is git failing: the
+	// verifier's paperwork reads them to find a record a documents-only tree may reuse
+	// (0382).
+	commitTrees    []string
+	commitTreesErr error
 	// betweenByFrom answers Between per starting tree. The review gate asks twice
 	// about different ranges - the feature's own diff, and what arrived after the
 	// verdict that judged the close - and one answer for both would make the test
@@ -432,6 +437,15 @@ func (g *fakeGit) Between(root, from, to string) ([]string, error) {
 		return paths, nil
 	}
 	return g.between, nil
+}
+
+// CommitTrees answers the range's commit trees: the trees a documents-only close may
+// reuse a verification from (0382).
+func (g *fakeGit) CommitTrees(root, base string) ([]string, error) {
+	if g.commitTreesErr != nil {
+		return nil, g.commitTreesErr
+	}
+	return g.commitTrees, nil
 }
 
 func (g *fakeGit) BlobHash(root, path string) (string, error) {

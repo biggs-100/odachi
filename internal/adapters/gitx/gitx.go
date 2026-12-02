@@ -132,6 +132,31 @@ func stageWorktree(root string, env []string) error {
 	return err
 }
 
+// CommitTrees names the tree of every commit from base to HEAD, newest first. A
+// verification is signed on a worktree that becomes the tree of the commit that
+// follows it, so the record a later documents-only tree may reuse is found among
+// these trees and nowhere else (0382).
+func CommitTrees(root, base string) ([]string, error) {
+	base = strings.TrimSpace(base)
+	if base == "" {
+		return nil, nil
+	}
+	out, err := run(root, "log", "--format=%T", base+"..HEAD")
+	if err != nil {
+		return nil, err
+	}
+
+	trees := make([]string, 0, 4)
+	for _, line := range strings.Split(out, "\n") {
+		tree := strings.TrimSpace(strings.TrimSuffix(line, "\r"))
+		if tree == "" {
+			continue
+		}
+		trees = append(trees, tree)
+	}
+	return trees, nil
+}
+
 // Between names the paths that differ between two trees. Both are tree ids, as
 // git writes them; the empty tree is one of them when the proof predates the
 // first commit. A tree git no longer has in its object database is an error, and
