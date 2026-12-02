@@ -62,11 +62,14 @@ the proof voided it and cost another run -seconds in 0385, minutes in 0384-.
 - **The next release is `0.69.0`** by the project's own versioning rule: 0384
   makes a `next` able to be empty, and 0385 stops a refusal that used to fire.
   Both are contract changes, so minor, not patch.
-- **`check_timeout_s` is undeclared** in `odd/review.toml`, and the default is
-  900 s. A full `odachi check --run "go test ./..."` on this repository now needs
-  more: the first attempt this session ended at 900 s and the retry with
-  `--timeout 1800` succeeded. Every full close pays the flag until the scalar is
-  declared here.
+- **A full close no longer fits the proof's 900 s window.** `check.DefaultTimeout`
+  is 900 s in code (`internal/app/check/check.go`), and a close with the undo row
+  runs the proof command twice -once for the proof, once with the change reverted-.
+  This session's first full attempt ended at 900 s; the retry with `--timeout 1800`
+  succeeded. `check_timeout_s` in `odd/review.toml` is not that knob: it bounds one
+  declared review check (`lint`, `govulncheck`), and `main.go` hands it to `review`,
+  not to `check`. The decision is whether the default rises or every full close
+  names the flag.
 - **The PR that got no checks.** #760 received no `pull_request`-triggered run at
   all; `gh pr checks` said none were reported and `gh run list` showed nothing for
   the branch. The same workflow was dispatched by hand on the same ref
@@ -101,6 +104,10 @@ the proof voided it and cost another run -seconds in 0385, minutes in 0384-.
 - **A model that answers with a preamble breaks a strict JSON reader.** The
   verifier did it twice; the workaround was to run it with the prompt as a file and
   keep the JSON line. The prompt asks for one object and nothing else already.
+- **A configuration key's name is not its effect.** `check_timeout_s` reads like the
+  proof's limit and bounds the review's declared tools; the proof's default is a
+  constant in code. Reading the file that consumes a key takes a minute and would
+  have saved a wrong sentence in this one.
 
 ## Verification and limits
 
