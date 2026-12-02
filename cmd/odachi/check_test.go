@@ -3,7 +3,6 @@ package main
 import (
 	"encoding/json"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -57,7 +56,7 @@ func initRepo(t *testing.T, dir string) {
 		return
 	}
 
-	cmd := exec.Command("git", "-C", dir, "init", "-q")
+	cmd := gitCommand("-C", dir, "init", "-q")
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("git init: %v: %s", err, out)
 	}
