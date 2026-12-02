@@ -344,6 +344,14 @@ func markDone(current tasks.Document, files Files, opts Options) Result {
 			note = "pass --commit: a later step is already done"
 		} else {
 			mark, note = committedTree(opts)
+			if mark == "" && note != "" {
+				// A step closes on the bytes it produced. Closing one over a worktree
+				// that is not HEAD leaves the feature done over uncommitted work, and
+				// from there the proof, the message lane and the hook refuse each
+				// other: no commit declares the risk, the message lane will not run a
+				// command, and the hook demands the proof the other two owe (0381).
+				return blocked(fmt.Sprintf("step %s did not close: the worktree is not a commit, so there is no tree to record; commit the work and run odachi plan --done %s again, or pass --commit <sha>", id, id))
+			}
 		}
 	}
 
@@ -452,9 +460,8 @@ func hasDoneAfter(doc taskdoc.TaskDoc, id string) bool {
 }
 
 // committedTree is the mark a step can honestly carry: the tree of HEAD, and only
-// when the worktree is that commit. Marking a step before committing it is legal
-// and records nothing, as it always did; a tree describing uncommitted bytes would
-// be a claim the repository cannot back.
+// when the worktree is that commit. The reason it returns when they differ is the
+// refusal: a step does not close over bytes the repository cannot back (0381).
 func committedTree(opts Options) (string, string) {
 	if opts.Git == nil {
 		return "", ""

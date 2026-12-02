@@ -410,6 +410,9 @@ func TestPlanDoneNamesTheCountAtTheCLI(t *testing.T) {
 	t.Parallel()
 	dir, base := featureAtBase(t)
 	writeFile(t, dir, "internal/app/thing.go", strings.Repeat("// linea\n", gate.SliceLines+1))
+	// A step closes on its commit: the bytes it produced are the ones counted, and
+	// plan --done refuses a worktree that is not HEAD (0381).
+	commitAll(t, dir, "the work the close counts")
 
 	code, stdout, stderr := runDir(t, dir, []string{"plan", "--done", "T1"}, "")
 	if code != 0 {
