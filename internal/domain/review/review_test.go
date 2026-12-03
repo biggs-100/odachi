@@ -138,17 +138,15 @@ func TestParseAcceptsTheCanonicalEmptyAnswer(t *testing.T) {
 }
 
 // TestParseAndValidateRefuseABrokenVerdict: the two halves the app always runs
-// together — the shape, then the meaning — refuse an unknown field, a severity
-// outside the vocabulary and trailing text. A verdict the tool half-understands
-// is worse than none: it would be stored under a name that claims more than it
-// can back.
+// together — the shape, then the meaning — refuse an unknown field and a
+// severity outside the vocabulary. A verdict the tool half-understands is worse
+// than none: it would be stored under a name that claims more than it can back.
 func TestParseAndValidateRefuseABrokenVerdict(t *testing.T) {
 	cases := map[string]string{
 		"empty":              "",
 		"not JSON":           "listo, aprobado",
 		"unknown field":      `{"reviewer":"x","findings":[],"extra":1}`,
 		"lowercase severity": `{"reviewer":"x","findings":[{"path":"a.go","severity":"blocker","why":"x"}]}`,
-		"two objects":        `{"reviewer":"x","findings":[]}{"reviewer":"y","findings":[]}`,
 	}
 
 	for name, text := range cases {
@@ -161,6 +159,27 @@ func TestParseAndValidateRefuseABrokenVerdict(t *testing.T) {
 				t.Fatalf("Parse+Validate(%q) = nil error, want a refusal", text)
 			}
 		})
+	}
+}
+
+// TestParseFindsTheVerdictAfterTheReviewerNarrates: a reviewer narrates what it
+// is about to read before it answers. The verdict is the object; refusing the
+// whole reply stored a complete review as if the reviewer had said nothing.
+func TestParseFindsTheVerdictAfterTheReviewerNarrates(t *testing.T) {
+	text := "I'll read the frozen candidate first.\n" + `{
+  "tree": "` + tree + `",
+  "base": "HEAD",
+  "reviewer": "claude",
+  "findings": [],
+  "verdict": "approved"
+}`
+
+	parsed, err := review.Parse([]byte(text))
+	if err != nil {
+		t.Fatalf("Parse = %v, want the verdict inside the answer", err)
+	}
+	if parsed.Reviewer != "claude" || parsed.Tree != tree || parsed.Verdict != review.Approved {
+		t.Errorf("verdict = %+v, want the object between the prose", parsed)
 	}
 }
 

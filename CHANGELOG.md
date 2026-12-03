@@ -9,6 +9,8 @@ not a version.
 
 ## Unreleased
 
+- **A verifier or reviewer that writes prose around its JSON no longer breaks the close.** `verify` and `review` demanded that the answer be exactly one object, so a sentence before it, the terminal's reset bytes after it, or a transcript refused an answer the model had already produced: three closes today, one of them storing a valid approval as `refused`. The answer is now read from its last complete JSON object, prose around it is ignored, and an answer with no object is still refused. Patch (0388).
+
 - **The proof stops searching PATH for every git command.** A bare `git` makes Windows stat every directory in PATH for every executable extension, and Go records each stat in the test cache log it revalidates before running a test. `gitx` resolves the binary once per PATH -and again when PATH moves, so a fixture's wrapper still runs- and the fixtures in `cmd/odachi`, `internal/adapters/gitx`, `internal/app/lease` and `internal/app/delegate` ask the same resolver. Measured here: the `cmd/odachi` cache log 45.8 MB to 16.4 MB, its cached run 437.8 s to 119.4 s, `internal/app/lease` cached in 2.6 s, and the whole suite 491.5 s to 152.0 s. Patch (0387).
 
 ## v0.68.0 - 2026-12-02

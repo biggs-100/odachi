@@ -24,10 +24,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"strings"
 	"time"
 
+	"github.com/biggs-100/odachi/internal/domain/answer"
 	"github.com/biggs-100/odachi/internal/domain/oneline"
 )
 
@@ -84,13 +84,20 @@ type Record struct {
 	Runtime *Receipt `json:"runtime,omitempty"`
 }
 
-// Parse reads a record. Decoding is strict -an unknown field is refused, a second
-// JSON object is refused- because a record the tool half-understands is worse than
-// no record: it would be stored under a name that claims more than it can back.
+// Parse reads a record. The object is located first, because a verifier that
+// narrates before or after its answer still answered; decoding the object itself
+// is strict -an unknown field is refused- because a record the tool
+// half-understands is worse than no record: it would be stored under a name that
+// claims more than it can back.
 func Parse(data []byte) (Record, error) {
 	text := strings.TrimSpace(string(data))
 	if text == "" {
 		return Record{}, errors.New("the verification is empty: there is nothing to save")
+	}
+
+	object, ok := answer.LastObject(text)
+	if !ok {
+		return Record{}, errors.New("the verification is not valid JSON: the answer carries no JSON object")
 	}
 
 	// The version is asked before the strict pass: a record from a newer odachi
@@ -99,21 +106,16 @@ func Parse(data []byte) (Record, error) {
 	var head struct {
 		Schema int `json:"schema"`
 	}
-	if json.Unmarshal([]byte(text), &head) == nil && head.Schema > SchemaRuntime {
+	if json.Unmarshal([]byte(object), &head) == nil && head.Schema > SchemaRuntime {
 		return Record{}, fmt.Errorf("the verification declares schema %d and this binary writes 1 and %d: upgrade odachi", head.Schema, SchemaRuntime)
 	}
 
-	decoder := json.NewDecoder(strings.NewReader(text))
+	decoder := json.NewDecoder(strings.NewReader(object))
 	decoder.DisallowUnknownFields()
 
 	var parsed Record
 	if err := decoder.Decode(&parsed); err != nil {
 		return Record{}, fmt.Errorf("the verification is not valid JSON: %s", oneLine(err.Error()))
-	}
-
-	var extra any
-	if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
-		return Record{}, errors.New("the verification is not a single JSON object: answer with the record only")
 	}
 
 	if parsed.Schema == 0 {

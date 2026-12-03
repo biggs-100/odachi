@@ -67,6 +67,35 @@ func TestARecordWithAnUnknownFieldIsRefused(t *testing.T) {
 	}
 }
 
+// TestParseFindsTheRecordAfterTheVerifierNarrates: a verifier wrote "I'll read
+// the three changed skill files" before the record, and the whole-reply decoder
+// stored a good answer as a refusal. The record is the object, not the narration.
+func TestParseFindsTheRecordAfterTheVerifierNarrates(t *testing.T) {
+	text := "I'll read the three changed skill files before answering.\n" +
+		`{"schema":1,"tree":"` + tree + `","by":"otro/modelo","at":"2026-11-16T10:00:00Z","verdict":"verified","notes":[]}` +
+		"\nRead 3 files, 41 lines."
+
+	record, err := verify.Parse([]byte(text))
+	if err != nil {
+		t.Fatalf("Parse = %v, want the record inside the answer", err)
+	}
+	if record.Verdict != verify.Verified || record.Tree != tree {
+		t.Errorf("record = %+v, want the object between the prose", record)
+	}
+}
+
+// TestParseStillRefusesAnAnswerWithoutAnObject: ignoring the prose does not mean
+// accepting prose as a verification.
+func TestParseStillRefusesAnAnswerWithoutAnObject(t *testing.T) {
+	_, err := verify.Parse([]byte("listo, revisé los archivos y todo bien"))
+	if err == nil {
+		t.Fatal("Parse accepted prose as a verification")
+	}
+	if !strings.Contains(err.Error(), "not valid JSON") {
+		t.Errorf("error %q does not say the answer carries no JSON", err)
+	}
+}
+
 // TestAVerdictOutsideTheVocabularyIsRefused: verified or refuted are the two
 // answers, and a third word is not a verification.
 func TestAVerdictOutsideTheVocabularyIsRefused(t *testing.T) {
