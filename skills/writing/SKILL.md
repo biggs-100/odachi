@@ -32,8 +32,9 @@ long, dense or hard to scan.
   `references/the-doc.md` says how to fill each part.
 - Say what you did **not** cover and did not verify. A result is worth what its
   stated scope is worth.
-- For a review, say what to look at first, what is out of scope, and which
-  decision each section carries.
+- A cause the text attributes is a measurement or it is cut: "what remains is the
+  copy" cost a refutation the moment the number said otherwise.
+- For a review, say what to look at first, what is out of scope, and which decision each section carries.
 
 ## Decision gates
 
@@ -57,8 +58,7 @@ The text the reader acts on: the point in the title, the conclusion in the first
 
 ## Never
 
-- "As you can see in the code...": if it has to be seen in the code, the text is
-  unnecessary.
+- "As you can see in the code...": if it has to be seen in the code, the text is unnecessary.
 - A list of changes without saying what problem they solve.
 - Promise in a changelog something that was not tested.
 - Adjectives without a number next to them.

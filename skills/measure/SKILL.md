@@ -28,6 +28,9 @@ claims one, or when someone asks "did that help?".
 - A number measured once is not a trend: say the n, and say which draw it was.
 - Write what would have changed your mind. A measurement with no decision
   attached is a story with a table.
+- When a duration does not match the work it claims, split the clock by
+  component -loader, build, execution, cache- before choosing a number: 900 s
+  of proof deadline hid 437.8 s spent before the first test ran.
 
 ## The document
 

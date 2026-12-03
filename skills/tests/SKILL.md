@@ -37,6 +37,9 @@ or when someone asks "is this tested?".
   platform, a missing tool, a `PATH` the doctor measures) and what it broke. It is
   never reported as green and never turned into a `t.Skip` without the reason and
   the condition that unblocks it.
+- A claim that no place does X is proven with the literal, not with the shape you
+  expect: `git grep '"git"'` found the fixtures that `exec.Command("git"` alone
+  had missed, twice, and each miss was a refutation.
 
 ## Output
 
