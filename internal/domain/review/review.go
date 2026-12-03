@@ -131,6 +131,11 @@ type Finding struct {
 	// many refutations a blocking finding needs. Empty means argued, because a
 	// verdict written before the field existed is judged the strict way.
 	Evidence string `json:"evidence,omitempty"`
+	// Proof is what the finding stands on, one reference per thing a reader can
+	// check: "path:line" cites the candidate, and "check:<name>" names a tool row
+	// this review measured. A blocking finding owes at least one: a claim nobody
+	// can check is the claim the close refuses, whatever its prose says.
+	Proof []string `json:"proof,omitempty"`
 }
 
 // EvidenceClass is the class the finding declared, with the conservative default.

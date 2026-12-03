@@ -1,6 +1,7 @@
 package review
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 
@@ -126,7 +127,7 @@ func TestFutureUnmeasuredCheckCannotClearPredecessorFailure(t *testing.T) {
 	if len(kept) != 2 {
 		t.Fatalf("findings = %+v, want the predecessor and the incomplete current row", kept)
 	}
-	if kept[0] != prior {
+	if !reflect.DeepEqual(kept[0], prior) {
 		t.Errorf("the measured predecessor changed: %+v", kept[0])
 	}
 	if kept[1].Severity != domain.Blocker || !strings.Contains(kept[1].Why, "status pending") {

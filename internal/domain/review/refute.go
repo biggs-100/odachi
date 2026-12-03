@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
@@ -716,7 +717,7 @@ func (a Answers) Lifts(id string, f Finding, evidence CitationEvidence) bool {
 // one would count the votes of a row nobody is looking at.
 func IndexOf(findings []Finding, finding Finding) int {
 	for i := range findings {
-		if findings[i] == finding {
+		if reflect.DeepEqual(findings[i], finding) {
 			return i
 		}
 	}
