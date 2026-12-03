@@ -437,16 +437,21 @@ func answerSchema(in PromptInput) string {
 	out.WriteString("      \"evidence\": \"" + EvidenceCited + " | " + EvidenceArgued + "\",\n")
 	out.WriteString("      \"why\": \"<the defect and the concrete evidence>\"\n")
 	out.WriteString("    }\n")
-	out.WriteString("  ],\n")
+	out.WriteString("  ]")
 
 	if len(in.Lenses) > 0 {
+		out.WriteString(",\n")
 		out.WriteString("  \"passes\": [\n")
 		out.WriteString("    {\"path\": \"<file>\", \"lens\": \"<the lens of this tree's list that audited it>\"}\n")
-		out.WriteString("  ],\n")
+		out.WriteString("  ]\n")
+	} else {
+		// Nothing follows the findings: a comma here would make the shape the
+		// prompt teaches invalid JSON, and the lens-less run reads it.
+		out.WriteString("\n")
 	}
 
-	out.WriteString("  \"verdict\": \"" + Approved + " | " + ChangesRequested + "\"\n")
 	out.WriteString("}\n")
+	out.WriteString("\nThe answer carries no verdict: the rule derives it from the findings and the tool writes it.\n")
 
 	return out.String()
 }
