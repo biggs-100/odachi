@@ -9,6 +9,8 @@ not a version.
 
 ## Unreleased
 
+## v0.69.0 - 2026-12-02
+
 - **A tree that differs from the proved one only by documents owes no undo row.** The row reverts a change and reads what the suite says, so a paragraph cannot satisfy it. It is read as evidence for another tree when the feature's commit trees name the tree it judged and the review's classifier calls the delta passive; a recorded miss still speaks, and the note names the tree. Minor (0385).
 
 - **Three rules the session paid for reached the skills.** `measure` splits the clock by component before choosing a number, `tests` proves a claim of absence with the literal, and `writing` cuts a cause it did not measure. Every edit to `skills/` raises the `skills:payload` pin in `internal/archtest/contracts.baseline`, and the suite refuses until the pin is raised on purpose. Patch (no feature number: the `Odachi-Change` lane).
