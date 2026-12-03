@@ -187,6 +187,24 @@ func TestCoversReportsWhichLensesAreMissing(t *testing.T) {
 	}
 }
 
+// TestSniffReadsThroughTheProseAroundTheAnswer: the sniff is the door the close
+// walks before it picks a parser, so an answer that narrates must pass it exactly
+// as a stored document does. A refuter that says what it read and leaves a
+// transcript with braces after its JSON is the case the close lost.
+func TestSniffReadsThroughTheProseAroundTheAnswer(t *testing.T) {
+	refutation := "I'll read the frozen candidate.\n" +
+		`{"refutations":[{"id":"F1","verdict":"stands","why":"internal/auth/session.go:12 no lo demuestra"}]}` +
+		"\nRead {two} files."
+	verdict := "I'll read the candidate.\n" + `{"reviewer":"claude","findings":[]}` + "\nRead {two} files."
+
+	if got := review.Sniff([]byte(refutation)); got != review.KindRefutation {
+		t.Errorf("Sniff(narrated refutation) = %q, want %q", got, review.KindRefutation)
+	}
+	if got := review.Sniff([]byte(verdict)); got != review.KindVerdict {
+		t.Errorf("Sniff(narrated verdict) = %q, want %q", got, review.KindVerdict)
+	}
+}
+
 // TestSniffTellsTheTwoStoredDocumentsApart: a verdict and a refutation are both
 // JSON a human can write, and --attach stores either. The key is what says which.
 func TestSniffTellsTheTwoStoredDocumentsApart(t *testing.T) {

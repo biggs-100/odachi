@@ -556,6 +556,25 @@ func TestAReviewerThatNarratesBeforeItsJSONIsRead(t *testing.T) {
 	}
 }
 
+// TestAReviewerWhoseTrailingProseHasABraceIsRead: the stored answer keeps the
+// sentence the reviewer wrote after its JSON, and a person reading a transcript
+// writes braces in it. A reader that slices from the first "{" to the last "}"
+// takes that sentence into the object and refuses an answer that arrived whole.
+func TestAReviewerWhoseTrailingProseHasABraceIsRead(t *testing.T) {
+	t.Parallel()
+
+	narrating := arm("I'll read the frozen candidate files.\n"+emptyJSON+"\nRead {three} files.",
+		"I'll read the candidate.\n"+verdictJSON+"\nRead {three} files.")
+	result := lensprobe.Run(options("reviewer {prompt}"), newFiles(), &fakeGit{paths: "server.go", diff: "+x"}, &fakeShell{answer: narrating}, fakeLenses{})
+
+	if result.Code != lensprobe.CodeOK {
+		t.Fatalf("Run = %d: %s", result.Code, result.Summary)
+	}
+	if !strings.Contains(result.Summary, "risk 1/1") {
+		t.Errorf("Summary = %q, want the seeded defect found", result.Summary)
+	}
+}
+
 // TestProbeStoresTheWholeAnswer: the object is what is parsed and the answer is
 // what is kept. A store that kept only the JSON would lose the sentence that
 // explains a refusal a person has to read.

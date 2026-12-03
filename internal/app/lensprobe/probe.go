@@ -29,6 +29,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/biggs-100/odachi/internal/domain/answer"
 	"github.com/biggs-100/odachi/internal/domain/oneline"
 	"github.com/biggs-100/odachi/internal/domain/probe"
 	"github.com/biggs-100/odachi/internal/domain/review"
@@ -525,17 +526,15 @@ func runCanary(opts Options, files Files, shell Shell, work, inside, outside, di
 	return canary.Read(stdout + stderr), nil
 }
 
-// answerObject is the JSON object a reviewer answered, without the narration a
-// model writes around it: "I'll read the frozen candidate" is a status line, and
-// the verb asked for one object. The stored file keeps the whole answer, so the
-// sentence a model wrote is still there for a person to read.
+// answerObject is the JSON object a reviewer answered, located by the one reader
+// the close uses: "I'll read the frozen candidate" is a status line, and the verb
+// asked for one object. The stored file keeps the whole answer, so the sentence a
+// model wrote is still there for a person to read.
 func answerObject(text string) string {
-	start := strings.Index(text, "{")
-	end := strings.LastIndex(text, "}")
-	if start < 0 || end < start {
-		return text
+	if object, ok := answer.LastObject(text); ok {
+		return object
 	}
-	return text[start : end+1]
+	return text
 }
 
 // readerLine says which arm the number belongs to: a person comparing two runs

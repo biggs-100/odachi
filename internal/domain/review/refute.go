@@ -4,12 +4,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"regexp"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/biggs-100/odachi/internal/domain/answer"
 	"github.com/biggs-100/odachi/internal/domain/schema"
 )
 
@@ -135,38 +135,39 @@ func findingID(i int) string {
 // document is the answer plus the two facts the tool stamps, so both decode with
 // the same function.
 //
-// Decoding is strict for the same reason a verdict's is: a refutation the tool
-// half-understands could lift a block on evidence nobody can point at.
+// The object is located first, because a refuter that narrates before or after
+// its answer still answered; decoding the object itself is strict -an unknown
+// field is refused- because a refutation the tool half-understands could lift a
+// block on evidence nobody can point at.
 func ParseRefutation(data []byte) (Refutation, error) {
-	// Compatibility is the first decision: a record from a newer odachi must
-	// receive the upgrade instruction before its citations or unknown fields can
-	// be mistaken for damage. Non-JSON input still falls through to the decoder's
-	// existing refusal below.
-	var head struct {
-		Schema int `json:"schema"`
-	}
-	if json.Unmarshal(data, &head) == nil {
-		if _, err := schema.Read(head.Schema); err != nil {
-			return Refutation{}, fmt.Errorf("the refutation cannot be read: %w", err)
-		}
-	}
-
 	text := strings.TrimSpace(string(data))
 	if text == "" {
 		return Refutation{}, errors.New("the refutation is empty: there is nothing to save")
 	}
 
-	decoder := json.NewDecoder(strings.NewReader(text))
+	object, ok := answer.LastObject(text)
+	if !ok {
+		return Refutation{}, errors.New("the refutation is not valid JSON: the answer carries no JSON object")
+	}
+
+	// Compatibility is the first decision: a record from a newer odachi must
+	// receive the upgrade instruction before its citations or unknown fields can
+	// be mistaken for damage.
+	var head struct {
+		Schema int `json:"schema"`
+	}
+	if json.Unmarshal([]byte(object), &head) == nil {
+		if _, err := schema.Read(head.Schema); err != nil {
+			return Refutation{}, fmt.Errorf("the refutation cannot be read: %w", err)
+		}
+	}
+
+	decoder := json.NewDecoder(strings.NewReader(object))
 	decoder.DisallowUnknownFields()
 
 	var parsed Refutation
 	if err := decoder.Decode(&parsed); err != nil {
 		return Refutation{}, fmt.Errorf("the refutation is not valid JSON: %s", oneLine(err.Error()))
-	}
-
-	var extra any
-	if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
-		return Refutation{}, errors.New("the refutation is not a single JSON object: answer with the refutation only")
 	}
 
 	for i, judgment := range parsed.Refutations {
@@ -803,14 +804,21 @@ func RefutationPath(tree string, round int) (string, error) {
 	return Dir + "/" + name, nil
 }
 
-// Sniff says which stored document these bytes are. A verdict and a refutation
-// share no key, and both are decoded strictly, so the top-level "refutations" key
-// decides and nothing is guessed.
+// Sniff says which document these bytes are: the answer a refuter wrote, the
+// verdict a reviewer wrote, or neither. A verdict and a refutation share no key,
+// and both are decoded strictly, so the top-level "refutations" key decides and
+// nothing is guessed. The object is located first for the same reason the two
+// parsers locate it: the close asks which document this is before it parses, and
+// a narrating answer that passed Sniff would still be refused here.
 func Sniff(data []byte) string {
+	object, ok := answer.LastObject(string(data))
+	if !ok {
+		return KindUnknown
+	}
 	var probe struct {
 		Refutations json.RawMessage `json:"refutations"`
 	}
-	if err := json.Unmarshal(data, &probe); err != nil {
+	if err := json.Unmarshal([]byte(object), &probe); err != nil {
 		return KindUnknown
 	}
 	if probe.Refutations != nil {
@@ -818,7 +826,7 @@ func Sniff(data []byte) string {
 	}
 	// A verdict is only a verdict if it would be accepted as one: otherwise the
 	// caller would have to guess what a half-written document was meant to be.
-	if parsed, err := Parse(data); err == nil && parsed.Validate() == nil {
+	if parsed, err := Parse([]byte(object)); err == nil && parsed.Validate() == nil {
 		return KindVerdict
 	}
 	return KindUnknown
