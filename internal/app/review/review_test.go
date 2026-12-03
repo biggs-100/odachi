@@ -569,7 +569,11 @@ func TestEachModelRunsItsOwnReviewer(t *testing.T) {
 
 // TestTheSameModelIsOneRun: a lens assigned to the model the session already uses
 // is not a second group. Two groups would be two calls paid for one answer.
-func TestTheSameModelIsOneRun(t *testing.T) {
+// TestOneRunPerLens: two lenses on the same model are two paid runs, not one.
+// Each one gets its own prompt and its own deadline, so a model that reasons past
+// the clock on one lens does not take the other with it. The models map still
+// names the model that judged each lens.
+func TestOneRunPerLens(t *testing.T) {
 	p := newProject()
 	p.host.model = "host/default"
 	p.shell.output = `{"findings":[],"inspection":{"status":"completed","paths":["a.go"]}}`
@@ -577,14 +581,14 @@ func TestTheSameModelIsOneRun(t *testing.T) {
 	result := p.run(review.Options{
 		Exec:       "revisor --model {model}",
 		Lens:       "reliability,risk",
-		Because:    "the test splits the run by model",
+		Because:    "the test splits the run by lens",
 		LensModels: map[string]string{"risk": "host/default"},
 	})
 	if result.Code != review.CodeOK {
 		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
 	}
-	if len(p.shell.commands) != 1 {
-		t.Fatalf("commands = %v, want one run: both lenses end on the same model", p.shell.commands)
+	if len(p.shell.commands) != 2 {
+		t.Fatalf("commands = %v, want one run per lens", p.shell.commands)
 	}
 
 	stored, err := domainreview.Parse(p.files.files[storePath(currentTree)])

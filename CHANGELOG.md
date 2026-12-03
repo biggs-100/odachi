@@ -9,6 +9,8 @@ not a version.
 
 ## Unreleased
 
+- **Every lens of a review is its own run.** A group of lenses was one answer with one prompt and one 600-second deadline shared by all of them, so a model that reasoned past the clock took the whole review down: four lenses on this repository's own schema change timed out twice in a row. Each lens is now one call with its own prompt and its own budget, the model is resolved per lens, and the store merges the lenses that land (a lens that answers keeps its work when another fails). Patch (0391).
+
 - **A refuter that narrates around its JSON no longer breaks the close.** The refutation demanded that the whole answer be one object, so a sentence the model wrote before its answer, or the transcript left after it, refused a refutation that had already arrived: it was the last reader of the close still stricter than `verify` and `review` (0388). The sniff that tells a verdict from a refutation, and the refutation's own parser, both locate the last complete JSON object now; decoding the object itself stays strict, and an answer with no object at all is still refused. The probe's own brace slicer is gone and it asks the same reader: since 0388 the verdict parse already located the object, so that slice could never remove an answer and only kept a second rule alive. Minor (0389).
 
 ## v0.69.0 - 2026-12-02

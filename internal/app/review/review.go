@@ -1083,19 +1083,21 @@ type lensGroup struct {
 
 // lensGroups groups the lenses by the model that judges them, in the order their
 // first lens appears, so a run is deterministic.
+// lensGroups splits the lenses the candidate requires into the calls a review
+// pays for: one per lens. A group of four lenses is one long answer that shares a
+// single deadline and a single prompt, and a model that reasons past the deadline
+// costs the whole run; a lens alone gets the whole budget, its own prompt and its
+// own answer, and the store already merges one run's lenses into the verdict this
+// tree holds. The model is resolved per lens, so a project that names another
+// model for one lens pays that model only for it.
 func (r *runner) lensGroups(lenses []string) []lensGroup {
-	var groups []lensGroup
-	index := make(map[string]int, len(lenses))
+	groups := make([]lensGroup, 0, len(lenses))
 	for _, lens := range lenses {
 		name := strings.ToLower(strings.TrimSpace(lens))
-		model := r.modelFor(name)
-		i, ok := index[model]
-		if !ok {
-			i = len(groups)
-			index[model] = i
-			groups = append(groups, lensGroup{model: model})
+		if name == "" {
+			continue
 		}
-		groups[i].lenses = append(groups[i].lenses, name)
+		groups = append(groups, lensGroup{model: r.modelFor(name), lenses: []string{name}})
 	}
 	return groups
 }
