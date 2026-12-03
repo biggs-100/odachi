@@ -1,130 +1,129 @@
 # Next session
 
-Session closed on 2026-12-03. `main` is at `baa1288`, three changes landed
-(0387, 0388 and the three skill rules), both pull requests merged with the four
-gate green, and the release `0.69.0` is the first thing the next session owes.
-Nothing here authorizes push, merge, tag, release or install.
+Handover written on 2026-12-03. `main` is at `d3907e8` (the merge of #772), and
+the close of 0394 sits on its own branch, unmerged. Nothing here authorizes push,
+merge, tag, release or install.
 
 ## Current locations
 
-- Authoritative checkout: `C:\Users\USER\Desktop\dev-biggz\odachi`, on `main` at
-  `baa1288` (the merge of #766).
-- Installed binary: `odachi 0.68.0` at `%LOCALAPPDATA%\odachi\bin\odachi.exe`.
-  It predates 0385, 0387 and 0388, so until `0.69.0` is installed a documents-only
-  delta still asks for the undo row, every fixture pays a PATH search per git, and
-  a verifier that writes prose around its JSON is still refused.
-- A close of a change to the parser must run the tree's binary: `go build -o
-  <temp>\odachi.exe ./cmd/odachi`, then put that folder first in `PATH` (0312).
-  The installed binary would judge the change by the rule it changes.
-- Release `v0.68.0` is published: annotated tag on `570ce18`, four platforms,
-  SBOM per archive, `checksums.txt`, sigstore signature and both installers.
-- The stash from 0364 remains; decide whether to keep or discard it.
-total: 386 features · 948 steps done of 977 · 0 open questions
+- Authoritative checkout: `C:\Users\USER\Desktop\dev-biggz\odachi`, on
+  `feat/0394-proof-on-a-fresh-base`, **one commit ahead of `main`**: `2268574`,
+  tree `931a866`, verified, reviewed and proved.
+- Installed binary: `odachi 0.69.0`. It predates 0391, 0392 and 0393, so a close
+  on this tree must run the tree's binary: `go build -o <temp>\odachi.exe
+  ./cmd/odachi`, then put that folder first in `PATH` (0312). The commit-msg hook
+  reads `odachi` from `PATH`.
 
-## What this session changed, measured
+## What 0394 delivers
 
-- **0387: the proof stops searching PATH for every git command.** A bare `git`
-  made Windows stat every directory in PATH for every executable extension, and Go
-  records each `stat` in the test cache log it revalidates before running a test:
-  `cmd/odachi`'s log had grown to 45.8 MB and a fully cached package cost 437.8 s
-  with nothing executing. `gitx` resolves the binary once per PATH -again when PATH
-  moves, so a fixture's wrapper still runs- and every git fixture in the repository
-  asks the same resolver. Measured: the log 45.8 MB to 16.4 MB, the cached package
-  437.8 s to 119.4 s, `internal/app/lease` 799 searches to 1 (7.66 MB of log to
-  363 KB), and `go test ./...` 491.5 s to 152.0 s. Merged in #764.
-- **0388: the answer is read through the prose around it.** `verify` (schema 1 and
-  2) and `review` demanded that the whole text be one object, so a sentence before
-  it, the terminal's reset bytes after it, or a transcript refused an answer the
-  model had already produced: three closes in one session, one of them storing a
-  valid `approved` as `refused`. `internal/domain/answer` takes the last complete
-  JSON object; prose around it is ignored and an answer with no object is still
-  refused. The verifier's own answer was read at the first try afterwards. Merged
-  in #766.
-- **Three rules reached the skills** through the `Odachi-Change` lane: `measure`
-  splits the clock by component before choosing a number (the 900 s default hid
-  437.8 s spent before the first test), `tests` proves a claim of absence with the
-  literal (`git grep '"git"'` found what `exec.Command("git"` missed, twice), and
-  `writing` cuts a cause it did not measure. Editing `skills/` raises the
-  `skills:payload` pin in `internal/archtest/contracts.baseline`, and the suite
-  refuses until the pin is raised on purpose. Merged in #765.
-- **The review filed two CRITICAL findings and both were false.** The first said
-  two tests in `internal/app/review` now fail; four tests pass with `-count=1 -v`,
-  because those answers carry no `passes` and are refused by validation, not by the
-  parser. The second was stale from an earlier judgement and claimed the diff
-  touched no `.go` file. Both rows were waived with the command that refutes them.
+A finding that requests changes carries its proof.
 
-## What is pending
+- `Finding.Proof []string` (`internal/domain/review/review.go`), and the review
+  file's schema moves to 12 (`internal/domain/schema/schema.go:40`). The
+  repository's own `odd/review.toml` and `odd/rules.toml` stay at schema 11 on
+  purpose: the gate is built from the base ref and reads those files strictly, so
+  a project file that declares the newer number is unreadable to the binary that
+  judges it (the rule 0312 left; 0337 met the same wall).
+- `reviewerProof` refuses a blocking finding with no proof, a reference to a row
+  measured as passed, a row that never measured, an empty path, a path outside the
+  tree, and a path the tree cannot be read. `measuredRow` is the one rule shared
+  with `reviewerCheckClaims`. Both accept doors are closed: the per-lens parse and
+  `storeIn` after `Earned`.
+- A refused answer is kept and offered with `--attach`, including the answer whose
+  verdict contradicts its own findings.
+- The predicate that decides "requests changes" is `Finding.Blocks`, so a row the
+  human dismissed owes no proof. The review caught the hand-rolled
+  `Causal && Severity.Blocks` refusing a legitimate dismissal with a message that
+  was false about the row; the fix is one line plus a test that observed RED first.
 
-- **The next release is `0.69.0`.** `Unreleased` carries 0385, 0387, 0388 and the
-  three skill rules; 0384 shipped in `v0.68.0`. 0385 stops a refusal that used to
-  fire and 0388 changes the shape the close reads, so minor; 0387 and the rules are
-  patches. The tag waits for the notes and for the human.
-- **The reviewer's prompt should require the command.** A finding that says "this
-  test fails" must quote the command and its output; today's false finding quoted
-  lines, ran nothing, and cost a review cycle plus two waivers.
-- **The refutation answer still demands a single object**
-  (`internal/domain/review/refute.go`): a refuter that narrates is refused as
-  before. R1's words name `review`, so this is the same class as 0388 and the next
-  feature after this session.
-- **`drive` should say that every commit of the `Odachi-Change` lane carries the
-  trailer.** The pin commit did not, and the gate read it as a commit of the newest
-  feature (0387) and asked for that feature's proof; three attempts died on it.
-- **The models section's failure notice is 104 cells wide**, past an 80 column
-  terminal, and nothing wraps it. It needs a width the model does not have today.
-- **`review waive` still writes the newest document** rather than the one an older
-  feature base selects (from 0372's close).
-- **`internal/bench/bench.go:250` still runs a bare `git init`** as a bench action:
-  not the proof, but a journey pays the same search.
-- **`internal/app/lensprobe/probe.go:532` slices the answer with
-  `strings.Index("{")` … `LastIndex("}")`** and cuts if the prose after the object
-  contains a brace; `answer.LastObject` is its natural home.
-- **The `v0.67.0` notes omit 0378.** Its bytes are in the tagged tree but the
-  published body lists 0374-0377 only.
-- **The tradeoff 0378 left open:** with an origin, `RemoteBase` spends three git
-  processes where it spent two.
+## How the close was done, and why
+
+The feature had been implemented on `feat/0390-finding-names-its-check`, rebased
+over 0391 and 0393, and could not close: `check` closes the newest task doc in the
+tree, the review base must be the base that doc names, and the store holds one
+verdict per tree with no way to re-base it. Every document edit changed the tree
+and invalidated the verdict made before it.
+
+The close was one clean cycle instead:
+
+1. A fresh branch from `main`, with the code of `720294c` and `bebc397` applied
+   and the staged refinements, as one commit (a step is one commit; the hook
+   refuses an intermediate commit whose tree has no proof).
+2. One task doc, `odd/tasks/0394-un-finding-que.md`, `Base: d3907e8`, carrying the
+   original requirement plus the `ask --change` line and the craft history.
+3. `odachi verify --exec`, `odachi review --base d3907e8 --timeout 1800 --exec`,
+   then `check --run "go test ./internal/app/review ./internal/domain/review
+   ./internal/domain/schema ./cmd/odachi"`.
+4. One commit with `Risk: contract`, then `plan --done T1`, the craft lines and
+   this document.
+
+Two detours cost time and are worth remembering: the first review's readability
+lens invented a `why_lens` key and its answer was refused (kept as
+`.refused-*.json`); and the reviewer re-raised the stale CRITICAL that claims
+`schema.go:38` still says `Current = 11`. The refuter lifted it with a citation to
+`internal/domain/review/review.go:138` and the schema evidence in prose: the
+citation rule anchors the locator to the finding's own path, not to the file that
+contradicts it.
+
+One more wall, this one the tool's: the lens top-up (`odachi review --lens ...`)
+rewrote the stored verdict with `base: "HEAD"` instead of the sha the run named.
+After the close commit `HEAD` resolves to the close itself, so the gate could not
+match the verdict to the document's base and asked for a new review of a
+documents-only tree. The two verdicts were restored to `d3907e8` from a backup of
+the store -findings and passes untouched- and `931a866` was left as the newest by
+mtime, which is what `lastVerdictTree` orders by.
+
+## Debt the review left open
+
+Four WARNING rows, all carried rather than fixed, none blocking:
+
+- `internal/app/review/review.go:2208` — no test attaches a `check:<name>` row on a
+  row the measurement passed; deleting the store-door guard would stay green.
+- `internal/app/review/review.go:2252` — the declared-verdict branch is unreachable
+  in the suite; the existing test refuses earlier for another reason.
+- `internal/app/review/review.go:2229` — an unreadable candidate tree throws away
+  the paid answer instead of keeping it for `--attach`.
+- `internal/app/review/review.go:1370` — the review's timeout sentence still
+  attributes a silence-watchdog cut to the total deadline (0393's behavior; verify
+  already prints the true cause).
+- `odachi review --lens` top-up records the verdict's base as the literal `HEAD`,
+  so a close whose review was completed in two runs cannot be matched to the
+  document's base once `HEAD` moves. The run should keep the stored verdict's base
+  or resolve the ref to a sha.
+
+## Pending past this
+
+- The lenses in parallel inside `exec()`: a single writer with a `WaitGroup`, one
+  prompt and one budget per lens, merging what landed. The orchestrator model of
+  gentle-ai needs a store lock first (`internal/app/lock` exists and the review
+  does not use it).
+- `review waive` writes the newest document rather than the one an older feature
+  base selects (from 0372's close).
+- The models section's failure notice is 104 cells wide and nothing wraps it.
+- `internal/bench/bench.go:250` still runs a bare `git init`.
+- `internal/app/lensprobe/probe.go` hardcodes 600 s and cannot take the caller's
+  number.
+- The `v0.67.0` notes omit 0378; the tradeoff 0378 left open (RemoteBase spends
+  three git processes with an origin).
 - 0363 (5 of 28 steps) and 0367 (2 of 8), on their own branches.
-
-## The closing chain, as this session practiced it
-
-1. Finish **every** file the change ships -`CHANGELOG.md` included- before the
-   review and the verification: a record for a tree no commit names cannot be read
-   by the gate, and 0388 paid one verifier twice for it.
-2. `odachi verify --exec "<command>"` and `odachi review --exec "<command>"` while
-   the work is staged.
-3. `git commit` the work, with the `Risk:` line.
-4. `odachi plan --done T1`: it refuses a worktree that differs from `HEAD` (0381).
-5. `odachi ask --craft "<decision>" --because "<reason>"`, then stage the document.
-6. `odachi check --run "<the packages this change touched>" --timeout 1800`: a
-   full close runs the proof twice, once with the change reverted.
-7. `git commit` the documents.
+- The stash from 0364 remains. `feat/0390-finding-names-its-check` is superseded
+  by this branch and can be deleted once this one lands.
 
 ## Lessons this session paid for
 
-- **A pending item written as a decision can be a symptom.** "Raise the 900 s
-  default or name the flag" hid 437.8 s spent before the first test ran. Splitting
-  the clock by component before choosing a number is now a rule in `measure`.
-- **An absence claim is proven with the literal.** Two verifier rounds refuted "no
-  place runs git bare" because the search used one idiom; the literal found
-  `exec.CommandContext(t.Context(), "git", ...)` and three fixtures.
-- **A cause in a document is a measurement or it is cut.** "What remains is the
-  copy" was false the moment the number was taken.
-- **Every commit of the lane carries the trailer**, including the one that raises
-  a pin.
-- **A CRITICAL finding about a failing test must quote the command.** The reviewer
-  filed one twice that four tests refuted; the waiver is the exit, the copy is the
-  defect.
-- **A parser change cannot be closed by the installed binary.** `0.68.0` judges it
-  by the rule it changes.
-- **Go's test cache log is a cost center on Windows**: it is not the tests, it is
-  the stats Go records and revalidates on a cached run.
-
-## Verification and limits
-
-- Both pull requests merged with the four gate green: #765 (windows 6m51s) and
-  #766 (windows 12m15s). `main` is green at `baa1288`.
-- The proofs live in `proof/`, which is ignored: evidence, not source.
-- The `cmd/odachi` cache log still carries ~16 MB of file accesses that are not
-  git; the test that copies a skills home is the next measurement if the proof's
-  cached time matters again.
-- The installed `0.68.0` predates 0385, 0387 and 0388: a full close keeps needing
-  `--timeout 1800` and the tree's binary until `0.69.0` is installed.
+- **A rebased feature cannot be closed with another feature's documents in its
+  tree**: the gate closes the newest doc, and the store cannot re-base a verdict.
+- **A rule over prose has no floor.** Three verifier rounds produced three new
+  phrasings; the proof became structural the moment the criterion became a
+  reference the tool can measure.
+- **The predicate has one definition.** A second hand-written copy of "blocks"
+  refused a dismissed row with a message that lied.
+- **A refutation's locator belongs to the finding**, not to the file that proves
+  it wrong; the argument goes in the prose.
+- **`--since` is the correction's price.** Four lenses over the whole candidate pay
+  again for bytes nobody touched; the delta review paid one.
+- **A ref recorded as a spelling ages into a lie.** `base: HEAD` was true when the
+  review ran and false one commit later; the store must keep the sha, because the
+  commit it judges moves the name.
+- **The installed binary judges a commit.** Every commit of this close ran with the
+  tree's binary first in `PATH`.

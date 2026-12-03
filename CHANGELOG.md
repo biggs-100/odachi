@@ -15,6 +15,10 @@ not a version.
 
 - **Every lens of a review is its own run.** A group of lenses was one answer with one prompt and one 600-second deadline shared by all of them, so a model that reasoned past the clock took the whole review down: four lenses on this repository's own schema change timed out twice in a row. Each lens is now one call with its own prompt and its own budget, the model is resolved per lens, and the store merges the lenses that land (a lens that answers keeps its work when another fails). Patch (0391).
 
+- **A finding that requests changes carries its proof.** The reviewer cannot run commands, so a claim that one failed had nowhere to stand: its row was dropped in silence, and a reviewer saying `lint` failed while lint exited zero left an approved verdict behind a claim nobody could back. A finding now names what it stands on in `proof`: `path:line` of the candidate, or `check:<name>` of a row this review measured. A blocking finding with no proof is refused, a reference to a row measured as passed or one this run never ran is refused, and the prompt teaches both shapes. The close stops reading English for the claim and measures it instead. The review file's schema moves to 12, which is what makes an older binary say upgrade instead of unknown key. Minor (0394).
+
+
+
 - **A refuter that narrates around its JSON no longer breaks the close.** The refutation demanded that the whole answer be one object, so a sentence the model wrote before its answer, or the transcript left after it, refused a refutation that had already arrived: it was the last reader of the close still stricter than `verify` and `review` (0388). The sniff that tells a verdict from a refutation, and the refutation's own parser, both locate the last complete JSON object now; decoding the object itself stays strict, and an answer with no object at all is still refused. The probe's own brace slicer is gone and it asks the same reader: since 0388 the verdict parse already located the object, so that slice could never remove an answer and only kept a second rule alive. Minor (0389).
 
 ## v0.69.0 - 2026-12-02

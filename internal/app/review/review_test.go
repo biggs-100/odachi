@@ -2437,7 +2437,7 @@ func TestARefutedFindingTravelsDismissed(t *testing.T) {
 // fingerprint win over the fresh claim, deterministically.
 func TestAReRaisedDismissalStaysDismissed(t *testing.T) {
 	p := refutedProject(t)
-	p.shell.output = `{"inspection":{"status":"completed","paths":["a.go"]},"findings":[{"path":"a.go","line":3,"severity":"CRITICAL","lens":"reliability","causal":true,"why":"pierde el turno"}]}`
+	p.shell.output = `{"inspection":{"status":"completed","paths":["a.go"]},"findings":[{"path":"a.go","line":3,"severity":"CRITICAL","lens":"reliability","causal":true,"proof":["a.go:3"],"why":"pierde el turno"}]}`
 
 	result := p.run(review.Options{Exec: "claude -p"})
 	if result.Code != review.CodeOK {
@@ -2658,11 +2658,12 @@ func TestAHashFailureBlocksTheStoring(t *testing.T) {
 // administers the verdict; the finding decides it.
 func TestAttachDerivesChangesRequested(t *testing.T) {
 	p := newProject()
+	p.files.files[fullPath("internal/app/check/check.go")] = []byte("package check\n")
 	p.files.files[fullPath("veredicto.json")] = []byte(`{
   "reviewer": "claude",
   "inspection": {"status": "completed", "paths": ["a.go"]},
   "findings": [
-    {"path": "internal/app/check/check.go", "line": 42, "severity": "BLOCKER", "causal": true, "why": "un fallo de lectura se informa como listo"}
+    {"path": "internal/app/check/check.go", "line": 42, "severity": "BLOCKER", "causal": true, "proof": ["internal/app/check/check.go:42"], "why": "un fallo de lectura se informa como listo"}
   ]
 }`)
 
@@ -2873,7 +2874,7 @@ func TestShowWithoutAVerdictSaysSo(t *testing.T) {
 func TestShowReadsThisTreesVerdict(t *testing.T) {
 	p := newProject()
 	p.files.files[fullPath("veredicto.json")] = []byte(`{"reviewer":"claude","inspection":{"status":"completed","paths":["a.go"]},"findings":[
-		{"path":"a.go","line":3,"severity":"CRITICAL","causal":true,"why":"pierde el turno"}
+		{"path":"a.go","line":3,"severity":"CRITICAL","causal":true,"proof":["a.go:3"],"why":"pierde el turno"}
 	]}`)
 	if result := p.run(review.Options{Attach: "veredicto.json"}); result.Code != review.CodeOK {
 		t.Fatalf("attach failed: %s", result.Message)

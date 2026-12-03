@@ -15,6 +15,7 @@ package review
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"sort"
@@ -1406,8 +1407,19 @@ func (r *runner) exec() Result {
 			// the resolution of THIS group, not from a field the last one wrote.
 			parsed.Model = unit.model
 			// Check rows belong to the deterministic tools, never to reviewer JSON.
-			// Dropping a forged row here keeps its name, severity, causal status and
-			// dismissal from competing with the evidence odachi measured itself.
+			// A claim about a command is judged against what this run measured before
+			// the row is dropped: one that names a passing check, or a check nobody
+			// ran, is a claim no measurement stands behind.
+			results, _, problem := r.ranChecks()
+			if problem != nil {
+				return *problem
+			}
+			if err := reviewerCheckClaims(parsed.Findings, r.opts.Checks, results); err != nil {
+				return r.unreadable(lost(command+" did not give a verdict: "+err.Error()), diagnosis, []byte(answer), rel, len(settled), selected, todo, landed)
+			}
+			// The proof is judged in storeIn, after Earned: the same answer has to
+			// reach one verdict through either door, and only the store knows which
+			// findings still request changes.
 			parsed.Findings = withoutReviewerCheckRows(parsed.Findings)
 			if err := parsed.Validate(); err != nil {
 				return r.unreadable(lost(command+" did not give a verdict: "+err.Error()), diagnosis, []byte(answer), rel, len(settled), selected, todo, landed)
@@ -2193,6 +2205,32 @@ func (r *runner) storeIn(parsed domain.Verdict, work *worktree, base string, jud
 	}
 	// Check rows in this answer are never tool evidence. Predecessor rows are
 	// inherited after this filtering, then reconciled with the current measurement.
+	if err := reviewerCheckClaims(stamped.Findings, r.opts.Checks, checkResults); err != nil {
+		return r.refuseProof(stamped, oneLine(err.Error()), rel)
+	}
+	if err := reviewerProof(stamped.Findings, work.paths, func(ref string) (bool, error) {
+		// The reference is a path of this candidate, so it is resolved against the
+		// project and must stay inside it: "../x", "././../x" and "docs/../../x"
+		// all leave the tree, and a file that exists outside is not this candidate.
+		root := filepath.Clean(r.opts.Dir)
+		full := filepath.Join(root, filepath.FromSlash(ref))
+		inside, err := filepath.Rel(root, full)
+		if err != nil || inside == "." || inside == ".." || strings.HasPrefix(inside, ".."+string(filepath.Separator)) || filepath.IsAbs(inside) {
+			return false, nil
+		}
+		// A stat that failed is not a missing file: the reference may be right, and
+		// telling the human to fix it would send them to edit a path that works.
+		ok, err := r.files.Exists(full)
+		if err != nil {
+			return false, fmt.Errorf("%w at %s: %s; check the path and its permissions, then run odachi review again", errCandidateUnreadable, ref, oneLine(err.Error()))
+		}
+		return ok, nil
+	}, r.opts.Checks, checkResults); err != nil {
+		if errors.Is(err, errCandidateUnreadable) {
+			return blocked(oneLine(err.Error()) + "; I wrote nothing: check the path and its permissions, then run odachi review again")
+		}
+		return r.refuseProof(stamped, oneLine(err.Error()), rel)
+	}
 	stamped.Findings = withoutReviewerCheckRows(stamped.Findings)
 
 	stamped, carried, notes, problem := r.inherit(stamped, tree, work.paths)
@@ -2205,6 +2243,15 @@ func (r *runner) storeIn(parsed domain.Verdict, work *worktree, base string, jud
 	stamped.Findings, checkRows, authorityNote = r.reconcileCheckFindings(tree, stamped.Findings, checkRows, r.opts.Checks, checkResults)
 	if authorityNote != "" {
 		return blocked(authorityNote + "; no check dismissal was applied; fix or remove the sidecar and run odachi review again; I wrote nothing")
+	}
+
+	// The declared verdict is the one Seal refuses for contradicting the findings,
+	// and that refusal keeps the answer: the reviewer is one word away from a good
+	// answer. Every other Seal refusal is about the document itself and gets the
+	// plain answer, because attaching it again would reproduce the same error.
+	if declared := strings.TrimSpace(stamped.Verdict); declared != "" && declared != domain.Derive(stamped.Findings) {
+		return r.refuseKept(stamped, oneLine(fmt.Sprintf("the verdict says %q but the rule derives %q: a causal BLOCKER or CRITICAL finding requests changes; without one there is no block",
+			declared, domain.Derive(stamped.Findings))), "ask the reviewer for an answer whose findings and verdict agree, and attach it again", rel)
 	}
 
 	sealed, err := domain.Seal(stamped, tree, base, r.opts.Now)
@@ -2689,6 +2736,32 @@ func uncovered(gaps []domain.Gap) string {
 	first := gaps[0]
 	return fmt.Sprintf("the answer does not cover %s under the %s lens (%d row(s) missing); no verdict was written",
 		first.Path, first.Lens, len(gaps))
+}
+
+// refuseKept keeps the answer the run would not seal and says where it is. The
+// bytes were paid for, and the correction is one row away: a fresh review is the
+// wrong price for an answer that only needs the reference or the verdict it got
+// wrong. hint says what to change; the tool never edits the answer to pass.
+func (r *runner) refuseKept(sealed domain.Verdict, reason, hint, rel string) Result {
+	kept, problem := r.keepRefused(sealed, rel)
+	if problem != nil {
+		return blocked(reason + "; I could not keep it: " + problem.Message + "; check the store's permissions and run odachi review again")
+	}
+	return Result{
+		Code:    CodeBlocked,
+		Message: reason,
+		Lines: []string{
+			reason,
+			"the answer is kept in " + kept + ": " + hint + " - a verdict is not edited to pass the gate",
+			"next: odachi review --attach " + kept,
+		},
+	}
+}
+
+// refuseProof is the proof rule's refusal: the same kept answer, with the hint the
+// missing reference deserves.
+func (r *runner) refuseProof(sealed domain.Verdict, reason, rel string) Result {
+	return r.refuseKept(sealed, reason, "add the reference the sentence asks for, or name the check this run measured, and attach the answer again", rel)
 }
 
 // refuse keeps the answer the run would not seal and says where it is. The

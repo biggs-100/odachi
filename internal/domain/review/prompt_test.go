@@ -171,6 +171,18 @@ func TestPromptAsksForTheModelThatJudged(t *testing.T) {
 	}
 }
 
+// TestPromptAsksForTheProofBehindABlockingFinding: the proof is structural, so
+// the prompt has to teach its two shapes on the finding itself. A reviewer that
+// never learns the field writes an answer the close refuses.
+func TestPromptAsksForTheProofBehindABlockingFinding(t *testing.T) {
+	prompt := review.Prompt(promptInput())
+	for _, want := range []string{`"proof"`, "path:line", "check:<name>"} {
+		if !strings.Contains(prompt, want) {
+			t.Errorf("the prompt does not carry %q", want)
+		}
+	}
+}
+
 // TestPromptAsksForOnlyTheJSON: the answer is machine-read, so prose around it
 // is a parse error waiting to happen.
 func TestPromptAsksForOnlyTheJSON(t *testing.T) {

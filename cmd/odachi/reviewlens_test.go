@@ -187,7 +187,7 @@ func TestRefutePrintsThePromptForTheStoredVerdict(t *testing.T) {
 	writeAt(t, verdict, `{
   "reviewer": "claude",
 `+declared(t, dir)+`  "findings": [
-    {"path": "internal/app/turnos.go", "line": 3, "severity": "BLOCKER", "causal": true, "evidence": "cited", "why": "devuelve nuevo sin guardar el turno"}
+    {"path": "internal/app/turnos.go", "line": 3, "severity": "BLOCKER", "causal": true, "evidence": "cited", "proof": ["internal/app/turnos.go:3"], "why": "devuelve nuevo sin guardar el turno"}
   ]
 }`)
 	if code, out, errOut := runDir(t, dir, []string{"review", "--attach", verdict}, ""); code != 0 {
@@ -233,7 +233,7 @@ func TestRefutedBlockerStopsBlockingEndToEnd(t *testing.T) {
 	writeAt(t, verdict, `{
   "reviewer": "claude",
 `+declared(t, dir)+`  "findings": [
-    {"path": "internal/app/turnos.go", "line": 3, "severity": "BLOCKER", "causal": true, "evidence": "cited", "why": "devuelve nuevo sin guardar el turno"}
+    {"path": "internal/app/turnos.go", "line": 3, "severity": "BLOCKER", "causal": true, "evidence": "cited", "proof": ["internal/app/turnos.go:3"], "why": "devuelve nuevo sin guardar el turno"}
   ]
 }`)
 	if code, out, errOut := runDir(t, dir, []string{"review", "--attach", verdict}, ""); code != 0 {

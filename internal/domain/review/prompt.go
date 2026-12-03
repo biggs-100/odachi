@@ -161,6 +161,10 @@ func Prompt(in PromptInput) string {
 	out.WriteString("2. Report a finding only if it is a real defect that affects the user and you can\n")
 	out.WriteString("   defend it with concrete evidence. When in doubt, say nothing.\n")
 	out.WriteString("   Style and preference are banned unless they hide a defect.\n")
+	out.WriteString("   Every finding that requests changes names what it stands on in \"proof\": a\n")
+	out.WriteString("   candidate line as \"path:line\", or a row this run measured as \"check:<name>\".\n")
+	out.WriteString("   A blocking finding with no proof is refused, and so is one that names a row\n")
+	out.WriteString("   this run measured as passed: prose is not evidence.\n")
 	out.WriteString("3. The severity is exactly one of BLOCKER, CRITICAL, WARNING, SUGGESTION.\n")
 	out.WriteString("4. If there is nothing to report, do not invent anything so you have something to say: the JSON\n")
 	out.WriteString("   carries \"findings\": [] and, if you answer in prose, the answer is exactly:\n")
@@ -435,6 +439,7 @@ func answerSchema(in PromptInput) string {
 	}
 	out.WriteString("      \"causal\": true,\n")
 	out.WriteString("      \"evidence\": \"" + EvidenceCited + " | " + EvidenceArgued + "\",\n")
+	out.WriteString("      \"proof\": [\"<path:line of the candidate, or check:<name> of a row this run measured>\"],\n")
 	out.WriteString("      \"why\": \"<the defect and the concrete evidence>\"\n")
 	out.WriteString("    }\n")
 	out.WriteString("  ]")

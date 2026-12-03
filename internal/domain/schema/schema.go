@@ -35,7 +35,9 @@ const (
 	// name what enforces them.
 	// 11: odd/review.toml names the model the verifier answers with, so the key is
 	// not a typo to the binary that shipped before it.
-	Current = 11
+	// 12: a finding carries the proof it stands on, so a verdict that requests
+	// changes answers with a reference instead of prose.
+	Current = 12
 )
 
 // Read answers which schema a file with this value was written with. A value this

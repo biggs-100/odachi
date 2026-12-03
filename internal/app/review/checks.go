@@ -1,9 +1,12 @@
 package review
 
 import (
+	"errors"
 	"fmt"
+	"path"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -366,9 +369,156 @@ func checkWhy(result domain.CheckResult) string {
 
 // withoutReviewerCheckRows reserves check rows for deterministic tool evidence.
 // A reviewer may describe a tool's failure in prose, but it cannot forge the
-// tool's identity, severity, causal status or dismissal in reviewer JSON.
+// tool's identity, severity, causal status or dismissal in reviewer JSON. A claim
+// that names a check the tool measured as passed, or one this run never ran, is
+// refused before this runs: it is a claim about a command, and only a measurement
+// can stand behind it.
 func withoutReviewerCheckRows(findings []domain.Finding) []domain.Finding {
 	return slices.DeleteFunc(slices.Clone(findings), func(finding domain.Finding) bool { return strings.TrimSpace(finding.Check) != "" })
+}
+
+// The vocabulary that used to recognize a claim about a command is retired: a
+// claim is a "check:<name>" reference now, and the tool measures it instead of
+// reading English.
+
+// errCandidateUnreadable marks a proof the tool could not check: the reference may
+// be right and the tree unreadable, and that is the human's repair, not the
+// reviewer's.
+var errCandidateUnreadable = errors.New("the candidate tree could not be read")
+
+// measurementIndex is the two maps every check claim is judged against. The per-lens
+// door and the store door must answer the same way about the same bytes, so the
+// normalization that decides "the same check" lives here once.
+func measurementIndex(declared []domain.Check, results []domain.CheckResult) (map[string]string, map[string]domain.CheckResult) {
+	commands := make(map[string]string, len(declared))
+	for _, check := range declared {
+		commands[strings.ToLower(strings.TrimSpace(check.Name))] = check.Command
+	}
+	measured := make(map[string]domain.CheckResult, len(results))
+	for _, result := range results {
+		measured[strings.ToLower(strings.TrimSpace(result.Name))] = result
+	}
+	return commands, measured
+}
+
+// measuredRow is the one rule for a claim about a command, shared by the row a
+// reviewer writes in "check" and the reference it writes in "proof": the row must
+// exist, must have completed a measurement, and that measurement must be a
+// failure. A row that passed contradicts the claim, and a row that did not run
+// measured nothing.
+func measuredRow(label string, name string, declared map[string]string, measured map[string]domain.CheckResult) error {
+	key := strings.ToLower(strings.TrimSpace(name))
+	result, ran := measured[key]
+	if !ran {
+		return fmt.Errorf("%s names the check %q; this review did not run a check with that name: only a measurement can stand behind a claim about a command", label, strings.TrimSpace(name))
+	}
+	if !result.Status.Measured() {
+		return fmt.Errorf("%s names the check %s; this review did not complete a measurement for it (%s): a reference needs a row that ran and failed", label, result.Name, string(result.Status))
+	}
+	if result.Status == domain.CheckPassed {
+		return fmt.Errorf("%s names the check %s; this review measured it as passed (%s): a claim the measurement contradicts is not a finding", label, result.Name, declared[key])
+	}
+	return nil
+}
+
+// reviewerProof refuses a claim nobody can check. A blocking finding owes at
+// least one reference: "check:<name>" must be a row this review measured as
+// failed, and "path:line" must name a line a reader can open. The reference is the
+// only way to say "a command failed", so prose is no longer scanned for it.
+func reviewerProof(findings []domain.Finding, changed []string, exists func(string) (bool, error), declared []domain.Check, results []domain.CheckResult) error {
+	commands, measured := measurementIndex(declared, results)
+
+	candidate := make(map[string]bool, len(changed))
+	for _, path := range changed {
+		candidate[normalizeProofPath(path)] = true
+	}
+	inTree := func(p string) (bool, error) {
+		normalized := normalizeProofPath(p)
+		if normalized == "" || path.IsAbs(normalized) || normalized == ".." || strings.HasPrefix(normalized, "../") {
+			return false, nil
+		}
+		if candidate[normalized] {
+			return true, nil
+		}
+		return exists(normalized)
+	}
+
+	for i, finding := range findings {
+		blocking := finding.Blocks()
+		proof := make([]string, 0, len(finding.Proof))
+		for _, ref := range finding.Proof {
+			if trimmed := strings.TrimSpace(ref); trimmed != "" {
+				proof = append(proof, trimmed)
+			}
+		}
+		if blocking && len(proof) == 0 && strings.TrimSpace(finding.Check) == "" {
+			return fmt.Errorf("finding %d (%s) requests changes with no proof: name the candidate line as \"path:line\", or the measured row as \"check:<name>\"",
+				i+1, findingLabel(finding))
+		}
+		for _, ref := range proof {
+			if name, ok := strings.CutPrefix(ref, "check:"); ok {
+				if err := measuredRow(fmt.Sprintf("finding %d (%s)", i+1, findingLabel(finding)), name, commands, measured); err != nil {
+					return err
+				}
+				continue
+			}
+			if path, line, ok := strings.Cut(ref, ":"); ok {
+				if number, err := strconv.Atoi(strings.TrimSpace(line)); err == nil && number > 0 {
+					inside, problem := inTree(path)
+					if problem != nil {
+						return problem
+					}
+					if !inside {
+						return fmt.Errorf("finding %d (%s) stands on %q; this candidate tree has no such path: a proof cites the candidate",
+							i+1, findingLabel(finding), ref)
+					}
+					continue
+				}
+			}
+			return fmt.Errorf("finding %d (%s) stands on %q; a proof is \"path:line\" of the candidate or \"check:<name>\" of a measured row",
+				i+1, findingLabel(finding), ref)
+		}
+	}
+	return nil
+}
+
+// normalizeProofPath compares a reference with the candidate's own paths: a
+// leading "./" and a backslash are how a person writes the same file twice.
+func normalizeProofPath(path string) string {
+	trimmed := strings.TrimPrefix(strings.TrimSpace(path), "./")
+	return filepath.ToSlash(trimmed)
+}
+
+// findingLabel names a finding in a refusal without making a person guess which
+// row it is: the check's name when the tool filed it, the path when a reviewer did.
+func findingLabel(finding domain.Finding) string {
+	if name := strings.TrimSpace(finding.Check); name != "" {
+		return "check " + name
+	}
+	if path := strings.TrimSpace(finding.Path); path != "" {
+		return path
+	}
+	return "no path"
+}
+
+// reviewerCheckClaims refuses an answer that attributes a failure to a check this
+// review did not measure as failing. The row belongs to the tool, and dropping a
+// false one in silence left an approved verdict behind a claim nobody could back:
+// the reviewer's word is not a measurement, and a name this run did not run has no
+// exit code to point at.
+func reviewerCheckClaims(findings []domain.Finding, declared []domain.Check, results []domain.CheckResult) error {
+	commands, measured := measurementIndex(declared, results)
+
+	for i, finding := range findings {
+		name := strings.TrimSpace(finding.Check)
+		if name == "" {
+			continue
+		}
+		if err := measuredRow(fmt.Sprintf("finding %d (%s)", i+1, findingLabel(finding)), name, commands, measured); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // sanitizeCheckFinding removes dismissal authority from verdict bytes. Only the

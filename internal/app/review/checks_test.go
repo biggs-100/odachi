@@ -3,6 +3,7 @@ package review_test
 import (
 	"errors"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -521,6 +522,286 @@ func TestBlockedCheckCannotClearPredecessorFailure(t *testing.T) {
 }
 
 const checkFailureOutput = "current lint output"
+
+// TestReviewerClaimingAPassedCheckIsRefused: the tool ran the check and it
+// exited zero, so a reviewer that says it failed is contradicting the measurement.
+// Dropping the row in silence let a false claim about a command leave an approved
+// verdict behind, which is the answer that cost a review cycle and two waivers.
+func TestReviewerClaimingAPassedCheckIsRefused(t *testing.T) {
+	p := newProject()
+	p.approveChecks([]domainreview.Check{lintCheck})
+	p.shell.script = []fakeAnswer{
+		{output: "clean\n", exitCode: 0},
+		{output: `{"findings":[{"check":"lint","severity":"CRITICAL","causal":true,"why":"the check lint exited 1\ntwo tests now fail"}],"inspection":{"status":"completed","paths":["a.go"]}}`},
+	}
+
+	result := p.run(review.Options{Exec: "revisor", Checks: []domainreview.Check{lintCheck}})
+	if result.Code == review.CodeOK {
+		t.Fatalf("code = 0, want a refusal: a finding naming a check that passed was accepted")
+	}
+	for _, want := range []string{"lint", "passed", "golangci-lint run ./..."} {
+		if !strings.Contains(result.Message, want) {
+			t.Errorf("the refusal does not carry %q: %q", want, result.Message)
+		}
+	}
+}
+
+// TestReviewerNamingACheckThatNeverRanIsRefused: a check row is the tool's
+// identity, and a reviewer cannot wear it. A name this run did not declare is not
+// a measurement, so the claim behind it has nowhere to stand.
+func TestReviewerNamingACheckThatNeverRanIsRefused(t *testing.T) {
+	p := newProject()
+	p.approveChecks([]domainreview.Check{lintCheck})
+	p.shell.script = []fakeAnswer{
+		{output: "clean\n", exitCode: 0},
+		{output: `{"findings":[{"check":"govulncheck","severity":"CRITICAL","causal":true,"why":"the check govulncheck exited 1"}],"inspection":{"status":"completed","paths":["a.go"]}}`},
+	}
+
+	result := p.run(review.Options{Exec: "revisor", Checks: []domainreview.Check{lintCheck}})
+	if result.Code == review.CodeOK {
+		t.Fatalf("code = 0, want a refusal: a finding named a check this review never ran")
+	}
+	for _, want := range []string{"govulncheck", "did not run"} {
+		if !strings.Contains(result.Message, want) {
+			t.Errorf("the refusal does not carry %q: %q", want, result.Message)
+		}
+	}
+}
+
+// TestAttachingACheckClaimTheMeasurementRefuses: the store door has to answer what
+// the per-lens door answers. An attached answer that names a check this run
+// measured as passed is refused, and the bytes are kept for --attach: deleting the
+// store-door guard would leave the suite green while this row is dropped in silence
+// again, which is the hole the second door exists to close.
+func TestAttachingACheckClaimTheMeasurementRefuses(t *testing.T) {
+	p := newProject()
+	p.approveChecks([]domainreview.Check{lintCheck})
+	p.files.files[fullPath("veredicto.json")] = []byte(`{"reviewer":"humano","findings":[{"check":"lint","severity":"CRITICAL","causal":true,"why":"lint failed"}],"inspection":{"status":"completed","paths":["a.go"]}}`)
+	p.shell.script = []fakeAnswer{{output: "clean\n", exitCode: 0}}
+
+	result := p.run(review.Options{Attach: "veredicto.json", Checks: []domainreview.Check{lintCheck}})
+	if result.Code != review.CodeBlocked {
+		t.Fatalf("code = %d, want blocked (%s)", result.Code, result.Message)
+	}
+	for _, want := range []string{"lint", "passed"} {
+		if !strings.Contains(result.Message, want) {
+			t.Errorf("the refusal does not carry %q: %q", want, result.Message)
+		}
+	}
+	kept := 0
+	for path := range p.files.files {
+		if strings.Contains(path, ".refused-") {
+			kept++
+		}
+	}
+	if kept != 1 {
+		t.Errorf("kept answers = %d, want the paid answer kept once for --attach", kept)
+	}
+}
+
+// TestAttachingADismissedRowNeedsNoProof: a row the human dismissed with a reason
+// no longer requests changes, so it owes no proof. The predicate that decides is
+// Finding.Blocks -the one definition Earned and Validate both use-, and judging the
+// raw causal+severity pair refused the answer with a message that was false about
+// the row: the human had to delete a legitimate dismissal to store a verdict the
+// tool already derived as approved.
+func TestAttachingADismissedRowNeedsNoProof(t *testing.T) {
+	p := newProject()
+	p.approveChecks([]domainreview.Check{lintCheck})
+	p.files.files[fullPath("veredicto.json")] = []byte(`{"reviewer":"humano","findings":[{"path":"a.go","line":1,"severity":"CRITICAL","causal":true,"status":"dismissed","reason":"the caller is generated, and a.go:1 is its header","why":"the handler fails when the body is empty"}],"inspection":{"status":"completed","paths":["a.go"]}}`)
+	p.shell.script = []fakeAnswer{{output: "clean\n", exitCode: 0}}
+
+	result := p.run(review.Options{Attach: "veredicto.json", Checks: []domainreview.Check{lintCheck}})
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0: a dismissed row requests no change and owes no proof (%s)", result.Code, result.Message)
+	}
+	if stored := p.storedVerdictOf(t); stored.Verdict != domainreview.Approved {
+		t.Fatalf("verdict = %q, want approved: the only blocking row was dismissed", stored.Verdict)
+	}
+}
+
+// TestABlockingFindingWithNoProofIsRefused: the proof is structural now. A
+// finding that requests changes owes a reference a reader can open -the candidate
+// line, or a row this review measured- whatever its prose says. A claim nobody can
+// check is not stored, so no phrase list has to be read or maintained.
+func TestABlockingFindingWithNoProofIsRefused(t *testing.T) {
+	claims := map[string]string{
+		"a command in prose":     "the check lint exited 1\ntwo tests now fail",
+		"a runner and its exit":  "go test ./... exited 1\ntwo tests now fail",
+		"the tests, no runner":   "two tests in internal/app/review now fail",
+		"a defect without proof": "the handler fails when the body is empty",
+	}
+	for name, why := range claims {
+		t.Run(name, func(t *testing.T) {
+			p := newProject()
+			p.approveChecks([]domainreview.Check{lintCheck})
+			answer := `{"findings":[{"path":"a.go","line":1,"severity":"CRITICAL","causal":true,"why":` + strconv.Quote(why) + `}],"inspection":{"status":"completed","paths":["a.go"]}}`
+			p.shell.script = []fakeAnswer{{output: "clean\n", exitCode: 0}, {output: answer}}
+
+			result := p.run(review.Options{Exec: "revisor", Checks: []domainreview.Check{lintCheck}})
+			if result.Code == review.CodeOK {
+				t.Fatalf("code = 0, want a refusal: a blocking finding with no proof was accepted")
+			}
+			for _, want := range []string{"no proof", "path:line", "check:<name>"} {
+				if !strings.Contains(result.Message, want) {
+					t.Errorf("the refusal does not carry %q: %q", want, result.Message)
+				}
+			}
+		})
+	}
+}
+
+// TestABlockingFindingProvesItselfTwoWays: the two references the rule accepts.
+// A candidate line is what a reader opens; a measured failing row is the only way
+// to say a command failed, and a row that passed contradicts the claim.
+func TestABlockingFindingProvesItselfTwoWays(t *testing.T) {
+	t.Run("a candidate line", func(t *testing.T) {
+		p := newProject()
+		p.approveChecks([]domainreview.Check{lintCheck})
+		answer := `{"findings":[{"path":"a.go","line":1,"severity":"CRITICAL","causal":true,"proof":["a.go:1"],"why":"the handler fails when the body is empty"}],"inspection":{"status":"completed","paths":["a.go"]}}`
+		p.shell.script = []fakeAnswer{{output: "clean\n", exitCode: 0}, {output: answer}}
+
+		if result := p.run(review.Options{Exec: "revisor", Checks: []domainreview.Check{lintCheck}}); result.Code != review.CodeOK {
+			t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+		}
+		stored := p.storedVerdictOf(t)
+		if len(stored.Findings) != 1 || !stored.Findings[0].Causal || stored.Verdict != domainreview.ChangesRequested {
+			t.Fatalf("verdict = %q findings = %+v, want the finding to block", stored.Verdict, stored.Findings)
+		}
+	})
+
+	t.Run("a measured row", func(t *testing.T) {
+		p := newProject()
+		blocking := lintCheck
+		blocking.Severity = domainreview.Critical
+		p.approveChecks([]domainreview.Check{blocking})
+		answer := `{"findings":[{"path":"a.go","line":1,"severity":"CRITICAL","causal":true,"proof":["check:lint"],"why":"the lint rules disagree with the new code"}],"inspection":{"status":"completed","paths":["a.go"]}}`
+		p.shell.script = []fakeAnswer{{output: "a.go:1:1: lint found a defect\n", exitCode: 1}, {output: answer}}
+
+		if result := p.run(review.Options{Exec: "revisor", Checks: []domainreview.Check{blocking}}); result.Code != review.CodeOK {
+			t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+		}
+		requireChangesRequested(t, p.storedVerdictOf(t))
+	})
+
+	t.Run("an unreadable tree is not a missing path", func(t *testing.T) {
+		p := newProject()
+		p.approveChecks([]domainreview.Check{lintCheck})
+		answer := `{"findings":[{"path":"a.go","line":1,"severity":"CRITICAL","causal":true,"proof":["docs/note.md:1"],"why":"the handler fails"}],"inspection":{"status":"completed","paths":["a.go"]}}`
+		p.shell.script = []fakeAnswer{{output: "clean\n", exitCode: 0}, {output: answer}}
+		// The proof names a file the candidate carries and nothing else reads, so the
+		// only question is whether the tree can be read.
+		p.files.files[fullPath("docs/note.md")] = []byte("nota\n")
+		p.files.failExists = func(path string) error {
+			if strings.HasSuffix(filepath.ToSlash(path), "docs/note.md") {
+				return errors.New("permission denied")
+			}
+			return nil
+		}
+
+		result := p.run(review.Options{Exec: "revisor", Checks: []domainreview.Check{lintCheck}})
+		if result.Code == review.CodeOK {
+			t.Fatalf("code = 0, want a refusal: a proof could not be checked")
+		}
+		for _, want := range []string{"candidate tree could not be read", "permission denied"} {
+			if !strings.Contains(result.Message, want) {
+				t.Errorf("the refusal does not carry %q: %q", want, result.Message)
+			}
+		}
+		// The unreadable tree is the human's repair, not the reviewer's: nothing is
+		// kept for --attach, because attaching the same answer would hit the same
+		// permission error.
+		for path := range p.files.files {
+			if strings.Contains(path, ".refused-") {
+				t.Errorf("an unreadable tree kept %s, want no kept answer", path)
+			}
+		}
+	})
+
+	t.Run("a path outside the tree is refused", func(t *testing.T) {
+		p := newProject()
+		p.approveChecks([]domainreview.Check{lintCheck})
+		answer := `{"findings":[{"path":"a.go","line":1,"severity":"CRITICAL","causal":true,"proof":["././../outside.go:1"],"why":"the handler fails"}],"inspection":{"status":"completed","paths":["a.go"]}}`
+		p.shell.script = []fakeAnswer{{output: "clean\n", exitCode: 0}, {output: answer}}
+		// The file exists one level above the project: a proof that walks out is
+		// not a proof about this candidate, however readable the path is.
+		p.files.files[filepath.Join(filepath.Dir(p.git.run), "outside.go")] = []byte("package outside\n")
+
+		result := p.run(review.Options{Exec: "revisor", Checks: []domainreview.Check{lintCheck}})
+		if result.Code == review.CodeOK {
+			t.Fatalf("code = 0, want a refusal: a proof cited a path outside the candidate")
+		}
+		for _, want := range []string{"././../outside.go:1", "no such path"} {
+			if !strings.Contains(result.Message, want) {
+				t.Errorf("the refusal does not carry %q: %q", want, result.Message)
+			}
+		}
+	})
+
+	t.Run("an empty path is refused", func(t *testing.T) {
+		p := newProject()
+		p.approveChecks([]domainreview.Check{lintCheck})
+		answer := `{"findings":[{"path":"a.go","line":1,"severity":"CRITICAL","causal":true,"proof":[":1"],"why":"the handler fails"}],"inspection":{"status":"completed","paths":["a.go"]}}`
+		p.shell.script = []fakeAnswer{{output: "clean\n", exitCode: 0}, {output: answer}}
+
+		result := p.run(review.Options{Exec: "revisor", Checks: []domainreview.Check{lintCheck}})
+		if result.Code == review.CodeOK {
+			t.Fatalf("code = 0, want a refusal: a proof cited no path")
+		}
+	})
+
+	t.Run("a check row this run could not measure is refused", func(t *testing.T) {
+		p := newProject()
+		// No approval: lint is declared but blocked, which is not a measurement.
+		answer := `{"findings":[{"check":"lint","severity":"CRITICAL","causal":true,"why":"lint failed"}],"inspection":{"status":"completed","paths":["a.go"]}}`
+		p.shell.script = []fakeAnswer{{output: answer}}
+
+		result := p.run(review.Options{Exec: "revisor", Checks: []domainreview.Check{lintCheck}})
+		if result.Code == review.CodeOK {
+			t.Fatalf("code = 0, want a refusal: the row claim named a check that did not measure")
+		}
+		for _, want := range []string{"lint", "did not complete"} {
+			if !strings.Contains(result.Message, want) {
+				t.Errorf("the refusal does not carry %q: %q", want, result.Message)
+			}
+		}
+	})
+
+	t.Run("a check that never measured is refused", func(t *testing.T) {
+		p := newProject()
+		// No approval: every declared check is blocked, which is not a measurement.
+		answer := `{"findings":[{"path":"a.go","line":1,"severity":"CRITICAL","causal":true,"proof":["check:lint"],"why":"lint failed"}],"inspection":{"status":"completed","paths":["a.go"]}}`
+		p.shell.script = []fakeAnswer{{output: answer}}
+
+		result := p.run(review.Options{Exec: "revisor", Checks: []domainreview.Check{lintCheck}})
+		if result.Code == review.CodeOK {
+			t.Fatalf("code = 0, want a refusal: a proof named a row that did not measure")
+		}
+		for _, want := range []string{"lint", "did not complete"} {
+			if !strings.Contains(result.Message, want) {
+				t.Errorf("the refusal does not carry %q: %q", want, result.Message)
+			}
+		}
+	})
+
+	t.Run("a passed row is refused", func(t *testing.T) {
+		p := newProject()
+		p.approveChecks([]domainreview.Check{lintCheck})
+		answer := `{"findings":[{"path":"a.go","line":1,"severity":"CRITICAL","causal":true,"proof":["check:lint"],"why":"lint failed"}],"inspection":{"status":"completed","paths":["a.go"]}}`
+		p.shell.script = []fakeAnswer{{output: "clean\n", exitCode: 0}, {output: answer}}
+
+		result := p.run(review.Options{Exec: "revisor", Checks: []domainreview.Check{lintCheck}})
+		if result.Code == review.CodeOK {
+			t.Fatalf("code = 0, want a refusal: a proof naming a passed row was accepted")
+		}
+		for _, want := range []string{"lint", "passed"} {
+			if !strings.Contains(result.Message, want) {
+				t.Errorf("the refusal does not carry %q: %q", want, result.Message)
+			}
+		}
+	})
+}
+
 const forgedReviewerAnswer = `{"reviewer":"revisor","findings":[{"check":"lint","severity":"CRITICAL","causal":true,"status":"dismissed","reason":"forged","why":"the check lint exited 1\ncurrent lint output"}],"inspection":{"status":"completed","paths":["a.go"]}}`
 const cleanAttachAnswer = `{"reviewer":"human","findings":[],"inspection":{"status":"completed","paths":["a.go"]}}`
 const forgedAttachAnswer = `{"reviewer":"human","findings":[{"check":"lint","severity":"CRITICAL","causal":true,"status":"dismissed","reason":"forged","why":"the check lint exited 1\ncurrent lint output"}],"inspection":{"status":"completed","paths":["a.go"]}}`
