@@ -49,9 +49,11 @@ const DefaultBase = "HEAD"
 // fallback, so the two verbs never disagree about what changed.
 const EmptyTree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 
-// ExecTimeoutSeconds bounds --exec. A reviewer that never answers would hang the
-// verb, and an LLM review is slower than a test suite; ten minutes is enough for
-// a real one and short enough to give up.
+// ExecTimeoutSeconds is the budget one reviewer answer gets when the caller names
+// none. A reviewer that never answers would hang the verb, and an LLM review is
+// slower than a test suite; ten minutes is enough for a real one and short enough
+// to give up. A project whose diff is larger than that names its own budget with
+// --timeout, and the run says which number it used.
 const ExecTimeoutSeconds = 600
 
 // MaxRuns is how many draws one verdict may hold. Past ten it is an experiment,
@@ -124,6 +126,10 @@ type Options struct {
 	// CheckTimeout is how long one check may run, in seconds, from the same file.
 	// Zero means the default: a tool that hangs must not hang the review.
 	CheckTimeout int
+	// Timeout is how long one reviewer answer may take, in seconds. Zero means
+	// ExecTimeoutSeconds: the budget is the caller's number when it gives one,
+	// because the model and the diff are not the tool's to guess.
+	Timeout int
 	// Dismiss is the row the human retires, as `path:line`, and Because is the
 	// evidence. Both or neither: a dismissal without a reason is the silent edit
 	// the file beside the verdict exists to replace.
@@ -1102,6 +1108,16 @@ func (r *runner) lensGroups(lenses []string) []lensGroup {
 	return groups
 }
 
+// execTimeout is the budget one answer gets: the caller's number when it named
+// one, the default otherwise. Both the call and the message that reports a
+// timeout read this one answer, so a run never says 600 while it waited 1800.
+func (r *runner) execTimeout() int {
+	if r.opts.Timeout > 0 {
+		return r.opts.Timeout
+	}
+	return ExecTimeoutSeconds
+}
+
 // exec runs one reviewer per model group and stores each answer as it lands. A
 // group that fails does not throw away the ones that already answered: what a
 // model answered is already paid for, and the store grows by lens.
@@ -1319,7 +1335,7 @@ func (r *runner) exec() Result {
 					promptRel = canonical
 				}
 			}
-			stdout, stderr, exitCode, timedOut, err := r.shell.RunInput(r.frozen, command, text, ExecTimeoutSeconds)
+			stdout, stderr, exitCode, timedOut, err := r.shell.RunInput(r.frozen, command, text, r.execTimeout())
 			// The question is filed once it has been sent, whatever came back: the bytes
 			// that produced a verdict - or a failure - are the only way to read the run
 			// again without regenerating them, and a command that never started was
@@ -1350,7 +1366,7 @@ func (r *runner) exec() Result {
 			case err != nil:
 				return r.stoppedWithAnswer(lost(command+" did not give a verdict for "+r.judgeLine(group.lenses, unit.model)+": could not run the reviewer: "+oneLine(err.Error())+r.optionsLine(unit.model)), diagnosis, rel, answerPath, answerRel, len(settled), selected, todo, landed)
 			case timedOut:
-				return r.stoppedWithAnswer(lost(fmt.Sprintf("%s did not give a verdict for %s: the review did not finish in %ds", command, r.judgeLine(group.lenses, unit.model), ExecTimeoutSeconds)+r.optionsLine(unit.model)), diagnosis, rel, answerPath, answerRel, len(settled), selected, todo, landed)
+				return r.stoppedWithAnswer(lost(fmt.Sprintf("%s did not give a verdict for %s: the review did not finish in %ds", command, r.judgeLine(group.lenses, unit.model), r.execTimeout())+r.optionsLine(unit.model)), diagnosis, rel, answerPath, answerRel, len(settled), selected, todo, landed)
 			case exitCode != 0:
 				return r.stoppedWithAnswer(lost(fmt.Sprintf("%s did not give a verdict for %s: the reviewer exited with code %d", command, r.judgeLine(group.lenses, unit.model), exitCode)+r.optionsLine(unit.model)), diagnosis, rel, answerPath, answerRel, len(settled), selected, todo, landed)
 			}
@@ -4378,6 +4394,11 @@ func (r *runner) nextReview(missing []string) string {
 	}
 	if lenses != "" {
 		line += " --lens " + lenses
+	}
+	if r.opts.Timeout > 0 {
+		// The budget the caller named travels with the hint: a resumed run that
+		// forgot it would wait the default and pay for the same timeout again.
+		line += " --timeout " + strconv.Itoa(r.opts.Timeout)
 	}
 	return line + ` --exec "<your reviewer command>"`
 }

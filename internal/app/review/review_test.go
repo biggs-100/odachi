@@ -3107,6 +3107,21 @@ func TestAFailingReviewerShowsBothStreams(t *testing.T) {
 	}
 }
 
+// TestTheCallerNamesTheReviewerTimeout: the budget is the caller's number when it
+// gives one. A diff larger than the default is exactly why the flag exists, and a
+// run that waited must never report the default it did not use.
+func TestTheCallerNamesTheReviewerTimeout(t *testing.T) {
+	p := newProject()
+	p.shell.output = `{"findings":[],"inspection":{"status":"completed","paths":["a.go"]}}`
+
+	if result := p.run(review.Options{Exec: "claude -p", Timeout: 1800}); result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+	if p.shell.timeout != 1800 {
+		t.Errorf("timeout = %d, want the 1800 the caller named", p.shell.timeout)
+	}
+}
+
 // TestExecStoresWhatTheCommandAnswered: --exec runs the reviewer and stores its
 // answer, stamped with the command as the reviewer when the answer omits one.
 func TestExecStoresWhatTheCommandAnswered(t *testing.T) {
@@ -3180,6 +3195,59 @@ func withoutFrozenSection(prompt string) string {
 		return prompt[:start] + rest[end+1:]
 	}
 	return prompt[:start]
+}
+
+// TestATimedOutRunReportsTheBudgetItWaited: the number in the failure is the one
+// the caller named, and the handover carries it. A run that waited 1800s and said
+// 600, or a hint that drops the flag and reverts the next run to the default, is
+// the same fault twice: the human pays the timeout again on the hardest lens.
+func TestATimedOutRunReportsTheBudgetItWaited(t *testing.T) {
+	p := newProject()
+	p.shell = &fakeShell{output: "starting…", timedOut: true}
+
+	result := p.run(review.Options{Exec: "revisor", Timeout: 1800})
+
+	if result.Code != review.CodeBlocked {
+		t.Fatalf("code = %d, want 1", result.Code)
+	}
+	said := result.Message + "\n" + strings.Join(result.Lines, "\n") + "\n" + result.Output
+	if !strings.Contains(said, "1800") {
+		t.Errorf("the timeout report does not name the 1800 the run waited:\n%s", said)
+	}
+	if strings.Contains(said, "600s") {
+		t.Errorf("the timeout report names the default the run did not use:\n%s", said)
+	}
+}
+
+// TestTheHandoverCarriesTheBudgetItWaited: when one lens lands and the next times
+// out, the command a person runs again carries the number the run waited. The hint
+// that drops it reverts to the default and pays for the same timeout on the
+// hardest lens, which is the fault the flag exists to end.
+func TestTheHandoverCarriesTheBudgetItWaited(t *testing.T) {
+	p := newProject()
+	p.host.model = "host/default"
+	p.shell.script = []fakeAnswer{
+		{output: `{"findings":[],"inspection":{"status":"completed","paths":["a.go"]}}`},
+		{output: "starting…", timedOut: true},
+	}
+
+	result := p.run(review.Options{
+		Exec:    "revisor --model {model}",
+		Lens:    "reliability,risk",
+		Because: "two lenses, one budget",
+		Timeout: 1800,
+		LensModels: map[string]string{
+			"risk": "host/default", "reliability": "host/default",
+		},
+	})
+
+	if result.Code != review.CodeBlocked {
+		t.Fatalf("code = %d, want blocked", result.Code)
+	}
+	said := result.Message + "\n" + strings.Join(result.Lines, "\n") + "\n" + result.Output
+	if !strings.Contains(said, "--timeout 1800") {
+		t.Errorf("the handover drops the budget, so the next run reverts to the default:\n%s", said)
+	}
 }
 
 // TestExecFailureWritesNothing: a reviewer that fails is not a review. Exit 1, no
