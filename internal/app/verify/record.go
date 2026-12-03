@@ -4,10 +4,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"strings"
 	"time"
 
+	"github.com/biggs-100/odachi/internal/domain/answer"
 	verifydomain "github.com/biggs-100/odachi/internal/domain/verify"
 )
 
@@ -98,33 +98,35 @@ func (record VerificationRecord) Covers(tree string) bool {
 	return strings.EqualFold(strings.TrimSpace(record.Tree), strings.TrimSpace(tree))
 }
 
-// ParseVerificationRecord reads either schema. Schema 1 goes through the domain
-// reader, so a legacy record reads exactly as it always did; schema 2 is decoded
-// strictly and validated, receipt included.
+// ParseVerificationRecord reads either schema. The object is located first, so a
+// verifier that narrates before or after its record still reads; schema 1 then
+// goes through the domain reader, so a legacy record reads exactly as it always
+// did, and schema 2 is decoded strictly and validated, receipt included.
 func ParseVerificationRecord(data []byte) (VerificationRecord, error) {
 	text := strings.TrimSpace(string(data))
 	if text == "" {
 		return VerificationRecord{}, errors.New("the verification is empty: there is nothing to read")
 	}
 
+	object, ok := answer.LastObject(text)
+	if !ok {
+		return VerificationRecord{}, errors.New("the verification is not valid JSON: the answer carries no JSON object")
+	}
+
 	var head struct {
 		Schema int `json:"schema"`
 	}
-	if json.Unmarshal([]byte(text), &head) == nil && head.Schema > RecordSchema {
+	if json.Unmarshal([]byte(object), &head) == nil && head.Schema > RecordSchema {
 		return VerificationRecord{}, fmt.Errorf("the verification declares schema %d and this binary reads %d: upgrade odachi", head.Schema, RecordSchema)
 	}
 
 	if head.Schema == RecordSchema {
-		decoder := json.NewDecoder(strings.NewReader(text))
+		decoder := json.NewDecoder(strings.NewReader(object))
 		decoder.DisallowUnknownFields()
 
 		var parsed VerificationRecord
 		if err := decoder.Decode(&parsed); err != nil {
 			return VerificationRecord{}, fmt.Errorf("the verification is not valid JSON: %s", oneLine(err.Error()))
-		}
-		var extra any
-		if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
-			return VerificationRecord{}, errors.New("the verification is not a single JSON object: answer with the record only")
 		}
 		if parsed.Notes == nil {
 			parsed.Notes = []string{}
@@ -135,7 +137,7 @@ func ParseVerificationRecord(data []byte) (VerificationRecord, error) {
 		return parsed, nil
 	}
 
-	legacy, err := verifydomain.Parse([]byte(text))
+	legacy, err := verifydomain.Parse([]byte(object))
 	if err != nil {
 		return VerificationRecord{}, err
 	}

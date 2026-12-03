@@ -179,6 +179,32 @@ func TestParseVerificationRecordKeepsLegacySchemaOne(t *testing.T) {
 	}
 }
 
+// TestParseVerificationRecordFindsTheSchemaTwoRecordAfterTheVerifierNarrates: a
+// verifier wrote a status line before the record, and the whole-reply decoder
+// stored a sealed schema-2 answer as a refusal. The record is the object.
+func TestParseVerificationRecordFindsTheSchemaTwoRecordAfterTheVerifierNarrates(t *testing.T) {
+	sealed, err := verify.SealManagedRecord(managedAnswer(), validReceipt(), startedAt)
+	if err != nil {
+		t.Fatalf("SealManagedRecord: %v", err)
+	}
+	rendered, err := verify.RenderVerificationRecord(sealed)
+	if err != nil {
+		t.Fatalf("RenderVerificationRecord: %v", err)
+	}
+
+	text := "I'll read the three changed skill files before answering.\n" + string(rendered) + "\nRead 3 files, 41 lines."
+	record, err := verify.ParseVerificationRecord([]byte(text))
+	if err != nil {
+		t.Fatalf("ParseVerificationRecord = %v, want the record inside the answer", err)
+	}
+	if record.Schema != verify.RecordSchema || record.Runtime == nil {
+		t.Errorf("record = schema %d runtime %v, want the sealed schema-2 object", record.Schema, record.Runtime)
+	}
+	if record.Tree != sealed.Tree || record.By != sealed.By {
+		t.Errorf("record = %+v, want the tree and author the seal wrote", record)
+	}
+}
+
 // TestParseVerificationRecordRefusesSchemaTwoWithoutAReceipt: schema 2 exists to
 // carry the receipt, so a schema-2 file without one is unsealed evidence.
 func TestParseVerificationRecordRefusesSchemaTwoWithoutAReceipt(t *testing.T) {

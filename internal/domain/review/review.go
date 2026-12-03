@@ -21,12 +21,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/biggs-100/odachi/internal/domain/answer"
 	"github.com/biggs-100/odachi/internal/domain/oneline"
 	"github.com/biggs-100/odachi/internal/domain/schema"
 )
@@ -264,12 +264,13 @@ func Blocking(findings []Finding) (Finding, bool) {
 }
 
 // Parse reads a verdict. It accepts exactly two shapes: the canonical empty
-// answer ("No findings.") and the JSON the prompt asks for.
+// answer ("No findings.") and the JSON the prompt asks for, which it locates even
+// when the reviewer narrates before or after it.
 //
-// Decoding is strict — an unknown field, a severity outside the vocabulary or a
-// second JSON object is refused — because a verdict the tool half-understands is
-// worse than no verdict: it would be stored under a name that claims more than
-// it can back.
+// Decoding the object is strict — an unknown field or a severity outside the
+// vocabulary is refused — because a verdict the tool half-understands is worse
+// than no verdict: it would be stored under a name that claims more than it can
+// back.
 func Parse(data []byte) (Verdict, error) {
 	text := strings.TrimSpace(string(data))
 	if text == "" {
@@ -277,6 +278,11 @@ func Parse(data []byte) (Verdict, error) {
 	}
 	if text == NoFindings {
 		return Verdict{Findings: []Finding{}}, nil
+	}
+
+	object, ok := answer.LastObject(text)
+	if !ok {
+		return Verdict{}, errors.New("the verdict is not valid JSON: the answer carries no JSON object")
 	}
 
 	// The version is asked before the strict pass, and before anything else is
@@ -287,25 +293,18 @@ func Parse(data []byte) (Verdict, error) {
 	var head struct {
 		Schema int `json:"schema"`
 	}
-	if json.Unmarshal([]byte(text), &head) == nil {
+	if json.Unmarshal([]byte(object), &head) == nil {
 		if _, err := schema.Read(head.Schema); err != nil {
 			return Verdict{}, fmt.Errorf("the verdict cannot be read: %w", err)
 		}
 	}
 
-	decoder := json.NewDecoder(strings.NewReader(text))
+	decoder := json.NewDecoder(strings.NewReader(object))
 	decoder.DisallowUnknownFields()
 
 	var parsed Verdict
 	if err := decoder.Decode(&parsed); err != nil {
 		return Verdict{}, fmt.Errorf("the verdict is not valid JSON: %s", oneLine(err.Error()))
-	}
-
-	// Anything after the first object — a second verdict, a commentary
-	// paragraph — means the answer was not only the JSON it was asked for.
-	var extra any
-	if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
-		return Verdict{}, errors.New("the verdict is not a single JSON object: answer with the verdict only")
 	}
 
 	if parsed.Schema == 0 {

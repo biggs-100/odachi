@@ -1640,14 +1640,13 @@ func TestARefusedAnswerIsKeptAndNamed(t *testing.T) {
 }
 
 // TestAnUnreadableAnswerIsKeptAndNamed: a reviewer that answers with a verdict the
-// tool cannot parse -an ANSI footer after the JSON is the case that started this-
-// still answered, and the human paid for those bytes. The run seals nothing for the
-// tree, keeps the answer exactly as it arrived under a name its bytes decide, and
-// names the file and the command that attaches it again.
+// tool cannot parse -prose with no object in it- still answered, and the human paid
+// for those bytes. The run seals nothing for the tree, keeps the answer exactly as
+// it arrived under a name its bytes decide, and names the file and the command that
+// attaches it again.
 func TestAnUnreadableAnswerIsKeptAndNamed(t *testing.T) {
 	answers := map[string]string{
-		"prose":                    "I think it is quite good.",
-		"JSON with an ANSI footer": `{"reviewer":"agente","inspection":{"status":"completed","paths":["a.go"]},"findings":[],"passes":[{"path":"a.go","lens":"reliability"}]}` + "\x1b[0m\n",
+		"prose": "I think it is quite good.",
 	}
 
 	for name, answer := range answers {
@@ -1691,6 +1690,24 @@ func TestAnUnreadableAnswerIsKeptAndNamed(t *testing.T) {
 				t.Errorf("the output does not carry the reviewer's answer: %q", result.Output)
 			}
 		})
+	}
+}
+
+// TestAByteFooterAfterTheVerdictIsRead: the reviewer's terminal writes its own line
+// ends and a reset after the JSON. Those bytes are not the answer, and they no
+// longer make it unreadable: the verdict is read and sealed (0388).
+func TestAByteFooterAfterTheVerdictIsRead(t *testing.T) {
+	p := newProject()
+	p.git.blobs = map[string]string{"a.go": gitBlob}
+	p.shell.output = `{"reviewer":"agente","inspection":{"status":"completed","paths":["a.go"]},"findings":[],"passes":[{"path":"a.go","lens":"reliability"}]}` + "\x1b[0m\n"
+
+	result := p.run(review.Options{Exec: "revisor"})
+
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 for a verdict followed by terminal bytes (%s)", result.Code, result.Message)
+	}
+	if _, sealed := p.files.files[storePath(currentTree)]; !sealed {
+		t.Error("the verdict was not sealed")
 	}
 }
 
