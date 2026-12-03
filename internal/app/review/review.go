@@ -4395,6 +4395,11 @@ func (r *runner) nextReview(missing []string) string {
 	if lenses != "" {
 		line += " --lens " + lenses
 	}
+	if r.opts.Timeout > 0 {
+		// The budget the caller named travels with the hint: a resumed run that
+		// forgot it would wait the default and pay for the same timeout again.
+		line += " --timeout " + strconv.Itoa(r.opts.Timeout)
+	}
 	return line + ` --exec "<your reviewer command>"`
 }
 

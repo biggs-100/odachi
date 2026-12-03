@@ -3197,6 +3197,59 @@ func withoutFrozenSection(prompt string) string {
 	return prompt[:start]
 }
 
+// TestATimedOutRunReportsTheBudgetItWaited: the number in the failure is the one
+// the caller named, and the handover carries it. A run that waited 1800s and said
+// 600, or a hint that drops the flag and reverts the next run to the default, is
+// the same fault twice: the human pays the timeout again on the hardest lens.
+func TestATimedOutRunReportsTheBudgetItWaited(t *testing.T) {
+	p := newProject()
+	p.shell = &fakeShell{output: "starting…", timedOut: true}
+
+	result := p.run(review.Options{Exec: "revisor", Timeout: 1800})
+
+	if result.Code != review.CodeBlocked {
+		t.Fatalf("code = %d, want 1", result.Code)
+	}
+	said := result.Message + "\n" + strings.Join(result.Lines, "\n") + "\n" + result.Output
+	if !strings.Contains(said, "1800") {
+		t.Errorf("the timeout report does not name the 1800 the run waited:\n%s", said)
+	}
+	if strings.Contains(said, "600s") {
+		t.Errorf("the timeout report names the default the run did not use:\n%s", said)
+	}
+}
+
+// TestTheHandoverCarriesTheBudgetItWaited: when one lens lands and the next times
+// out, the command a person runs again carries the number the run waited. The hint
+// that drops it reverts to the default and pays for the same timeout on the
+// hardest lens, which is the fault the flag exists to end.
+func TestTheHandoverCarriesTheBudgetItWaited(t *testing.T) {
+	p := newProject()
+	p.host.model = "host/default"
+	p.shell.script = []fakeAnswer{
+		{output: `{"findings":[],"inspection":{"status":"completed","paths":["a.go"]}}`},
+		{output: "starting…", timedOut: true},
+	}
+
+	result := p.run(review.Options{
+		Exec:    "revisor --model {model}",
+		Lens:    "reliability,risk",
+		Because: "two lenses, one budget",
+		Timeout: 1800,
+		LensModels: map[string]string{
+			"risk": "host/default", "reliability": "host/default",
+		},
+	})
+
+	if result.Code != review.CodeBlocked {
+		t.Fatalf("code = %d, want blocked", result.Code)
+	}
+	said := result.Message + "\n" + strings.Join(result.Lines, "\n") + "\n" + result.Output
+	if !strings.Contains(said, "--timeout 1800") {
+		t.Errorf("the handover drops the budget, so the next run reverts to the default:\n%s", said)
+	}
+}
+
 // TestExecFailureWritesNothing: a reviewer that fails is not a review. Exit 1, no
 // file, and the command's own output shown. An answer that arrived and cannot be
 // read is not a failed reviewer: it is kept and named, which

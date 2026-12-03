@@ -2011,6 +2011,8 @@ review flags:
   --lens s        explicit lens: risk | readability | reliability | resilience | all
   --runs n        how many draws each lens answers: n calls per lens filed as one
                   verdict, 1 to 10 (default 1); a later run pays only the draws missing
+  --timeout n     seconds one reviewer answer may take (default 600): name it for a diff
+                  larger than the default
   --refute path   print the refuter's prompt for that verdict
   --base ref      what to compare the candidate against (default HEAD; empty: against nothing)
   --json          machine output
