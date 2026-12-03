@@ -1,6 +1,7 @@
 package review_test
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -81,15 +82,58 @@ func TestPromptCarriesTheFiveRules(t *testing.T) {
 func TestPromptCarriesTheSchema(t *testing.T) {
 	prompt := review.Prompt(promptInput())
 
-	for _, key := range []string{`"tree"`, `"base"`, `"reviewer"`, `"at"`, `"findings"`, `"verdict"`, `"path"`, `"line"`, `"severity"`, `"causal"`, `"why"`} {
+	for _, key := range []string{`"tree"`, `"base"`, `"reviewer"`, `"at"`, `"findings"`, `"path"`, `"line"`, `"severity"`, `"causal"`, `"why"`} {
 		if !strings.Contains(prompt, key) {
 			t.Errorf("the schema in the prompt does not carry %s", key)
 		}
 	}
-	for _, value := range []string{review.Approved, review.ChangesRequested} {
-		if !strings.Contains(prompt, value) {
-			t.Errorf("the prompt does not name the verdict %q", value)
-		}
+}
+
+// TestPromptDoesNotAskForTheVerdict: the rule derives it from the findings, so the
+// answer does not carry one. A schema that teaches the field invites a reviewer to
+// declare "approved" beside a causal CRITICAL, which the tool then refuses: the
+// answer is honest and the shape made it wrong.
+func TestPromptDoesNotAskForTheVerdict(t *testing.T) {
+	prompt := review.Prompt(promptInput())
+
+	if strings.Contains(prompt, `"verdict":`) {
+		t.Error("the schema in the prompt teaches a verdict the rule derives")
+	}
+	if !strings.Contains(prompt, "carries no verdict") {
+		t.Error("the prompt does not say the answer carries no verdict")
+	}
+}
+
+// TestTheTaughtShapeIsValidJSON: a shape the reviewer copies has to parse. With no
+// lens the passes block is gone, and the findings array that closes the object must
+// not keep the comma the passes block used to need.
+func TestTheTaughtShapeIsValidJSON(t *testing.T) {
+	for name, lenses := range map[string][]review.Lens{
+		"with a lens": {{Name: review.Reliability, Body: "the body"}},
+		"no lens":     nil,
+	} {
+		t.Run(name, func(t *testing.T) {
+			input := promptInput()
+			input.Lenses = lenses
+			prompt := review.Prompt(input)
+
+			start := strings.Index(prompt, "{\n  \"tree\"")
+			if start < 0 {
+				t.Fatal("the prompt carries no schema")
+			}
+			end := strings.Index(prompt[start:], "\n}\n")
+			if end < 0 {
+				t.Fatal("the schema is not closed")
+			}
+			shape := prompt[start : start+end+2]
+			var parsed map[string]any
+			if err := json.Unmarshal([]byte(shape), &parsed); err != nil {
+				t.Fatalf("the shape the prompt teaches is not JSON: %v\n%s", err, shape)
+			}
+			if _, ok := parsed["verdict"]; ok {
+				t.Error("the taught shape names a verdict")
+			}
+		})
 	}
 }
 
