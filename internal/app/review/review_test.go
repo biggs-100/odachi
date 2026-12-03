@@ -913,6 +913,46 @@ func TestASecondRunCompletesTheVerdict(t *testing.T) {
 	}
 }
 
+// TestATopUpKeepsTheBaseTheVerdictJudged: a verdict finished in two runs must be
+// clovable. The first run judges from the base the human named; the run that pays
+// the missing lens carries no --base, and writing the default's name HEAD is true
+// only until the close commit moves it -then the gate cannot match the verdict to
+// the document's base. The top-up reads the diff the verdict already judged and
+// keeps that base.
+func TestATopUpKeepsTheBaseTheVerdictJudged(t *testing.T) {
+	p := newProject()
+	p.host.model = "host/default"
+	p.git.blobs = map[string]string{"a.go": gitBlob}
+	p.shell.output = `{"findings":[],"inspection":{"status":"completed","paths":["a.go"]},"passes":[{"path":"a.go","lens":"risk"}]}`
+
+	const judged = "d3907e84d9ff1b5c8ccc81934e94602e52cc2ee6"
+	first, err := domainreview.Seal(domainreview.Verdict{
+		Reviewer: "first",
+		Lenses:   []string{"reliability"},
+		Passes:   []domainreview.Pass{{Path: "a.go", Blob: gitBlob, Lens: "reliability"}},
+	}, currentTree, judged, now)
+	if err != nil {
+		t.Fatalf("seeding the verdict: %v", err)
+	}
+	p.files.files[storePath(currentTree)] = domainreview.Render(first)
+
+	result := p.run(review.Options{Exec: "revisor --model {model}", Lens: "risk", Base: "HEAD", Because: "the test asks for a wider scope"})
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+
+	stored, err := domainreview.Parse(p.files.files[storePath(currentTree)])
+	if err != nil {
+		t.Fatalf("the completed verdict does not parse: %v", err)
+	}
+	if stored.Base != judged {
+		t.Fatalf("base = %q, want %q: the top-up wrote the name it was given instead of the base the verdict judged", stored.Base, judged)
+	}
+	if !slices.Contains(p.git.bases, judged) {
+		t.Errorf("candidate reads = %v, want the diff read against %q", p.git.bases, judged)
+	}
+}
+
 // TestASecondGroupCannotRideOnTheFirstDeclaration: the store lends a verdict its
 // rows, never its declaration. A second lens group inherits the first group's
 // inspection the moment the merge runs, so checking the merged verdict would let
