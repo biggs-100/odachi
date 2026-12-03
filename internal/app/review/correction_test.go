@@ -483,8 +483,18 @@ func TestACorrectionRefusesAnUnchangedPathMissingTheDeclaredRiskRow(t *testing.T
 			t.Errorf("the refusal does not name %q:\n%s", want, said)
 		}
 	}
-	if _, ok := p.files.files[storePath(currentTree)]; ok {
-		t.Errorf("a verdict was stored for a tree the merged verdict does not cover")
+	// A lens that landed before the gap is paid for, so it stays; what must never
+	// happen is a stored verdict that claims a row the merged answer does not have.
+	if data, ok := p.files.files[storePath(currentTree)]; ok {
+		stored, err := domainreview.Parse(data)
+		if err != nil {
+			t.Fatalf("the stored verdict does not parse: %v", err)
+		}
+		for _, pass := range stored.Passes {
+			if pass.Path == "a.go" && pass.Lens == "resilience" {
+				t.Errorf("the stored verdict claims a.go/resilience, the row this run refused")
+			}
+		}
 	}
 }
 
