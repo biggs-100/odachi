@@ -59,6 +59,40 @@ func TestRefutationParsesTheAnswerShape(t *testing.T) {
 	}
 }
 
+// TestARefutationIsReadThroughTheProseAroundIt: a refuter that says what it
+// read before answering, or leaves the transcript after it, still answered. The
+// sentence after the object carries a brace here, because a reader that cuts
+// from the first "{" to the last "}" keeps prose nobody asked it to keep.
+func TestARefutationIsReadThroughTheProseAroundIt(t *testing.T) {
+	text := "I'll read the frozen candidate.\n" +
+		`{"refutations":[{"id":"F1","verdict":"refuted","why":"internal/auth/session.go:12 el diff ya validaba la firma en la línea 12"}]}` +
+		"\nDone: read {two} files."
+
+	parsed, err := review.ParseRefutation([]byte(text))
+	if err != nil {
+		t.Fatalf("ParseRefutation = %v", err)
+	}
+	if len(parsed.Refutations) != 1 || parsed.Refutations[0].ID != "F1" {
+		t.Fatalf("refutations = %+v", parsed.Refutations)
+	}
+}
+
+// TestTheLastRefutationWins: a refuter that quotes the shape and then answers
+// wrote its answer at the end. Refusing a second object was the strictness R1
+// retires, and it is the same rule a verdict already follows.
+func TestTheLastRefutationWins(t *testing.T) {
+	text := `{"refutations":[]}` + "\nand here it is:\n" +
+		`{"refutations":[{"id":"F2","verdict":"stands","why":"internal/auth/session.go:12 no lo demuestra"}]}`
+
+	parsed, err := review.ParseRefutation([]byte(text))
+	if err != nil {
+		t.Fatalf("ParseRefutation = %v", err)
+	}
+	if len(parsed.Refutations) != 1 || parsed.Refutations[0].ID != "F2" {
+		t.Fatalf("refutations = %+v, want the second object", parsed.Refutations)
+	}
+}
+
 // TestParseRefutationRefusesWhatItCannotUse: a refutation is an answer, so
 // anything but the documented shape is refused before a file is written.
 func TestParseRefutationRefusesWhatItCannotUse(t *testing.T) {
@@ -69,7 +103,6 @@ func TestParseRefutationRefusesWhatItCannotUse(t *testing.T) {
 		"invented verdict":   `{"refutations":[{"id":"F1","verdict":"quizas","why":"no sé"}]}`,
 		"no id":              `{"refutations":[{"verdict":"refuted","why":"porque sí"}]}`,
 		"no locator":         `{"refutations":[{"id":"F1","verdict":"refuted","why":"porque sí"}]}`,
-		"two objects":        `{"refutations":[]}{"refutations":[]}`,
 		"a verdict instead":  `{"reviewer":"claude","findings":[]}`,
 		"refutations as map": `{"refutations":{"F1":"refuted"}}`,
 	}
