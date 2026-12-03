@@ -4008,11 +4008,24 @@ func (r *runner) worktree() (*worktree, *Result) {
 		return r.work, nil
 	}
 
-	change, problem := r.resolveChange(r.base(), r.opts.ChangeBase)
+	// A run that completes a verdict already stored for this tree keeps the base
+	// that verdict judged: the default names HEAD, and one commit later the name
+	// points at the close instead of the bytes the first run read. Reading the diff
+	// with the same base is what makes the two runs answer one candidate, and it is
+	// what lets the gate match the verdict to the document's base after the close.
+	base := r.base()
+	if base == DefaultBase {
+		if tree, err := r.git.TreeHash(r.opts.Dir); err == nil {
+			if stored, problem := r.storedVerdict(tree); problem == nil && stored != nil && strings.TrimSpace(stored.Base) != "" {
+				base = stored.Base
+			}
+		}
+	}
+	change, problem := r.resolveChange(base, r.opts.ChangeBase)
 	if problem != nil {
 		return nil, problem
 	}
-	base := change.Base
+	base = change.Base
 	tree, paths, diff, err := r.git.Candidate(r.opts.Dir, base)
 	if err != nil && base == DefaultBase {
 		// A project with no commit yet has no HEAD: everything uncommitted is

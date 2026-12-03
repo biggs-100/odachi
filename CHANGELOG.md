@@ -9,6 +9,8 @@ not a version.
 
 ## Unreleased
 
+- **A review finished in two runs can be closed.** The run that pays the missing lenses carried no `--base`, so it stamped the verdict with the name `HEAD`; one commit later that name points at the close, and the gate could no longer match the verdict to the document's base. A top-up now reads the diff the stored verdict already judged and keeps its base. Patch (0395).
+
 - **The review accepts its own budget.** The reviewer's deadline was a constant of 600 seconds, so a diff larger than that was cut with no way to name a bigger number: this repository paid five timeouts in one session, each one losing the lens it was paying for. `--timeout <seconds>` names the budget for one answer, the call and the message that reports a timeout read the same number, and the default stays 600. Patch (0393).
 
 - **The prompt stops asking for a verdict the rule derives.** The answer template taught a `verdict` field while the rules said the rule decides it, so a reviewer filled the field and could declare `approved` beside a causal CRITICAL: the answer was honest and the shape made it wrong, and this repository paid for the same refusal four times in one session. The schema teaches no verdict now, the tool derives and writes it, and a declaration that still contradicts the findings is refused. The lens-less shape was also invalid JSON (a trailing comma where the verdict used to be) and parses now. Patch (0392).

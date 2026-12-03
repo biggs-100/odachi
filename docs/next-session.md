@@ -1,18 +1,19 @@
 # Next session
 
-Handover written on 2026-12-03. `main` is at `d3907e8` (the merge of #772), and
-the close of 0394 sits on its own branch, unmerged. Nothing here authorizes push,
-merge, tag, release or install.
+Handover written on 2026-12-03. `main` is at `92eff77` (the merge of #773, 0394),
+and the close of 0395 sits on its own branch, unmerged. Nothing here authorizes
+push, merge, tag, release or install.
 
 ## Current locations
 
 - Authoritative checkout: `C:\Users\USER\Desktop\dev-biggz\odachi`, on
-  `feat/0394-proof-on-a-fresh-base`, **one commit ahead of `main`**: `2268574`,
-  tree `931a866`, verified, reviewed and proved.
-- Installed binary: `odachi 0.69.0`. It predates 0391, 0392 and 0393, so a close
-  on this tree must run the tree's binary: `go build -o <temp>\odachi.exe
-  ./cmd/odachi`, then put that folder first in `PATH` (0312). The commit-msg hook
-  reads `odachi` from `PATH`.
+  `feat/0395-the-verdict-keeps-its-base`, **two commits ahead of `main`**:
+  `a7b454a` (the code, tree `5fc12e9`, verified, reviewed and proved) and the
+  documents commit that follows it.
+- Installed binary: `odachi 0.69.0`. It predates 0391-0395, so a close on this
+  tree must run the tree's binary: `go build -o <temp>\odachi.exe ./cmd/odachi`,
+  then put that folder first in `PATH` (0312). The commit-msg hook reads `odachi`
+  from `PATH`.
 
 ## What 0394 delivers
 
@@ -35,6 +36,21 @@ A finding that requests changes carries its proof.
   human dismissed owes no proof. The review caught the hand-rolled
   `Causal && Severity.Blocks` refusing a legitimate dismissal with a message that
   was false about the row; the fix is one line plus a test that observed RED first.
+
+## What 0395 delivers
+
+A review finished in two runs can be closed.
+
+- `worktree()` adopts the base stored on the verdict for this tree before reading
+  the candidate, so the run that pays the missing lenses reads the diff the verdict
+  already judged and re-seals it with the same base instead of the default's name
+  `HEAD` (`internal/app/review/review.go`).
+- The gate matches a verdict to the document's base by that sha; with `HEAD` one
+  commit later pointing at the close, the tree looked unreviewed and the close
+  asked for a whole new review of a documents-only delta.
+- Row `db422ec` was waived by the human: it claims `schema.go:38` still says
+  `Current = 11` while the candidate says 12 at line 40. The refutation of tree
+  `931a866` could not carry over: its prompt was pruned.
 
 ## How the close was done, and why
 
@@ -75,7 +91,7 @@ mtime, which is what `lastVerdictTree` orders by.
 
 ## Debt the review left open
 
-Four WARNING rows, all carried rather than fixed, none blocking:
+Four WARNING rows from 0394, carried rather than fixed, none blocking:
 
 - `internal/app/review/review.go:2208` — no test attaches a `check:<name>` row on a
   row the measurement passed; deleting the store-door guard would stay green.
@@ -86,10 +102,17 @@ Four WARNING rows, all carried rather than fixed, none blocking:
 - `internal/app/review/review.go:1370` — the review's timeout sentence still
   attributes a silence-watchdog cut to the total deadline (0393's behavior; verify
   already prints the true cause).
-- `odachi review --lens` top-up records the verdict's base as the literal `HEAD`,
-  so a close whose review was completed in two runs cannot be matched to the
-  document's base once `HEAD` moves. The run should keep the stored verdict's base
-  or resolve the ref to a sha.
+- The review's WARNING about `--attach` does not hold: `attach()` stamps the
+  required lenses, so an answer for a tree that already has a verdict collides and
+  is refused (`this tree already has a verdict`); it is not a completion path. The
+  verifier's probe settled it. An attach on a tree with no verdict is a first
+  verdict, and its base is whatever the human named.
+- The carried refutation of an earlier tree cannot be read until its prompt is in
+  the store, and `keep_prompts = 0` prunes it: a refuted row resurrects on the next
+  candidate, and only a human waiver retires it. Row `db422ec` is the case that
+  paid for the rule.
+- A first run that takes the default base stores the name `HEAD` with no sha to
+  recover; the close covers it only while `HEAD` still equals the document's base.
 
 ## Pending past this
 
@@ -106,8 +129,10 @@ Four WARNING rows, all carried rather than fixed, none blocking:
 - The `v0.67.0` notes omit 0378; the tradeoff 0378 left open (RemoteBase spends
   three git processes with an origin).
 - 0363 (5 of 28 steps) and 0367 (2 of 8), on their own branches.
-- The stash from 0364 remains. `feat/0390-finding-names-its-check` is superseded
-  by this branch and can be deleted once this one lands.
+- The stash from 0364 remains. `feat/0390-finding-names-its-check` is superseded and
+  `feat/0394-proof-on-a-fresh-base` is merged (#773), so both can be deleted once
+  0395 lands. `feat/0395-the-verdict-keeps-its-base` is the branch that still needs
+  a pull request.
 
 ## Lessons this session paid for
 
@@ -125,5 +150,9 @@ Four WARNING rows, all carried rather than fixed, none blocking:
 - **A ref recorded as a spelling ages into a lie.** `base: HEAD` was true when the
   review ran and false one commit later; the store must keep the sha, because the
   commit it judges moves the name.
+- **A carried row without a carried prompt cannot be refuted.** The refuter cites
+  the candidate diff, and a row about unchanged bytes is not in it; with
+  `keep_prompts = 0` the old refutation is unreadable, so only a human waiver
+  retires the row.
 - **The installed binary judges a commit.** Every commit of this close ran with the
   tree's binary first in `PATH`.
