@@ -9,6 +9,8 @@ not a version.
 
 ## Unreleased
 
+- **The review accepts its own budget.** The reviewer's deadline was a constant of 600 seconds, so a diff larger than that was cut with no way to name a bigger number: this repository paid five timeouts in one session, each one losing the lens it was paying for. `--timeout <seconds>` names the budget for one answer, the call and the message that reports a timeout read the same number, and the default stays 600. Patch (0393).
+
 - **The prompt stops asking for a verdict the rule derives.** The answer template taught a `verdict` field while the rules said the rule decides it, so a reviewer filled the field and could declare `approved` beside a causal CRITICAL: the answer was honest and the shape made it wrong, and this repository paid for the same refusal four times in one session. The schema teaches no verdict now, the tool derives and writes it, and a declaration that still contradicts the findings is refused. The lens-less shape was also invalid JSON (a trailing comma where the verdict used to be) and parses now. Patch (0392).
 
 - **Every lens of a review is its own run.** A group of lenses was one answer with one prompt and one 600-second deadline shared by all of them, so a model that reasoned past the clock took the whole review down: four lenses on this repository's own schema change timed out twice in a row. Each lens is now one call with its own prompt and its own budget, the model is resolved per lens, and the store merges the lenses that land (a lens that answers keeps its work when another fails). Patch (0391).

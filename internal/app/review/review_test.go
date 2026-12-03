@@ -3107,6 +3107,21 @@ func TestAFailingReviewerShowsBothStreams(t *testing.T) {
 	}
 }
 
+// TestTheCallerNamesTheReviewerTimeout: the budget is the caller's number when it
+// gives one. A diff larger than the default is exactly why the flag exists, and a
+// run that waited must never report the default it did not use.
+func TestTheCallerNamesTheReviewerTimeout(t *testing.T) {
+	p := newProject()
+	p.shell.output = `{"findings":[],"inspection":{"status":"completed","paths":["a.go"]}}`
+
+	if result := p.run(review.Options{Exec: "claude -p", Timeout: 1800}); result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+	if p.shell.timeout != 1800 {
+		t.Errorf("timeout = %d, want the 1800 the caller named", p.shell.timeout)
+	}
+}
+
 // TestExecStoresWhatTheCommandAnswered: --exec runs the reviewer and stores its
 // answer, stamped with the command as the reviewer when the answer omits one.
 func TestExecStoresWhatTheCommandAnswered(t *testing.T) {
