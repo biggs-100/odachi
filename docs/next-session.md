@@ -102,10 +102,11 @@ Four WARNING rows from 0394, carried rather than fixed, none blocking:
 - `internal/app/review/review.go:1370` — the review's timeout sentence still
   attributes a silence-watchdog cut to the total deadline (0393's behavior; verify
   already prints the true cause).
-- `--attach` completing a stored verdict still rewrites its base with the name
-  `HEAD` (`attach()` resolves the base itself, before `storeIn`), so attaching an
-  answer to a tree that already has a verdict reopens 0395's defect by hand. The
-  review called it older than the candidate; 0395 closed the `--exec` top-up only.
+- The review's WARNING about `--attach` does not hold: `attach()` stamps the
+  required lenses, so an answer for a tree that already has a verdict collides and
+  is refused (`this tree already has a verdict`); it is not a completion path. The
+  verifier's probe settled it. An attach on a tree with no verdict is a first
+  verdict, and its base is whatever the human named.
 - The carried refutation of an earlier tree cannot be read until its prompt is in
   the store, and `keep_prompts = 0` prunes it: a refuted row resurrects on the next
   candidate, and only a human waiver retires it. Row `db422ec` is the case that
