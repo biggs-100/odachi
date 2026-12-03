@@ -1,140 +1,130 @@
 # Next session
 
-Session closed on 2026-12-02. Four features and one release left `main` green,
-the installed binary comes from the signed release, and the debts written below
-carry the measurement that found them. Nothing here authorizes push, merge, tag,
-release or install.
+Session closed on 2026-12-03. `main` is at `baa1288`, three changes landed
+(0387, 0388 and the three skill rules), both pull requests merged with the four
+gate green, and the release `0.69.0` is the first thing the next session owes.
+Nothing here authorizes push, merge, tag, release or install.
 
 ## Current locations
 
 - Authoritative checkout: `C:\Users\USER\Desktop\dev-biggz\odachi`, on `main` at
-  `af5f1a3` (the merge of #762).
-- Installed binary: `odachi 0.68.0` from the release at
-  `%LOCALAPPDATA%\odachi\bin\odachi.exe`, installed with `install.ps1` and its
-  signature checked. It predates 0385 and 0386, so this clone keeps the old
-  behaviour until the next release: a documents-only delta still asks for the
-  undo row.
-- Release `v0.68.0` is published: annotated tag on `570ce18`, the merge commit of
-  #759. Four platforms, SBOM per archive, `checksums.txt`, sigstore signature and
-  both installers attached; the release body is the changelog section verbatim.
-- `main` carries 0379-0386 on top of `v0.67.0`, which tagged `9ab444e`.
+  `baa1288` (the merge of #766).
+- Installed binary: `odachi 0.68.0` at `%LOCALAPPDATA%\odachi\bin\odachi.exe`.
+  It predates 0385, 0387 and 0388, so until `0.69.0` is installed a documents-only
+  delta still asks for the undo row, every fixture pays a PATH search per git, and
+  a verifier that writes prose around its JSON is still refused.
+- A close of a change to the parser must run the tree's binary: `go build -o
+  <temp>\odachi.exe ./cmd/odachi`, then put that folder first in `PATH` (0312).
+  The installed binary would judge the change by the rule it changes.
+- Release `v0.68.0` is published: annotated tag on `570ce18`, four platforms,
+  SBOM per archive, `checksums.txt`, sigstore signature and both installers.
 - The stash from 0364 remains; decide whether to keep or discard it.
+total: 386 features · 948 steps done of 977 · 0 open questions
 
 ## What this session changed, measured
 
-- **0384: a refusal never names its own invocation.** The gate's evaluation
-  table judges every blocked reason against the invocation that produced the
-  state, the check package's shared test helper (`run` in `check_test.go`) refuses
-  any blocked result whose `Next` is the bare verb, and the unreadable-store block
-  keeps its sentence and prints no `next:` line. `nextCheck` and `nextStore` are
-  gone; a new end-to-end test runs the amend continuation and watches the block
-  clear. Merged in #758.
-- **The gate caught what the agent missed, twice.** The verifier refuted the first
-  close: `check.go` still returned `next: odachi check` for a store nobody can
-  probe, and two tests enshrined it. `golangci-lint` then refused the same tree
-  for an unused variable in the new test, which was also why the reviewer could not
-  store a verdict: the deterministic floor runs before any lens, and it was right
-  both times.
-- **0385: a documents-only delta owes no undo row.** The row reverts a change and
-  reads what the suite says, so a paragraph cannot satisfy it. It is read as
-  evidence for another tree when the feature's commit trees name the tree it judged
-  and the review's classifier calls the delta passive; a recorded miss still
-  speaks, and the note names the tree. Merged in #760.
-- **0386: the frame is the view, and the probe is answered by the test.** The
-  footer golden read the terminal's stream as if every repaint were a full frame;
-  bubbletea repaints only the changed lines, so the host probe's late answer landed
-  after the footer in the stream while the screen still drew it above, and the same
-  tree passed or failed depending on the timing. The test now drives the model with
-  the keys, hands it the `catalogMsg` the runtime delivers, and asserts `View()`.
-  Merged in #762.
-- **v0.68.0 released.** Six features written into the changelog (0379-0384), a
-  minor bump because 0380, 0381, 0383 and 0384 change what a person or a script
-  reads, and the tag on the merge commit publishes the signed bytes.
-
-## The closing chain, as the tool now requires it
-
-1. `odachi plan --done T1` writes the step's line **before** the proof; the verb
-   stages the document, so the proof describes the tree the commit carries.
-2. Any craft note goes **before** `check --run`, for the same reason.
-3. `odachi verify --exec "<command>"` while the work is staged.
-4. `odachi review --base <feature base> --model <another model> --exec "<command>"`.
-5. `git commit` the work, with the `Risk:` line.
-6. `odachi check --run "<the packages this change touched>"`.
-7. `git commit` the documents, only if 1 and 2 already wrote them.
-
-Measured cost of getting it wrong: twice this session a craft note written after
-the proof voided it and cost another run -seconds in 0385, minutes in 0384-.
+- **0387: the proof stops searching PATH for every git command.** A bare `git`
+  made Windows stat every directory in PATH for every executable extension, and Go
+  records each `stat` in the test cache log it revalidates before running a test:
+  `cmd/odachi`'s log had grown to 45.8 MB and a fully cached package cost 437.8 s
+  with nothing executing. `gitx` resolves the binary once per PATH -again when PATH
+  moves, so a fixture's wrapper still runs- and every git fixture in the repository
+  asks the same resolver. Measured: the log 45.8 MB to 16.4 MB, the cached package
+  437.8 s to 119.4 s, `internal/app/lease` 799 searches to 1 (7.66 MB of log to
+  363 KB), and `go test ./...` 491.5 s to 152.0 s. Merged in #764.
+- **0388: the answer is read through the prose around it.** `verify` (schema 1 and
+  2) and `review` demanded that the whole text be one object, so a sentence before
+  it, the terminal's reset bytes after it, or a transcript refused an answer the
+  model had already produced: three closes in one session, one of them storing a
+  valid `approved` as `refused`. `internal/domain/answer` takes the last complete
+  JSON object; prose around it is ignored and an answer with no object is still
+  refused. The verifier's own answer was read at the first try afterwards. Merged
+  in #766.
+- **Three rules reached the skills** through the `Odachi-Change` lane: `measure`
+  splits the clock by component before choosing a number (the 900 s default hid
+  437.8 s spent before the first test), `tests` proves a claim of absence with the
+  literal (`git grep '"git"'` found what `exec.Command("git"` missed, twice), and
+  `writing` cuts a cause it did not measure. Editing `skills/` raises the
+  `skills:payload` pin in `internal/archtest/contracts.baseline`, and the suite
+  refuses until the pin is raised on purpose. Merged in #765.
+- **The review filed two CRITICAL findings and both were false.** The first said
+  two tests in `internal/app/review` now fail; four tests pass with `-count=1 -v`,
+  because those answers carry no `passes` and are refused by validation, not by the
+  parser. The second was stale from an earlier judgement and claimed the diff
+  touched no `.go` file. Both rows were waived with the command that refutes them.
 
 ## What is pending
 
-- **The next release is `0.69.0`** by the project's own versioning rule: 0384
-  makes a `next` able to be empty, and 0385 stops a refusal that used to fire.
-  Both are contract changes, so minor, not patch.
-- **A full close no longer fits the proof's 900 s window.** `check.DefaultTimeout`
-  is 900 s in code (`internal/app/check/check.go`), and a close with the undo row
-  runs the proof command twice -once for the proof, once with the change reverted-.
-  This session's first full attempt ended at 900 s; the retry with `--timeout 1800`
-  succeeded. `check_timeout_s` in `odd/review.toml` is not that knob: it bounds one
-  declared review check (`lint`, `govulncheck`), and `main.go` hands it to `review`,
-  not to `check`. The decision is whether the default rises or every full close
-  names the flag.
-- **The PR check list was late because GitHub was down.** Actions went to
-  `major_outage` around 16:50 UTC and pull requests degraded; between #760 and #762
-  the `pull_request` check suite registered anywhere from an hour late to not at
-  all, and `gh pr merge` refused with "the base branch policy prohibits the merge"
-  even after a green `gh workflow run gate.yml --ref <branch>`. That dispatch is
-  evidence for the commit, not for the pull request: the ruleset waits for the PR's
-  own suite. Auto-merge is disabled in this repository, so the only paths are wait
-  or `--admin`, and `--admin` on an outage is the wrong lesson.
-- **The models section's failure notice is 104 cells wide.** `catalogFailedNote`
-  ("no se pudo leer la lista de modelos del host: escribe el id a mano, o comprueba
-  que el host responde") runs past an 80 column terminal and nothing wraps it. The
-  old golden asserted a width budget but only ever read frames where the probe had
-  succeeded, so the assertion was vacuous there. Found while writing 0386's test;
-  it deserves its own feature, because wrapping needs a width the model does not
-  have today.
-- **The `v0.67.0` notes omit 0378.** Its bytes are in the tagged tree (the tag is
-  the merge of #750) but the published body lists 0374-0377 only. A release note is
-  written before its tag; correcting it means the changelog section and the GitHub
-  body together, or leaving the gap and saying so in 0.69.0's notes.
-- **The tradeoff 0378 left open:** with an origin, `RemoteBase` spends three git
-  processes where it spent two, because `git remote` runs before the symref probe.
-  Asking `git remote` only after the symref probe fails gives two and two.
+- **The next release is `0.69.0`.** `Unreleased` carries 0385, 0387, 0388 and the
+  three skill rules; 0384 shipped in `v0.68.0`. 0385 stops a refusal that used to
+  fire and 0388 changes the shape the close reads, so minor; 0387 and the rules are
+  patches. The tag waits for the notes and for the human.
+- **The reviewer's prompt should require the command.** A finding that says "this
+  test fails" must quote the command and its output; today's false finding quoted
+  lines, ran nothing, and cost a review cycle plus two waivers.
+- **The refutation answer still demands a single object**
+  (`internal/domain/review/refute.go`): a refuter that narrates is refused as
+  before. R1's words name `review`, so this is the same class as 0388 and the next
+  feature after this session.
+- **`drive` should say that every commit of the `Odachi-Change` lane carries the
+  trailer.** The pin commit did not, and the gate read it as a commit of the newest
+  feature (0387) and asked for that feature's proof; three attempts died on it.
+- **The models section's failure notice is 104 cells wide**, past an 80 column
+  terminal, and nothing wraps it. It needs a width the model does not have today.
 - **`review waive` still writes the newest document** rather than the one an older
   feature base selects (from 0372's close).
+- **`internal/bench/bench.go:250` still runs a bare `git init`** as a bench action:
+  not the proof, but a journey pays the same search.
+- **`internal/app/lensprobe/probe.go:532` slices the answer with
+  `strings.Index("{")` … `LastIndex("}")`** and cuts if the prose after the object
+  contains a brace; `answer.LastObject` is its natural home.
+- **The `v0.67.0` notes omit 0378.** Its bytes are in the tagged tree but the
+  published body lists 0374-0377 only.
+- **The tradeoff 0378 left open:** with an origin, `RemoteBase` spends three git
+  processes where it spent two.
 - 0363 (5 of 28 steps) and 0367 (2 of 8), on their own branches.
+
+## The closing chain, as this session practiced it
+
+1. Finish **every** file the change ships -`CHANGELOG.md` included- before the
+   review and the verification: a record for a tree no commit names cannot be read
+   by the gate, and 0388 paid one verifier twice for it.
+2. `odachi verify --exec "<command>"` and `odachi review --exec "<command>"` while
+   the work is staged.
+3. `git commit` the work, with the `Risk:` line.
+4. `odachi plan --done T1`: it refuses a worktree that differs from `HEAD` (0381).
+5. `odachi ask --craft "<decision>" --because "<reason>"`, then stage the document.
+6. `odachi check --run "<the packages this change touched>" --timeout 1800`: a
+   full close runs the proof twice, once with the change reverted.
+7. `git commit` the documents.
 
 ## Lessons this session paid for
 
-- **A document written after the proof voids it.** The rule was already in this
-  file and the agent repeated the mistake twice; the fix is ordering, never
-  `--no-verify`.
-- **A guard that is not exercised is a comment.** 0384's first attempt passed the
-  old invariant while the defect sat in `check.go`; the guard only became real when
-  it was moved next to the helper every refusal goes through, and both layers were
-  probed by injecting the defect.
-- **The deterministic floor runs first for a reason.** Lint found an unused
-  variable that made the reviewer's approved answer look contradictory; the review
-  refused to store it, and the refusal was right.
-- **A model that answers with a preamble breaks a strict JSON reader.** The
-  verifier did it twice; the workaround was to run it with the prompt as a file and
-  keep the JSON line. The prompt asks for one object and nothing else already.
-- **A configuration key's name is not its effect.** `check_timeout_s` reads like the
-  proof's limit and bounds the review's declared tools; the proof's default is a
-  constant in code. Reading the file that consumes a key takes a minute and would
-  have saved a wrong sentence in this one.
-- **A golden that reads the renderer's stream measures the repaint, not the
-  screen.** Bubbletea writes only the lines that changed, so a late answer appends
-  after the footer and the tail stops being a frame. Drive the model and read its
-  view; deliver async answers as the messages the runtime would.
+- **A pending item written as a decision can be a symptom.** "Raise the 900 s
+  default or name the flag" hid 437.8 s spent before the first test ran. Splitting
+  the clock by component before choosing a number is now a rule in `measure`.
+- **An absence claim is proven with the literal.** Two verifier rounds refuted "no
+  place runs git bare" because the search used one idiom; the literal found
+  `exec.CommandContext(t.Context(), "git", ...)` and three fixtures.
+- **A cause in a document is a measurement or it is cut.** "What remains is the
+  copy" was false the moment the number was taken.
+- **Every commit of the lane carries the trailer**, including the one that raises
+  a pin.
+- **A CRITICAL finding about a failing test must quote the command.** The reviewer
+  filed one twice that four tests refuted; the waiver is the exit, the copy is the
+  defect.
+- **A parser change cannot be closed by the installed binary.** `0.68.0` judges it
+  by the rule it changes.
+- **Go's test cache log is a cost center on Windows**: it is not the tests, it is
+  the stats Go records and revalidates on a cached run.
 
 ## Verification and limits
 
-- Every closed feature carries its verdict, its independent verification and its
-  proof; `go test ./...` is green on each closing tree.
-- `main` is `ready` locally at `af5f1a3` once the closing proof was taken for the
-  documents tree; with the installed `0.68.0` binary that proof still needs
-  `--timeout 1800`, because the binary predates 0385.
+- Both pull requests merged with the four gate green: #765 (windows 6m51s) and
+  #766 (windows 12m15s). `main` is green at `baa1288`.
 - The proofs live in `proof/`, which is ignored: evidence, not source.
-- `cmd/odachi` is 250-330 s of `go test ./...`, and the undo row doubles the full
-  suite; that is the cost the timeout note above is about.
+- The `cmd/odachi` cache log still carries ~16 MB of file accesses that are not
+  git; the test that copies a skills home is the next measurement if the proof's
+  cached time matters again.
+- The installed `0.68.0` predates 0385, 0387 and 0388: a full close keeps needing
+  `--timeout 1800` and the tree's binary until `0.69.0` is installed.
