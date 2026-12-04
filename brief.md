@@ -2060,3 +2060,25 @@
 - There is no sensitive data in the first version.
 - First usable version: this week.
 - Wants to learn: que una medicion que nadie exige se ve como deuda, no como una virtud.
+
+## 0401 · el-examen-lleva
+
+## What must exist
+- el examen lleva su llave: la clave que decide los comportamientos vive con el fixture, y cada examen declara los suyos
+
+## Done when
+- an exam without key.json is refused, naming the file and the exam
+- a key that names a check the binary does not know is refused, naming the check
+- the tests exam scores the same two behaviours it scored before, read from its key
+- changing the key changes the record identity, so a paid record cannot answer a new criterion
+- go test ./internal/... is green and odachi check --run "go test ./internal/domain/skilleval ./internal/skilleval ./internal/app/skilleval" is green
+
+## Not included (first version)
+- no new verb and no new flag: the key is a file the exam carries
+- the drive exam is not written here: this feature gives it a place to declare what it measures
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
+- Wants to learn: que una medicion sin criterio escrito no mide, confirma.
