@@ -1,19 +1,19 @@
 # Next session
 
-Handover written on 2026-12-04. `main` is at `9bc96a3` (the merge of #777, which brought
-**0398**, the session's first feature). This session also delivered **0399** on the branch
-`feat/0399-inherited-rows-cannot-block`: `2240ed8` (plan), `14bc4b3` (T1, the root range)
-and the documents commit that carries this file. Nothing here authorizes push, merge, tag,
-release or install.
+Handover written on 2026-12-04. `main` is at `593d8be` (the merge of #778), with **0398**
+(the lenses at once, the store lock) and **0399** (an inherited row is measured against
+the feature) merged. The release `v0.70.0` is prepared on `docs/v0.70.0` and waits for its
+PR, the tag, the build and the install -each one the human's yes. Nothing here authorizes
+push, merge, tag, release or install.
 
 ## The decision that waits
 
-**0399 is ready and waits for the human**: push the branch and open one PR against `main`
-with the two commits.
+**The release.** `docs/v0.70.0` renames `Unreleased` to `v0.70.0` with the entries of
+0394-0399 and corrects this file. After its PR merges: tag `v0.70.0`, let goreleaser build
+the four platforms, and install over `0.69.0`. The installed binary still predates 0391-0399
+until that last step.
 
-After that, what is left is bookkeeping and debt: 0397's T1 is still unchecked in its task
-document although it merged (`plan --done` was never run for it), and the debt list below
-has not moved.
+After that, what is left is the debt list below and 0397's unchecked T1.
 
 ## What 0399 delivers
 
@@ -90,6 +90,12 @@ inherited as a claim, not as a resolution: that is the design error 0399 closed.
   the feature touches.
 - The verifier's silence clock (120 s) cut one run; the retry answered. Run the
   verifier by hand if it happens twice.
+- A plain `review` seals `base: HEAD`, the name, not the sha it judged. The gate needs a
+  real base to test coverage, so 0398's documents close cited 0397's verdict and 0399's
+  close had to be judged again with `--base <sha>`. The store must keep the sha.
+- `odd/review.toml` names one model for every lens, so the review that judged 0399 and the
+  proof ran on the same model: the gate warns that it is a second reading, not a second
+  opinion. Another model in the lens table is a configuration decision, not a code change.
 
 ## Pending from before, still true
 
