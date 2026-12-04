@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"github.com/biggs-100/odachi/internal/app/lock"
@@ -27,6 +28,71 @@ type osLock struct {
 	path string
 	mine []byte
 	held bool
+
+	// stop is closed once when the refresher must go quiet — on Release, or when
+	// the file stops being ours — and done is closed when the ticker goroutine
+	// has returned, so Release never leaves it behind.
+	stop     chan struct{}
+	done     chan struct{}
+	stopOnce sync.Once
+}
+
+// take records the lock this run wrote and starts restating its date, so a verb
+// whose own budget outlives lock.StaleAfter does not read as abandoned halfway.
+func (l *osLock) take(path string, line []byte) {
+	l.path, l.mine, l.held = path, line, true
+	l.startRefresher()
+}
+
+// startRefresher keeps the lock young while this run works. One ticker
+// goroutine, stopped once and waited for by Release.
+func (l *osLock) startRefresher() {
+	l.stop = make(chan struct{})
+	l.done = make(chan struct{})
+	go func() {
+		defer close(l.done)
+		ticker := time.NewTicker(lock.Heartbeat)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-l.stop:
+				return
+			case <-ticker.C:
+				l.refresh()
+			}
+		}
+	}()
+}
+
+// refresh restates the lock's modification time once, and only while the file
+// still holds the bytes this run wrote. A missing file was released; a changed
+// one was taken over. Either way this run stops dating a file that is no longer
+// its own.
+func (l *osLock) refresh() {
+	current, err := os.ReadFile(l.path)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		l.stopRefresher()
+		return
+	case err != nil:
+		return
+	}
+	if !bytes.Equal(current, l.mine) {
+		l.stopRefresher()
+		return
+	}
+	now := time.Now()
+	_ = os.Chtimes(l.path, now, now)
+}
+
+// stopRefresher closes the stop channel exactly once: Release and a takeover
+// both ask for it, and a double close would panic.
+func (l *osLock) stopRefresher() {
+	l.stopOnce.Do(func() {
+		if l.stop != nil {
+			close(l.stop)
+		}
+	})
 }
 
 // Acquire takes the lock at path, or reports the one that is already there.
@@ -38,7 +104,7 @@ func (l *osLock) Acquire(path, owner string) (bool, string, error) {
 	for attempt := 0; attempt < 2; attempt++ {
 		err := createExclusive(path, line)
 		if err == nil {
-			l.path, l.mine, l.held = path, line, true
+			l.take(path, line)
 			return true, "", nil
 		}
 		if !errors.Is(err, os.ErrExist) {
@@ -83,7 +149,7 @@ func (l *osLock) Acquire(path, owner string) (bool, string, error) {
 			}
 			return false, "", err
 		}
-		l.path, l.mine, l.held = path, line, true
+		l.take(path, line)
 		return true, lock.StaleLine(path, who, age), nil
 	}
 
@@ -96,6 +162,10 @@ func (l *osLock) Release() error {
 		return nil
 	}
 	l.held = false
+	l.stopRefresher()
+	if l.done != nil {
+		<-l.done
+	}
 
 	current, err := os.ReadFile(l.path)
 	switch {

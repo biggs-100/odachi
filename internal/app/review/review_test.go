@@ -1,11 +1,13 @@
 package review_test
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -427,7 +429,13 @@ func (h *fakeHost) Models(dir string) ([]string, bool) {
 }
 
 // fakeShell is the Shell port for --exec.
+//
+// The units of one round are paid at the same time (T2), so this double is
+// guarded: every field it records is written under mu, and a test reads them
+// after the run returned.
 type fakeShell struct {
+	mu sync.Mutex
+
 	output   string
 	stderr   string
 	exitCode int
@@ -437,16 +445,30 @@ type fakeShell struct {
 	asked   bool
 	command string
 	timeout int
-	// commands is every command that ran, in order: one per model group.
+	// commands is every command that ran: one per unit of every round.
 	commands []string
 	// dirs is where each of those commands ran, in the same order: the checks run
 	// in the candidate, and a test that cannot see the directory cannot say so.
 	dirs []string
 
-	// script is one answer per call, in order: it is how a test makes the
-	// second group fail after the first one answered. Without it every call
-	// gets the answer above.
+	// script is one answer per call: it is how a test makes the second group
+	// fail after the first one answered. Without it every call gets the answer
+	// above. The units of one round run at the same time, so an answer is paired
+	// with the call it answers by what both name - see takeLocked - and a test
+	// that needs a named lens to answer or fail says so in perLens.
 	script []fakeAnswer
+	// taken is what the script already answered, used is what each lens already
+	// answered, and scriptLen is the list those marks belong to: a test that
+	// replaces the list starts a new pairing.
+	taken     map[int]bool
+	used      map[string]map[int]bool
+	scriptLen int
+
+	// perLens answers each call by the lens the prompt asks about. A round's
+	// calls run at the same time, so list order would answer a different lens on
+	// every run; a table keyed by the question is what makes the test say which
+	// lens failed.
+	perLens map[string]fakeAnswer
 
 	// after runs once per call, after the answer: it is how a test makes the
 	// reviewer change the worktree it was asked to judge.
@@ -469,11 +491,26 @@ type fakeAnswer struct {
 }
 
 func (s *fakeShell) Run(dir, command string, timeoutSeconds int) (string, string, int, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.answerLocked("", dir, command, timeoutSeconds)
+}
+
+// answerLocked is one call with mu held: it picks the answer and records the
+// call, so two calls of a round cannot interleave their bookkeeping.
+func (s *fakeShell) answerLocked(input, dir, command string, timeoutSeconds int) (string, string, int, bool, error) {
 	answer := fakeAnswer{output: s.output, stderr: s.stderr, exitCode: s.exitCode, timedOut: s.timedOut, err: s.err}
 	if len(s.script) > 0 {
 		// The last answer repeats: a test says how the first groups behave and
 		// lets the rest keep the same shape.
-		answer = s.script[min(len(s.commands), len(s.script)-1)]
+		answer = s.script[s.takeLocked(input)]
+	}
+	if s.perLens != nil {
+		if lens := lensAsked(input); lens != "" {
+			if scripted, ok := s.perLens[lens]; ok {
+				answer = scripted
+			}
+		}
 	}
 
 	s.asked = true
@@ -496,8 +533,186 @@ func (s *fakeShell) Quote(path string) string {
 }
 
 func (s *fakeShell) RunInput(dir, command, input string, timeoutSeconds int) (string, string, int, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.input = input
-	return s.Run(dir, command, timeoutSeconds)
+	return s.answerLocked(input, dir, command, timeoutSeconds)
+}
+
+// lensAsked reads the lens a prompt asks about, from the header the builder
+// writes: "# odachi review · tree <tree> · base <base> · lenses <name>". A prompt
+// that asks about no lens or about several answers "", because the call is not
+// one unit of one lens.
+func lensAsked(input string) string {
+	for _, line := range strings.Split(input, "\n") {
+		if !strings.HasPrefix(line, "# odachi review · ") {
+			continue
+		}
+		_, field, ok := strings.Cut(line, " · lenses ")
+		if !ok {
+			return ""
+		}
+		if cut := strings.Index(field, " · "); cut >= 0 {
+			field = field[:cut]
+		}
+		field = strings.TrimSpace(field)
+		if strings.Contains(field, ",") {
+			return ""
+		}
+		return field
+	}
+	return ""
+}
+
+// takeLocked is the script entry one call gets. A round's calls run at the same
+// time, so "the third call" is not an order a concurrent run can promise. What a
+// call does promise is its question: the prompt names the lens it asks about and
+// the changed paths it carries, and a scripted answer that names the same lens or
+// the same part was written for it. An answer that names neither -a failure, a
+// sentence- is the next one in the file, which is what a test writing the list
+// means by "and then it broke".
+func (s *fakeShell) takeLocked(input string) int {
+	if s.scriptLen != len(s.script) {
+		s.scriptLen = len(s.script)
+		s.taken = map[int]bool{}
+		s.used = map[string]map[int]bool{}
+	}
+
+	// A call with no question is a check, which the run starts itself: there the
+	// list is an order, and the next answer is the next one.
+	lenses, paths := askedBy(input)
+	if len(lenses) == 0 {
+		return s.consume()
+	}
+	lens := lenses[0]
+
+	// The answer a lens has not given yet, of the ones that name it: the same
+	// changed paths win over the lens alone, so two parts of one lens do not take
+	// each other's answer. An answer naming two lenses answers each of them once,
+	// which is how a group answer written once serves both.
+	best, bestScore := -1, 0
+	for i, scripted := range s.script {
+		if s.used[lens][i] {
+			continue
+		}
+		if score := matchScore(lens, paths, scripted.output); score > bestScore {
+			best, bestScore = i, score
+		}
+	}
+	if best >= 0 {
+		s.taken[best] = true
+		if s.used[lens] == nil {
+			s.used[lens] = map[int]bool{}
+		}
+		s.used[lens][best] = true
+		return best
+	}
+
+	// Nothing left that names this lens: the answer is a failure or a sentence,
+	// and it is the next one in the list.
+	return s.consume()
+}
+
+// consume is the next answer of the list no call was given yet, and the last one
+// once they were all handed out -the repeat the list always promised.
+func (s *fakeShell) consume() int {
+	for i := range s.script {
+		if !s.taken[i] {
+			s.taken[i] = true
+			return i
+		}
+	}
+	return len(s.script) - 1
+}
+
+// matchScore says how well one scripted answer fits one call: three when it names
+// the lens and the same changed paths, two when it names the lens alone, and zero
+// when it does not name the lens. A failure or a sentence names nothing, and is
+// paired by position.
+func matchScore(lens string, paths []string, output string) int {
+	answerLenses, answerPaths := namedBy(output)
+	if !slices.Contains(answerLenses, lens) {
+		return 0
+	}
+	if len(answerPaths) > 0 && sameSet(answerPaths, paths) {
+		return 3
+	}
+	return 2
+}
+
+// askedBy is the question a prompt asks: the lens of its header and the paths of
+// its changed-paths section.
+func askedBy(input string) (lenses, paths []string) {
+	if lens := lensAsked(input); lens != "" {
+		lenses = []string{lens}
+	}
+
+	inPaths := false
+	for _, line := range strings.Split(input, "\n") {
+		if strings.HasPrefix(line, "## The changed paths") {
+			inPaths = true
+			continue
+		}
+		if !inPaths {
+			continue
+		}
+		if strings.HasPrefix(line, "## ") {
+			break
+		}
+		if path, ok := strings.CutPrefix(line, "- "); ok {
+			paths = append(paths, strings.TrimSpace(path))
+		}
+	}
+	return lenses, paths
+}
+
+// namedBy is what one answer declares: the lenses of its rows and the paths of
+// its inspection. An answer that is not the JSON the prompt asks for names
+// nothing, and is paired by position.
+func namedBy(output string) (lenses, paths []string) {
+	var parsed struct {
+		Findings []struct {
+			Lens string `json:"lens"`
+		} `json:"findings"`
+		Passes []struct {
+			Lens string `json:"lens"`
+		} `json:"passes"`
+		Inspection *struct {
+			Paths []string `json:"paths"`
+		} `json:"inspection"`
+	}
+	if err := json.Unmarshal([]byte(strings.TrimSpace(output)), &parsed); err != nil {
+		return nil, nil
+	}
+
+	names := make([]string, 0, len(parsed.Findings)+len(parsed.Passes))
+	for _, row := range parsed.Findings {
+		if !slices.Contains(names, row.Lens) {
+			names = append(names, row.Lens)
+		}
+	}
+	for _, row := range parsed.Passes {
+		if !slices.Contains(names, row.Lens) {
+			names = append(names, row.Lens)
+		}
+	}
+	if parsed.Inspection != nil {
+		paths = parsed.Inspection.Paths
+	}
+	return names, paths
+}
+
+// sameSet reports whether two path lists name the same paths, in any order.
+func sameSet(one, other []string) bool {
+	if len(one) != len(other) {
+		return false
+	}
+	for _, path := range one {
+		if !slices.Contains(other, path) {
+			return false
+		}
+	}
+	return true
 }
 
 // project is one run's wiring: an in-memory project, and the fakes behind it.
@@ -600,15 +815,17 @@ func TestOneRunPerLens(t *testing.T) {
 	}
 }
 
-// TestAFailedGroupKeepsTheAnswerThatLanded: two models, two groups, the second
-// fails. The first answer was paid for, so it is on disk; the run says how many
-// lenses of how many landed and which one is still owed.
+// TestAFailedGroupKeepsTheAnswerThatLanded: two models, two groups, one fails.
+// The answer that was paid for is on disk; the run says how many lenses of how
+// many landed and which one is still owed. The answers are keyed by lens, not by
+// call order: the two calls run at the same time, and which one enters the shell
+// first is not a fact a run promises.
 func TestAFailedGroupKeepsTheAnswerThatLanded(t *testing.T) {
 	p := newProject()
 	p.host.model = "host/default"
-	p.shell.script = []fakeAnswer{
-		{output: `{"findings":[],"inspection":{"status":"completed","paths":["a.go"]}}`},
-		{output: "boom: the model did not answer", exitCode: 1},
+	p.shell.perLens = map[string]fakeAnswer{
+		"risk":        {output: `{"findings":[],"inspection":{"status":"completed","paths":["a.go"]}}`},
+		"reliability": {output: "boom: the model did not answer", exitCode: 1},
 	}
 
 	result := p.run(review.Options{
@@ -651,8 +868,9 @@ func TestAFailedGroupKeepsTheAnswerThatLanded(t *testing.T) {
 
 // TestAReviewerThatMovesTheTreeCannotSplitTheAnswer: the prompt named one
 // candidate and every group's answer belongs to those bytes. A reviewer that
-// edits the worktree must not move where the answer is filed: one tree, one file,
-// every lens that answered.
+// edits the worktree must not move where the answer is filed: what landed before
+// the move was detected stays under the named tree, and the group still in the
+// loop is not filed under the tree the reviewer left.
 func TestAReviewerThatMovesTheTreeCannotSplitTheAnswer(t *testing.T) {
 	p := newProject()
 	p.host.model = "host/default"
@@ -678,8 +896,11 @@ func TestAReviewerThatMovesTheTreeCannotSplitTheAnswer(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the answer was not filed under the tree the prompt named: %v", err)
 	}
-	if !slices.Contains(stored.Lenses, "risk") || !slices.Contains(stored.Lenses, "reliability") {
-		t.Errorf("lenses = %v, want both groups under the named tree", stored.Lenses)
+	if !slices.Contains(stored.Lenses, "risk") {
+		t.Errorf("lenses = %v, want the group stored before the move was detected", stored.Lenses)
+	}
+	if slices.Contains(stored.Lenses, "reliability") {
+		t.Errorf("lenses = %v, want no group stored after the move was detected", stored.Lenses)
 	}
 	if _, ok := p.files.files[storePath(otherTree)]; ok {
 		t.Fatalf("the answer was refiled under the tree the reviewer left")
@@ -688,8 +909,8 @@ func TestAReviewerThatMovesTheTreeCannotSplitTheAnswer(t *testing.T) {
 
 // TestAReviewerThatMovesTheTreeStopsTheRun: the answer stays under the tree it
 // judged, but the run cannot call the tree reviewed: the bytes in it now are not
-// the ones the verdict describes. It stops, names both trees, and says where the
-// answer lives.
+// the ones the verdict describes. It stops at the first unit the move touches,
+// names both trees, and says where the answer lives.
 func TestAReviewerThatMovesTheTreeStopsTheRun(t *testing.T) {
 	p := newProject()
 	p.host.model = "host/default"
@@ -718,8 +939,15 @@ func TestAReviewerThatMovesTheTreeStopsTheRun(t *testing.T) {
 	if !strings.Contains(result.Message, otherTree) {
 		t.Errorf("message = %q, want the tree the worktree holds now", result.Message)
 	}
-	if !strings.Contains(result.Message, "2 of 2 lenses") {
+	if !strings.Contains(result.Message, "1 of 2 lenses") {
 		t.Errorf("message = %q, want the answers that landed counted", result.Message)
+	}
+	stored, err := domainreview.Parse(p.files.files[storePath(currentTree)])
+	if err != nil {
+		t.Fatalf("the answer that landed does not parse: %v", err)
+	}
+	if len(stored.Lenses) != 1 {
+		t.Errorf("lenses = %v, want only the group stored before the move was detected", stored.Lenses)
 	}
 	if want := domainreview.Dir + "/" + currentTree + ".json"; !slices.Contains(result.Files, want) {
 		t.Errorf("files = %v, want the file the answer lives in %q", result.Files, want)
@@ -1154,18 +1382,10 @@ func (p *project) runWithoutStore(opts review.Options) review.Result {
 	return p.runWith(opts)
 }
 
-// runWith performs one run with the ports the project already holds.
+// runWith performs one run with the ports the project already holds and no lock:
+// a test that is not about the lock leaves the guard nil.
 func (p *project) runWith(opts review.Options) review.Result {
-	if opts.Now.IsZero() {
-		opts.Now = now
-	}
-	if p.lenses == nil {
-		p.lenses = &fakeLenses{}
-	}
-	if p.host == nil {
-		p.host = &fakeHost{}
-	}
-	return review.Run(opts, p.files, p.git, p.shell, p.lenses, p.host)
+	return p.runWithLock(opts, nil)
 }
 
 // verdictWrites is what a run wrote that claims something. The store's own
@@ -1240,9 +1460,19 @@ func TestExecReadsTheAnswerFromTheVerdictFile(t *testing.T) {
 	if parsed.Verdict != domainreview.Approved {
 		t.Errorf("verdict = %q, want approved", parsed.Verdict)
 	}
-	if _, ok := p.files.files[storeFile(domainreview.AnswerDir+"/"+currentTree+".json")]; ok {
+	if _, ok := p.files.files[storeFile(unitAnswerFile(t, "reliability"))]; ok {
 		t.Error("the answer file was left in the store after it was read")
 	}
+}
+
+// unitAnswerFile is where one unit of one lens leaves its answer.
+func unitAnswerFile(t *testing.T, lens string) string {
+	t.Helper()
+	rel, err := domainreview.UnitAnswerPath(currentTree, []string{lens}, 0, 0)
+	if err != nil {
+		t.Fatalf("UnitAnswerPath(%s): %v", lens, err)
+	}
+	return rel
 }
 
 // TestExecRefusesAVerdictFileLeftEmpty: naming {verdict} is a promise to write
@@ -1257,7 +1487,7 @@ func TestExecRefusesAVerdictFileLeftEmpty(t *testing.T) {
 	if result.Code != review.CodeBlocked {
 		t.Fatalf("code = %d, want blocked (message %q)", result.Code, result.Message)
 	}
-	for _, want := range []string{"{verdict}", domainreview.AnswerDir + "/" + currentTree + ".json"} {
+	for _, want := range []string{"{verdict}", unitAnswerFile(t, "reliability")} {
 		if !strings.Contains(result.Message, want) {
 			t.Errorf("the message does not name %q: %q", want, result.Message)
 		}
@@ -3385,7 +3615,7 @@ func TestBaseFallsBackToTheEmptyTreeWithoutCommits(t *testing.T) {
 	p := newProject()
 	git := &flakyGit{inner: p.git}
 
-	result := review.Run(review.Options{Dir: dir, Store: store, Now: now}, p.files, git, p.shell, &fakeLenses{}, p.host)
+	result := review.Run(review.Options{Dir: dir, Store: store, Now: now}, p.files, git, p.shell, &fakeLenses{}, p.host, nil)
 
 	if result.Code != review.CodeOK {
 		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
