@@ -9,6 +9,8 @@ not a version.
 
 ## Unreleased
 
+- **A local close refuses the tree CI would call unformatted.** `odachi check` said ready for a tree the workflow rejects at `gofmt -l .`, so a person paid the whole close again after a red pull request: a formatting slip cost a full review, a verification and a proof, twice over. The gate now reads the Go files the feature carries -from the document's base to this tree, the range CI judges- and refuses them by name, before the proof is called ready; a file it cannot parse is refused as a syntax error. A delta that only moved gofmt's own output is paperwork: the verdict and the verification of the judged tree still speak for it, because the bytes gofmt rewrites cannot change what the code does. Patch (0397).
+
 - **A refutation carries the evidence it judged.** A refutation was stored as the answer alone, so a later candidate that inherited its row could only re-read the citation against the predecessor's prompt, and the store prunes prompts (`keep_prompts = 0`): a refuted row came back blocking and only a human waiver retired it, twice in one session. The refutation file now carries the diff it was sealed against, and reading a carried row no longer depends on the prompt. The refutation's schema moves to 13. Minor (0396).
 
 - **A review finished in two runs can be closed.** The run that pays the missing lenses carried no `--base`, so it stamped the verdict with the name `HEAD`; one commit later that name points at the close, and the gate could no longer match the verdict to the document's base. A top-up now reads the diff the stored verdict already judged and keeps its base. Patch (0395).

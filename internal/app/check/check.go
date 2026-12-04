@@ -9,9 +9,11 @@
 package check
 
 import (
+	"bytes"
 	"cmp"
 	"errors"
 	"fmt"
+	"go/format"
 	"io"
 	"path"
 	"path/filepath"
@@ -407,6 +409,12 @@ func Run(opts Options, files Files, git Git, shell Shell) Result {
 	// rewrote: the bytes decode, so nothing before this can see it, and the gate names
 	// it instead of judging the tree as if the words were the ones written (0274).
 	if problem := r.briefSaysWhatItMeans(); problem != nil {
+		return *problem
+	}
+	// The formatting CI refuses is refused here too. The workflow runs
+	// `gofmt -l .` on the tree and a local close that says ready for the same bytes
+	// sends a person to a red pull request and a second cycle (0397).
+	if problem := r.formatGate(work); problem != nil {
 		return *problem
 	}
 	closedNow := false
@@ -825,6 +833,69 @@ func (r *runner) fenceViolations() ([]string, *Result) {
 		messages = append(messages, violation.Rule+": "+violation.What)
 	}
 	return messages, nil
+}
+
+// formatGate is the formatting truth the close shares with CI: the workflow runs
+// `gofmt -l .` and refuses what it prints, so a gate that said ready for the same
+// bytes made a person wait for a red pull request.
+//
+// The range is the feature's own -from the document's base to this tree, the same
+// one featurePassive reads-, not the worktree against HEAD: a file the branch
+// already committed is on both sides of HEAD and would never be read, which is the
+// tree CI judges and the file most likely to be the slip. A file the change deleted
+// is skipped; the bytes that remain are the ones gofmt would rewrite.
+func (r *runner) formatGate(work *worktree) *Result {
+	paths := work.paths
+	if base, _, _, known := featureReview(r.feature); known && base != "" {
+		between, err := r.git.Between(r.opts.Dir, base, work.tree)
+		if err != nil {
+			problem := blocked(fmt.Sprintf("could not read what changed since %s to check its format: %s; check git and run odachi check again", base, oneLine(err.Error())))
+			return &problem
+		}
+		paths = between
+	}
+
+	var unformatted, unparseable []string
+	for _, changed := range paths {
+		if !strings.HasSuffix(changed, ".go") {
+			continue
+		}
+		target := filepath.Join(r.opts.Dir, filepath.FromSlash(changed))
+		exists, err := r.files.Exists(target)
+		if err != nil {
+			problem := blocked(fmt.Sprintf("could not check whether %s exists: %s; check the path and run odachi check again", changed, oneLine(err.Error())))
+			return &problem
+		}
+		if !exists {
+			// The change deleted it, or the candidate names a path it does not carry.
+			continue
+		}
+		data, err := r.files.Read(target)
+		if err != nil {
+			problem := blocked(fmt.Sprintf("could not read %s to check its format: %s; check the permissions and run odachi check again", changed, oneLine(err.Error())))
+			return &problem
+		}
+		formatted, err := format.Source(data)
+		if err != nil {
+			unparseable = append(unparseable, changed)
+			continue
+		}
+		if !bytes.Equal(formatted, data) {
+			unformatted = append(unformatted, changed)
+		}
+	}
+	// The shape is refused before the spacing: gofmt cannot reformat a file it
+	// cannot parse, so naming it as unformatted would send the reader to a command
+	// that changes nothing.
+	if len(unparseable) > 0 {
+		problem := blocked(fmt.Sprintf("these files do not parse: %s; run gofmt -w . to see the position, fix the syntax and run odachi check again", strings.Join(unparseable, ", ")))
+		return &problem
+	}
+	if len(unformatted) == 0 {
+		return nil
+	}
+	problem := blocked(fmt.Sprintf("these files are not formatted: %s; run gofmt -w . and run odachi check again", strings.Join(unformatted, ", ")))
+	return &problem
 }
 
 // documentClosed reports whether a document has started and finished its steps.
@@ -1336,8 +1407,21 @@ func (r *runner) theCloseOwes(feature *tasks.Document) (bool, *Result) {
 	if problem != nil {
 		return false, problem
 	}
+	judged, hasJudged := r.lastVerdictTree(feature)
+
 	if len(required) > 0 {
-		// Code after the close is a change nobody reviewed: the gate stays on.
+		// Code after the close is a change nobody reviewed: the gate stays on,
+		// unless the only bytes that moved are gofmt's own output.
+		if !hasJudged {
+			return true, nil
+		}
+		paperwork, problem := r.paperwork(judged)
+		if problem != nil {
+			return false, problem
+		}
+		if paperwork {
+			return false, nil
+		}
 		return true, nil
 	}
 
@@ -1360,29 +1444,183 @@ func (r *runner) theCloseOwes(feature *tasks.Document) (bool, *Result) {
 	// answer it - it is measured against HEAD, and a committed change has already
 	// disappeared from it, which is how a local check answered "ready" for a tree CI
 	// would block.
-	if judged, ok := r.lastVerdictTree(feature); ok {
-		work, problem := r.worktree()
+	if !hasJudged {
+		// No verdict judged this feature's diff, and the diff carries code: this tree
+		// owes the verdict. A tree after a close that judged the code is paperwork,
+		// and `lastVerdictTree` above is what says so.
+		return true, nil
+	}
+
+	work, problem := r.worktree()
+	if problem != nil {
+		return false, problem
+	}
+	paths, err := r.git.Between(r.opts.Dir, judged, work.tree)
+	if err != nil {
+		problem := blocked(fmt.Sprintf("could not read what changed since the verdict of %s: %s; check git and run odachi check again",
+			judged, oneLine(err.Error())))
+		return false, &problem
+	}
+	if len(paths) == 0 {
+		// An empty delta means the verdict names this exact tree, not that the feature
+		// became passive: validate that verdict against the feature diff.
+		return true, nil
+	}
+	// A delta of documents or of gofmt's own output is paperwork: the verdict judged
+	// the same code, and the bytes gofmt rewrites cannot change what it does.
+	paperwork, problem := r.paperwork(judged)
+	if problem != nil {
+		return false, problem
+	}
+	return !paperwork, nil
+}
+
+// paperwork reports whether this tree differs from the judged bytes only in ways a
+// suite cannot see: the documents, and -when the verdict it reuses still approves-
+// the bytes gofmt itself writes. The review's classifier decides the first; the
+// second needs the bytes, so it lives here. A formatting delta that reused a verdict
+// asking for changes would answer a row with whitespace, and the row is the human's.
+func (r *runner) paperwork(judged string) (bool, *Result) {
+	work, problem := r.worktree()
+	if problem != nil {
+		return false, problem
+	}
+	paths, err := r.git.Between(r.opts.Dir, judged, work.tree)
+	if err != nil {
+		problem := blocked(fmt.Sprintf("could not read what changed since %s: %s; check git and run odachi check again", judged, oneLine(err.Error())))
+		return false, &problem
+	}
+	if len(paths) == 0 {
+		// The verdict names this exact tree. That is not paperwork: the caller has to
+		// validate the verdict it already holds, blockers included.
+		return false, nil
+	}
+	if reviewdomain.Classify(paths) == reviewdomain.Passive && !reviewdomain.ShippedText(paths) {
+		return true, nil
+	}
+	formatting, problem := r.formattingOnly(judged, paths)
+	if problem != nil || !formatting {
+		return false, problem
+	}
+	approved, problem := r.judgedApproves(judged)
+	if problem != nil {
+		return false, problem
+	}
+	return approved, nil
+}
+
+// judgedApproves reads the verdict filed for tree and reports whether it approved
+// those bytes. A verdict that asks for changes keeps asking: paperwork may reuse an
+// approval, never an open decision, and nothing here re-derives a field the review
+// already wrote.
+// judgedApproves reports whether the gate itself would approve the verdict filed
+// for tree: its rows after the exact-tree check dismissals, the waivers the document
+// records and the refutations beside it. A formatting delta reuses an approval, and
+// the stored string is not one: a verdict is never rewritten, so its rows are
+// settled out of band.
+func (r *runner) judgedApproves(tree string) (bool, *Result) {
+	rel, err := reviewdomain.Path(tree)
+	if err != nil {
+		problem := blocked(oneLine(err.Error()) + "; check the git tree and run odachi check again")
+		return false, &problem
+	}
+	data, err := r.files.Read(filepath.Join(r.opts.Store, filepath.FromSlash(rel)))
+	if err != nil {
+		// A verdict the store cannot read is not an approval; the gate's review row
+		// names the missing record when the close owes one.
+		return false, nil
+	}
+	verdict, err := reviewdomain.Parse(data)
+	if err != nil {
+		return false, nil
+	}
+	verdict, problem := r.effectiveReviewVerdict(tree, verdict)
+	if problem != nil {
+		return false, problem
+	}
+	if strings.TrimSpace(verdict.Verdict) == reviewdomain.ChangesRequested && len(verdict.Findings) == 0 {
+		// A verdict that asks for changes with no row under it is still a decision.
+		return false, nil
+	}
+	evidence := reviewdomain.CitationEvidence{Tree: tree, Diff: r.refutationDiff(tree)}
+	// A refutation written before schema 13 carries no diff of its own, and the
+	// prompt that would validate it may be pruned: its citation cannot be re-read, so
+	// it lends no vote. Reading the file with empty evidence would call a valid
+	// answer unreadable, which is a diagnosis this gate cannot support.
+	var answers reviewdomain.Answers
+	if strings.TrimSpace(evidence.Diff) != "" {
+		var problem *Result
+		answers, problem = r.refutationsAt(tree, verdict, evidence)
 		if problem != nil {
 			return false, problem
 		}
-		paths, err := r.git.Between(r.opts.Dir, judged, work.tree)
+	}
+	for _, row := range reviewdomain.BlockingAllAfter(verdict.Findings, answers, evidence) {
+		if strings.TrimSpace(row.Check) == "" && r.waivedRow(reviewdomain.Fingerprint(row)) {
+			continue
+		}
+		return false, nil
+	}
+	return true, nil
+}
+
+// refutationDiff answers the diff a refutation filed for tree carried: the answer
+// holds the evidence it judged, which is what validates its citation once the prompt
+// the store pruned is gone.
+func (r *runner) refutationDiff(tree string) string {
+	for _, round := range reviewdomain.Rounds() {
+		rel, err := reviewdomain.RefutationPath(tree, round)
 		if err != nil {
-			problem := blocked(fmt.Sprintf("could not read what changed since the verdict of %s: %s; check git and run odachi check again",
-				judged, oneLine(err.Error())))
+			return ""
+		}
+		data, err := r.files.Read(filepath.Join(r.opts.Store, filepath.FromSlash(rel)))
+		if err != nil {
+			continue
+		}
+		parsed, err := reviewdomain.ParseRefutation(data)
+		if err != nil || strings.TrimSpace(parsed.Tree) != tree {
+			continue
+		}
+		if diff := strings.TrimSpace(parsed.Evidence); diff != "" {
+			return parsed.Evidence
+		}
+	}
+	return ""
+}
+
+// formattingOnly reports whether every path that is not a document is a Go file
+// whose current bytes are exactly what gofmt makes of the bytes the judged tree
+// carries. Comparing gofmt's output is what keeps the rule honest: whitespace
+// stripped by hand would call two different string literals the same.
+func (r *runner) formattingOnly(judged string, paths []string) (bool, *Result) {
+	if len(paths) == 0 {
+		return false, nil
+	}
+	for _, changed := range paths {
+		if reviewdomain.Classify([]string{changed}) == reviewdomain.Passive && !reviewdomain.ShippedText([]string{changed}) {
+			continue
+		}
+		if !strings.HasSuffix(changed, ".go") {
+			return false, nil
+		}
+		before, ok, err := r.git.FileAt(r.opts.Dir, judged, changed)
+		if err != nil {
+			problem := blocked(fmt.Sprintf("could not read %s at %s: %s; check git and run odachi check again", changed, judged, oneLine(err.Error())))
 			return false, &problem
 		}
-		// An empty delta means the verdict names this exact tree, not that the
-		// feature became passive: validate that verdict against the feature diff.
-		// Only a non-empty documents-only delta after a reviewed close is paperwork.
-		return len(paths) == 0 || reviewdomain.Classify(paths) != reviewdomain.Passive, nil
+		if !ok {
+			// A file the judged tree did not carry is new, and gofmt cannot have made it.
+			return false, nil
+		}
+		after, err := r.files.Read(filepath.Join(r.opts.Dir, filepath.FromSlash(changed)))
+		if err != nil {
+			return false, nil
+		}
+		formatted, err := format.Source(before)
+		if err != nil || !bytes.Equal(formatted, after) {
+			return false, nil
+		}
 	}
-
-	// No verdict judged this feature's diff, and the diff carries code: this tree
-	// owes the verdict. `closedBefore` answers when the document was committed, and
-	// that is not the question -a close committed before its verdict is the same
-	// close, and reading it as "already answered" is how a feature with code kept
-	// its tree unreviewed (0185). A tree after a close that judged the code is
-	// paperwork, and `lastVerdictTree` above is what says so.
 	return true, nil
 }
 
@@ -1791,7 +2029,7 @@ func (r *runner) requireReview(base string) *Result {
 		return &problem
 	}
 	evidence := reviewdomain.CitationEvidence{Tree: r.tree, Diff: diff}
-	answers, problem := r.refutations(verdict, evidence)
+	answers, problem := r.refutationsAt(r.tree, verdict, evidence)
 	if problem != nil {
 		return problem
 	}
@@ -1925,8 +2163,14 @@ func (r *runner) documentsOnlyVerification() (found bool, refuted []string, note
 		}
 		// The classifier is the review's own, so the two gates cannot disagree about
 		// what a candidate is, and shipped text still owes the verifier who read it.
+		// A delta of gofmt's own output is the same code, so the record speaks too.
+		formatting := false
 		if reviewdomain.Classify(paths) != reviewdomain.Passive || reviewdomain.ShippedText(paths) {
-			continue
+			var problem *Result
+			formatting, problem = r.formattingOnly(tree, paths)
+			if problem != nil || !formatting {
+				continue
+			}
 		}
 		verdict, notes, ok := r.verificationFor(tree)
 		if !ok {
@@ -1941,6 +2185,9 @@ func (r *runner) documentsOnlyVerification() (found bool, refuted []string, note
 			}
 			return true, notes, ""
 		case verifydomain.Verified:
+			if formatting {
+				return true, nil, "the verification is for tree " + tree + ", and since then only its formatting moved"
+			}
 			return true, nil, "the verification is for tree " + tree + ", and since then only documents moved"
 		}
 	}
@@ -2312,11 +2559,11 @@ func coverageMissing(verdict reviewdomain.Verdict, gaps []reviewdomain.Gap, rel 
 // refutations reads every refuter's answer filed beside this tree's verdict. A
 // tree with none is the normal case and is not an error; a file that cannot be
 // read is, because silence would let a broken artifact look like an approval.
-func (r *runner) refutations(verdict reviewdomain.Verdict, evidence reviewdomain.CitationEvidence) (reviewdomain.Answers, *Result) {
+func (r *runner) refutationsAt(tree string, verdict reviewdomain.Verdict, evidence reviewdomain.CitationEvidence) (reviewdomain.Answers, *Result) {
 	var answers reviewdomain.Answers
 
 	for _, round := range reviewdomain.Rounds() {
-		rel, err := reviewdomain.RefutationPath(r.tree, round)
+		rel, err := reviewdomain.RefutationPath(tree, round)
 		if err != nil {
 			break
 		}
@@ -2341,8 +2588,8 @@ func (r *runner) refutations(verdict reviewdomain.Verdict, evidence reviewdomain
 		if err != nil {
 			return nil, unreadableRefutation(verdict, rel, oneLine(err.Error()))
 		}
-		if strings.TrimSpace(parsed.Tree) != r.tree {
-			return nil, unreadableRefutation(verdict, rel, fmt.Sprintf("it names tree %s, not %s", parsed.Tree, r.tree))
+		if strings.TrimSpace(parsed.Tree) != tree {
+			return nil, unreadableRefutation(verdict, rel, fmt.Sprintf("it names tree %s, not %s", parsed.Tree, tree))
 		}
 		for _, result := range parsed.CitationResults(verdict.Findings, evidence) {
 			if result.Status != reviewdomain.CitationValid {

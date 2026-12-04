@@ -1,16 +1,16 @@
 # Next session
 
-Handover written on 2026-12-03. `main` is at `069179a` (the merge of #774, 0395),
-and the close of 0396 sits on its own branch, unmerged. Nothing here authorizes
+Handover written on 2026-12-04. `main` is at `1b005b6` (the merge of #775, 0396),
+and the close of 0397 sits on its own branch, unmerged. Nothing here authorizes
 push, merge, tag, release or install.
 
 ## Current locations
 
 - Authoritative checkout: `C:\Users\USER\Desktop\dev-biggz\odachi`, on
-  `feat/0396-the-refutation-travels`, **two commits ahead of `main`**: `b232ce6`
-  (the code, tree `31718b3`, verified, reviewed and proved) and the documents
-  commit that follows it.
-- Installed binary: `odachi 0.69.0`. It predates 0391-0396, so a close on this
+  `feat/0397-the-gate-sees-what-ci-sees`, **two code commits ahead of `main`**:
+  `0874480` (the format gate) and `348eb3e` (the formatting delta, tree `335a499`,
+  verified, reviewed and proved), plus the documents commit that follows them.
+- Installed binary: `odachi 0.69.0`. It predates 0391-0397, so a close on this
   tree must run the tree's binary: `go build -o <temp>\odachi.exe ./cmd/odachi`,
   then put that folder first in `PATH` (0312). The commit-msg hook reads `odachi`
   from `PATH`.
@@ -66,6 +66,26 @@ A row carried from a refuted tree does not block the close.
   case, waived three times, and the third waiver is the last it will need.
 - `keep_prompts = 0` stays: a prompt is the question, and the answer now carries
   its own evidence.
+
+## What 0397 delivers
+
+The local close asks what CI asks about formatting.
+
+- `formatGate` (`internal/app/check/check.go`) reads the Go files the feature
+  carries -the document's base to this tree, the same range CI judges, not the
+  worktree against HEAD- and refuses them by name before the proof is called ready.
+  A file it cannot parse is refused as a syntax error, with the command that prints
+  the position; a file the change deleted is skipped.
+- A delta of only gofmt's own output is paperwork: `formattingOnly` compares the
+  judged tree's bytes, formatted, with the current bytes, and the verdict and the
+  verification of the judged tree speak for it. An approval is reused, never an open
+  decision: `judgedApproves` applies the same waivers, check dismissals and
+  refutations the review gate applies, and a refutation written before schema 13
+  lends no vote instead of being called unreadable.
+- The review of this feature found both of those the hard way: the first candidate
+  exempted a formatting delta without reading the judged verdict (a blocker could be
+  answered with whitespace), and the second called a valid old refutation
+  unreadable.
 
 ## How the close was done, and why
 
@@ -127,6 +147,9 @@ Four WARNING rows from 0394, carried rather than fixed, none blocking:
   older files. New refutations carry the diff and do not need it.
 - A first run that takes the default base stores the name `HEAD` with no sha to
   recover; the close covers it only while `HEAD` still equals the document's base.
+- A documents-only delta still reuses the judged verdict without checking its
+  blockers: the same hole 0397 closed for formatting, older than this feature
+  (`paperwork` returns true for documents before `judgedApproves` runs).
 
 ## Pending past this
 
@@ -144,9 +167,10 @@ Four WARNING rows from 0394, carried rather than fixed, none blocking:
   three git processes with an origin).
 - 0363 (5 of 28 steps) and 0367 (2 of 8), on their own branches.
 - The stash from 0364 remains. `feat/0390-finding-names-its-check`,
-  `feat/0394-proof-on-a-fresh-base` and `feat/0395-the-verdict-keeps-its-base` are
-  merged or superseded and can be deleted. `feat/0396-the-refutation-travels` is
-  the branch that still needs a pull request.
+  `feat/0394-proof-on-a-fresh-base`, `feat/0395-the-verdict-keeps-its-base` and
+  `feat/0396-the-refutation-travels` are merged or superseded and can be deleted.
+  `feat/0397-the-gate-sees-what-ci-sees` is the branch that still needs a pull
+  request.
 
 ## Lessons this session paid for
 
@@ -167,5 +191,10 @@ Four WARNING rows from 0394, carried rather than fixed, none blocking:
 - **The prompt is the question, not the evidence.** A refutation that leaves its
   diff behind dies with the prompt the store prunes; the answer must carry the
   bytes it judged.
+- **The gate and CI must ask the same question.** A local `ready` for a tree CI
+  refuses is not a gate; it is a delay, paid with a whole second close.
+- **Paperwork reuses an approval, never an open decision.** Whitespace is not an
+  answer to a blocking row, and a gate that skips the row with a delta is the silent
+  gate with a diff.
 - **The installed binary judges a commit.** Every commit of this close ran with the
   tree's binary first in `PATH`.
