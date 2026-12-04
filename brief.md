@@ -2082,3 +2082,27 @@
 - There is no sensitive data in the first version.
 - First usable version: this week.
 - Wants to learn: que una medicion sin criterio escrito no mide, confirma.
+
+## 0402 · el-stream-decide
+
+## What must exist
+- el stream decide tres checks: una lectura antes de la primera escritura, un comando que corrio, y una escritura que no ocurrio
+
+## Done when
+- read-before-write is met only when a read of the path comes before the first write of the run, and the line names the two events
+- command-runs is met when a shell line carries the string, and a non-shell event with the same text does not count
+- no-write is met when no event wrote the exact path or anything under the folder, and the line names the write that broke it
+- a key that names one of the three without its path or its command is refused, naming the parameter
+- the tests exam still scores the two behaviours it scored before
+- go test ./internal/domain/skilleval ./internal/skilleval ./internal/app/skilleval is green and odachi check --run "go test ./internal/domain/skilleval ./internal/skilleval ./internal/app/skilleval" is green
+
+## Not included (first version)
+- the drive exam is not written here: this feature teaches the stream three more questions
+- no glob engine: a path is an exact file or a folder prefix
+- no new command vocabulary: a shell is the names the parser already reads
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
+- Wants to learn: que medir es elegir que se puede decidir con lo que el stream deja ver.
