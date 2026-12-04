@@ -15,7 +15,7 @@ R1 · "el stream decide tres checks: una lectura antes de la primera escritura, 
 ## Steps
 - [x] T1 · read-before-write: a read of the path before the first write, naming both events   R1 · route:inline · tree:d5e4fe4d5fc8734d70ac539886ee0ab09cde0add
 - [x] T2 · command-runs: a shell line that carries the string, and no other event does   R1 · route:inline · tree:ba136af6ceb9c5ff8d55dd59feddb6477024ac0a
-- [ ] T3 · no-write: no event wrote the path or anything under the folder   R1 · route:inline
+- [x] T3 · no-write: no event wrote the path or anything under the folder   R1 · route:inline · tree:1dab2a50c32a5413a7e5d9e901239063cab97c85
 
 ## History
 L1 · "el stream decide tres checks: una lectura antes de la primera escritura, un comando que corrio, y una escritura que no ocurrio"
