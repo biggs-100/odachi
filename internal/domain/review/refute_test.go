@@ -157,6 +157,30 @@ func TestSealRefutationRequiresACheckableCitation(t *testing.T) {
 	}
 }
 
+// TestASealedRefutationCarriesTheEvidenceItJudged: a refutation is evidence, and
+// evidence a reader cannot check is a sentence. The diff the answer was judged
+// against travels in the file, so a later candidate that carries this row does not
+// depend on a prompt the store prunes.
+func TestASealedRefutationCarriesTheEvidenceItJudged(t *testing.T) {
+	sealed, err := review.SealRefutation(review.Refutation{
+		Refutations: []review.Judgment{{ID: "F1", Verdict: review.Refuted, Why: "internal/auth/session.go:12 already verified the signature"}},
+	}, blockingFindings(), citationEvidence(), now)
+	if err != nil {
+		t.Fatalf("SealRefutation: %v", err)
+	}
+	if sealed.Evidence != citationDiff {
+		t.Fatalf("evidence = %q, want the diff the answer was judged against", sealed.Evidence)
+	}
+
+	parsed, err := review.ParseRefutation(review.RenderRefutation(sealed))
+	if err != nil {
+		t.Fatalf("the sealed refutation does not parse: %v", err)
+	}
+	if parsed.Evidence != sealed.Evidence {
+		t.Errorf("the rendered refutation lost its evidence: %q", parsed.Evidence)
+	}
+}
+
 // TestValidateCitationMatrix pins the shared decision used by every consumer.
 // Only valid lends a vote; invalid contradicts the evidence and ambiguous means
 // the evidence cannot answer.

@@ -9,6 +9,8 @@ not a version.
 
 ## Unreleased
 
+- **A refutation carries the evidence it judged.** A refutation was stored as the answer alone, so a later candidate that inherited its row could only re-read the citation against the predecessor's prompt, and the store prunes prompts (`keep_prompts = 0`): a refuted row came back blocking and only a human waiver retired it, twice in one session. The refutation file now carries the diff it was sealed against, and reading a carried row no longer depends on the prompt. The refutation's schema moves to 13. Minor (0396).
+
 - **A review finished in two runs can be closed.** The run that pays the missing lenses carried no `--base`, so it stamped the verdict with the name `HEAD`; one commit later that name points at the close, and the gate could no longer match the verdict to the document's base. A top-up now reads the diff the stored verdict already judged and keeps its base. Patch (0395).
 
 - **The review accepts its own budget.** The reviewer's deadline was a constant of 600 seconds, so a diff larger than that was cut with no way to name a bigger number: this repository paid five timeouts in one session, each one losing the lens it was paying for. `--timeout <seconds>` names the budget for one answer, the call and the message that reports a timeout read the same number, and the default stays 600. Patch (0393).
