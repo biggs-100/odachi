@@ -1,16 +1,16 @@
 # Next session
 
-Handover written on 2026-12-03. `main` is at `92eff77` (the merge of #773, 0394),
-and the close of 0395 sits on its own branch, unmerged. Nothing here authorizes
+Handover written on 2026-12-03. `main` is at `069179a` (the merge of #774, 0395),
+and the close of 0396 sits on its own branch, unmerged. Nothing here authorizes
 push, merge, tag, release or install.
 
 ## Current locations
 
 - Authoritative checkout: `C:\Users\USER\Desktop\dev-biggz\odachi`, on
-  `feat/0395-the-verdict-keeps-its-base`, **two commits ahead of `main`**:
-  `a7b454a` (the code, tree `5fc12e9`, verified, reviewed and proved) and the
-  documents commit that follows it.
-- Installed binary: `odachi 0.69.0`. It predates 0391-0395, so a close on this
+  `feat/0396-the-refutation-travels`, **two commits ahead of `main`**: `b232ce6`
+  (the code, tree `31718b3`, verified, reviewed and proved) and the documents
+  commit that follows it.
+- Installed binary: `odachi 0.69.0`. It predates 0391-0396, so a close on this
   tree must run the tree's binary: `go build -o <temp>\odachi.exe ./cmd/odachi`,
   then put that folder first in `PATH` (0312). The commit-msg hook reads `odachi`
   from `PATH`.
@@ -51,6 +51,21 @@ A review finished in two runs can be closed.
 - Row `db422ec` was waived by the human: it claims `schema.go:38` still says
   `Current = 11` while the candidate says 12 at line 40. The refutation of tree
   `931a866` could not carry over: its prompt was pruned.
+
+## What 0396 delivers
+
+A row carried from a refuted tree does not block the close.
+
+- The refutation file now carries the diff it was sealed against
+  (`internal/domain/review/refute.go`), and reading a carried row falls back to it
+  when no predecessor prompt survives
+  (`internal/app/review/review.go`, `storedRefutationEvidence`). The citation is
+  still validated against those bytes, so the fallback is not a blind lift.
+- The refutation's schema moves to 13. A refutation written before it carries no
+  evidence, so its row still stands when the prompt is gone: row `db422ec` is that
+  case, waived three times, and the third waiver is the last it will need.
+- `keep_prompts = 0` stays: a prompt is the question, and the answer now carries
+  its own evidence.
 
 ## How the close was done, and why
 
@@ -107,10 +122,9 @@ Four WARNING rows from 0394, carried rather than fixed, none blocking:
   is refused (`this tree already has a verdict`); it is not a completion path. The
   verifier's probe settled it. An attach on a tree with no verdict is a first
   verdict, and its base is whatever the human named.
-- The carried refutation of an earlier tree cannot be read until its prompt is in
-  the store, and `keep_prompts = 0` prunes it: a refuted row resurrects on the next
-  candidate, and only a human waiver retires it. Row `db422ec` is the case that
-  paid for the rule.
+- A refutation written before schema 13 carries no evidence, so its row still
+  stands when the prompt is gone; the waiver remains the human's exit for those
+  older files. New refutations carry the diff and do not need it.
 - A first run that takes the default base stores the name `HEAD` with no sha to
   recover; the close covers it only while `HEAD` still equals the document's base.
 
@@ -129,10 +143,10 @@ Four WARNING rows from 0394, carried rather than fixed, none blocking:
 - The `v0.67.0` notes omit 0378; the tradeoff 0378 left open (RemoteBase spends
   three git processes with an origin).
 - 0363 (5 of 28 steps) and 0367 (2 of 8), on their own branches.
-- The stash from 0364 remains. `feat/0390-finding-names-its-check` is superseded and
-  `feat/0394-proof-on-a-fresh-base` is merged (#773), so both can be deleted once
-  0395 lands. `feat/0395-the-verdict-keeps-its-base` is the branch that still needs
-  a pull request.
+- The stash from 0364 remains. `feat/0390-finding-names-its-check`,
+  `feat/0394-proof-on-a-fresh-base` and `feat/0395-the-verdict-keeps-its-base` are
+  merged or superseded and can be deleted. `feat/0396-the-refutation-travels` is
+  the branch that still needs a pull request.
 
 ## Lessons this session paid for
 
@@ -150,9 +164,8 @@ Four WARNING rows from 0394, carried rather than fixed, none blocking:
 - **A ref recorded as a spelling ages into a lie.** `base: HEAD` was true when the
   review ran and false one commit later; the store must keep the sha, because the
   commit it judges moves the name.
-- **A carried row without a carried prompt cannot be refuted.** The refuter cites
-  the candidate diff, and a row about unchanged bytes is not in it; with
-  `keep_prompts = 0` the old refutation is unreadable, so only a human waiver
-  retires the row.
+- **The prompt is the question, not the evidence.** A refutation that leaves its
+  diff behind dies with the prompt the store prunes; the answer must carry the
+  bytes it judged.
 - **The installed binary judges a commit.** Every commit of this close ran with the
   tree's binary first in `PATH`.
