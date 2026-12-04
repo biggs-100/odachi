@@ -320,6 +320,21 @@ func build(opts Options, files Files, shell Shell, dir, arm string) error {
 		}
 	}
 
+	// The skill is written before the baseline is committed. After it, the with arm
+	// would carry the skill as an uncommitted addition the without arm does not
+	// have, and the two arms would differ by more than the skill (0405's review).
+	if arm == With {
+		for _, file := range opts.Skill {
+			path := filepath.Join(dir, ".agents", "skills", opts.Exam.Skill, filepath.FromSlash(file.Path))
+			if err := files.MkdirAll(filepath.Dir(path)); err != nil {
+				return err
+			}
+			if err := files.Write(path, file.Content); err != nil {
+				return err
+			}
+		}
+	}
+
 	_, stderr, exitCode, timedOut, err := shell.Run(dir, armSetup, 30)
 	if err != nil {
 		return fmt.Errorf("could not make the arm a repository: %w", err)
@@ -331,18 +346,6 @@ func build(opts Options, files Files, shell Shell, dir, arm string) error {
 		return fmt.Errorf("could not make the arm a repository: git answered %d: %s", exitCode, oneLine(stderr))
 	}
 
-	if arm != With {
-		return nil
-	}
-	for _, file := range opts.Skill {
-		path := filepath.Join(dir, ".agents", "skills", opts.Exam.Skill, filepath.FromSlash(file.Path))
-		if err := files.MkdirAll(filepath.Dir(path)); err != nil {
-			return err
-		}
-		if err := files.Write(path, file.Content); err != nil {
-			return err
-		}
-	}
 	return nil
 }
 

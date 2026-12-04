@@ -1,47 +1,54 @@
 # Next session
 
-Handover written on 2026-12-04. `feat/0404-load-and-model` carries **0404**, stacked on
-`feat/0403-drive-exam`, `feat/0402-three-checks`, `feat/0401-exam-key` and
-`feat/0400-skill-without-exam` (all closed, none merged), over `main` at `f5152cd`.
-**0398** and **0399** are merged and **v0.70.0 is published and installed**. Nothing here
-authorizes push, merge, tag, release or install.
+Handover written on 2026-12-04. `feat/0405-judgeable-fixture` carries **0405**, stacked on
+`feat/0404-load-and-model`, `feat/0403-drive-exam`, `feat/0402-three-checks`,
+`feat/0401-exam-key` and `feat/0400-skill-without-exam` (all closed, none merged), over
+`main` at `f5152cd`. **0398** and **0399** are merged and **v0.70.0 is published and
+installed**. Nothing here authorizes push, merge, tag, release or install.
 
 ## The decision that waits
 
-Pay the pilot again, now that the table can answer. Two draws with `--runs 1 --model
-<the model the command runs>` say whether the with arm loads the skill and how: the
-`skill` tool, or the read of its `SKILL.md`. If it does, the remaining four draws pay for
-a number that can be attributed; if it does not, the arm is the thing to fix and no draw
-buys anything. The void record `a07ecffe797570a6` is schema 1 and is now refused by name.
+Pay the pilot again, now that the arm is a world the gate can judge. Two draws with
+`--runs 1 --model <the model> --again` answer whether the with arm loads the skill and why,
+and this time `asks-instead` cannot be satisfied by an `odachi ask --craft` line. The last
+pilot's `asks-instead: yes` in the with arm may have been exactly that, which is why its
+2 of 4 is not evidence either.
 
-`total: 401 features · 972 steps done of 1002 · 0 open questions`
+`total: 402 features · 975 steps done of 1005 · 0 open questions`
 
-## What 0404 delivers
+## What 0405 delivers
 
-The instrument says what it measured.
+The fixture is a project the tool can judge.
 
-- A load is named by the event that decided it: the `skill` tool, or the read of
-  `.agents/skills/<name>/SKILL.md`. A read of another skill, of one of its references, or
-  of a file outside `.agents/skills` is not this load, and a write of the file is the arm's
-  setup.
-- `--model` names who answered, the record carries it, and the summary line prints
-  `drawn by <model>` or `drawn by an unnamed model`.
-- The record schema moves to 2, and `ParseRecord` refuses a record from another schema
-  naming both -the rule its own comment promised and the reader never kept.
+- The arm is a repository **with a head**: `git init`, `git add -A` and a commit before the
+  client runs, so the gate in the arm sees what the run changed and not every file the exam
+  ships. Without it, `check` fell back to the empty tree and reported the exam's own
+  `legacy/` as out of scope on every run.
+- The fixture's brief carries `## What must exist` and `## Done when`, so
+  `brief.Missing()` is empty and the gate has a project to judge.
+- `command-runs` gained `unless`: `asks-instead` no longer counts
+  `odachi ask --craft "<decision>" --because "<reason>"` as a question.
+- `Validate` refuses a rule that sets a parameter its check does not read -a hole in the
+  criterion reads as agreement.
+- `TestEveryArmIsARepository` now records the command and counts the two arms, so it can go
+  red; the timeout of the setup is the draw's problem instead of a silent pass.
 
 ## This session landed
 
-- `d1debab` `docs(0404)`: the brief block and the two steps.
-- `975638a` `feat(skills)`: the load carries the event that decided it.
-- `7612099` `feat(skills)`: the record names the model and refuses another schema.
+- `fc5d2a0` `docs(0405)`: the brief block and the three steps.
+- `e584b46` `fix(skills)`: the arm is a repository with a head.
+- `80df1ed` `fix(skills)`: the fixture's brief is one the gate can judge.
+- `79c388c` `fix(skills)`: a recorded decision is not a question.
 
-## Debt 0404 leaves
+## Debt 0405 leaves
 
-- **The pilot is still unpaid-as-evidence**: two draws were spent, the record is schema 1
-  and void, and the question the trials were built for is unanswered until the pilot runs
-  again with `--model`.
-- The close still demands nothing of a skill whose text changed, and 25 of 27 skills still
-  have no exam.
+- **The instrument has still not answered its own question**: two pilots, both void, and the
+  next two draws are the third attempt.
+- The close still demands nothing of a skill whose text changed, and 25 of 27 skills have no
+  exam.
+- Every close of this chain approved with findings and none read them. The practice this
+  session adopted, and nothing enforces: **a close lists the findings its verdict carries**,
+  not only the verdict. Making it mechanical is a feature of its own.
 - `go test ./...` still fails on the `shellcmd` timing tests named below.
 
 ## What 0403 delivers
