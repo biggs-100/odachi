@@ -45,6 +45,9 @@ type fakeShell struct {
 	commands []string
 	inputs   []string
 	inits    []string
+	// stream, when set, is the answer every draw gives: a test that needs one
+	// exact run instead of the two canned arms.
+	stream string
 }
 
 // Run is the arm's own setup: git init, recorded apart from the client's command
@@ -58,6 +61,9 @@ func (s *fakeShell) RunInput(dir, command, input string, _ int) (string, string,
 	s.dirs = append(s.dirs, dir)
 	s.commands = append(s.commands, command)
 	s.inputs = append(s.inputs, input)
+	if s.stream != "" {
+		return s.stream, "", 0, false, nil
+	}
 	if strings.Contains(dir, string(filepath.Separator)+"without"+string(filepath.Separator)) {
 		return withoutStream, "", 0, false, nil
 	}
@@ -101,6 +107,38 @@ func exam() corpus.Exam {
 
 func skill() []corpus.File {
 	return []corpus.File{{Path: "SKILL.md", Content: []byte("# tests\n")}}
+}
+
+// TestTheTableNamesTheReadThatLoadedTheSkill: the with arm that opened the skill's
+// file says so, and the line names the read -the first paid run printed "the skill
+// did not load" for both arms and could not tell this run from one that never saw
+// the text (0404).
+func TestTheTableNamesTheReadThatLoadedTheSkill(t *testing.T) {
+	t.Parallel()
+
+	shell := &fakeShell{stream: `{"type":"tool_use","part":{"tool":"read","state":{"input":{"filePath":".agents/skills/tests/SKILL.md"}}}}`}
+	got := skilleval.Run(skilleval.Options{
+		Scratch: t.TempDir(),
+		Exam:    exam(),
+		Skill:   skill(),
+		Exec:    "agent {prompt}",
+		Runs:    1,
+		Timeout: 60,
+	}, &fakeFiles{}, shell, &fakeHome{})
+
+	if len(got.Draws) == 0 {
+		t.Fatalf("the run answered no draw: %v", got.Message)
+	}
+	draw := got.Draws[0]
+	if !draw.Loaded {
+		t.Fatalf("a read of the skill's file did not count as a load: %+v", draw)
+	}
+	if !strings.Contains(draw.Load, "SKILL.md") {
+		t.Errorf("the draw does not name the read that loaded it: %q", draw.Load)
+	}
+	if !strings.Contains(strings.Join(got.Lines, "\n"), "the skill loaded (the read of") {
+		t.Errorf("the table does not say how the skill loaded:\n%s", strings.Join(got.Lines, "\n"))
+	}
 }
 
 // TestEveryArmIsARepository: the project's own verbs refuse outside a git

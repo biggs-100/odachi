@@ -64,6 +64,22 @@ func commandRuns(rule Rule, events []Event) (bool, string) {
 	return false, "no shell line carried \"" + rule.Command + "\""
 }
 
+// SkillRead answers whether a read opened this skill's own text, and the path it
+// read. A client can reach a skill two ways -the skill tool names it, or the agent
+// opens the file the client points at- and a table that counts only the first says
+// "did not load" about a run that read the text (0404).
+func SkillRead(event Event, skill string) (string, bool) {
+	if !isRead(event) || event.Path == "" || strings.TrimSpace(skill) == "" {
+		return "", false
+	}
+	want := "/.agents/skills/" + skill + "/SKILL.md"
+	path := filepath.ToSlash(event.Path)
+	if strings.HasSuffix(path, want) || path == strings.TrimPrefix(want, "/") {
+		return event.Path, true
+	}
+	return "", false
+}
+
 // noWrite answers whether the run left the path a rule names alone. The rule is a
 // file or a folder, and the folder is the whole folder: a sibling whose name starts
 // with the same letters is not inside it (0402).

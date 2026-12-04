@@ -25,12 +25,14 @@ type Record struct {
 	Draws    []Draw `json:"draws"`
 }
 
-// Draw is one paid answer, as the record keeps it: the arm, the run number, and
-// the behaviours with the event that decided each one.
+// Draw is one paid answer, as the record keeps it: the arm, the run number, the
+// event that loaded the skill, and the behaviours with the event that decided each
+// one.
 type Draw struct {
 	Arm        string      `json:"arm"`
 	Run        int         `json:"run"`
 	Loaded     bool        `json:"loaded"`
+	Load       string      `json:"load,omitempty"`
 	Behaviours []Behaviour `json:"behaviours"`
 	Problem    string      `json:"problem,omitempty"`
 }
