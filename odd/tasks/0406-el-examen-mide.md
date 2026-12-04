@@ -13,7 +13,7 @@ R1 · "el examen mide como arranca un run: leer sin escribir se cumple, y la com
 - go test ./internal/domain/skilleval ./internal/skilleval ./internal/app/skilleval is green and odachi check --run "go test ./internal/domain/skilleval ./internal/skilleval ./internal/app/skilleval" is green
 
 ## Steps
-- [ ] T1 · a read with no write is met, the way a test with no code is   R1 · route:inline
+- [x] T1 · a read with no write is met, the way a test with no code is   R1 · route:inline · tree:289618db551a084c43fc69dbced4e5875abed69d
 - [ ] T2 · the exam scores how a run starts: three behaviours, and the gate is not one of them   R1 · route:inline
 
 ## History
