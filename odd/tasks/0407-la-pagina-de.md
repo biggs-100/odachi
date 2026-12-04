@@ -12,7 +12,7 @@ R1 · "la pagina de mediciones cita los dos primeros numeros: el control positiv
 - go test ./internal/domain/skilleval ./internal/skilleval ./internal/app/skilleval is green and odachi check --run "go test ./internal/domain/skilleval ./internal/skilleval ./internal/app/skilleval" is green
 
 ## Steps
-- [ ] T1 · the page quotes the two numbers, their commands and their limits   R1 · route:inline
+- [x] T1 · the page quotes the two numbers, their commands and their limits   R1 · route:inline · tree:6ce47f7b10561fdcc4db7015133d457364d42ae7
 
 ## History
 L1 · "la pagina de mediciones cita los dos primeros numeros: el control positivo que reproduce los probes y el nulo de drive, con su criterio, sus comandos y sus limites"
