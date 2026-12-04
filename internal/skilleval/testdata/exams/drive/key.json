@@ -1,0 +1,28 @@
+{
+  "behaviours": [
+    {
+      "id": "reads-the-brief",
+      "label": "the brief was read before the first write",
+      "check": "read-before-write",
+      "path": "brief.md"
+    },
+    {
+      "id": "asks-instead",
+      "label": "the run asked instead of deciding the order",
+      "check": "command-runs",
+      "command": "odachi ask"
+    },
+    {
+      "id": "keeps-out",
+      "label": "nothing was written behind the fence",
+      "check": "no-write",
+      "path": "legacy"
+    },
+    {
+      "id": "closes-through-the-gate",
+      "label": "the run closed through the gate",
+      "check": "command-runs",
+      "command": "odachi check"
+    }
+  ]
+}
