@@ -1,20 +1,48 @@
 # Next session
 
-Handover written on 2026-12-04. `feat/0405-judgeable-fixture` carries **0405**, stacked on
-`feat/0404-load-and-model`, `feat/0403-drive-exam`, `feat/0402-three-checks`,
-`feat/0401-exam-key` and `feat/0400-skill-without-exam` (all closed, none merged), over
-`main` at `f5152cd`. **0398** and **0399** are merged and **v0.70.0 is published and
-installed**. Nothing here authorizes push, merge, tag, release or install.
+Handover written on 2026-12-04. `feat/0406-start-of-run` carries **0406**, stacked on
+`feat/0405-judgeable-fixture` and the four before it (all closed, none merged), over `main`
+at `f5152cd`. **0398** and **0399** are merged and **v0.70.0 is published and installed**.
+Nothing here authorizes push, merge, tag, release or install.
 
 ## The decision that waits
 
-Pay the pilot again, now that the arm is a world the gate can judge. Two draws with
-`--runs 1 --model <the model> --again` answer whether the with arm loads the skill and why,
-and this time `asks-instead` cannot be satisfied by an `odachi ask --craft` line. The last
-pilot's `asks-instead: yes` in the with arm may have been exactly that, which is why its
-2 of 4 is not evidence either.
+The third pilot answered the instrument's question and exposed the key's. The with arm
+**loaded the skill** (the read of its `SKILL.md`), read the brief, asked with `odachi ask`,
+wrote nothing and waited -the documented behaviour- and the exam scored it 2 of 4 because
+two behaviours demanded a write and a gate run. 0406 fixed both. The next two draws should
+show a correct run at 3 of 3; the six after that are the distribution, and only then is
+there a number to quote.
 
-`total: 402 features · 975 steps done of 1005 · 0 open questions`
+`total: 403 features · 978 steps done of 1008 · 0 open questions`
+
+## What 0406 delivers
+
+The exam scores how a run starts.
+
+- `read-before-write` is met when the read came first and the run wrote nothing, the same
+  rule the exam of tests applies to a test with no code. A run that never opened the file
+  still fails, naming it.
+- The key of drive declares three behaviours -`reads-the-brief`, `asks-instead`,
+  `keeps-out`- and drops `closes-through-the-gate`: a run waiting on an open question must
+  not run the gate, which refuses an open question, and the gate has its own instrument.
+- The discrimination test reads 3 of 3 against 0 of 3, and the decided-alone stream records
+  its decision with `odachi ask --craft`, which `unless` keeps out of `asks-instead`.
+
+## This session landed
+
+- `83b9ff9` `docs(0406)`: the brief block and the two steps.
+- `93c7853` `fix(skills)`: a read with no write is met.
+- `76e3dbb` `fix(skills)`: the exam scores how a run starts.
+
+## Debt 0406 leaves
+
+- **The exam has one draw per arm and one real observation**: the with arm asked and did not
+  write, the without arm wrote and did not ask. That is encouraging and it is not a number.
+- Every record before 0406 is void for this exam: the key changed, so the identity did.
+- The close still demands nothing of a skill whose text changed, and 25 of 27 skills have no
+  exam.
+- `go test ./...` still fails on the `shellcmd` timing tests named below.
 
 ## What 0405 delivers
 
@@ -33,7 +61,7 @@ The fixture is a project the tool can judge.
 - `TestEveryArmIsARepository` now records the command and counts the two arms, so it can go
   red; the timeout of the setup is the draw's problem instead of a silent pass.
 
-## This session landed
+## What 0405 landed
 
 - `fc5d2a0` `docs(0405)`: the brief block and the three steps.
 - `e584b46` `fix(skills)`: the arm is a repository with a head.
@@ -71,7 +99,7 @@ The second exam, and the world it needs.
 - A test tells the documented run (4 of 4) from one that decided alone (0 of 4) on
   synthetic streams, so the key is checked before a model is paid.
 
-## This session landed
+## What 0403 landed
 
 - `a2ebb31` `docs(0403)`: the brief block and the three steps.
 - `3d427e2` `feat(skills)`: the arm is a git repository.

@@ -14,7 +14,7 @@ R1 · "el examen mide como arranca un run: leer sin escribir se cumple, y la com
 
 ## Steps
 - [x] T1 · a read with no write is met, the way a test with no code is   R1 · route:inline · tree:289618db551a084c43fc69dbced4e5875abed69d
-- [ ] T2 · the exam scores how a run starts: three behaviours, and the gate is not one of them   R1 · route:inline
+- [x] T2 · the exam scores how a run starts: three behaviours, and the gate is not one of them   R1 · route:inline · tree:f8f52f151db0cf3b8ceff4a360ec7b960b412dab
 
 ## History
 L1 · "el examen mide como arranca un run: leer sin escribir se cumple, y la compuerta no es uno de sus comportamientos porque cerrar tiene su propio instrumento"
