@@ -11,7 +11,7 @@ R1 · "una skill que no se puede medir se cuenta como deuda: doctor nombra las s
 - go test ./... is green and odachi check --run "go test ./..." is green
 
 ## Steps
-- [ ] T1 · doctor prints how many shipped skills have no exam, names four of them and how many it hid, and the report grows to 19 checks   R1 · route:inline
+- [x] T1 · doctor prints how many shipped skills have no exam, names four of them and how many it hid, and the report grows to 19 checks   R1 · route:inline · tree:ed9bf92e6518c9d21248e9cabb764c623d65a3e3
 - [ ] T2 · an exam that names a skill the binary does not ship is named in the same line, and it does not count as coverage   R1 · route:inline
 
 ## History

@@ -5,6 +5,22 @@ import (
 	"testing"
 )
 
+// TestExamLedgerNamesAnExamWhoseSkillDoesNotShip: the corpus can keep an exam for
+// a skill the binary no longer carries, and that exam measures nothing. It is not
+// coverage, and the line says so instead of leaving a name nobody reads (0400).
+func TestExamLedgerNamesAnExamWhoseSkillDoesNotShip(t *testing.T) {
+	check := Exams([]string{"alpha"}, []string{"alpha", "ghost"})
+
+	if check.Status != StatusWarning {
+		t.Fatalf("an orphan exam is %v, want a warning: %s", check.Status, Line(check))
+	}
+	for _, want := range []string{"1 skill, every one measured", "1 exam names a skill this binary does not ship", "ghost"} {
+		if !strings.Contains(check.Detail, want) {
+			t.Errorf("the line does not say %q: %s", want, check.Detail)
+		}
+	}
+}
+
 // TestExamLedgerCountsTheSkillsWithNoExam: the debt is a number a human reads,
 // and the skill that already has an exam is not in it. The line is a warning and
 // not a problem: a text nobody measured is a claim nobody can repeat, and no
