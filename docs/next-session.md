@@ -1,19 +1,40 @@
 # Next session
 
-Handover written on 2026-12-04. `main` is at `1b005b6` (the merge of #775, 0396),
-and the close of 0397 sits on its own branch, unmerged. Nothing here authorizes
-push, merge, tag, release or install.
+Handover written on 2026-12-04. `main` is at `7d356f6` (the merge of #776); this
+session landed 0394, 0395, 0396 and 0397, all merged, and no branch is open.
+Nothing here authorizes push, merge, tag, release or install.
+
+## The decision that waits
+
+The next feature is the one this session measured: **the lenses in parallel inside
+`exec()`**. A trivial agent call is ~2 s and each review lens 3-6 minutes, so the
+wall is the sequential lens loop; a single writer with a `WaitGroup`, one prompt
+and one budget per lens, would make it the slowest lens instead of the sum. It needs
+the store lock first (`internal/app/lock` exists and the review does not use it).
+The draft the human approved on 2026-12-04: outcome "las cuatro lentes de un review
+corren a la vez y el reloj de pared es la mas lenta, no la suma"; done when four
+lenses take about the slowest one, a lens that fails does not lose the ones that
+answered, and two reviews do not overwrite the store; out of scope: the prompt and
+the model of each lens, and the gate's rules; audience cpu; deadline week.
+
+## This session landed
+
+- **0394** (#773): a finding that requests changes carries its proof, and the review
+  file's schema moves to 12.
+- **0395** (#774): a run that completes a stored verdict keeps the base it judged.
+- **0396** (#775): a refutation carries the diff it judged, so a carried row survives
+  the prompt the store prunes; the refutation's schema moves to 13.
+- **0397** (#776): the local close refuses what CI calls unformatted, and a delta
+  that only moved gofmt's own output keeps the verdict and the verification.
 
 ## Current locations
 
-- Authoritative checkout: `C:\Users\USER\Desktop\dev-biggz\odachi`, on
-  `feat/0397-the-gate-sees-what-ci-sees`, **two code commits ahead of `main`**:
-  `0874480` (the format gate) and `348eb3e` (the formatting delta, tree `335a499`,
-  verified, reviewed and proved), plus the documents commit that follows them.
-- Installed binary: `odachi 0.69.0`. It predates 0391-0397, so a close on this
-  tree must run the tree's binary: `go build -o <temp>\odachi.exe ./cmd/odachi`,
-  then put that folder first in `PATH` (0312). The commit-msg hook reads `odachi`
-  from `PATH`.
+- Authoritative checkout: `C:\Users\USER\Desktop\dev-biggz\odachi`, on `main` at
+  `7d356f6`, clean. The next feature starts a branch from here.
+- Installed binary: `odachi 0.69.0`. It predates 0391-0397, so a close on this tree
+  must run the tree's binary: `go build -o <temp>\odachi.exe ./cmd/odachi`, then put
+  that folder first in `PATH` (0312). The commit-msg hook reads `odachi` from
+  `PATH`.
 
 ## What 0394 delivers
 
@@ -166,11 +187,9 @@ Four WARNING rows from 0394, carried rather than fixed, none blocking:
 - The `v0.67.0` notes omit 0378; the tradeoff 0378 left open (RemoteBase spends
   three git processes with an origin).
 - 0363 (5 of 28 steps) and 0367 (2 of 8), on their own branches.
-- The stash from 0364 remains. `feat/0390-finding-names-its-check`,
-  `feat/0394-proof-on-a-fresh-base`, `feat/0395-the-verdict-keeps-its-base` and
-  `feat/0396-the-refutation-travels` are merged or superseded and can be deleted.
-  `feat/0397-the-gate-sees-what-ci-sees` is the branch that still needs a pull
-  request.
+- The stash from 0364 remains. Everything this session opened is merged; the older
+  `feat/0391-one-call-per-lens`, `feat/0392-no-verdict-in-the-answer` and
+  `feat/0393-review-timeout` are merged too and can be deleted when wanted.
 
 ## Lessons this session paid for
 
