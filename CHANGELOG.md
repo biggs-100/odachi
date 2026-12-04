@@ -7,7 +7,13 @@ tomorrow. Every `## vX.Y.Z` heading here names a tag: a version with no tag is
 not a release (`docs/releases.md`). `## Unreleased` is the worklog, and it is
 not a version.
 
-## Unreleased
+## v0.70.0 - 2026-12-04
+
+- **An inherited row is measured against the feature.** A row carried from an earlier verdict kept the `causal: true` of the candidate that produced it, so it blocked trees that never introduced it: the carried `schema.go:38` row blocked four closes with a claim that had been false since 0394, and its refutations predated the schema that carries evidence, so no new evidence could lift it. Inheritance now asks one question -does the feature's root range name the row's path?- and a row outside it travels as a follow-up. A correction is measured against the feature's root base, never against its own delta, so moving an unrelated file cannot launder a blocker. Minor (0399).
+
+- **A review holds the store's lock, and the lock stays young while it works.** Two reviews could write the same tree's verdict, prompt and refused answer. The verb now takes the clone's lock for every lane that writes and refuses before writing anything; `--show` and `--all` only read and never touch it. The lock is restated every `StaleAfter/4`, because a review's own budget outlives the ten-minute staleness window and nothing would otherwise tell a live run from an abandoned one. The bare prompt lane prints its notices on stderr, so a pipe into a reviewer still carries the prompt alone. Minor (0398).
+
+- **The four lenses of a review answer at the same time.** A round was four paid calls in a row, so the wall clock was their sum. The paid calls of one round now start together and are collected before anything is stored; the store still merges lens by lens on the goroutine that owns the caches, the notes and the moved-tree check. Each unit writes its own answer file, a lens that fails no longer costs the round the answers the others paid for, and the fan-out is capped at four calls in flight -a part of a split candidate is not another lens. A detected moved worktree still ends the round at that unit, so no row is stamped from bytes the verdict does not name. Minor (0398).
 
 - **A local close refuses the tree CI would call unformatted.** `odachi check` said ready for a tree the workflow rejects at `gofmt -l .`, so a person paid the whole close again after a red pull request: a formatting slip cost a full review, a verification and a proof, twice over. The gate now reads the Go files the feature carries -from the document's base to this tree, the range CI judges- and refuses them by name, before the proof is called ready; a file it cannot parse is refused as a syntax error. A delta that only moved gofmt's own output is paperwork: the verdict and the verification of the judged tree still speak for it, because the bytes gofmt rewrites cannot change what the code does. Patch (0397).
 
