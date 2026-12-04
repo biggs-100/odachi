@@ -102,7 +102,7 @@ type Refutation struct {
 	// DeclaredAt is the time the refuter wrote, kept only when it parses and
 	// disagrees with At. A refuter that claims a round hour is evidence about the
 	// refuter, and dropping it would erase the only trace of a wrong clock.
-	DeclaredAt  string     `json:"declared_at,omitempty"`
+	DeclaredAt string `json:"declared_at,omitempty"`
 	// Evidence is the candidate diff this answer was judged against. A refutation
 	// is evidence, and a citation nobody can re-read against the bytes is a
 	// sentence: the file carries what it cited so a later candidate that inherits
