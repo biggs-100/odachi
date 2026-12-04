@@ -14,7 +14,7 @@ R1 · "la tabla dice como se cargo la skill, y el registro dice con que modelo s
 
 ## Steps
 - [x] T1 · the table says how the skill loaded: the skill tool or a read of its SKILL.md   R1 · route:inline · tree:0ca40e81d456e62fb999370c76f5715debc3cea1
-- [ ] T2 · the record names the model that drew it, and another schema is refused   R1 · route:inline
+- [x] T2 · the record names the model that drew it, and another schema is refused   R1 · route:inline · tree:b47922f5e43a79c58372b7c7b92cca44e1fa4a5a
 
 ## History
 L1 · "la tabla dice como se cargo la skill, y el registro dice con que modelo se dibujo"
