@@ -1,15 +1,54 @@
 # Next session
 
-Handover written on 2026-12-04. `main` is at `f7a548f` (the merge of #779), with **0398**
-(the lenses at once, the store lock) and **0399** (an inherited row is measured against
-the feature) merged, and **v0.70.0 published and installed**: tag `v0.70.0`, the four
-goreleaser artifacts, and `odachi 0.70.0` in `%LOCALAPPDATA%\odachi\bin`. Nothing here
-authorizes push, merge, tag, release or install.
+Handover written on 2026-12-04. `feat/0400-skill-without-exam` carries **0400** over `main`
+at `f5152cd` (the merge of #780), with **0398** and **0399** merged and **v0.70.0 published
+and installed**. Nothing here authorizes push, merge, tag, release or install.
 
 ## The decision that waits
 
-Nothing is in flight. What is left is the debt list below and 0397's unchecked T1; the
-next feature starts a branch from `main`.
+0400 made the hole visible: **26 of the 27 skills the binary ships have no exam**. The next
+slice is the exam for the two that govern the flow, `drive` and `commits`, and it is written
+by hand -a fixture project, a task, and a key the working agent never sees. The cheaper half
+of the same plan -the close demanding the pair when a skill's text changes- waits on the
+same data, and `skills eval` already keys its record by the text's identity.
+
+`total: 397 features · 961 steps done of 991 · 0 open questions`
+
+## What 0400 delivers
+
+A skill nobody measured is debt a human reads as a number.
+
+- Check 19 (`domaindoctor.CheckExams`, appended after `CheckStore`) counts the shipped
+  skills with no exam and names four plus how many it hid, the way the rules ledger does.
+  The report grows to nineteen, and the CLI usage says nineteen.
+- The debt only counts in the tree that carries the corpus
+  (`internal/skilleval/testdata/exams`): only there it can be paid. A project that carries
+  none says so, instead of inheriting a warning it cannot fix.
+- An orphan exam -one that names a skill the binary no longer ships- is named and is not
+  coverage. Coverage is the intersection of the two lists.
+- `Exams` is pure in `internal/domain/doctor`; `internal/app/doctor/exams.go` gathers the
+  payload the binary carries and the corpus beside it.
+
+## This session landed
+
+- `57d1217` `docs(0400)`: the brief block, the fence untouched, and the two steps.
+- `52eac25` `feat(doctor)`: check 19 counts the skills with no exam.
+- `74fc117` `feat(doctor)`: an exam names the skill it measures, or it is not coverage.
+- The close judged tree `39a397f37ea7a6fcaab738e692bfdff73aeb4faf` with
+  `--base f5152cd` (approved, reliability), and the proof ran
+  `go test ./internal/domain/doctor ./internal/app/doctor`. The proof is scoped because of
+  the two `shellcmd` timing failures below, not because the rest is green.
+
+## Debt 0400 leaves
+
+- **26 of 27 skills have no exam.** The number is the feature; `drive` and `commits` are the
+  first two that buy anything.
+- The record `skills eval` writes does not name the model that drew it: `Record` is
+  `{schema, skill, identity, at, draws}` and `Draw` is `{arm, run, loaded, behaviours}`. A
+  close that demands the record would accept a cheap model's draw for a strong one's.
+- The proof was scoped to two packages: `go test ./...` still fails on the `shellcmd` timing
+  tests named below, reproduced before this feature.
+
 
 ## What 0399 delivers
 
