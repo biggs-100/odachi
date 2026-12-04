@@ -1,24 +1,39 @@
 # Next session
 
-Handover written on 2026-12-04. `main` is at `0983df1` (the last session's close, not
-pushed). This session delivered **0398** on the branch `feat/0398-las-lentes-a-la-vez`:
-`bdb96f0` (plan), `2b7ee4d` (T1, the store lock), `29e90db` (T2, the lenses at once) and
-the documents commit that carries this file. Nothing here authorizes push, merge, tag,
+Handover written on 2026-12-04. `main` is at `9bc96a3` (the merge of #777, which brought
+**0398**, the session's first feature). This session also delivered **0399** on the branch
+`feat/0399-inherited-rows-cannot-block`: `2240ed8` (plan), `14bc4b3` (T1, the root range)
+and the documents commit that carries this file. Nothing here authorizes push, merge, tag,
 release or install.
 
 ## The decision that waits
 
-**0398 is ready and waits for the human**: push the branch and open one PR with the
-three commits. The branch is built on `0983df1`, which is itself unpublished, so the PR
-will carry the previous session's close commit too -name it in the PR body.
+**0399 is ready and waits for the human**: push the branch and open one PR against `main`
+with the two commits.
 
-After that, **0399**, the root fix the human approved today. When a verdict inherits
-rows, re-measure each row's causality against the feature's **root** range (following
-`corrects`): a row whose proof path is not in that range is inherited as a follow-up
-(`causal: false`) and cannot block the close. The rule already exists in the six rules
-("what was already there is a follow-up, not a block"); what is missing is that an
-inherited row keeps the `causal: true` of the candidate that produced it. `0399`'s R1
-must be written in the human's own words when the feature opens.
+After that, what is left is bookkeeping and debt: 0397's T1 is still unchecked in its task
+document although it merged (`plan --done` was never run for it), and the debt list below
+has not moved.
+
+## What 0399 delivers
+
+An inherited row is measured against the feature.
+
+- `rootPaths()` (one read per candidate, cached beside `r.work`, reset by
+  `afterReviewer`): the paths the feature introduced, from its root base to the worktree.
+  A plain run's candidate is already compared against that base, so its own paths are the
+  answer; a correction compares the worktree against `correctionBase(predecessor)`, never
+  against its delta.
+- Both inheritance paths apply the rule: `potentRows` (plain runs, where blockers used to
+  bypass the path test) and `carriedRows` (corrections). A blocking row whose path the
+  root range never named travels with `Causal: false`; inside the range it still blocks.
+  A pathless row -how deterministic check rows travel- keeps what it has.
+- The gate needed no change: `Blocks()` already requires `Causal`.
+- `TestABlockerTravelsWhereverItStands` was the defect written as an expectation; it is
+  now `TestACarriedBlockerOutsideTheFeatureBecomesAFollowUp`.
+- The verifier's one scoped observation: in a correction, a blocking row whose blob no
+  longer matches is turned into a follow-up whatever its path, because moved bytes cannot
+  keep blocking. That is the older rule and it stands.
 
 ## This session landed
 
@@ -38,6 +53,8 @@ must be written in the human's own words when the feature opens.
 - The feature closed with one WARNING row waived by the human (the carried `db422ec`,
   which claims `schema.go:38` says `Current = 11` while the tree says 13 at line 42),
   after the three blocking lock rows were lifted by two cited refutations each.
+- **0399 T1** (`14bc4b3`): an inherited row is measured against the feature's root
+  range; outside it, it travels as a follow-up. See "What 0399 delivers".
 
 ## What the waived row taught (0399's evidence)
 
@@ -47,7 +64,7 @@ schema 12 -no `evidence`, no `refuter`- and `keep_prompts = 0` pruned the prompt
 were judged against, so today they lend no vote and the row revives. It cannot be
 refuted fresh because `ValidateCitation` requires a citation inside the finding's own
 path's hunks, and this feature's diff does not contain that path. A carried row is
-inherited as a claim, not as a resolution: that is the design error 0399 fixes.
+inherited as a claim, not as a resolution: that is the design error 0399 closed.
 
 ## Debt this session leaves
 

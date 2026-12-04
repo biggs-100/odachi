@@ -287,8 +287,14 @@ type fakeGit struct {
 	featurePaths []string
 	featureDiff  string
 
-	// corrections records the trees a correction measured its delta against.
+	// corrections records the trees Correction was asked about: the delta's
+	// predecessor and, on a correction, the feature's root base.
 	corrections []string
+	// correctionPaths is the path set a Correction answers for one named tree. A
+	// correction reads its delta from the predecessor's tree and the feature's
+	// root range from the feature's base, and a test needs those two answers to
+	// differ. A tree with no entry keeps the single-candidate fixture's changed.
+	correctionPaths map[string][]string
 	// onCorrection changes the fake worktree after the correction delta is read,
 	// exposing any caller that asks for the tree in a second read.
 	onCorrection func()
@@ -340,7 +346,11 @@ func (g *fakeGit) Correction(root, tree string) (string, []string, string, error
 	if g.onCorrection != nil {
 		g.onCorrection()
 	}
-	return candidateTree, g.changed, g.diff, nil
+	paths, ok := g.correctionPaths[strings.TrimSpace(tree)]
+	if !ok {
+		paths = g.changed
+	}
+	return candidateTree, paths, g.diff, nil
 }
 
 func (g *fakeGit) Ignored(root, path string) (bool, error) {
@@ -2410,11 +2420,13 @@ func TestAVerdictCarriesThePathsOfItsCandidate(t *testing.T) {
 	}
 }
 
-// TestABlockerTravelsWhereverItStands: a causal BLOCKER about a file this
-// candidate never touches still travels. It is not a row about bytes somebody
-// read; it is the reason not to ship, and dropping it would make the gate forget
-// a defect nobody fixed.
-func TestABlockerTravelsWhereverItStands(t *testing.T) {
+// TestACarriedBlockerOutsideTheFeatureBecomesAFollowUp: a carried row keeps the
+// causality of the candidate that produced it, and a candidate that never
+// introduced its path must not be blocked by it. The row still travels -visible
+// in the verdict, so the defect is not forgotten- but as a follow-up. The old
+// expectation, that a blocker travelled wherever it stood, was the defect: it let
+// one feature's blocker close every later tree that did not touch its path.
+func TestACarriedBlockerOutsideTheFeatureBecomesAFollowUp(t *testing.T) {
 	p := newProject()
 	p.git.blobs = map[string]string{"a.go": gitBlob, "otro.go": gitBlob}
 	prev := domainreview.Verdict{
@@ -2443,9 +2455,50 @@ func TestABlockerTravelsWhereverItStands(t *testing.T) {
 		t.Fatalf("the stored verdict does not parse: %v", err)
 	}
 	if !slices.ContainsFunc(stored.Findings, func(finding domainreview.Finding) bool {
-		return finding.Path == "otro.go" && finding.Severity == domainreview.Critical
+		return finding.Path == "otro.go" && finding.Severity == domainreview.Critical && !finding.Causal
 	}) {
-		t.Errorf("findings = %+v, want the standing blocker carried", stored.Findings)
+		t.Errorf("findings = %+v, want the blocker about a path outside the feature carried as a follow-up", stored.Findings)
+	}
+	if stored.Verdict != domainreview.Approved {
+		t.Errorf("verdict = %q, want %q: a row outside the feature's range does not block", stored.Verdict, domainreview.Approved)
+	}
+}
+
+// TestACarriedBlockerInsideTheFeatureStillBlocks: the rule is the feature's root
+// range, not the row's age. A blocker about a path this candidate introduced is
+// still the reason not to ship, and it keeps its causality when it travels.
+func TestACarriedBlockerInsideTheFeatureStillBlocks(t *testing.T) {
+	p := newProject()
+	p.git.blobs = map[string]string{"a.go": gitBlob}
+	prev := domainreview.Verdict{
+		Reviewer: "claude",
+		Verdict:  domainreview.ChangesRequested,
+		Findings: []domainreview.Finding{
+			{Path: "a.go", Line: 4, Severity: domainreview.Critical, Causal: true, Why: "pierde el turno", Blob: gitBlob, Lens: "reliability"},
+		},
+	}
+	sealed, err := domainreview.Seal(prev, otherTree, "HEAD", now)
+	if err != nil {
+		t.Fatalf("sealing the previous verdict: %v", err)
+	}
+	p.files.files[storePath(otherTree)] = domainreview.Render(sealed)
+
+	p.shell.output = `{"findings":[],"inspection":{"status":"completed","paths":["a.go"]}}`
+	if result := p.run(review.Options{Exec: "claude -p"}); result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+
+	stored, err := domainreview.Parse(p.files.files[storePath(currentTree)])
+	if err != nil {
+		t.Fatalf("the stored verdict does not parse: %v", err)
+	}
+	if !slices.ContainsFunc(stored.Findings, func(finding domainreview.Finding) bool {
+		return finding.Path == "a.go" && finding.Causal && finding.Severity == domainreview.Critical
+	}) {
+		t.Errorf("findings = %+v, want the blocker about a path inside the feature carried as causal", stored.Findings)
+	}
+	if stored.Verdict != domainreview.ChangesRequested {
+		t.Errorf("verdict = %q, want %q: a blocker inside the feature's range still blocks", stored.Verdict, domainreview.ChangesRequested)
 	}
 }
 
@@ -2667,7 +2720,9 @@ func TestInheritedRefutationUsesPredecessorEvidence(t *testing.T) {
 	}{
 		{name: "predecessor quote survives untouched path", quote: `a.go "+predecessor"`, verdict: domainreview.Approved, successorPath: "b.go", promptTree: otherTree},
 		{name: "successor bytes cannot validate predecessor quote", quote: `a.go "+successor"`, verdict: domainreview.ChangesRequested, successorPath: "a.go", promptTree: otherTree},
-		{name: "mislabeled prompt body lends no votes", quote: `a.go "+predecessor"`, verdict: domainreview.ChangesRequested, successorPath: "b.go", promptTree: currentTree},
+		// The row's path is in this candidate's range: a blocker the feature
+		// introduced keeps blocking, so an untrustworthy refutation cannot lift it.
+		{name: "mislabeled prompt body lends no votes", quote: `a.go "+predecessor"`, verdict: domainreview.ChangesRequested, successorPath: "a.go", promptTree: currentTree},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			p := newProject()

@@ -390,6 +390,12 @@ type runner struct {
 	// may move the worktree, so afterReviewer drops it and the file is read
 	// again; a review's own groups keep the value the prompt named.
 	work *worktree
+	// roots is the paths this feature introduced from its root base: the range a
+	// carried row's causality is measured against. It is read once per candidate,
+	// beside work, because every inherited row asks the same question.
+	roots      []string
+	rootsReady bool
+	rootsErr   *Result
 	// change is the range resolved before work: its trailer line and fork point
 	// are shared by the snapshot and the vision, never rediscovered from raw HEAD.
 	change *changecontext.Context
@@ -2544,7 +2550,8 @@ func (r *runner) storeIn(parsed domain.Verdict, work *worktree, base string, jud
 		// The predecessor answers the paths that did not move. A row about bytes the
 		// fix changed is a receipt for bytes nobody judged, so it travels only when
 		// its blob still matches -the rule 0133 wrote for inheritance-, and a
-		// finding still travels when it blocks.
+		// finding still travels when it blocks over a path the feature's root range
+		// introduced.
 		findings, passes, problem := r.carriedRows(predecessor)
 		if problem != nil {
 			return *problem
@@ -3331,14 +3338,25 @@ func (r *runner) dismissedRows(tree string) (domain.Dismissals, string) {
 // the store. The gate only asks about the changed paths, so a clean row about a
 // path the diff never touches is evidence for a review that already happened;
 // carrying it would make every verdict the size of the store -769 rows where 15
-// mattered, measured on 0132-. A finding is not that kind of row: a blocker still
-// stands about a path nobody touched this time, so it travels wherever it stands.
+// mattered, measured on 0132-. A finding is not that kind of row: a blocker about
+// a path the feature introduced still travels even when this candidate did not
+// touch it, and a blocker the feature's root range never named travels as a
+// follow-up, not as a verdict.
 func (r *runner) potentRows(verdictTree string, paths []string) (findings []domain.Finding, passes []domain.Pass, notes []string, problem *Result) {
 	touched := make(map[string]bool, len(paths))
 	for _, path := range paths {
 		touched[domain.RowPath(path)] = true
 	}
 	acts := func(path string) bool { return touched[domain.RowPath(path)] }
+
+	roots, problem := r.rootPaths()
+	if problem != nil {
+		return nil, nil, nil, problem
+	}
+	// A carried row's causality is measured against the feature's root range, not
+	// against this run's delta: a tree that never introduced the row's path cannot
+	// be the reason not to ship. A pathless row keeps what it has.
+	rooted := rootedIn(roots)
 
 	names, err := r.files.List(r.storePath(domain.Dir))
 	if err != nil {
@@ -3433,6 +3451,9 @@ func (r *runner) potentRows(verdictTree string, paths []string) (findings []doma
 				return nil, nil, nil, &problem
 			}
 			if blob != "" && blob == strings.TrimSpace(finding.Blob) {
+				if finding.Blocks() && !rooted(finding) {
+					finding.Causal = false
+				}
 				findings = append(findings, finding)
 			}
 		}
@@ -4164,7 +4185,9 @@ func (r *runner) sinceVerdict() (domain.Verdict, *Result) {
 // move: a row travels when its blob still matches the worktree, which is the rule
 // inheritance already uses. A row about bytes the fix changed is a receipt for
 // bytes nobody judged, and a finding still travels when it blocks -a standing
-// blocker is the reason not to ship, not a row about a path.
+// blocker is the reason not to ship, not a row about a path- but only when the
+// feature's root range introduced that path; outside it, the blocker travels as
+// a follow-up.
 func (r *runner) carriedRows(predecessor domain.Verdict) ([]domain.Finding, []domain.Pass, *Result) {
 	blobs := make(map[string]string)
 	measure := func(path string) (string, *Result) {
@@ -4182,6 +4205,14 @@ func (r *runner) carriedRows(predecessor domain.Verdict) ([]domain.Finding, []do
 	}
 
 	var findings []domain.Finding
+	roots, problem := r.rootPaths()
+	if problem != nil {
+		return nil, nil, problem
+	}
+	// A correction measures a carried row against the feature's root range, not
+	// against its delta: a path the feature introduced still blocks even when this
+	// fix did not touch it. A pathless row keeps what it has.
+	rooted := rootedIn(roots)
 	for _, finding := range predecessor.Findings {
 		// A deterministic check judged the candidate, not a file's bytes. Its
 		// predecessor waiver does not travel; only the current tree may waive it.
@@ -4195,6 +4226,9 @@ func (r *runner) carriedRows(predecessor domain.Verdict) ([]domain.Finding, []do
 		}
 		switch {
 		case blob != "" && blob == strings.TrimSpace(finding.Blob):
+			if finding.Blocks() && !rooted(finding) {
+				finding.Causal = false
+			}
 			findings = append(findings, finding)
 		case finding.Blocks():
 			// The fix moved the bytes this finding cited. A blocker about bytes
@@ -4227,6 +4261,60 @@ func (r *runner) correctionBase(predecessor domain.Verdict) string {
 		return base
 	}
 	return r.base()
+}
+
+// rootPaths is the paths this feature introduced, measured from its root base:
+// the range a carried row's causality is judged against. A plain run's candidate
+// is already compared against that base, so its own paths are the answer and no
+// bytes are read twice. A correction is compared against its delta, so the
+// worktree is compared against the feature's root base -the predecessor's base,
+// never the tree it completed- once, and the answer is kept for every row.
+//
+// One read per candidate: the decision is a property of the run, not of a row.
+func (r *runner) rootPaths() ([]string, *Result) {
+	if r.rootsReady {
+		return r.roots, r.rootsErr
+	}
+	r.rootsReady = true
+
+	work, problem := r.worktree()
+	if problem != nil {
+		r.rootsErr = problem
+		return nil, problem
+	}
+	if strings.TrimSpace(r.opts.Since) == "" {
+		r.roots = work.paths
+		return r.roots, nil
+	}
+
+	predecessor, problem := r.sinceVerdict()
+	if problem != nil {
+		r.rootsErr = problem
+		return nil, problem
+	}
+	base := r.correctionBase(predecessor)
+	_, paths, _, err := r.git.Correction(r.opts.Dir, base)
+	if err != nil {
+		p := blocked(fmt.Sprintf("could not read the feature the correction completes (base %s): %s; fix the repository and run odachi review --since %s again",
+			base, oneLine(err.Error()), strings.TrimSpace(r.opts.Since)))
+		r.rootsErr = &p
+		return nil, &p
+	}
+	r.roots = paths
+	return r.roots, nil
+}
+
+// rootedIn answers whether a finding's path is one the feature's root range
+// introduced. A pathless row keeps what it has, so it is never rooted: nothing
+// measured it, and a row nobody can place cannot be said to be outside.
+func rootedIn(roots []string) func(domain.Finding) bool {
+	introduced := make(map[string]bool, len(roots))
+	for _, path := range roots {
+		introduced[domain.RowPath(path)] = true
+	}
+	return func(finding domain.Finding) bool {
+		return strings.TrimSpace(finding.Path) != "" && introduced[domain.RowPath(finding.Path)]
+	}
 }
 
 // worktree reads the current candidate once. Every later question about the
@@ -4305,6 +4393,9 @@ func (r *runner) worktree() (*worktree, *Result) {
 // prompt named, and the run stops if the worktree moved.
 func (r *runner) afterReviewer() {
 	r.work = nil
+	r.roots = nil
+	r.rootsReady = false
+	r.rootsErr = nil
 }
 
 // candidate gathers the vision and the worktree. Without a diff there is nothing
