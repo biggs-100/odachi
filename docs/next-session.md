@@ -8,11 +8,12 @@ or install.
 
 ## The decision that waits
 
-The exam of drive exists and has never been paid for: the next step is
-`odachi skills eval drive --exec "<the command that runs your agent>" --runs 3`, which
-costs six draws -two arms, three runs- and answers the question the whole sequence was
-built for: does the text of drive change how a run starts? The number it prints is the
-first real one about the entry door, and its money is spent by the human at the keyboard.
+The exam of drive has been paid for twice, not six times. A pilot of `--runs 1` printed **2 of 4
+for the with arm and 1 of 4 for the without**, and **both draws said the skill did not load**.
+The difference is one behaviour in one draw, and the instrument cannot say whether the with arm
+never saw the skill or read its file with `read` instead of the `skill` tool. Until the table
+answers that, the remaining four draws buy a number nobody can attribute: the next feature is
+the detector, not the payment.
 
 `total: 400 features · 970 steps done of 1000 · 0 open questions`
 
@@ -39,9 +40,11 @@ The second exam, and the world it needs.
 
 ## Debt 0403 leaves
 
-- **The exam has never been run.** Everything above is checked against synthetic streams;
-  the first six draws are the next human decision, and they are the first measurement of
-  `drive` this repository ever pays for.
+- **The exam has been paid once per arm, and the pilot is void as evidence.** `drive` filed
+  `a07ecffe797570a6`: with 2 of 4, without 1 of 4, both with `the skill did not load`. The
+  table's `Loaded` reads a `skill` tool whose input carries `id`; a model that opens
+  `.agents/skills/drive/SKILL.md` with `read` is invisible to it, and one draw per arm cannot
+  separate the two arms from the noise.
 - The record still does not name the model that drew it, so a cheap model's draw would
   satisfy a close that a strong one should pay for.
 - The close still demands nothing of a skill whose text changed.
