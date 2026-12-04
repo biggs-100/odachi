@@ -44,6 +44,14 @@ type fakeShell struct {
 	dirs     []string
 	commands []string
 	inputs   []string
+	inits    []string
+}
+
+// Run is the arm's own setup: git init, recorded apart from the client's command
+// so a test can tell the two apart.
+func (s *fakeShell) Run(dir, command string, _ int) (string, string, int, bool, error) {
+	s.inits = append(s.inits, dir)
+	return "", "", 0, false, nil
 }
 
 func (s *fakeShell) RunInput(dir, command, input string, _ int) (string, string, int, bool, error) {
@@ -93,6 +101,32 @@ func exam() corpus.Exam {
 
 func skill() []corpus.File {
 	return []corpus.File{{Path: "SKILL.md", Content: []byte("# tests\n")}}
+}
+
+// TestEveryArmIsARepository: the project's own verbs refuse outside a git
+// repository, and an exam of what those verbs do would be measuring a refusal. The
+// arm is initialized before the client runs in it, once per draw (0403).
+func TestEveryArmIsARepository(t *testing.T) {
+	t.Parallel()
+
+	shell := &fakeShell{}
+	skilleval.Run(skilleval.Options{
+		Scratch: t.TempDir(),
+		Exam:    exam(),
+		Skill:   skill(),
+		Exec:    "agent {prompt}",
+		Runs:    1,
+		Timeout: 60,
+	}, &fakeFiles{}, shell, &fakeHome{})
+
+	if len(shell.inits) != 2 {
+		t.Fatalf("the two arms were initialized %d time(s), want 2", len(shell.inits))
+	}
+	for _, dir := range shell.inits {
+		if !strings.Contains(dir, "with") && !strings.Contains(dir, "without") {
+			t.Errorf("an arm was initialized outside the two arms: %s", dir)
+		}
+	}
 }
 
 // TestTheTwoArmsScoreTheSamePrompt: both arms get the same exam, and the score is

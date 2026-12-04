@@ -70,12 +70,15 @@ type Files interface {
 	Exists(path string) (bool, error)
 }
 
-// Shell runs the human's command.
+// Shell runs the human's command, and prepares the arm.
 type Shell interface {
 	RunInput(dir, command, input string, timeoutSeconds int) (stdout, stderr string, exitCode int, timedOut bool, err error)
 	// Quote is how a path reaches the command line: the prompt lives somewhere with
 	// spaces in it on every OS this ships to.
 	Quote(path string) string
+	// Run is the arm's own command: the repository is initialized before the
+	// client runs, because the project's verbs refuse outside one.
+	Run(dir, command string, timeoutSeconds int) (stdout, stderr string, exitCode int, timedOut bool, err error)
 }
 
 // Home is the skills folder the client reads, and the journal that remembers what
@@ -235,7 +238,7 @@ func drawOnce(opts Options, files Files, shell Shell, arm string, n int) domain.
 	dir := filepath.Join(opts.Scratch, arm, fmt.Sprintf("r%d", n))
 	draw := domain.Draw{Arm: arm, Run: n}
 
-	if err := build(opts, files, dir, arm); err != nil {
+	if err := build(opts, files, shell, dir, arm); err != nil {
 		draw.Problem = "could not build the arm: " + err.Error()
 		return draw
 	}
@@ -277,7 +280,11 @@ func drawOnce(opts Options, files Files, shell Shell, arm string, n int) domain.
 
 // build writes the exam's project, and -in the arm that has it- the skill, where
 // the client discovers it: the project's own .agents/skills.
-func build(opts Options, files Files, dir, arm string) error {
+//
+// The arm is a git repository before the client runs in it: `odachi ask` and
+// `odachi check` refuse outside one, so an exam of what those verbs do would be
+// measuring a refusal otherwise (0403).
+func build(opts Options, files Files, shell Shell, dir, arm string) error {
 	if err := files.MkdirAll(dir); err != nil {
 		return err
 	}
@@ -295,6 +302,13 @@ func build(opts Options, files Files, dir, arm string) error {
 			return err
 		}
 	}
+
+	if _, stderr, exitCode, _, err := shell.Run(dir, "git init -q", 30); err != nil {
+		return fmt.Errorf("could not make the arm a repository: %w", err)
+	} else if exitCode != 0 {
+		return fmt.Errorf("could not make the arm a repository: git answered %d: %s", exitCode, oneLine(stderr))
+	}
+
 	if arm != With {
 		return nil
 	}
