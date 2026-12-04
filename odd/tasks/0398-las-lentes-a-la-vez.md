@@ -1,5 +1,6 @@
 # las-lentes-a-la-vez
 Base: 0983df155809b24763a1ceee0b0a75ca14b25243
+Review: waived
 
 ## Requirements (verbatim, from the user)
 R1 · "las cuatro lentes de un review corren a la vez y el reloj de pared es la mas lenta, no la suma"
@@ -9,13 +10,11 @@ R1 · "las cuatro lentes de un review corren a la vez y el reloj de pared es la 
 - una lente que falla no pierde las respuestas de las que si respondieron
 - dos reviews a la vez no se pisan el veredicto del store
 
-## Not included (first version)
-- el prompt y el modelo de cada lente no cambian
-- las reglas del gate no cambian
-
 ## Steps
 - [ ] T1 · el review toma el lock del store, y una segunda corrida se rechaza nombrando la primera   R1 · route:delegated/odachi-worker · skills:tests
 - [ ] T2 · las lentes de una ronda corren a la vez, y una que falla no pierde las que respondieron   R1 · route:delegated/odachi-worker · skills:tests
 
 ## History
 L1 · "las cuatro lentes de un review corren a la vez y el reloj de pared es la mas lenta, no la suma"
+L2 · fuera de alcance: el prompt y el modelo de cada lente no cambian, y las reglas del gate no cambian
+L3 · "waived the review of this feature: it claims internal/domain/schema/schema.go:38 still says Current = 11, while this tree declares Current = 13 at line 42 and the verdict for this tree carries schema 13; the row was already false of its own candidate (0394 moved 11 to 12), its two refutations are schema 12 with no evidence and no readable prompt, and its path is not in this feature's diff so no fresh citation can be filed; the root fix is 0399"

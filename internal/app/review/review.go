@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/biggs-100/odachi/internal/app/check/changecontext"
+	"github.com/biggs-100/odachi/internal/app/lock"
 	"github.com/biggs-100/odachi/internal/app/tasks"
 	"github.com/biggs-100/odachi/internal/domain/change"
 	"github.com/biggs-100/odachi/internal/domain/oneline"
@@ -276,7 +277,7 @@ type Result struct {
 }
 
 // Run performs one `odachi review`.
-func Run(opts Options, files Files, git Git, shell Shell, lenses Lenses, host Host) Result {
+func Run(opts Options, files Files, git Git, shell Shell, lenses Lenses, host Host, guard lock.Lock) Result {
 	if opts.Dir == "" {
 		opts.Dir = "."
 	}
@@ -316,22 +317,58 @@ func Run(opts Options, files Files, git Git, shell Shell, lenses Lenses, host Ho
 		return blocked("--runs " + strconv.Itoa(opts.Runs) + " has nothing to count without --exec: each draw is an answer, and this form asks nobody")
 	}
 
+	// The lanes that write into the clone's store take the lock; --show and --all
+	// only read, so they never create or wait on one. The lock comes after every
+	// option refusal and before the lane dispatches, so a run that cannot take it
+	// writes nothing - no verdict, prompt, refused answer, scope file or frozen
+	// snapshot. A nil guard is a test that is not about the lock; every real run
+	// wires one.
+	held := lock.Held{}
+	if guard != nil && !opts.Show && !opts.All {
+		held = lock.Take(guard, opts.Store, "review")
+		if held.Refusal != "" {
+			return blocked(held.Refusal)
+		}
+	}
+	defer func() { _ = held.Release() }()
+
+	var result Result
 	switch {
 	case opts.Show:
-		return r.show()
+		result = r.show()
 	case opts.All:
-		return r.list()
+		result = r.list()
 	case opts.Dismiss != "":
-		return r.retire()
+		result = r.retire()
 	case opts.Refute != "":
-		return r.refute()
+		result = r.refute()
 	case opts.Attach != "":
-		return r.attach()
+		result = r.attach()
 	case opts.Exec != "":
-		return r.exec()
+		result = r.exec()
 	default:
-		return r.prompt()
+		result = r.prompt()
 	}
+	return withNotice(result, held.Notice)
+}
+
+// withNotice puts the lock's announcement in front of the run's own answer: a
+// run that took over an abandoned lock says so, on its own line when it
+// succeeded and at the front of the message when it did not.
+func withNotice(result Result, notice string) Result {
+	if notice == "" {
+		return result
+	}
+
+	if result.Code == CodeOK {
+		result.Lines = append([]string{notice}, result.Lines...)
+	}
+	if result.Message == "" {
+		result.Message = notice
+		return result
+	}
+	result.Message = notice + " " + result.Message
+	return result
 }
 
 // runner holds one invocation.

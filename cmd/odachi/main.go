@@ -834,7 +834,7 @@ func runReview(dir string, args []string, stdout, stderr io.Writer) int {
 	// who is at the keyboard, and a single-user CLI needs nothing more.
 	opts.By = firstOf(os.Getenv("USERNAME"), os.Getenv("USER"))
 
-	return reportReview(reviewapp.Run(opts, disk(dir), gitRepo{}, osShell{}, reviewLenses{}, hostModel{}), asJSON, stdout, stderr)
+	return reportReview(reviewapp.Run(opts, disk(dir), gitRepo{}, osShell{}, reviewLenses{}, hostModel{}, &osLock{}), asJSON, stdout, stderr)
 }
 
 // hasFlag reports whether the caller wrote --name in any of the spellings the flag
@@ -1315,6 +1315,11 @@ func reportReview(result reviewapp.Result, asJSON bool, stdout, stderr io.Writer
 	if result.Prompt != "" {
 		// The store copy is the one an agent hands to a reviewer; stdout stays the
 		// prompt alone, because a pipe into a reviewer must carry nothing else.
+		// The run's own notices — a takeover line, the prompt's size — go to
+		// stderr, so the early return does not drop them.
+		for _, line := range result.Lines {
+			_, _ = fmt.Fprintln(stderr, "odachi: "+line)
+		}
 		for _, file := range result.Files {
 			_, _ = fmt.Fprintln(stderr, "odachi: the prompt is also at "+file)
 		}

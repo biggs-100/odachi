@@ -277,6 +277,80 @@ func TestReleaseNeverDeletesSomebodyElsesLock(t *testing.T) {
 	}
 }
 
+// TestTheLockRefresherRestatesItsAge: a verb whose budget outlives StaleAfter
+// must keep its lock young, or a second run reads a live lock as abandoned.
+func TestTheLockRefresherRestatesItsAge(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	guard := &osLock{}
+	if held, _, err := guard.Acquire(lockPath(dir), "review"); err != nil || !held {
+		t.Fatalf("Acquire: held=%v err=%v", held, err)
+	}
+	t.Cleanup(func() { _ = guard.Release() })
+
+	old := time.Now().Add(-2 * lock.StaleAfter)
+	if err := os.Chtimes(lockPath(dir), old, old); err != nil {
+		t.Fatalf("back-date %s: %v", lockRel, err)
+	}
+
+	guard.refresh()
+
+	info, err := os.Stat(lockPath(dir))
+	if err != nil {
+		t.Fatalf("stat %s: %v", lockRel, err)
+	}
+	if age := time.Since(info.ModTime()); age > time.Minute {
+		t.Errorf("lock age after refresh = %s, want it restated to now", age)
+	}
+}
+
+// TestTheLockRefresherStopsWhenTheLockIsTakenOver: another run replaced the
+// file, so its mtime belongs to that run; the old run's refresher must not date
+// it and must stop.
+func TestTheLockRefresherStopsWhenTheLockIsTakenOver(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	guard := &osLock{}
+	if held, _, err := guard.Acquire(lockPath(dir), "review"); err != nil || !held {
+		t.Fatalf("Acquire: held=%v err=%v", held, err)
+	}
+	t.Cleanup(func() { _ = guard.Release() })
+
+	taken := "undo 999 2026-10-21T16:00:00Z\n"
+	if err := os.WriteFile(lockPath(dir), []byte(taken), 0o644); err != nil {
+		t.Fatalf("write %s: %v", lockRel, err)
+	}
+	old := time.Now().Add(-2 * lock.StaleAfter)
+	if err := os.Chtimes(lockPath(dir), old, old); err != nil {
+		t.Fatalf("back-date %s: %v", lockRel, err)
+	}
+
+	guard.refresh()
+
+	info, err := os.Stat(lockPath(dir))
+	if err != nil {
+		t.Fatalf("stat %s: %v", lockRel, err)
+	}
+	if age := time.Since(info.ModTime()); age < lock.StaleAfter {
+		t.Errorf("the refresher re-dated another run's lock: age = %s, want it untouched", age)
+	}
+	select {
+	case <-guard.stop:
+		// stopped, as it must after the takeover
+	default:
+		t.Error("the refresher kept running after its lock was taken over")
+	}
+}
+
+// TestTheHeartbeatFitsInsideTheStalenessWindow: the heartbeat has to fire
+// several times before a live lock would be read as abandoned.
+func TestTheHeartbeatFitsInsideTheStalenessWindow(t *testing.T) {
+	t.Parallel()
+	if lock.Heartbeat <= 0 || lock.Heartbeat >= lock.StaleAfter {
+		t.Fatalf("Heartbeat = %s, want 0 < Heartbeat < StaleAfter (%s)", lock.Heartbeat, lock.StaleAfter)
+	}
+}
+
 // startArgs is a full `start` invocation with every answer as a flag. JSON is
 // left out so the test reads the human line.
 func startArgs(extra ...string) []string {

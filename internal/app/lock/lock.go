@@ -33,6 +33,13 @@ const File = "lock"
 // than any interview, shorter than a coffee break.
 const StaleAfter = 10 * time.Minute
 
+// Heartbeat is how often a live run restates its lock's modification time. A
+// verb whose own budget outlives StaleAfter — a review that waits an hour for a
+// slow lens — must keep dating the file while it works; otherwise a second run
+// reads the live lock as abandoned, takes it over and the two write the same
+// store. A quarter of the window leaves room for three missed beats.
+const Heartbeat = StaleAfter / 4
+
 // UnknownAge is the age of a lock whose date could not be measured. It is
 // negative on purpose: no real age can compare with it by accident, and Age
 // says so in words instead of printing "-1s".

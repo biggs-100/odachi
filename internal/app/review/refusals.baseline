@@ -55,4 +55,4 @@ sentence	waive.go	; a waiver is a decision about one feature, and there is no op
 sentence	waive.go	could not write the waiver:
 sentence	waive.go	could not write the waiver:
 count	checks.go	1
-count	review.go	4
+count	review.go	5

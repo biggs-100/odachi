@@ -1154,18 +1154,10 @@ func (p *project) runWithoutStore(opts review.Options) review.Result {
 	return p.runWith(opts)
 }
 
-// runWith performs one run with the ports the project already holds.
+// runWith performs one run with the ports the project already holds and no lock:
+// a test that is not about the lock leaves the guard nil.
 func (p *project) runWith(opts review.Options) review.Result {
-	if opts.Now.IsZero() {
-		opts.Now = now
-	}
-	if p.lenses == nil {
-		p.lenses = &fakeLenses{}
-	}
-	if p.host == nil {
-		p.host = &fakeHost{}
-	}
-	return review.Run(opts, p.files, p.git, p.shell, p.lenses, p.host)
+	return p.runWithLock(opts, nil)
 }
 
 // verdictWrites is what a run wrote that claims something. The store's own
@@ -3385,7 +3377,7 @@ func TestBaseFallsBackToTheEmptyTreeWithoutCommits(t *testing.T) {
 	p := newProject()
 	git := &flakyGit{inner: p.git}
 
-	result := review.Run(review.Options{Dir: dir, Store: store, Now: now}, p.files, git, p.shell, &fakeLenses{}, p.host)
+	result := review.Run(review.Options{Dir: dir, Store: store, Now: now}, p.files, git, p.shell, &fakeLenses{}, p.host, nil)
 
 	if result.Code != review.CodeOK {
 		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)

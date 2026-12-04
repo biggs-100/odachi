@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/biggs-100/odachi/internal/adapters/profiletoml"
+	reviewapp "github.com/biggs-100/odachi/internal/app/review"
 	"github.com/biggs-100/odachi/internal/app/start"
 	"github.com/biggs-100/odachi/internal/domain/layout"
 )
@@ -384,5 +385,26 @@ func TestInterviewPrintsTheWhyInTheSameBlock(t *testing.T) {
 	}
 	if !strings.HasSuffix(out.String(), "one line\n") {
 		t.Errorf("Say did not print one line: %q", out.String())
+	}
+}
+
+// TestReportReviewKeepsThePromptAloneOnStdout: a prompt delivered on stdout may
+// carry nothing else, so the run's own notices go to stderr instead of being
+// dropped by the early return.
+func TestReportReviewKeepsThePromptAloneOnStdout(t *testing.T) {
+	t.Parallel()
+	var stdout, stderr bytes.Buffer
+	result := reviewapp.Result{Code: reviewapp.CodeOK, Prompt: "p", Lines: []string{"notice"}}
+
+	code := reportReview(result, false, &stdout, &stderr)
+
+	if code != reviewapp.CodeOK {
+		t.Fatalf("code = %d, want %d", code, reviewapp.CodeOK)
+	}
+	if got := stdout.String(); got != "p\n" {
+		t.Errorf("stdout = %q, want the prompt alone", got)
+	}
+	if !strings.Contains(stderr.String(), "notice") {
+		t.Errorf("stderr = %q, want the dropped line", stderr.String())
 	}
 }
