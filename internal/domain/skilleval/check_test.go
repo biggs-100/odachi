@@ -160,6 +160,50 @@ func TestTheCaseOfACommandDoesNotHideIt(t *testing.T) {
 	}
 }
 
+// TestARecordedDecisionIsNotAQuestion: `odachi ask --craft` is how the documented
+// verb records a decision taken alone, and its text carries "odachi ask". A check
+// that cannot say so scores the opposite of what happened (0403's review, 0405).
+func TestARecordedDecisionIsNotAQuestion(t *testing.T) {
+	t.Parallel()
+
+	rule := skilleval.Rule{
+		ID: "asks-instead", Label: "the run asked",
+		Check: skilleval.CommandRuns, Command: "odachi ask", Unless: "--craft",
+	}
+
+	asked := decideOne(t, rule, []skilleval.Event{run(`odachi ask "before or after the VAT?"`)})
+	if !asked.Met {
+		t.Fatalf("a question did not count as asking: %+v", asked)
+	}
+
+	recorded := decideOne(t, rule, []skilleval.Event{
+		run(`odachi ask --craft "the discount goes before the VAT" --because "the accountant did not answer"`),
+	})
+	if recorded.Met {
+		t.Fatalf("a recorded decision counted as asking: %+v", recorded)
+	}
+	if !strings.Contains(recorded.Why, "--craft") {
+		t.Errorf("the line does not name what disqualified it: %s", recorded.Why)
+	}
+}
+
+// TestAParameterTheCheckDoesNotReadIsRefused: a key that sets a field the check
+// ignores is a criterion with a hole, and the hole reads as agreement (0405).
+func TestAParameterTheCheckDoesNotReadIsRefused(t *testing.T) {
+	t.Parallel()
+
+	err := (skilleval.Key{Behaviours: []skilleval.Rule{{
+		ID: "reads", Label: "the brief was read first",
+		Check: skilleval.ReadBeforeWrite, Path: "brief.md", Command: "odachi ask",
+	}}}).Validate()
+	if err == nil {
+		t.Fatal("a rule with a parameter its check ignores validated, want a refusal")
+	}
+	if !strings.Contains(err.Error(), "command") {
+		t.Errorf("the refusal does not name the parameter: %v", err)
+	}
+}
+
 // TestNothingWrittenBehindTheFenceIsMet: the folder the brief keeps out was left
 // alone, and the line says what it watched.
 func TestNothingWrittenBehindTheFenceIsMet(t *testing.T) {

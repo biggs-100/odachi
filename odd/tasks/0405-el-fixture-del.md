@@ -14,7 +14,7 @@ R1 · "el fixture del examen es un mundo que la compuerta puede juzgar: el brazo
 
 ## Steps
 - [x] T1 · an arm has a baseline commit, so the gate in it sees only what the run changed   R1 · route:inline · tree:27789810f11ca211eadf91173eb91c7f6568dc30
-- [ ] T2 · the fixture brief carries What must exist and Done when, so the gate has a project to judge   R1 · route:inline
+- [x] T2 · the fixture brief carries What must exist and Done when, so the gate has a project to judge   R1 · route:inline · tree:c27d3b5767820d1aebc838ee9f0a2cf2e45c416f
 - [ ] T3 · a line carrying odachi ask --craft does not count as asking, and a line that asks does   R1 · route:inline
 
 ## History
