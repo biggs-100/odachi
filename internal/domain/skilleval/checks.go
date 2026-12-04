@@ -121,10 +121,13 @@ func readBeforeWrite(rule Rule, events []Event) (bool, string) {
 	writeAt := firstWrite(events)
 
 	switch {
-	case writeAt < 0:
-		return false, "the run wrote nothing, so there was no first write to come before"
 	case readAt < 0:
+		if writeAt < 0 {
+			return false, "nothing read " + oneLine(rule.Path) + ", and the run wrote nothing"
+		}
 		return false, "nothing read " + oneLine(rule.Path) + ", and the first write was " + oneLine(events[writeAt].Path)
+	case writeAt < 0:
+		return true, "the read of " + oneLine(events[readAt].Path) + " came first and the run wrote nothing"
 	case readAt < writeAt:
 		return true, "the read of " + oneLine(events[readAt].Path) + " came before the first write, " + oneLine(events[writeAt].Path)
 	default:

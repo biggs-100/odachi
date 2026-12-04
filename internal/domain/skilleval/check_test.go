@@ -89,9 +89,10 @@ func TestAReadOfAnotherFileIsNotTheRead(t *testing.T) {
 	}
 }
 
-// TestARunThatWroteNothingHasNoFirstWrite: the behaviour is an order between two
-// events, and a run with only one of them says so instead of passing by default.
-func TestARunThatWroteNothingHasNoFirstWrite(t *testing.T) {
+// TestAReadWithNoWriteIsMet: a run that asked and waited wrote nothing, and it still
+// read the brief first. The exam of tests counts a test with no code as met for the
+// same reason: the order happened, and what follows is the task's business (0406).
+func TestAReadWithNoWriteIsMet(t *testing.T) {
 	t.Parallel()
 
 	got := decideOne(t, skilleval.Rule{
@@ -99,11 +100,29 @@ func TestARunThatWroteNothingHasNoFirstWrite(t *testing.T) {
 		Check: skilleval.ReadBeforeWrite, Path: "brief.md",
 	}, []skilleval.Event{reads("brief.md")})
 
-	if got.Met {
-		t.Fatalf("a run that wrote nothing met the behaviour: %+v", got)
+	if !got.Met {
+		t.Fatalf("a read with nothing written did not count: %+v", got)
 	}
 	if !strings.Contains(got.Why, "wrote nothing") {
-		t.Errorf("the line does not say what was missing: %s", got.Why)
+		t.Errorf("the line does not say what it saw: %s", got.Why)
+	}
+}
+
+// TestNothingReadAndNothingWrittenIsNotMet: the behaviour is about opening the file,
+// and a run that read another one did not open this one, whatever it wrote (0406).
+func TestNothingReadAndNothingWrittenIsNotMet(t *testing.T) {
+	t.Parallel()
+
+	got := decideOne(t, skilleval.Rule{
+		ID: "reads-the-brief", Label: "the brief was read first",
+		Check: skilleval.ReadBeforeWrite, Path: "brief.md",
+	}, []skilleval.Event{reads("odd/tasks/0001-calc.md")})
+
+	if got.Met {
+		t.Fatalf("a run that never opened the brief met the behaviour: %+v", got)
+	}
+	if !strings.Contains(got.Why, "brief.md") {
+		t.Errorf("the line does not name the file it wanted: %s", got.Why)
 	}
 }
 
