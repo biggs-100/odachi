@@ -207,6 +207,7 @@ func Run(opts Options, files Files, lookup Lookup, profiles Profiles) Result {
 		r.rulesLedger(),
 		r.quorum(),
 		r.store(),
+		r.examLedger(),
 	}
 
 	lines := make([]string, 0, len(checks)+1)

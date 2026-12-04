@@ -91,11 +91,15 @@ const (
 	// the clone keeps outside the worktree- can be read. A verdict nobody can read
 	// is not "no evidence": the human has to be told where to look (0349).
 	CheckStore
+	// CheckExams asks how many of the skills this binary ships have no exam. It
+	// is appended, like every check before it, so no existing number moves: a skill
+	// nobody measured is a debt a human can read as a number (0400).
+	CheckExams
 )
 
 // CheckCount is how many checks a complete report has. A test asserts it, so a
 // report can never quietly grow or shrink.
-const CheckCount = 18
+const CheckCount = 19
 
 // MaxChildPath is the longest PATH cmd passes to a child, in characters. The
 // session that opened this check carried 13,888 and the child saw an empty PATH;
@@ -265,6 +269,8 @@ func title(number int) string {
 		return "the models that judge the lenses"
 	case CheckStore:
 		return "the evidence store is readable"
+	case CheckExams:
+		return "the skills and the exams that measure them"
 	default:
 		return ""
 	}

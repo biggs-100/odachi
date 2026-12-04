@@ -2277,7 +2277,7 @@ after start:
   odachi review --refute <verdict>              the refuter's prompt for that verdict
   odachi check --require-review                 requires a valid verdict and named-risk verification for this tree
   odachi verify --exec "<command>"              run the independent verifier and store this tree's record
-  odachi doctor                                 eighteen health checks, read-only
+  odachi doctor                                 nineteen health checks, read-only
   odachi bench                                  measures how a person gets stuck (in-band / dead-end)
   odachi init                                   AGENTS.md (with the profile voice) + the hook
                                                  + the agent door in the home, the one that runs in
