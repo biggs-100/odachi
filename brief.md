@@ -2153,3 +2153,26 @@
 - There is no sensitive data in the first version.
 - First usable version: this week.
 - Wants to learn: que un instrumento que no dice que midio se parece demasiado a uno que mide.
+
+## 0405 · el-fixture-del
+
+## What must exist
+- el fixture del examen es un mundo que la compuerta puede juzgar: el brazo arranca con un commit, el brief esta completo, y preguntar no se confunde con registrar una decision
+
+## Done when
+- an arm has a baseline commit, so the gate in it sees only what the run changed
+- the fixture brief carries What must exist and Done when, so the gate has a project to judge
+- a line carrying odachi ask --craft does not count as asking, and a line that asks does
+- the test that pins the init records the command and compares the two arms, and fails when the init is missing
+- the tests exam still scores what it scored
+- go test ./internal/domain/skilleval ./internal/skilleval ./internal/app/skilleval is green and odachi check --run "go test ./internal/domain/skilleval ./internal/skilleval ./internal/app/skilleval" is green
+
+## Not included (first version)
+- no draw is paid in this feature: the fixture is fixed and checked against streams
+- no exam is added and the lens models do not change
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: today.
+- Wants to learn: que un veredicto aprobado con findings reales es la clase de mentira que nadie audita.
