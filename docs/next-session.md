@@ -39,6 +39,12 @@ The fixture is a project the tool can judge.
 - `e584b46` `fix(skills)`: the arm is a repository with a head.
 - `80df1ed` `fix(skills)`: the fixture's brief is one the gate can judge.
 - `79c388c` `fix(skills)`: a recorded decision is not a question.
+- `8c5c82b` `fix(skills)`: the skill is in the baseline, so the with arm differs by the
+  skill and not by an uncommitted addition.
+
+The four fixes are the four findings the review of 0403 left on the exam, and the review of
+this feature found nothing left: `56f0497a` carries 0 findings and reads the eight the
+previous one left as passes about bytes that changed.
 
 ## Debt 0405 leaves
 
