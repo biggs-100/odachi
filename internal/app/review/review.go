@@ -3353,10 +3353,41 @@ func (r *runner) predecessorEvidence(tree string, names []string) (domain.Citati
 		diffs = append(diffs, diff)
 	}
 	if len(diffs) == 0 {
+		// The prompt is the question, not the evidence. A refutation sealed since
+		// schema 13 carries the diff it judged, and reading it from the answer is
+		// what keeps an inherited row refuted after the store prunes the prompt.
+		if stored := r.storedRefutationEvidence(tree); stored != "" {
+			evidence.Diff = stored
+			return evidence, ""
+		}
 		return evidence, fmt.Sprintf("no predecessor prompt for tree %s can be read", tree)
 	}
 	evidence.Diff = strings.Join(diffs, "\n")
 	return evidence, ""
+}
+
+// storedRefutationEvidence answers the diff one tree's refutation carried. It is
+// the fallback for a store that no longer keeps the prompt the answer was built
+// from, and it never invents evidence: a refutation without one answers "".
+func (r *runner) storedRefutationEvidence(tree string) string {
+	for _, round := range domain.Rounds() {
+		rel, err := domain.RefutationPath(tree, round)
+		if err != nil {
+			return ""
+		}
+		data, err := r.files.Read(r.storePath(rel))
+		if err != nil {
+			continue
+		}
+		parsed, err := domain.ParseRefutation(data)
+		if err != nil || strings.TrimSpace(parsed.Tree) != tree {
+			continue
+		}
+		if diff := strings.TrimSpace(parsed.Evidence); diff != "" {
+			return parsed.Evidence
+		}
+	}
+	return ""
 }
 
 // answersOf reads every witness of one tree and names the file it could not read,

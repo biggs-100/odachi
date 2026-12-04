@@ -37,7 +37,9 @@ const (
 	// not a typo to the binary that shipped before it.
 	// 12: a finding carries the proof it stands on, so a verdict that requests
 	// changes answers with a reference instead of prose.
-	Current = 12
+	// 13: a refutation carries the diff it judged, so inheriting its row does not
+	// need a prompt the store pruned.
+	Current = 13
 )
 
 // Read answers which schema a file with this value was written with. A value this

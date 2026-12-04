@@ -2369,10 +2369,19 @@ func TestAnUnreadableNeighborRefutationBlocksInheritance(t *testing.T) {
 }
 
 // TestMissingPredecessorEvidenceKeepsAnInheritedBlocker: even a same-line
-// citation cannot be checked when the predecessor prompt/diff is gone.
+// citation cannot be checked when no evidence survives. A refutation written
+// before schema 13 carries no diff of its own, so the pruned prompt leaves nothing
+// the citation can be read against and the blocker stands.
 func TestMissingPredecessorEvidenceKeepsAnInheritedBlocker(t *testing.T) {
 	p := refutedProject(t)
 	delete(p.files.files, storeFile(domainreview.Dir+"/"+otherTree+".prompt.md"))
+	refPath := storeFile(domainreview.Dir + "/" + otherTree + ".refuted.json")
+	older, err := domainreview.ParseRefutation(p.files.files[refPath])
+	if err != nil {
+		t.Fatalf("parse the stored refutation: %v", err)
+	}
+	older.Evidence = ""
+	p.files.files[refPath] = domainreview.RenderRefutation(older)
 	p.shell.output = `{"findings":[],"passes":[{"path":"a.go","lens":"reliability"}],"inspection":{"status":"completed","paths":["a.go"]}}`
 
 	result := p.run(review.Options{Exec: "claude -p"})
@@ -2388,6 +2397,34 @@ func TestMissingPredecessorEvidenceKeepsAnInheritedBlocker(t *testing.T) {
 	}
 	if said := strings.Join(result.Lines, "\n"); !strings.Contains(said, "no predecessor prompt") {
 		t.Errorf("the run does not surface the missing evidence:\n%s", said)
+	}
+}
+
+// TestAPredecessorRefutationCarriesItsEvidenceIntoTheNextTree: the refutation is
+// sealed with the diff it judged, so the prompt the store prunes is no longer the
+// only copy of the bytes. The carried row stays refuted, which is the case that
+// forced a human waiver twice.
+func TestAPredecessorRefutationCarriesItsEvidenceIntoTheNextTree(t *testing.T) {
+	p := refutedProject(t)
+	delete(p.files.files, storeFile(domainreview.Dir+"/"+otherTree+".prompt.md"))
+	p.shell.output = `{"findings":[],"passes":[{"path":"a.go","lens":"reliability"}],"inspection":{"status":"completed","paths":["a.go"]}}`
+
+	result := p.run(review.Options{Exec: "claude -p"})
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+	parsed, err := domainreview.Parse(p.files.files[storePath(currentTree)])
+	if err != nil {
+		t.Fatalf("parse successor: %v", err)
+	}
+	if parsed.Verdict != domainreview.Approved {
+		t.Fatalf("verdict = %q findings = %+v, want approved: the carried row was refuted with evidence", parsed.Verdict, parsed.Findings)
+	}
+	if len(parsed.Findings) != 1 || !domainreview.IsDismissed(parsed.Findings[0]) || strings.TrimSpace(parsed.Findings[0].Reason) == "" {
+		t.Fatalf("findings = %+v, want the row carried as dismissed with the refuter's reason", parsed.Findings)
+	}
+	if said := strings.Join(result.Lines, "\n"); strings.Contains(said, "no predecessor prompt") {
+		t.Errorf("the run still blames the pruned prompt:\n%s", said)
 	}
 }
 
