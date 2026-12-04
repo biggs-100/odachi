@@ -1983,3 +1983,21 @@
 - There is no sensitive data in the first version.
 - First usable version: this week.
 - Wants to learn: how the number of processes a tool spawns becomes the cost of every test that runs it.
+
+## 0397 · un-cierre-local
+
+## What must exist
+- un cierre local no dice listo para un arbol que CI rechaza por formato, y un delta de solo formato conserva el veredicto y la verificacion
+
+## Done when
+- un archivo sin formatear se rechaza nombrando el archivo antes de que la prueba diga lista
+- un arbol que solo se diferencio por gofmt conserva el veredicto y la verificacion del arbol juzgado
+
+## Not included (first version)
+- vet, race y goreleaser siguen siendo solo de CI
+- no se toca el formateador ni el comando de la prueba
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
