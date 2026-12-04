@@ -9,9 +9,11 @@
 package check
 
 import (
+	"bytes"
 	"cmp"
 	"errors"
 	"fmt"
+	"go/format"
 	"io"
 	"path"
 	"path/filepath"
@@ -407,6 +409,12 @@ func Run(opts Options, files Files, git Git, shell Shell) Result {
 	// rewrote: the bytes decode, so nothing before this can see it, and the gate names
 	// it instead of judging the tree as if the words were the ones written (0274).
 	if problem := r.briefSaysWhatItMeans(); problem != nil {
+		return *problem
+	}
+	// The formatting CI refuses is refused here too. The workflow runs
+	// `gofmt -l .` on the tree and a local close that says ready for the same bytes
+	// sends a person to a red pull request and a second cycle (0397).
+	if problem := r.formatGate(work); problem != nil {
 		return *problem
 	}
 	closedNow := false
@@ -825,6 +833,69 @@ func (r *runner) fenceViolations() ([]string, *Result) {
 		messages = append(messages, violation.Rule+": "+violation.What)
 	}
 	return messages, nil
+}
+
+// formatGate is the formatting truth the close shares with CI: the workflow runs
+// `gofmt -l .` and refuses what it prints, so a gate that said ready for the same
+// bytes made a person wait for a red pull request.
+//
+// The range is the feature's own -from the document's base to this tree, the same
+// one featurePassive reads-, not the worktree against HEAD: a file the branch
+// already committed is on both sides of HEAD and would never be read, which is the
+// tree CI judges and the file most likely to be the slip. A file the change deleted
+// is skipped; the bytes that remain are the ones gofmt would rewrite.
+func (r *runner) formatGate(work *worktree) *Result {
+	paths := work.paths
+	if base, _, _, known := featureReview(r.feature); known && base != "" {
+		between, err := r.git.Between(r.opts.Dir, base, work.tree)
+		if err != nil {
+			problem := blocked(fmt.Sprintf("could not read what changed since %s to check its format: %s; check git and run odachi check again", base, oneLine(err.Error())))
+			return &problem
+		}
+		paths = between
+	}
+
+	var unformatted, unparseable []string
+	for _, changed := range paths {
+		if !strings.HasSuffix(changed, ".go") {
+			continue
+		}
+		target := filepath.Join(r.opts.Dir, filepath.FromSlash(changed))
+		exists, err := r.files.Exists(target)
+		if err != nil {
+			problem := blocked(fmt.Sprintf("could not check whether %s exists: %s; check the path and run odachi check again", changed, oneLine(err.Error())))
+			return &problem
+		}
+		if !exists {
+			// The change deleted it, or the candidate names a path it does not carry.
+			continue
+		}
+		data, err := r.files.Read(target)
+		if err != nil {
+			problem := blocked(fmt.Sprintf("could not read %s to check its format: %s; check the permissions and run odachi check again", changed, oneLine(err.Error())))
+			return &problem
+		}
+		formatted, err := format.Source(data)
+		if err != nil {
+			unparseable = append(unparseable, changed)
+			continue
+		}
+		if !bytes.Equal(formatted, data) {
+			unformatted = append(unformatted, changed)
+		}
+	}
+	// The shape is refused before the spacing: gofmt cannot reformat a file it
+	// cannot parse, so naming it as unformatted would send the reader to a command
+	// that changes nothing.
+	if len(unparseable) > 0 {
+		problem := blocked(fmt.Sprintf("these files do not parse: %s; run gofmt -w . to see the position and fix the syntax", strings.Join(unparseable, ", ")))
+		return &problem
+	}
+	if len(unformatted) == 0 {
+		return nil
+	}
+	problem := blocked(fmt.Sprintf("these files are not formatted: %s; run gofmt -w . and run odachi check again", strings.Join(unformatted, ", ")))
+	return &problem
 }
 
 // documentClosed reports whether a document has started and finished its steps.
