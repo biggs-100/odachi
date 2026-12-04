@@ -1,19 +1,15 @@
 # Next session
 
-Handover written on 2026-12-04. `main` is at `593d8be` (the merge of #778), with **0398**
+Handover written on 2026-12-04. `main` is at `f7a548f` (the merge of #779), with **0398**
 (the lenses at once, the store lock) and **0399** (an inherited row is measured against
-the feature) merged. The release `v0.70.0` is prepared on `docs/v0.70.0` and waits for its
-PR, the tag, the build and the install -each one the human's yes. Nothing here authorizes
-push, merge, tag, release or install.
+the feature) merged, and **v0.70.0 published and installed**: tag `v0.70.0`, the four
+goreleaser artifacts, and `odachi 0.70.0` in `%LOCALAPPDATA%\odachi\bin`. Nothing here
+authorizes push, merge, tag, release or install.
 
 ## The decision that waits
 
-**The release.** `docs/v0.70.0` renames `Unreleased` to `v0.70.0` with the entries of
-0394-0399 and corrects this file. After its PR merges: tag `v0.70.0`, let goreleaser build
-the four platforms, and install over `0.69.0`. The installed binary still predates 0391-0399
-until that last step.
-
-After that, what is left is the debt list below and 0397's unchecked T1.
+Nothing is in flight. What is left is the debt list below and 0397's unchecked T1; the
+next feature starts a branch from `main`.
 
 ## What 0399 delivers
 
