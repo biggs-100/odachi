@@ -2096,6 +2096,39 @@ func TestAWaiverOfAnotherRowDoesNotOpenThisOne(t *testing.T) {
 	}
 }
 
+// TestAModeOnCloseDoesNotStopForAFollowUp: a row carried from an earlier verdict
+// keeps its severity but loses its causality when the feature never introduced its
+// path. The gate blocks on a row that is causal AND blocking, so a follow-up is
+// visible in the verdict and is not a verdict of its own: the tree ships.
+func TestAModeOnCloseDoesNotStopForAFollowUp(t *testing.T) {
+	const base = "c1398cef52c22969cba04a1cbfbf206c1068de2c"
+
+	files := readyFiles()
+	files["odd/tasks/0007-turnos.md"] = reviewableDoc(base, true)
+	followUp, err := domainreview.Seal(domainreview.Verdict{
+		Reviewer: "claude",
+		Lenses:   []string{domainreview.Reliability},
+		Findings: []domainreview.Finding{{
+			Path: "internal/app/check/check.go", Line: 1, Severity: domainreview.Blocker,
+			Causal: false, Lens: domainreview.Reliability, Why: "pierde el turno", Blob: checkBlob,
+		}},
+	}, currentTree, base, reviewInstant)
+	if err != nil {
+		t.Fatalf("sealing the follow-up verdict: %v", err)
+	}
+	files[filepath.ToSlash(reviewPath(currentTree))] = string(domainreview.Render(followUp))
+
+	got := run(t, newFakeFiles(files), &fakeGit{
+		tree:    currentTree,
+		changed: []string{"internal/app/check/check.go"},
+		blobs:   map[string]string{"internal/app/check/check.go": checkBlob},
+	}, check.Options{ReviewMode: true})
+
+	if got.Code != int(gate.Ready) {
+		t.Fatalf("a follow-up stopped the close: code = %d reason = %q (%s)", got.Code, got.Reason, got.Message)
+	}
+}
+
 // TestWaivingOneRowDoesNotAnswerTheOther: a verdict can stand behind two rows, and
 // the decision answers the one the human read. The gate keeps refusing on the row
 // nobody answered, and its line names it.

@@ -49,8 +49,8 @@ func TestACorrectionTakesTheTreeAPersonCopies(t *testing.T) {
 	if result.Code != review.CodeOK {
 		t.Fatalf("a prefix the store holds was refused: code = %d (%s)", result.Code, result.Message)
 	}
-	if !slices.Equal(p.git.corrections, []string{correctedTree}) {
-		t.Errorf("corrections = %v, want the full tree %s", p.git.corrections, correctedTree)
+	if len(p.git.corrections) == 0 || p.git.corrections[0] != correctedTree {
+		t.Errorf("corrections = %v, want the delta measured from %s first", p.git.corrections, correctedTree)
 	}
 	if said := strings.Join(result.Lines, "\n"); !strings.Contains(said, correctedTree) {
 		t.Errorf("the run does not say which tree it completed:\n%s", said)
@@ -117,8 +117,8 @@ func TestACorrectionReviewsOnlyWhatMoved(t *testing.T) {
 		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
 	}
 
-	if !slices.Equal(p.git.corrections, []string{correctedTree}) {
-		t.Errorf("corrections = %v, want one measured from %s", p.git.corrections, correctedTree)
+	if len(p.git.corrections) == 0 || p.git.corrections[0] != correctedTree {
+		t.Errorf("corrections = %v, want one measured from %s first", p.git.corrections, correctedTree)
 	}
 
 	data, ok := p.files.files[storePath(currentTree)]
@@ -585,4 +585,73 @@ func TestACorrectionRefusesWhenItsFinalUnitLeavesTheFeatureUncovered(t *testing.
 			t.Errorf("the refusal does not name %q:\n%s", want, said)
 		}
 	}
+}
+
+// TestACorrectionMeasuresACarriedRowAgainstTheFeatureRoot: a correction pays for
+// its delta but completes the feature. A carried blocker about a path the feature
+// introduced -even one this delta never touched- keeps blocking, because the root
+// range still names it. A blocker about a path the feature never introduced
+// travels as a follow-up. Measuring against the delta instead would turn a
+// standing blocker into a follow-up the moment the fix touched another file.
+func TestACorrectionMeasuresACarriedRowAgainstTheFeatureRoot(t *testing.T) {
+	const outside = "c.go"
+
+	p := newProject()
+	p.host.model = "host/default"
+	p.git.changed = []string{"b.go"}
+	p.git.diff = "diff --git a/b.go b/b.go\n--- a/b.go\n+++ b/b.go\n@@ -1 +1 @@\n-viejo\n+nuevo\n"
+	// The feature's root range touched a.go and b.go; this correction only b.go.
+	p.git.correctionPaths = map[string][]string{
+		"abc1234":     {"a.go", "b.go"},
+		correctedTree: {"b.go"},
+	}
+	p.git.featurePaths = []string{"a.go", "b.go"}
+	p.git.featureDiff = "diff --git a/a.go a/a.go\n--- a/a.go\n+++ b/a.go\n@@ -1 +1 @@\n-viejo\n+nuevo\n"
+	p.git.blobs = map[string]string{"a.go": gitBlob, "b.go": gitBlob, outside: gitBlob}
+	p.shell.output = `{"findings":[],"passes":[{"path":"b.go","lens":"reliability"}],"inspection":{"status":"completed","paths":["b.go"]}}`
+
+	before, err := domainreview.Seal(domainreview.Verdict{
+		Reviewer: "before",
+		Model:    "other/model",
+		Lenses:   []string{"reliability"},
+		Findings: []domainreview.Finding{
+			{Path: "a.go", Line: 3, Severity: domainreview.Blocker, Causal: true, Why: "pierde el turno", Blob: gitBlob, Lens: "reliability"},
+			{Path: outside, Line: 7, Severity: domainreview.Blocker, Causal: true, Why: "cobra dos veces", Blob: gitBlob, Lens: "reliability"},
+		},
+	}, correctedTree, "abc1234", now)
+	if err != nil {
+		t.Fatalf("sealing the predecessor: %v", err)
+	}
+	p.files.files[storePath(correctedTree)] = []byte(domainreview.Render(before))
+
+	result := p.run(review.Options{Exec: "revisor --model {model}", Since: correctedTree})
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+
+	stored, err := domainreview.Parse(p.files.files[storePath(currentTree)])
+	if err != nil {
+		t.Fatalf("the stored verdict does not parse: %v", err)
+	}
+	inside := findingOn(stored, "a.go")
+	if inside == nil || !inside.Causal {
+		t.Errorf("findings = %+v, want the blocker about a path the feature introduced to keep blocking", stored.Findings)
+	}
+	follow := findingOn(stored, outside)
+	if follow == nil || follow.Causal {
+		t.Errorf("findings = %+v, want the blocker about a path the feature never introduced carried as a follow-up", stored.Findings)
+	}
+	if stored.Verdict != domainreview.ChangesRequested {
+		t.Errorf("verdict = %q, want %q: the root-range blocker still blocks", stored.Verdict, domainreview.ChangesRequested)
+	}
+}
+
+// findingOn answers the row about path, or nil when the verdict carries none.
+func findingOn(verdict domainreview.Verdict, path string) *domainreview.Finding {
+	for i, finding := range verdict.Findings {
+		if finding.Path == path {
+			return &verdict.Findings[i]
+		}
+	}
+	return nil
 }
