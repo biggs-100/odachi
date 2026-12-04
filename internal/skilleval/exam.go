@@ -7,11 +7,14 @@ package skilleval
 
 import (
 	"embed"
+	"encoding/json"
 	"fmt"
 	"io/fs"
 	"path"
 	"sort"
 	"strings"
+
+	domaineval "github.com/biggs-100/odachi/internal/domain/skilleval"
 )
 
 //go:embed all:testdata/exams
@@ -31,6 +34,11 @@ func Bundled() fs.FS { return bundled }
 // exam uses to keep its own answer key, which start with a dot.
 const TaskFile = "task.md"
 
+// KeyFile is the criterion the exam declares: the behaviours its run is read for.
+// It lives beside the task, outside the project, so it never lands in the world the
+// agent works in (0401).
+const KeyFile = "key.json"
+
 // hiddenName is the suffix a fixture file carries when its real name would take
 // the folder out of this module. A project's go.mod is embedded as go.mod.exam,
 // because the go tool will not embed a subtree that looks like another module,
@@ -44,12 +52,13 @@ type File struct {
 	Content []byte
 }
 
-// Exam is one skill's exam: which skill it measures, the prompt, and the files of
-// the project the prompt is worked in, keyed by their path under the project root
-// with forward slashes.
+// Exam is one skill's exam: which skill it measures, the prompt, the key that
+// states what its run is read for, and the files of the project the prompt is
+// worked in, keyed by their path under the project root with forward slashes.
 type Exam struct {
 	Skill string
 	Task  string
+	Key   domaineval.Key
 	Files map[string][]byte
 }
 
@@ -78,7 +87,12 @@ func Load(skill string) (Exam, error) {
 		return Exam{}, fmt.Errorf("the exam for %q carries no %s: %w", skill, TaskFile, err)
 	}
 
-	exam := Exam{Skill: skill, Task: strings.TrimSpace(string(task)) + "\n", Files: map[string][]byte{}}
+	key, err := loadKey(root, skill)
+	if err != nil {
+		return Exam{}, err
+	}
+
+	exam := Exam{Skill: skill, Task: strings.TrimSpace(string(task)) + "\n", Key: key, Files: map[string][]byte{}}
 	err = fs.WalkDir(bundled, path.Join(root, "project"), func(one string, entry fs.DirEntry, err error) error {
 		if err != nil || entry.IsDir() {
 			return err
@@ -99,6 +113,23 @@ func Load(skill string) (Exam, error) {
 		return Exam{}, fmt.Errorf("the exam for %q carries no project", skill)
 	}
 	return exam, nil
+}
+
+// loadKey reads the criterion an exam declares, and refuses a key this binary
+// cannot score: an exam without one would pay for a run nobody decided how to read.
+func loadKey(root, skill string) (domaineval.Key, error) {
+	raw, err := fs.ReadFile(bundled, path.Join(root, KeyFile))
+	if err != nil {
+		return domaineval.Key{}, fmt.Errorf("the exam for %q carries no %s: an exam without a key measures nothing", skill, KeyFile)
+	}
+	var key domaineval.Key
+	if err := json.Unmarshal(raw, &key); err != nil {
+		return domaineval.Key{}, fmt.Errorf("the key of %q is not readable: %w", skill, err)
+	}
+	if err := key.Validate(); err != nil {
+		return domaineval.Key{}, fmt.Errorf("the key of %q is refused: %w", skill, err)
+	}
+	return key, nil
 }
 
 // Names answers the skills that have an exam, sorted, so a message is stable.

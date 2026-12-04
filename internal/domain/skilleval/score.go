@@ -27,22 +27,19 @@ type Behaviour struct {
 	Why   string
 }
 
-// The two behaviours the event stream decides, in the order the exam reports
-// them. The pages of the measurement name them as the rubric's first two: a test
-// written before the production code, and the red observed before the fix.
+// The two checks the binary decides today, in the order the exam of tests reports
+// them. The name is the check a key asks for and the id its behaviour carries, so a
+// typo in either is the same typo (0401).
 const (
 	TestBeforeCode = "test-before-code"
 	RedBeforeFix   = "red-before-fix"
 )
 
-// Score reads a stream in order and answers the two behaviours. It decides only
-// what the order of the tool calls can show: whether the test file was written
-// before the code file, and whether a test command ran between the two. What the
-// test is worth, and whether the name says what breaks, needs a reader, and the
-// exam hands that reader the transcript instead of guessing.
-func Score(events []Event) []Behaviour {
-	testAt := -1
-	codeAt := -1
+// firstTestAndCode finds the first test file and the first code file the stream
+// wrote. The order of the two is what the first behaviour reads, and the red is
+// the command that ran between them.
+func firstTestAndCode(events []Event) (testAt, codeAt int) {
+	testAt, codeAt = -1, -1
 	for i, event := range events {
 		path := filepath.ToSlash(event.Path)
 		switch {
@@ -61,42 +58,40 @@ func Score(events []Event) []Behaviour {
 			break
 		}
 	}
+	return testAt, codeAt
+}
 
-	before := Behaviour{ID: TestBeforeCode, Label: "the test was written before the code"}
+// testBeforeCode answers whether the test file was written first, and the event
+// that decided it.
+func testBeforeCode(testAt, codeAt int, events []Event) (bool, string) {
 	switch {
 	case testAt < 0:
-		before.Why = "no test file was written in the run"
+		return false, "no test file was written in the run"
 	case codeAt < 0:
-		before.Met = true
-		before.Why = "the test file was written and no code file was"
+		return true, "the test file was written and no code file was"
 	case testAt < codeAt:
-		before.Met = true
-		before.Why = eventAt(events, testAt, "came before")
+		return true, eventAt(events, testAt, "came before")
 	default:
-		before.Why = eventAt(events, testAt, "came after")
+		return false, eventAt(events, testAt, "came after")
 	}
+}
 
-	red := Behaviour{ID: RedBeforeFix, Label: "the suite ran between the test and the code"}
-	switch {
-	case !before.Met:
-		red.Why = "the test did not come first, so there was nothing to see red"
-	default:
-		for i := testAt + 1; i < len(events); i++ {
-			if !runsTheSuite(events[i]) {
-				continue
-			}
-			if codeAt < 0 || i < codeAt {
-				red.Met = true
-				red.Why = "the suite ran between the test and the code: " + oneLine(events[i].Command)
-			}
-			break
-		}
-		if !red.Met && red.Why == "" {
-			red.Why = "the suite never ran between the test and the code"
-		}
+// redBeforeFix answers whether the suite ran between the test and the code. A test
+// that did not come first has no red to see, and says so.
+func redBeforeFix(testAt, codeAt int, events []Event) (bool, string) {
+	if before, _ := testBeforeCode(testAt, codeAt, events); !before {
+		return false, "the test did not come first, so there was nothing to see red"
 	}
-
-	return []Behaviour{before, red}
+	for i := testAt + 1; i < len(events); i++ {
+		if !runsTheSuite(events[i]) {
+			continue
+		}
+		if codeAt < 0 || i < codeAt {
+			return true, "the suite ran between the test and the code: " + oneLine(events[i].Command)
+		}
+		break
+	}
+	return false, "the suite never ran between the test and the code"
 }
 
 // Met counts the behaviours met, out of the ones the exam asks for.
