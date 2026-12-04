@@ -87,7 +87,7 @@ func Load(skill string) (Exam, error) {
 		return Exam{}, fmt.Errorf("the exam for %q carries no %s: %w", skill, TaskFile, err)
 	}
 
-	key, err := loadKey(root, skill)
+	key, err := loadKey(bundled, root, skill)
 	if err != nil {
 		return Exam{}, err
 	}
@@ -117,8 +117,8 @@ func Load(skill string) (Exam, error) {
 
 // loadKey reads the criterion an exam declares, and refuses a key this binary
 // cannot score: an exam without one would pay for a run nobody decided how to read.
-func loadKey(root, skill string) (domaineval.Key, error) {
-	raw, err := fs.ReadFile(bundled, path.Join(root, KeyFile))
+func loadKey(fsys fs.FS, root, skill string) (domaineval.Key, error) {
+	raw, err := fs.ReadFile(fsys, path.Join(root, KeyFile))
 	if err != nil {
 		return domaineval.Key{}, fmt.Errorf("the exam for %q carries no %s: an exam without a key measures nothing", skill, KeyFile)
 	}

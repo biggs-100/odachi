@@ -13,7 +13,7 @@ R1 · "el examen lleva su llave: la clave que decide los comportamientos vive co
 
 ## Steps
 - [x] T1 · the exam carries its key and the tests exam ships the one that decides its two behaviours   R1 · route:inline · tree:de58ae2c9eaa7c4e1980010f34ef59b6557bef1d
-- [ ] T2 · the identity names the key, so a changed criterion answers a new identity   R1 · route:inline
+- [x] T2 · the identity names the key, so a changed criterion answers a new identity   R1 · route:inline · tree:963f15d8eb13ee56d5d24a41dfcef85f3aea8869
 - [ ] T3 · an exam with no key, or a check the binary does not know, is refused naming which   R1 · route:inline
 
 ## History
