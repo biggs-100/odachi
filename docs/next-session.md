@@ -1,18 +1,51 @@
 # Next session
 
-Handover written on 2026-12-04. `feat/0400-skill-without-exam` carries **0400** over `main`
-at `f5152cd` (the merge of #780), with **0398** and **0399** merged and **v0.70.0 published
-and installed**. Nothing here authorizes push, merge, tag, release or install.
+Handover written on 2026-12-04. `feat/0401-exam-key` carries **0401** and is stacked on
+`feat/0400-skill-without-exam` (closed, not merged), over `main` at `f5152cd`. **0398** and
+**0399** are merged and **v0.70.0 is published and installed**. Nothing here authorizes
+push, merge, tag, release or install.
 
 ## The decision that waits
 
-0400 made the hole visible: **26 of the 27 skills the binary ships have no exam**. The next
-slice is the exam for the two that govern the flow, `drive` and `commits`, and it is written
-by hand -a fixture project, a task, and a key the working agent never sees. The cheaper half
-of the same plan -the close demanding the pair when a skill's text changes- waits on the
-same data, and `skills eval` already keys its record by the text's identity.
+The exam has a place to say what it measures, so the next move is the exam of `drive`: a
+fixture, a task with a planted ambiguity, a fenced file, and a key declaring the four
+behaviours -the brief read before the first write, a question instead of a decision, no
+write behind the fence, and a close through the gate. Two of them need checks this binary
+does not have yet (`read-before-write`, `command-runs`), so the exam and its vocabulary
+arrive together.
 
-`total: 397 features · 961 steps done of 991 · 0 open questions`
+`total: 398 features · 964 steps done of 994 · 0 open questions`
+
+## What 0401 delivers
+
+An exam states its criterion before it is paid.
+
+- The key is a file the exam carries beside its task (`key.json`), outside `project/`, so it
+  never lands in the world the agent works in. It declares the behaviours in order: id,
+  sentence, and the check that decides each one.
+- The check vocabulary is closed -`test-before-code` and `red-before-fix` today- and a key is
+  validated when it loads: an invented check is refused with the ones the binary knows, an
+  empty key is refused, and a missing key names the file and the exam.
+- `Identity` hashes the key too, so a changed criterion answers a new name and a paid record
+  cannot answer for a different question.
+- `loadKey` reads the tree it is handed, so the three refusals are tested on a three-file
+  folder instead of the corpus the binary ships.
+
+## This session landed
+
+- `dc498aa` `docs(0401)`: the brief block and the three steps.
+- `8ce44d2` `feat(skills)`: the exam carries its key; `Decide` replaces the hardcoded `Score`.
+- `3804c04` `feat(skills)`: the identity names the key.
+- `5b1d43c` `feat(skills)`: the three refusals, naming what to fix.
+
+## Debt 0401 leaves
+
+- The vocabulary has two checks; `drive` needs `read-before-write` and `command-runs` before
+  its key can be written.
+- The record still does not name the model that drew it, and the close still demands nothing
+  of a skill whose text changed.
+- The proof of both features is scoped to their packages: `go test ./...` still fails on the
+  `shellcmd` timing tests named below.
 
 ## What 0400 delivers
 
