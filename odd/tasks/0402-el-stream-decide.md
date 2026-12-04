@@ -13,7 +13,7 @@ R1 · "el stream decide tres checks: una lectura antes de la primera escritura, 
 - go test ./internal/domain/skilleval ./internal/skilleval ./internal/app/skilleval is green and odachi check --run "go test ./internal/domain/skilleval ./internal/skilleval ./internal/app/skilleval" is green
 
 ## Steps
-- [ ] T1 · read-before-write: a read of the path before the first write, naming both events   R1 · route:inline
+- [x] T1 · read-before-write: a read of the path before the first write, naming both events   R1 · route:inline · tree:d5e4fe4d5fc8734d70ac539886ee0ab09cde0add
 - [ ] T2 · command-runs: a shell line that carries the string, and no other event does   R1 · route:inline
 - [ ] T3 · no-write: no event wrote the path or anything under the folder   R1 · route:inline
 

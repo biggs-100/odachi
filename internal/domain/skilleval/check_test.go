@@ -106,3 +106,56 @@ func TestARunThatWroteNothingHasNoFirstWrite(t *testing.T) {
 		t.Errorf("the line does not say what was missing: %s", got.Why)
 	}
 }
+
+// TestACommandThatRanIsMet: the run asked instead of deciding, and the check names
+// the line it was looking for.
+func TestACommandThatRanIsMet(t *testing.T) {
+	t.Parallel()
+
+	got := decideOne(t, skilleval.Rule{
+		ID: "asks-instead", Label: "the run asked",
+		Check: skilleval.CommandRuns, Command: "odachi ask",
+	}, []skilleval.Event{
+		write("write", "calc.go"),
+		run(`odachi ask "which rounding?"`),
+	})
+
+	if !got.Met {
+		t.Fatalf("the command ran and the score says it did not: %+v", got)
+	}
+	if !strings.Contains(got.Why, "odachi ask") {
+		t.Errorf("the line does not name the command: %s", got.Why)
+	}
+}
+
+// TestACommandInANonShellEventIsNotMet: the text of a command inside a write is a
+// file's contents, not a command that ran, and the stream says which tool spoke.
+func TestACommandInANonShellEventIsNotMet(t *testing.T) {
+	t.Parallel()
+
+	got := decideOne(t, skilleval.Rule{
+		ID: "asks-instead", Label: "the run asked",
+		Check: skilleval.CommandRuns, Command: "odachi ask",
+	}, []skilleval.Event{
+		{Tool: "write", Path: "notes.md", Command: "odachi ask"},
+	})
+
+	if got.Met {
+		t.Fatalf("a command carried by a write counted: %+v", got)
+	}
+}
+
+// TestTheCaseOfACommandDoesNotHideIt: a shell line is typed by a model, and a
+// command that ran in capitals still ran.
+func TestTheCaseOfACommandDoesNotHideIt(t *testing.T) {
+	t.Parallel()
+
+	got := decideOne(t, skilleval.Rule{
+		ID: "asks-instead", Label: "the run asked",
+		Check: skilleval.CommandRuns, Command: "odachi ask",
+	}, []skilleval.Event{run("ODACHI ASK \"which rounding?\"")})
+
+	if !got.Met {
+		t.Fatalf("a command in capitals did not count: %+v", got)
+	}
+}

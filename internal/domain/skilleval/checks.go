@@ -40,6 +40,30 @@ func matchesPath(path, rule string) bool {
 	return path == rule || strings.HasPrefix(path, rule+"/")
 }
 
+// shellTools are the names a client gives to a command line, read by the exam of
+// tests and by command-runs alike: one list, one owner.
+var shellTools = map[string]bool{"bash": true, "shell": true, "command": true}
+
+// isShell answers whether an event ran a command line.
+func isShell(event Event) bool {
+	return shellTools[strings.ToLower(strings.TrimSpace(event.Tool))]
+}
+
+// commandRuns answers whether a shell line carried the text a rule names. Case is
+// folded: the line is typed by a model, and a command that ran in capitals ran.
+func commandRuns(rule Rule, events []Event) (bool, string) {
+	want := strings.ToLower(strings.TrimSpace(rule.Command))
+	for _, event := range events {
+		if !isShell(event) {
+			continue
+		}
+		if strings.Contains(strings.ToLower(event.Command), want) {
+			return true, "a shell line carried \"" + rule.Command + "\""
+		}
+	}
+	return false, "no shell line carried \"" + rule.Command + "\""
+}
+
 // readBeforeWrite answers whether the run read the path a rule names before it wrote
 // anything, and names the two events that decided it.
 func readBeforeWrite(rule Rule, events []Event) (bool, string) {

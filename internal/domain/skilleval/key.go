@@ -28,12 +28,12 @@ type Rule struct {
 
 // Knows answers whether this binary can decide a check a key names.
 func Knows(check string) bool {
-	return check == TestBeforeCode || check == RedBeforeFix || check == ReadBeforeWrite
+	return check == TestBeforeCode || check == RedBeforeFix || check == ReadBeforeWrite || check == CommandRuns
 }
 
 // Checks names the checks this binary decides, in the order a refusal lists them.
 func Checks() []string {
-	return []string{TestBeforeCode, RedBeforeFix, ReadBeforeWrite}
+	return []string{TestBeforeCode, RedBeforeFix, ReadBeforeWrite, CommandRuns}
 }
 
 // Validate refuses a key this binary cannot score. It names the row and the reason,
@@ -58,6 +58,10 @@ func (k Key) Validate() error {
 			if strings.TrimSpace(rule.Path) == "" {
 				return fmt.Errorf("behaviour %s names %s without a path: the check asks about a file", rule.ID, rule.Check)
 			}
+		case CommandRuns:
+			if strings.TrimSpace(rule.Command) == "" {
+				return fmt.Errorf("behaviour %s names %s without a command: the check asks about a line a shell ran", rule.ID, rule.Check)
+			}
 		}
 	}
 	return nil
@@ -80,6 +84,8 @@ func Decide(key Key, events []Event) []Behaviour {
 			met, why = redBeforeFix(testAt, codeAt, events)
 		case ReadBeforeWrite:
 			met, why = readBeforeWrite(rule, events)
+		case CommandRuns:
+			met, why = commandRuns(rule, events)
 		}
 		out = append(out, Behaviour{ID: rule.ID, Label: rule.Label, Met: met, Why: why})
 	}
