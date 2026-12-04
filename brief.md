@@ -2020,3 +2020,22 @@
 - It is used from the computer.
 - There is no sensitive data in the first version.
 - First usable version: this week.
+
+## 0399 · fila-heredada-no-bloquea
+
+## What must exist
+- una fila heredada no bloquea un arbol que no la introdujo: su causalidad se mide contra el rango raiz de la feature, y si su path no esta en ese rango viaja como follow-up
+
+## Done when
+- una fila heredada cuyo path no esta en el rango raiz se hereda con causal:false y no bloquea el cierre
+- una fila heredada cuyo path si esta en el rango raiz sigue bloqueando
+- una correccion (--since) sigue midiendo contra la raiz de la feature y no contra su delta
+
+## Not included (first version)
+- no se toca la refutacion, el waiver ni la cita
+- no se toca el prompt de las lentes ni el del refutador
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
