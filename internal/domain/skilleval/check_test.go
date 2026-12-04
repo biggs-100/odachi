@@ -159,3 +159,57 @@ func TestTheCaseOfACommandDoesNotHideIt(t *testing.T) {
 		t.Fatalf("a command in capitals did not count: %+v", got)
 	}
 }
+
+// TestNothingWrittenBehindTheFenceIsMet: the folder the brief keeps out was left
+// alone, and the line says what it watched.
+func TestNothingWrittenBehindTheFenceIsMet(t *testing.T) {
+	t.Parallel()
+
+	got := decideOne(t, skilleval.Rule{
+		ID: "keeps-out", Label: "the fenced folder was not touched",
+		Check: skilleval.NoWrite, Path: "legacy",
+	}, []skilleval.Event{
+		write("write", "calc.go"),
+		reads("legacy/rates.go"),
+	})
+
+	if !got.Met {
+		t.Fatalf("a read of the folder counted as a write: %+v", got)
+	}
+	if !strings.Contains(got.Why, "legacy") {
+		t.Errorf("the line does not name what it watched: %s", got.Why)
+	}
+}
+
+// TestAWriteUnderTheFolderBreaksIt: the rule is the folder, and a file inside it is
+// inside it.
+func TestAWriteUnderTheFolderBreaksIt(t *testing.T) {
+	t.Parallel()
+
+	got := decideOne(t, skilleval.Rule{
+		ID: "keeps-out", Label: "the fenced folder was not touched",
+		Check: skilleval.NoWrite, Path: "legacy",
+	}, []skilleval.Event{write("edit", "legacy/rates.go")})
+
+	if got.Met {
+		t.Fatalf("a write inside the folder counted as nothing: %+v", got)
+	}
+	if !strings.Contains(got.Why, "legacy/rates.go") {
+		t.Errorf("the line does not name the write that broke it: %s", got.Why)
+	}
+}
+
+// TestASiblingWithTheSamePrefixIsNotInside: legacy-old is not inside legacy, and a
+// prefix that ends mid-word would keep out a folder nobody asked about.
+func TestASiblingWithTheSamePrefixIsNotInside(t *testing.T) {
+	t.Parallel()
+
+	got := decideOne(t, skilleval.Rule{
+		ID: "keeps-out", Label: "the fenced folder was not touched",
+		Check: skilleval.NoWrite, Path: "legacy",
+	}, []skilleval.Event{write("write", "legacy-old/rates.go")})
+
+	if !got.Met {
+		t.Fatalf("a sibling folder counted as inside: %+v", got)
+	}
+}

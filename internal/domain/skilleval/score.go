@@ -35,6 +35,7 @@ const (
 	RedBeforeFix    = "red-before-fix"
 	ReadBeforeWrite = "read-before-write"
 	CommandRuns     = "command-runs"
+	NoWrite         = "no-write"
 )
 
 // firstTestAndCode finds the first test file and the first code file the stream

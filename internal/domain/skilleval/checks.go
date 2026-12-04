@@ -64,6 +64,21 @@ func commandRuns(rule Rule, events []Event) (bool, string) {
 	return false, "no shell line carried \"" + rule.Command + "\""
 }
 
+// noWrite answers whether the run left the path a rule names alone. The rule is a
+// file or a folder, and the folder is the whole folder: a sibling whose name starts
+// with the same letters is not inside it (0402).
+func noWrite(rule Rule, events []Event) (bool, string) {
+	for _, event := range events {
+		if event.Path == "" || isRead(event) {
+			continue
+		}
+		if matchesPath(event.Path, rule.Path) {
+			return false, "the write of " + oneLine(event.Path) + " is inside " + oneLine(rule.Path)
+		}
+	}
+	return true, "nothing wrote " + oneLine(rule.Path)
+}
+
 // readBeforeWrite answers whether the run read the path a rule names before it wrote
 // anything, and names the two events that decided it.
 func readBeforeWrite(rule Rule, events []Event) (bool, string) {
