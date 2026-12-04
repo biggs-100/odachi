@@ -638,6 +638,42 @@ func AnswerPath(tree string) (string, error) {
 	return AnswerDir + "/" + tree + ".json", nil
 }
 
+// UnitAnswerPath is where one unit of a round leaves its answer: the same
+// scaffolding as AnswerPath, named by the tree and by the lenses and part the
+// call was asked about.
+//
+// Two units of one round are paid at the same time and each is given a file to
+// write, so they cannot share the canonical name: the second answer would land on
+// top of the first and the run would read whichever finished last. The lens and
+// the part are what make the name the unit's own. A unit that names no lens -the
+// shape a caller without a selection has- keeps the canonical file, because then
+// there is only one answer to name.
+func UnitAnswerPath(tree string, lenses []string, part, of int) (string, error) {
+	if !hashLike(tree) {
+		return "", fmt.Errorf("the tree %q cannot name an answer file: it must be a hash", tree)
+	}
+	if len(lenses) == 0 {
+		return AnswerPath(tree)
+	}
+	if of > 1 && (part < 1 || part > of) {
+		return "", fmt.Errorf("part %d of %d cannot name an answer file: a part is at least 1 and at most the number of parts", part, of)
+	}
+
+	names := make([]string, 0, len(lenses))
+	for _, lens := range lenses {
+		if !IsLens(lens) {
+			return "", fmt.Errorf("%q cannot name an answer file: the lenses are %s", lens, strings.Join(AllLenses(), ", "))
+		}
+		names = append(names, strings.ToLower(strings.TrimSpace(lens)))
+	}
+
+	name := "-" + strings.Join(names, "+")
+	if of > 1 {
+		name += "-part-" + strconv.Itoa(part) + "of" + strconv.Itoa(of)
+	}
+	return AnswerDir + "/" + tree + name + ".json", nil
+}
+
 // hashLike reports whether s can be a tree hash. Only hex is accepted, which is
 // what makes it impossible for a verdict name to describe a path: no separator,
 // no dots, nothing a filesystem would read as more than a file name.

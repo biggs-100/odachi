@@ -21,6 +21,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/biggs-100/odachi/internal/app/check/changecontext"
@@ -62,6 +63,12 @@ const ExecTimeoutSeconds = 600
 // and an experiment is designed somewhere else: a measurement names the same
 // ceiling in `review probe`, and a verdict names it here.
 const MaxRuns = 10
+
+// maxParallel is how many paid reviewers one round keeps in flight. Four is one
+// per lens: the win this feature asks for is the four lenses answering at once,
+// and a part of a split candidate -of which domain.Split has no maximum- is not a
+// reason to start another dozen agents.
+const maxParallel = 4
 
 // briefFile is the vision the review is judged against.
 const briefFile = "brief.md"
@@ -1156,9 +1163,10 @@ func (r *runner) execTimeout() int {
 	return ExecTimeoutSeconds
 }
 
-// exec runs one reviewer per model group and stores each answer as it lands. A
-// group that fails does not throw away the ones that already answered: what a
-// model answered is already paid for, and the store grows by lens.
+// exec runs one reviewer per model group. The units of one round are paid at the
+// same time and their answers are stored in unit order; a unit that fails does
+// not throw away the ones that answered: what a reviewer answered is already paid
+// for, and the store grows by lens.
 func (r *runner) exec() Result {
 	// The candidate comes first: without a diff there is nothing to review, and a
 	// reviewer must not be started to review nothing. It is read once, so every
@@ -1316,9 +1324,29 @@ func (r *runner) exec() Result {
 	// Every unit is asked as many times as --runs asked for: a draw is one answer,
 	// and one answer is one sample of a judge, not a verdict about the tree.
 	for _, round := range drawn {
+		// The paid calls of this round are prepared first, in unit order, and then
+		// they run at the same time: the four lenses are four reviewers, and the wall
+		// clock is the slowest of them, not their sum. Only the call is concurrent -
+		// everything it leaves in the store is processed below, in unit order, where
+		// this run already kept it single-threaded.
+		units, problem := r.prepareRound(cand.tree, round)
+		if problem != nil {
+			return *problem
+		}
+		answers := r.payRound(units)
+
 		// One answer to one lens is one draw, however many parts it was asked in: the
 		// parts of a round are one response, and the count is per response.
 		stamped := make(map[string]bool, len(round.units))
+		// fail is the first unit of this round the run could not use. The rest of the
+		// round is still processed: an answer that was paid for lands even after
+		// another unit failed, and the result is built once the round is done, with
+		// the count of what it holds.
+		var fail func(landed []string) Result
+		// refuted is the refutation this round stored, if any: it is the answer the
+		// round reports once every other unit's paid answer has landed beside it.
+		var refuted *Result
+
 		for ui, unit := range round.units {
 			// The merged coverage of a correction is the last unit's question: a round
 			// lands every lens it was asked for before its last unit stores, so that is
@@ -1327,112 +1355,117 @@ func (r *runner) exec() Result {
 			// it. A later round re-answers the same rows, never new ones.
 			final := ui == len(round.units)-1
 			paid := draw{unit: unit, n: round.n, of: round.of}
-			command := unit.command
+			command := units[ui].command
 			group := lensGroup{lenses: unit.lenses, model: unit.model}
+			answerRel, answerPath := units[ui].answerRel, units[ui].answerPath
 
 			// The command is a reviewer, so it gets the prompt the verb prints, for the
 			// lenses this group owns. The text was built and measured before any group
 			// ran: a reviewer started without one reviews whatever it decides to look
 			// at, and that is not the candidate this verdict is filed under.
-			text := unit.prompt
+			text := units[ui].prompt
+			answer := answers[ui]
 
-			// A command that names {verdict} is given a file before it runs, emptied
-			// first: an answer a previous group left there is not this group's, and a
-			// reviewer that writes nothing must not inherit it.
-			answerRel, answerPath := "", ""
-			if strings.Contains(command, answerToken) {
-				rel, err := domain.AnswerPath(cand.tree)
-				if err != nil {
-					return blocked(oneLine(err.Error()) + "; the reviewer was not started")
-				}
-				answerRel = rel
-				answerPath = r.storePath(rel)
-				if err := r.files.Write(answerPath, nil); err != nil {
-					problem := blocked("could not prepare " + r.storeLabel(rel) + " for the reviewer's answer: " +
-						oneLine(err.Error()) + "; the reviewer was not started")
-					return problem
-				}
-				command = strings.ReplaceAll(command, answerToken, r.shell.Quote(answerPath))
-			}
-
-			// The question is filed once it has been sent, whatever came back: the bytes
-			// that produced a verdict - or a failure - are the only way to read the run
-			// again without regenerating them. A command that never started was handed
-			// nothing, and a run that refuses before this point writes nothing.
-			promptRel, err := domain.GroupPromptPath(cand.tree, group.lenses)
-			if err != nil {
-				return blocked(oneLine(err.Error()) + "; the reviewer was not started")
-			}
-			if unit.of > 1 {
-				promptRel, err = domain.PartPromptPath(cand.tree, group.lenses, unit.part, unit.of)
-				if err != nil {
-					return blocked(oneLine(err.Error()) + "; the reviewer was not started")
-				}
-			} else if round.n == 1 && len(round.units) == 1 {
-				if canonical, err := domain.PromptPath(cand.tree); err == nil {
-					promptRel = canonical
-				}
-			}
-			stdout, stderr, exitCode, timedOut, err := r.shell.RunInput(r.frozen, command, text, r.execTimeout())
 			// The question is filed once it has been sent, whatever came back: the bytes
 			// that produced a verdict - or a failure - are the only way to read the run
 			// again without regenerating them, and a command that never started was
 			// handed nothing to file.
-			if err == nil {
+			if answer.err == nil {
 				// A store that cannot hold the question says so and keeps going: the
 				// answer is the paid thing, and throwing it away to report a missing
 				// file would be the same loss this feature exists to prevent.
-				if writeErr := r.files.Write(r.storePath(promptRel), []byte(text)); writeErr != nil {
-					notes = appendUnique(notes, "the prompt could not be filed in "+r.storeLabel(promptRel)+": "+oneLine(writeErr.Error()))
+				if writeErr := r.files.Write(r.storePath(units[ui].promptRel), []byte(text)); writeErr != nil {
+					notes = appendUnique(notes, "the prompt could not be filed in "+r.storeLabel(units[ui].promptRel)+": "+oneLine(writeErr.Error()))
 				}
 			}
 			// The answer is stdout, unless the command was given a file to write it
 			// in. Then the file is the answer and stdout is only diagnosis: a reviewer
 			// that prints a banner, a spinner or its own logs keeps its answer readable.
-			diagnosis := stdout
-			if stderr != "" {
-				diagnosis += stderr
+			diagnosis := answer.stdout
+			if answer.stderr != "" {
+				diagnosis += answer.stderr
 			}
-			// A draw that does not answer after another one landed leaves what landed:
-			// the sentence names the draw that was lost and how many the lens holds, and
-			// the run stops blocked, because the verb did not do what it was asked even
-			// though the store kept what it paid for.
-			lost := func(reason string) string {
-				return reason + r.lostDraw(len(landed), paid, group)
+			// A draw that does not answer leaves what the round landed: the sentence
+			// names the draw that was lost and how many the lens holds, and the run
+			// stops blocked, because the verb did not do what it was asked even though
+			// the store kept what it paid for.
+			lost := func(reason string, saved []string) string {
+				return reason + r.lostDraw(len(saved), paid, group)
+			}
+			remember := func(build func(saved []string) Result) {
+				if fail == nil {
+					fail = build
+				}
 			}
 			switch {
-			case err != nil:
-				return r.stoppedWithAnswer(lost(command+" did not give a verdict for "+r.judgeLine(group.lenses, unit.model)+": could not run the reviewer: "+oneLine(err.Error())+r.optionsLine(unit.model)), diagnosis, rel, answerPath, answerRel, len(settled), selected, todo, landed)
-			case timedOut:
-				return r.stoppedWithAnswer(lost(fmt.Sprintf("%s did not give a verdict for %s: the review did not finish in %ds", command, r.judgeLine(group.lenses, unit.model), r.execTimeout())+r.optionsLine(unit.model)), diagnosis, rel, answerPath, answerRel, len(settled), selected, todo, landed)
-			case exitCode != 0:
-				return r.stoppedWithAnswer(lost(fmt.Sprintf("%s did not give a verdict for %s: the reviewer exited with code %d", command, r.judgeLine(group.lenses, unit.model), exitCode)+r.optionsLine(unit.model)), diagnosis, rel, answerPath, answerRel, len(settled), selected, todo, landed)
+			case answer.err != nil:
+				remember(func(saved []string) Result {
+					return r.stoppedWithAnswer(lost(command+" did not give a verdict for "+r.judgeLine(group.lenses, unit.model)+": could not run the reviewer: "+oneLine(answer.err.Error())+r.optionsLine(unit.model), saved), diagnosis, rel, answerPath, answerRel, len(settled), selected, todo, saved)
+				})
+				continue
+			case answer.timedOut:
+				remember(func(saved []string) Result {
+					return r.stoppedWithAnswer(lost(fmt.Sprintf("%s did not give a verdict for %s: the review did not finish in %ds", command, r.judgeLine(group.lenses, unit.model), r.execTimeout())+r.optionsLine(unit.model), saved), diagnosis, rel, answerPath, answerRel, len(settled), selected, todo, saved)
+				})
+				continue
+			case answer.exitCode != 0:
+				remember(func(saved []string) Result {
+					return r.stoppedWithAnswer(lost(fmt.Sprintf("%s did not give a verdict for %s: the reviewer exited with code %d", command, r.judgeLine(group.lenses, unit.model), answer.exitCode)+r.optionsLine(unit.model), saved), diagnosis, rel, answerPath, answerRel, len(settled), selected, todo, saved)
+				})
+				continue
 			}
 
-			answer := stdout
+			answerText := answer.stdout
 			if answerPath != "" {
 				data, problem := r.answerFrom(answerRel, answerPath, command)
 				if problem != nil {
-					return r.stopped(lost(problem.Message), diagnosis, rel, len(settled), selected, todo, landed)
+					remember(func(saved []string) Result {
+						return r.stopped(lost(problem.Message, saved), diagnosis, rel, len(settled), selected, todo, saved)
+					})
+					continue
 				}
-				answer = data
+				answerText = data
 			}
 
 			// A refutation is an answer too, and it is stored beside the verdict it judges.
-			if domain.Sniff([]byte(answer)) == domain.KindRefutation {
-				refutation, err := domain.ParseRefutation([]byte(answer))
+			if domain.Sniff([]byte(answerText)) == domain.KindRefutation {
+				refutation, err := domain.ParseRefutation([]byte(answerText))
 				if err != nil {
-					return r.unreadable(lost(command+" did not give a verdict: "+err.Error()), diagnosis, []byte(answer), rel, len(settled), selected, todo, landed)
+					remember(func(saved []string) Result {
+						return r.unreadable(lost(command+" did not give a verdict: "+err.Error(), saved), diagnosis, []byte(answerText), rel, len(settled), selected, todo, saved)
+					})
+					continue
 				}
 				// The refuter may have moved the worktree too; what it cites is the diff
 				// it was given, and the file is filed under the tree that exists now.
 				r.afterReviewer()
-				return r.storeRefutation(refutation, command)
+				// A refutation is the answer this round asked for, and the other units
+				// were already paid for: store it, let their answers land, and report
+				// the refutation once the round is done. A refutation that did not
+				// store is a failure like the others and keeps the round going.
+				storedRefutation := r.storeRefutation(refutation, command)
+				if storedRefutation.Code != CodeOK {
+					remember(func([]string) Result { return storedRefutation })
+					continue
+				}
+				if answerPath != "" {
+					// The refutation is the verdict file now; this one was scaffolding.
+					if err := r.files.Remove(answerPath); err != nil {
+						storedRefutation.Lines = append(storedRefutation.Lines, "the answer file stayed in "+r.storeLabel(answerRel)+": "+oneLine(err.Error()))
+					}
+				}
+				if refuted == nil {
+					refuted = &storedRefutation
+				}
+				continue
 			}
 
-			parsed, err := domain.Parse([]byte(answer))
+			parsed, err := domain.Parse([]byte(answerText))
 			if err != nil {
-				return r.unreadable(lost(command+" did not give a verdict: "+err.Error()), diagnosis, []byte(answer), rel, len(settled), selected, todo, landed)
+				remember(func(saved []string) Result {
+					return r.unreadable(lost(command+" did not give a verdict: "+err.Error(), saved), diagnosis, []byte(answerText), rel, len(settled), selected, todo, saved)
+				})
+				continue
 			}
 			// The command is the reviewer: it is the one fact the tool knows about an
 			// answer that came out of a shell.
@@ -1449,17 +1482,25 @@ func (r *runner) exec() Result {
 			// ran, is a claim no measurement stands behind.
 			results, _, problem := r.ranChecks()
 			if problem != nil {
-				return *problem
+				refusal := *problem
+				remember(func([]string) Result { return refusal })
+				continue
 			}
 			if err := reviewerCheckClaims(parsed.Findings, r.opts.Checks, results); err != nil {
-				return r.unreadable(lost(command+" did not give a verdict: "+err.Error()), diagnosis, []byte(answer), rel, len(settled), selected, todo, landed)
+				remember(func(saved []string) Result {
+					return r.unreadable(lost(command+" did not give a verdict: "+err.Error(), saved), diagnosis, []byte(answerText), rel, len(settled), selected, todo, saved)
+				})
+				continue
 			}
 			// The proof is judged in storeIn, after Earned: the same answer has to
 			// reach one verdict through either door, and only the store knows which
 			// findings still request changes.
 			parsed.Findings = withoutReviewerCheckRows(parsed.Findings)
 			if err := parsed.Validate(); err != nil {
-				return r.unreadable(lost(command+" did not give a verdict: "+err.Error()), diagnosis, []byte(answer), rel, len(settled), selected, todo, landed)
+				remember(func(saved []string) Result {
+					return r.unreadable(lost(command+" did not give a verdict: "+err.Error(), saved), diagnosis, []byte(answerText), rel, len(settled), selected, todo, saved)
+				})
+				continue
 			}
 			// The per-lens map is what lets the identity gate judge each lens on its
 			// own: this group's lenses were judged by this group's model.
@@ -1495,10 +1536,14 @@ func (r *runner) exec() Result {
 			permitted := append(append([]string{}, todo...), landed...)
 			last = r.storeIn(parsed, unit.work, cand.base, unit.lenses, permitted, cand.paths, final)
 			if last.Code != CodeOK {
-				if len(landed) == 0 {
-					return last
-				}
-				return r.stopped(oneLine(last.Message), diagnosis, rel, len(settled), selected, todo, landed)
+				refused := last
+				remember(func(saved []string) Result {
+					if len(saved) == 0 {
+						return refused
+					}
+					return r.stopped(oneLine(refused.Message), diagnosis, rel, len(settled), selected, todo, saved)
+				})
+				continue
 			}
 			if answerPath != "" {
 				// The answer is the verdict file now; this one was scaffolding. If it
@@ -1520,7 +1565,11 @@ func (r *runner) exec() Result {
 			// cannot be written says so rather than hiding behind the verdict.
 			if problem := r.fileScope(cand.tree, required, selected); problem != nil {
 				landedNote := fmt.Sprintf("%s; the verdict landed in %s", problem.Message, r.storeLabel(rel))
-				return Result{Code: problem.Code, Message: landedNote, Lines: []string{landedNote}}
+				code := problem.Code
+				remember(func([]string) Result {
+					return Result{Code: code, Message: landedNote, Lines: []string{landedNote}}
+				})
+				continue
 			}
 			if len(last.Lines) > 2 {
 				for _, note := range last.Lines[2:] {
@@ -1532,6 +1581,10 @@ func (r *runner) exec() Result {
 			// that edited the worktree moved the bytes under the answer, so the run
 			// stops: what the tree holds now is not what the verdict describes, and
 			// reviewing those bytes is a different run.
+			// A tree that cannot be read or no longer matches the candidate ends
+			// the round here, whatever units are still in the loop: their answers
+			// would be stamped with blob hashes measured from bytes the verdict
+			// does not describe. The answers that already landed are reported.
 			live, problem := r.treeHash()
 			if problem != nil {
 				return r.stopped(oneLine(problem.Message), diagnosis, rel, len(settled), selected, todo, landed)
@@ -1539,6 +1592,16 @@ func (r *runner) exec() Result {
 			if live != cand.tree {
 				return r.moved(command, rel, live, diagnosis, len(settled)+len(landed), len(selected))
 			}
+		}
+		// The round is over: a refutation is the answer this round asked for, and it
+		// is reported once the other units' answers landed beside it. Otherwise a
+		// unit that did not answer did not cost the run what the others paid for,
+		// and the failure says how many lenses landed.
+		if refuted != nil {
+			return *refuted
+		}
+		if fail != nil {
+			return fail(landed)
 		}
 	}
 
@@ -1619,6 +1682,128 @@ type draw struct {
 type drawing struct {
 	n, of int
 	units []unit
+}
+
+// prepared is one unit ready to be paid for: the command with its own answer file
+// substituted, the question's home in the store, and the files a failure names.
+// It is what the run builds in unit order before a single call is started.
+type prepared struct {
+	command    string
+	prompt     string
+	promptRel  string
+	answerRel  string
+	answerPath string
+}
+
+// reply is what one paid call answered: the five results of Shell.RunInput, kept
+// in the unit's own slot so no two units write over each other.
+type reply struct {
+	stdout   string
+	stderr   string
+	exitCode int
+	timedOut bool
+	err      error
+}
+
+// prepareRound builds what every unit of one round needs before any of them is
+// paid for: the question's home, its own answer file, and the command that names
+// it. It runs in unit order, before the calls, so a store that cannot hold a file
+// refuses the round before a single reviewer is started.
+//
+// Each unit is given its own answer file: the calls of a round run at the same
+// time, and two answers written to one name would overwrite each other.
+func (r *runner) prepareRound(tree string, round drawing) ([]prepared, *Result) {
+	ready := make([]prepared, 0, len(round.units))
+	for _, unit := range round.units {
+		command := unit.command
+
+		// A command that names {verdict} is given a file before it runs, emptied
+		// first: an answer a previous run left there is not this unit's, and a
+		// reviewer that writes nothing must not inherit it.
+		answerRel, answerPath := "", ""
+		if strings.Contains(command, answerToken) {
+			rel, err := domain.UnitAnswerPath(tree, unit.lenses, unit.part, unit.of)
+			if err != nil {
+				problem := blocked(oneLine(err.Error()) + "; the reviewer was not started")
+				return nil, &problem
+			}
+			answerRel = rel
+			answerPath = r.storePath(rel)
+			if err := r.files.Write(answerPath, nil); err != nil {
+				problem := blocked("could not prepare " + r.storeLabel(rel) + " for the reviewer's answer: " +
+					oneLine(err.Error()) + "; the reviewer was not started")
+				return nil, &problem
+			}
+			command = strings.ReplaceAll(command, answerToken, r.shell.Quote(answerPath))
+		}
+
+		// The question's home is decided here, before the call: a path the run
+		// cannot name must not cost a paid answer, and the bytes that produced a
+		// verdict - or a failure - are the only way to read the run again.
+		promptRel, err := domain.GroupPromptPath(tree, unit.lenses)
+		if err != nil {
+			problem := blocked(oneLine(err.Error()) + "; the reviewer was not started")
+			return nil, &problem
+		}
+		if unit.of > 1 {
+			promptRel, err = domain.PartPromptPath(tree, unit.lenses, unit.part, unit.of)
+			if err != nil {
+				problem := blocked(oneLine(err.Error()) + "; the reviewer was not started")
+				return nil, &problem
+			}
+		} else if round.n == 1 && len(round.units) == 1 {
+			if canonical, err := domain.PromptPath(tree); err == nil {
+				promptRel = canonical
+			}
+		}
+
+		ready = append(ready, prepared{
+			command:    command,
+			prompt:     unit.prompt,
+			promptRel:  promptRel,
+			answerRel:  answerRel,
+			answerPath: answerPath,
+		})
+	}
+	return ready, nil
+}
+
+// payRound runs the paid calls of one round at the same time and returns each
+// answer in its unit's own slot. The goroutine does one thing - the call - and
+// touches nothing else: the store, the caches and the notes belong to the
+// processing that runs after the whole round answered, and stay single-threaded.
+// A round is therefore as slow as its slowest reviewer, not as slow as their sum,
+// and its fan-out is bounded: at most maxParallel calls are in flight, because a
+// split candidate's parts are not lenses of their own.
+func (r *runner) payRound(units []prepared) []reply {
+	answers := make([]reply, len(units))
+	shell, dir, timeout := r.shell, r.frozen, r.execTimeout()
+
+	limit := maxParallel
+	if len(units) < limit {
+		limit = len(units)
+	}
+	slots := make(chan struct{}, limit)
+
+	var wait sync.WaitGroup
+	wait.Add(len(units))
+	for i := range units {
+		// The slot is taken before the goroutine starts, so the run never has more
+		// paid processes in flight than the cap, however many parts were prepared.
+		slots <- struct{}{}
+		go func(i int) {
+			defer wait.Done()
+			defer func() { <-slots }()
+			answers[i] = replyOf(shell.RunInput(dir, units[i].command, units[i].prompt, timeout))
+		}(i)
+	}
+	wait.Wait()
+	return answers
+}
+
+// replyOf is the five results of one paid call in one value.
+func replyOf(stdout, stderr string, exitCode int, timedOut bool, err error) reply {
+	return reply{stdout: stdout, stderr: stderr, exitCode: exitCode, timedOut: timedOut, err: err}
 }
 
 // dueDraws is the lenses that still owe the nth answer, in the order the evidence

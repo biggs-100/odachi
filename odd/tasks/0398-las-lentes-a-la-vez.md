@@ -11,7 +11,7 @@ R1 · "las cuatro lentes de un review corren a la vez y el reloj de pared es la 
 - dos reviews a la vez no se pisan el veredicto del store
 
 ## Steps
-- [ ] T1 · el review toma el lock del store, y una segunda corrida se rechaza nombrando la primera   R1 · route:delegated/odachi-worker · skills:tests
+- [x] T1 · el review toma el lock del store, y una segunda corrida se rechaza nombrando la primera   R1 · route:delegated/odachi-worker · skills:tests · tree:b02e7e36bf9d00880ccf12a4fe29ba88b2d51148
 - [ ] T2 · las lentes de una ronda corren a la vez, y una que falla no pierde las que respondieron   R1 · route:delegated/odachi-worker · skills:tests
 
 ## History
