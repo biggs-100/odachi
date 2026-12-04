@@ -14,7 +14,7 @@ R1 · "el examen de drive corre en un proyecto que existe: la corrida tiene git,
 
 ## Steps
 - [x] T1 · an arm is a git repository before the client runs in it   R1 · route:inline · tree:ffdf51c65757905aad14c1ba7ed219e3c18f330e
-- [ ] T2 · the exam of drive loads whole: a task, a brief, a fenced folder and a source file   R1 · route:inline
+- [x] T2 · the exam of drive loads whole: a task, a brief, a fenced folder and a source file   R1 · route:inline · tree:943452b3edcb9047f7493742cdc9577756a83208
 - [ ] T3 · the key tells a documented run from one that decides alone: four of four against zero   R1 · route:inline
 
 ## History
