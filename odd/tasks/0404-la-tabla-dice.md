@@ -13,7 +13,7 @@ R1 · "la tabla dice como se cargo la skill, y el registro dice con que modelo s
 - go test ./internal/domain/skilleval ./internal/skilleval ./internal/app/skilleval ./cmd/odachi is green and odachi check --run "go test ./internal/domain/skilleval ./internal/skilleval ./internal/app/skilleval" is green
 
 ## Steps
-- [ ] T1 · the table says how the skill loaded: the skill tool or a read of its SKILL.md   R1 · route:inline
+- [x] T1 · the table says how the skill loaded: the skill tool or a read of its SKILL.md   R1 · route:inline · tree:0ca40e81d456e62fb999370c76f5715debc3cea1
 - [ ] T2 · the record names the model that drew it, and another schema is refused   R1 · route:inline
 
 ## History

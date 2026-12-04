@@ -19,7 +19,7 @@ import (
 	"github.com/biggs-100/odachi/skills"
 )
 
-const skillsEvalUsage = `usage: odachi skills eval <skill> [--exec "<command>"] [--runs N] [--timeout N] [--move-home] [--recover]`
+const skillsEvalUsage = `usage: odachi skills eval <skill> [--exec "<command>"] [--model <id>] [--runs N] [--timeout N] [--move-home] [--recover]`
 
 // runSkillsEval wires the exam: the corpus that ships with the binary, the disk
 // the arms are built on, the shell the human named, and the home the control arm
@@ -30,6 +30,7 @@ func runSkillsEval(dir string, args []string, stdout, stderr io.Writer) int {
 
 	var opts skillevalapp.Options
 	flags.StringVar(&opts.Exec, "exec", "", "run this command once per draw with {prompt} as the file to read; it answers the exam")
+	flags.StringVar(&opts.Model, "model", "", "the model the command runs: the record names it, so the number can be attributed")
 	flags.IntVar(&opts.Runs, "runs", 3, "draws each arm answers")
 	flags.IntVar(&opts.Timeout, "timeout", 600, "seconds one draw may take")
 	flags.BoolVar(&opts.MoveHome, "move-home", false, "take the skill out of ~/.agents/skills for the run, and put it back")

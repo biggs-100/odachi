@@ -11,16 +11,18 @@ import (
 
 // RecordSchema is the shape this binary writes. A record from another schema is
 // read by the binary that wrote it, and an older one says so instead of guessing.
-const RecordSchema = 1
+const RecordSchema = 2
 
-// Record is what one exam leaves in the clone: which skill, which text, and what
-// each draw showed. It is filed under the identity of what was measured -the
-// skill's files and the exam's task- so the next run can say "this was already
-// paid for" instead of paying again, and a skill that changes answers a new name.
+// Record is what one exam leaves in the clone: which skill, which text, the model
+// that drew it, and what each draw showed. It is filed under the identity of what
+// was measured -the skill's files, the key, and the exam's task- so the next run can
+// say "this was already paid for" instead of paying again, and a skill that changes
+// answers a new name.
 type Record struct {
 	Schema   int    `json:"schema"`
 	Skill    string `json:"skill"`
 	Identity string `json:"identity"`
+	Model    string `json:"model,omitempty"`
 	At       string `json:"at"`
 	Draws    []Draw `json:"draws"`
 }
@@ -73,6 +75,10 @@ func ParseRecord(data []byte) (Record, error) {
 	if err := json.Unmarshal(data, &record); err != nil {
 		return Record{}, fmt.Errorf("the record is not JSON: %w", err)
 	}
+	if record.Schema != RecordSchema {
+		return Record{}, fmt.Errorf("the record was written by schema %d, and this binary writes schema %d: read it with the binary that wrote it, or measure again",
+			record.Schema, RecordSchema)
+	}
 	if record.Skill == "" || record.Identity == "" {
 		return Record{}, fmt.Errorf("the record names no skill or no identity: %+v", record)
 	}
@@ -88,8 +94,8 @@ func RenderRecord(record Record) ([]byte, error) {
 	return append(data, '\n'), nil
 }
 
-// Summarize is the one line a reader greps: the skill, the identity, and what the
-// draws met, out of what they could.
+// Summarize is the one line a reader greps: the skill, the identity, what the draws
+// met, and who drew them.
 func (r Record) Summarize() string {
 	met, of := 0, 0
 	for _, draw := range r.Draws {
@@ -100,5 +106,10 @@ func (r Record) Summarize() string {
 			}
 		}
 	}
-	return fmt.Sprintf("%s %s: %d of %d behaviours across %d draw(s)", r.Skill, r.Identity, met, of, len(r.Draws))
+	who := r.Model
+	if who == "" {
+		who = "an unnamed model"
+	}
+	return fmt.Sprintf("%s %s: %d of %d behaviours across %d draw(s), drawn by %s",
+		r.Skill, r.Identity, met, of, len(r.Draws), who)
 }

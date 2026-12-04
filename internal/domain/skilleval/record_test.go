@@ -1,6 +1,7 @@
 package skilleval_test
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 
@@ -39,6 +40,45 @@ func TestTheIdentityNamesTheKey(t *testing.T) {
 	}})
 	if one == other {
 		t.Errorf("two different keys answered the same identity %q", one)
+	}
+}
+
+// TestTheRecordNamesTheModelThatDrewIt: a record that does not say who answered
+// cannot be compared with another run, and the instrument exists to compare (0404).
+func TestTheRecordNamesTheModelThatDrewIt(t *testing.T) {
+	t.Parallel()
+
+	named := skilleval.Record{
+		Schema: skilleval.RecordSchema, Skill: "drive", Identity: "abc",
+		Model: "opencode-go/x", Draws: []skilleval.Draw{{Arm: "with", Run: 1}},
+	}
+	if line := named.Summarize(); !strings.Contains(line, "opencode-go/x") {
+		t.Errorf("the summary does not name the model: %q", line)
+	}
+
+	unnamed := skilleval.Record{
+		Schema: skilleval.RecordSchema, Skill: "drive", Identity: "abc",
+		Draws: []skilleval.Draw{{Arm: "with", Run: 1}},
+	}
+	if line := unnamed.Summarize(); !strings.Contains(line, "unnamed") {
+		t.Errorf("a record without a model says nothing about it: %q", line)
+	}
+}
+
+// TestARecordFromAnotherSchemaIsRefused: the file is read by the binary that wrote
+// it, and a schema this build does not know says so instead of guessing what the
+// record meant (0404).
+func TestARecordFromAnotherSchemaIsRefused(t *testing.T) {
+	t.Parallel()
+
+	_, err := skilleval.ParseRecord([]byte(`{"schema":1,"skill":"drive","identity":"abc"}`))
+	if err == nil {
+		t.Fatal("a record from another schema loaded, want a refusal")
+	}
+	for _, want := range []string{"schema 1", "schema " + strconv.Itoa(skilleval.RecordSchema)} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("the refusal does not say %q: %v", want, err)
+		}
 	}
 }
 

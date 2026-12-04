@@ -42,6 +42,9 @@ type Options struct {
 	// Exec is the command that runs an agent. {prompt} is replaced by the path of
 	// the prompt file; a command without it receives the prompt on stdin.
 	Exec string
+	// Model is who answers: the record says it, because a number nobody can
+	// attribute is half a measurement (0404).
+	Model string
 	// Runs is how many draws each arm answers.
 	Runs int
 	// Timeout is how long one draw may take, in seconds.
@@ -217,6 +220,7 @@ func Run(opts Options, files Files, shell Shell, home Home) (result Result) {
 			Schema:   domain.RecordSchema,
 			Skill:    opts.Exam.Skill,
 			Identity: opts.Identity,
+			Model:    opts.Model,
 			At:       opts.Now.UTC().Format(time.RFC3339),
 			Draws:    draws,
 		}
