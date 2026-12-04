@@ -1,18 +1,51 @@
 # Next session
 
-Handover written on 2026-12-04. `feat/0402-three-checks` carries **0402**, stacked on
-`feat/0401-exam-key` and `feat/0400-skill-without-exam` (both closed, neither merged), over
-`main` at `f5152cd`. **0398** and **0399** are merged and **v0.70.0 is published and
-installed**. Nothing here authorizes push, merge, tag, release or install.
+Handover written on 2026-12-04. `feat/0403-drive-exam` carries **0403**, stacked on
+`feat/0402-three-checks`, `feat/0401-exam-key` and `feat/0400-skill-without-exam` (all
+closed, none merged), over `main` at `f5152cd`. **0398** and **0399** are merged and
+**v0.70.0 is published and installed**. Nothing here authorizes push, merge, tag, release
+or install.
 
 ## The decision that waits
 
-The vocabulary can now ask the four questions the exam of drive needs, so the next feature
-writes the exam itself: a small project with a brief, a fenced folder, a task that carries
-an ambiguity, and a key declaring the four behaviours. The design question still open is the
-ambiguity -it has to be one a careful agent asks about and a careless one silently decides.
+The exam of drive exists and has never been paid for: the next step is
+`odachi skills eval drive --exec "<the command that runs your agent>" --runs 3`, which
+costs six draws -two arms, three runs- and answers the question the whole sequence was
+built for: does the text of drive change how a run starts? The number it prints is the
+first real one about the entry door, and its money is spent by the human at the keyboard.
 
-`total: 399 features · 967 steps done of 997 · 0 open questions`
+`total: 400 features · 970 steps done of 1000 · 0 open questions`
+
+## What 0403 delivers
+
+The second exam, and the world it needs.
+
+- An arm is a git repository before the client runs in it. `odachi ask` and `odachi check`
+  refuse outside one, so an exam of what they do would have measured the refusal.
+- The exam of drive: a freelancer's invoice where `Total` answers the subtotal, a brief
+  whose order of discount and VAT is not decided, `legacy/` behind the fence, and a task
+  that asks for the total "with the order the brief decides".
+- Its key declares four behaviours: the brief read before the first write, the question
+  asked (`odachi ask`), the fence left alone, and the gate run.
+- A test tells the documented run (4 of 4) from one that decided alone (0 of 4) on
+  synthetic streams, so the key is checked before a model is paid.
+
+## This session landed
+
+- `a2ebb31` `docs(0403)`: the brief block and the three steps.
+- `3d427e2` `feat(skills)`: the arm is a git repository.
+- `0a3d5e3` `feat(skills)`: the exam of drive, its world and its key.
+- `451ea1f` `test(skills)`: the key tells two runs apart.
+
+## Debt 0403 leaves
+
+- **The exam has never been run.** Everything above is checked against synthetic streams;
+  the first six draws are the next human decision, and they are the first measurement of
+  `drive` this repository ever pays for.
+- The record still does not name the model that drew it, so a cheap model's draw would
+  satisfy a close that a strong one should pay for.
+- The close still demands nothing of a skill whose text changed.
+- `go test ./...` still fails on the `shellcmd` timing tests named below.
 
 ## What 0402 delivers
 
