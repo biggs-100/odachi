@@ -12,7 +12,7 @@ R1 · "el examen lleva su llave: la clave que decide los comportamientos vive co
 - go test ./internal/... is green and odachi check --run "go test ./internal/domain/skilleval ./internal/skilleval ./internal/app/skilleval" is green
 
 ## Steps
-- [ ] T1 · the exam carries its key and the tests exam ships the one that decides its two behaviours   R1 · route:inline
+- [x] T1 · the exam carries its key and the tests exam ships the one that decides its two behaviours   R1 · route:inline · tree:de58ae2c9eaa7c4e1980010f34ef59b6557bef1d
 - [ ] T2 · the identity names the key, so a changed criterion answers a new identity   R1 · route:inline
 - [ ] T3 · an exam with no key, or a check the binary does not know, is refused naming which   R1 · route:inline
 

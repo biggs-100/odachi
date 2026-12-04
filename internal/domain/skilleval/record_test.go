@@ -14,15 +14,31 @@ func TestTheIdentityNamesTheBytesAndNothingElse(t *testing.T) {
 	t.Parallel()
 
 	files := map[string][]byte{"SKILL.md": []byte("rules")}
-	same := skilleval.Identity("tests", files, "the task")
-	if again := skilleval.Identity("tests", files, "the task"); again != same {
+	same := skilleval.Identity("tests", files, "the task", testsKey())
+	if again := skilleval.Identity("tests", files, "the task", testsKey()); again != same {
 		t.Fatalf("the same text answered %q and %q", same, again)
 	}
-	if changed := skilleval.Identity("tests", map[string][]byte{"SKILL.md": []byte("other rules")}, "the task"); changed == same {
+	if changed := skilleval.Identity("tests", map[string][]byte{"SKILL.md": []byte("other rules")}, "the task", testsKey()); changed == same {
 		t.Errorf("a changed skill answered the same identity %q", same)
 	}
-	if other := skilleval.Identity("tests", files, "another task"); other == same {
+	if other := skilleval.Identity("tests", files, "another task", testsKey()); other == same {
 		t.Errorf("a changed exam answered the same identity %q", same)
+	}
+}
+
+// TestTheIdentityNamesTheKey: the key is the criterion, so a different key is a
+// different measurement. Without it, a record paid for one criterion would answer
+// for another, and the run would refuse to pay for a question nobody asked (0401).
+func TestTheIdentityNamesTheKey(t *testing.T) {
+	t.Parallel()
+
+	files := map[string][]byte{"SKILL.md": []byte("rules")}
+	one := skilleval.Identity("tests", files, "the task", testsKey())
+	other := skilleval.Identity("tests", files, "the task", skilleval.Key{Behaviours: []skilleval.Rule{
+		{ID: "test-before-code", Label: "a different sentence", Check: skilleval.TestBeforeCode},
+	}})
+	if one == other {
+		t.Errorf("two different keys answered the same identity %q", one)
 	}
 }
 
