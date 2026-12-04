@@ -2001,3 +2001,22 @@
 - It is used from the computer.
 - There is no sensitive data in the first version.
 - First usable version: this week.
+
+## 0398 · las-lentes-a-la-vez
+
+## What must exist
+- las cuatro lentes de un review corren a la vez y el reloj de pared es la mas lenta, no la suma
+
+## Done when
+- cuatro lentes tardan cerca de la mas lenta, no la suma
+- una lente que falla no pierde las respuestas de las que si respondieron
+- dos reviews a la vez no se pisan el veredicto del store
+
+## Not included (first version)
+- el prompt y el modelo de cada lente no cambian
+- las reglas del gate no cambian
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
