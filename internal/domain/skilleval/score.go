@@ -31,8 +31,9 @@ type Behaviour struct {
 // them. The name is the check a key asks for and the id its behaviour carries, so a
 // typo in either is the same typo (0401).
 const (
-	TestBeforeCode = "test-before-code"
-	RedBeforeFix   = "red-before-fix"
+	TestBeforeCode  = "test-before-code"
+	RedBeforeFix    = "red-before-fix"
+	ReadBeforeWrite = "read-before-write"
 )
 
 // firstTestAndCode finds the first test file and the first code file the stream
