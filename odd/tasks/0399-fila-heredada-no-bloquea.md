@@ -10,7 +10,9 @@ R1 · "una fila heredada no bloquea un arbol que no la introdujo: su causalidad 
 - una correccion (--since) sigue midiendo contra la raiz de la feature y no contra su delta
 
 ## Steps
-- [ ] T1 · una fila heredada se mide contra el rango raiz de la feature: fuera de el viaja con causal:false, dentro sigue bloqueando   R1 · route:delegated/odachi-worker · skills:tests
+- [x] T1 · una fila heredada se mide contra el rango raiz de la feature: fuera de el viaja con causal:false, dentro sigue bloqueando   R1 · route:delegated/odachi-worker · skills:tests · tree:48f4b54dd5887c1ec3eb0ab0a9df94453284c462
 
 ## History
 L1 · "una fila heredada no bloquea un arbol que no la introdujo: su causalidad se mide contra el rango raiz de la feature, y si su path no esta en ese rango viaja como follow-up"
+L2 · OFICIO · "La causalidad de una fila heredada se mide contra el rango raiz de la feature, y una correccion tambien: el delta no puede lavar un blocker" (porque una fila conservaba el causal:true del candidato que la produjo y bloqueaba arboles que nunca la introdujeron; medirla contra el delta dejaria que mover un archivo ajeno la retire)
+L3 · OFICIO · "Una fila sin path conserva su causalidad" (porque las filas de los checks deterministas no nombran un archivo; sin path no hay rango contra el que medirlas y degradarlas seria silencioso)
