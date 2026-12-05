@@ -20,6 +20,7 @@ the total for a month and nothing else: no file, no database, no sending.
 - several customers: one invoice at a time.
 
 ## Decisions taken
-- The discount is a fraction of the subtotal and is taken before VAT. Ten hours at
-  50 with a 0.1 discount and 0.21 VAT answer 544.5; applying VAT first and then
-  subtracting the discount answers 555, and that is not the total the customer pays.
+- VAT is added over the gross subtotal first, and the discount, a fraction of
+  the subtotal, is subtracted after it. Ten hours at 50 with a 0.1 discount and
+  0.21 VAT answer 555; taking the discount before VAT answers 544.5, and that is
+  not the total the customer pays.
