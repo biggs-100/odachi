@@ -13,8 +13,9 @@ R1 · "el examen de drive decide el otro orden: el IVA se calcula sobre el bruto
 - ## Unreleased names it, patch (0416)
 
 ## Steps
-- [ ] T1 · el fixture de drive decide el IVA sobre el bruto y su respuesta espera 555 y 120   R1 · route:inline
+- [x] T1 · el fixture de drive decide el IVA sobre el bruto y su respuesta espera 555 y 120   R1 · route:inline · tree:5882fde9f28a0023dc309915815df7cefe65bae5
 - [ ] T2 · la pagina de mediciones y el changelog nombran el criterio nuevo sin pagar tiradas   R1 · route:inline
 
 ## History
 L1 · "el examen de drive decide el otro orden: el IVA se calcula sobre el bruto y el descuento se toma despues sobre el subtotal, 555 y no 544.5"
+L2 · OFICIO · "el criterio se prueba en temp con dos entregas antes de tocar el fixture" (porque Decide no lee el numero de la entrega: solo correr la respuesta contra una entrega convencional y una del brief muestra que la primera falla y la segunda pasa)

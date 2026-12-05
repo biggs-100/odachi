@@ -7,6 +7,10 @@ tomorrow. Every `## vX.Y.Z` heading here names a tag: a version with no tag is
 not a release (`docs/releases.md`). `## Unreleased` is the worklog, and it is
 not a version.
 
+## Unreleased
+
+- **The drive exam decides the other order.** Its brief used to decide discount-then-VAT, the order a run applies anyway, so `answers-the-order` passed in both arms and confirmed the convention instead of the file. The brief now adds VAT over the gross subtotal and subtracts the discount after it: the answer expects 555 and 120, and the conventional 544.5 and 110 fails. A synthetic pair proved the separation before any model was paid -the conventional delivery failed both cases, the brief-order delivery passed both- and no draw was paid in this feature. Patch (0416).
+
 ## v0.70.0 - 2026-12-04
 
 - **An inherited row is measured against the feature.** A row carried from an earlier verdict kept the `causal: true` of the candidate that produced it, so it blocked trees that never introduced it: the carried `schema.go:38` row blocked four closes with a claim that had been false since 0394, and its refutations predated the schema that carries evidence, so no new evidence could lift it. Inheritance now asks one question -does the feature's root range name the row's path?- and a row outside it travels as a follow-up. A correction is measured against the feature's root base, never against its own delta, so moving an unrelated file cannot launder a blocker. Minor (0399).
