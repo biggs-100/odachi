@@ -2243,3 +2243,26 @@
 - There is no sensitive data in the first version.
 - First usable version: today.
 - Wants to learn: que un test que mide la maquina falla cuando la maquina esta ocupada, y no mide lo que dice medir.
+
+## 0409 · la-pagina-dice
+
+## What must exist
+- la pagina dice lo que las corridas mostraron y no una causa que no puede ver, y un registro sin identidad se rechaza por eso
+
+## Done when
+- the page says the prompt names the brief and the six runs never opened it, instead of saying the prompt never points at it
+- the page says the scored behaviours halved, not the draws
+- a record with a valid schema and no identity is refused naming the identity
+- a record from another schema is still refused naming both
+- go test ./... -timeout 30m is green and odachi check --run "go test ./... -timeout 30m" is green
+
+## Not included (first version)
+- the numbers do not change: only the sentences that explain them
+- no draw is paid and no exam is re-run in this feature
+- docs/skill-evaluation.md is not touched: it is the record of the probes
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: today.
+- Wants to learn: que una causa inventada en una pagina de medicion es peor que el nulo que explica.
