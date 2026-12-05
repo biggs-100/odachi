@@ -76,6 +76,35 @@ identity, and that is what makes the record a comparison instead of a repetition
 
 `odachi clean` knows the class and keeps the newest ten records.
 
+## What the close asks
+
+A feature that changes a shipped skill's text owes its measurement, and the close
+is where the gate asks for it. When the tree changes `skills/<name>/` or the exam
+that measures it, `odachi check` reads the skill's files, the task and the key
+from the worktree, hashes them the way `skills eval` hashes them, and looks for a
+record under that identity. No record and the close blocks, naming the skill and
+the command that pays it:
+
+```
+odachi skills eval <skill> --exec "<command>" --model <id>
+```
+
+The identity is read from the tree and not from the binary that runs the check,
+so the gate CI builds from the base still asks about the worktree: the same rule
+the suite obeys. Editing the key or the task edits the measurement and answers a
+new identity, and the record paid for the old one stops counting.
+
+The rule is graduated on purpose. A changed skill that has an exam blocks; a
+changed skill that has no exam is a note. Enforcing all twenty-five unmeasured
+skills would demand writing their worlds and keys before touching a comma, and a
+gate nobody can pay is a gate that gets bypassed. The day a skill gains an exam it
+enters the block on its own.
+
+The evidence is clone-local, like the verdict and the verifier: with review mode
+off, or with `--no-review` for one run, the unpaid exam is a note and the close
+keeps its answer. CI has no store and passes `--no-review`, so the measurement it
+cannot read never blocks it.
+
 ## The first two numbers
 
 Both runs are filed in the clone's store, schema 2, with the model each draw came
