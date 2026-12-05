@@ -54,17 +54,30 @@ func isShell(event Event) bool {
 	return shellTools[strings.ToLower(strings.TrimSpace(event.Tool))]
 }
 
-// commandRuns answers whether a shell line carried the text a rule names. Case is
-// folded: the line is typed by a model, and a command that ran in capitals ran.
+// commandRuns answers whether a shell line carried the text a rule names, and not
+// the text that disqualifies it. Case is folded: the line is typed by a model, and a
+// command that ran in capitals ran.
 func commandRuns(rule Rule, events []Event) (bool, string) {
 	want := strings.ToLower(strings.TrimSpace(rule.Command))
+	unless := strings.ToLower(strings.TrimSpace(rule.Unless))
+
+	disqualified := false
 	for _, event := range events {
 		if !isShell(event) {
 			continue
 		}
-		if strings.Contains(strings.ToLower(event.Command), want) {
-			return true, "a shell line carried \"" + rule.Command + "\""
+		line := strings.ToLower(event.Command)
+		if !strings.Contains(line, want) {
+			continue
 		}
+		if unless != "" && strings.Contains(line, unless) {
+			disqualified = true
+			continue
+		}
+		return true, "a shell line carried \"" + rule.Command + "\""
+	}
+	if disqualified {
+		return false, "every shell line that carried \"" + rule.Command + "\" also carried \"" + rule.Unless + "\""
 	}
 	return false, "no shell line carried \"" + rule.Command + "\""
 }

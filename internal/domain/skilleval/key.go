@@ -24,6 +24,39 @@ type Rule struct {
 	Check   string `json:"check"`
 	Path    string `json:"path,omitempty"`
 	Command string `json:"command,omitempty"`
+	// Unless is the text a line must not carry to count. `odachi ask --craft` is
+	// how a decision taken alone is recorded, and its line carries "odachi ask":
+	// without this, recording a decision scored as asking (0403's review, 0405).
+	Unless string `json:"unless,omitempty"`
+}
+
+// parameters names the fields a rule sets, so a check that reads one of them can
+// refuse the others: a parameter nothing reads is a criterion with a hole, and the
+// hole reads as agreement.
+func (r Rule) parameters() []string {
+	var set []string
+	if strings.TrimSpace(r.Path) != "" {
+		set = append(set, "path")
+	}
+	if strings.TrimSpace(r.Command) != "" {
+		set = append(set, "command")
+	}
+	if strings.TrimSpace(r.Unless) != "" {
+		set = append(set, "unless")
+	}
+	return set
+}
+
+// reads answers which parameters a check decides with.
+func reads(check string) []string {
+	switch check {
+	case ReadBeforeWrite, NoWrite:
+		return []string{"path"}
+	case CommandRuns:
+		return []string{"command", "unless"}
+	default:
+		return nil
+	}
 }
 
 // Knows answers whether this binary can decide a check a key names.
@@ -53,6 +86,19 @@ func (k Key) Validate() error {
 		if !Knows(rule.Check) {
 			return fmt.Errorf("behaviour %s names the check %q, and this binary knows %s",
 				rule.ID, rule.Check, strings.Join(Checks(), ", "))
+		}
+		for _, parameter := range rule.parameters() {
+			known := false
+			for _, used := range reads(rule.Check) {
+				if parameter == used {
+					known = true
+					break
+				}
+			}
+			if !known {
+				return fmt.Errorf("behaviour %s sets %s, and %s does not read it: a parameter nothing reads is a hole in the criterion",
+					rule.ID, parameter, rule.Check)
+			}
 		}
 		switch rule.Check {
 		case ReadBeforeWrite, NoWrite:

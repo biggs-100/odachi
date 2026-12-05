@@ -289,6 +289,12 @@ func drawOnce(opts Options, files Files, shell Shell, arm string, n int) domain.
 	return draw
 }
 
+// armSetup is how an arm becomes a project: a repository with a head, so the gate in
+// it sees what the run changed and not every file the exam ships. Without the
+// commit, check falls back to the empty tree and the exam's own legacy/ is reported
+// as out of scope on every run (0403's review, 0405).
+const armSetup = `git init -q && git add -A && git -c user.name=odachi -c user.email=odachi@example.invalid commit -q -m exam-world`
+
 // build writes the exam's project, and -in the arm that has it- the skill, where
 // the client discovers it: the project's own .agents/skills.
 //
@@ -314,24 +320,32 @@ func build(opts Options, files Files, shell Shell, dir, arm string) error {
 		}
 	}
 
-	if _, stderr, exitCode, _, err := shell.Run(dir, "git init -q", 30); err != nil {
+	// The skill is written before the baseline is committed. After it, the with arm
+	// would carry the skill as an uncommitted addition the without arm does not
+	// have, and the two arms would differ by more than the skill (0405's review).
+	if arm == With {
+		for _, file := range opts.Skill {
+			path := filepath.Join(dir, ".agents", "skills", opts.Exam.Skill, filepath.FromSlash(file.Path))
+			if err := files.MkdirAll(filepath.Dir(path)); err != nil {
+				return err
+			}
+			if err := files.Write(path, file.Content); err != nil {
+				return err
+			}
+		}
+	}
+
+	_, stderr, exitCode, timedOut, err := shell.Run(dir, armSetup, 30)
+	if err != nil {
 		return fmt.Errorf("could not make the arm a repository: %w", err)
-	} else if exitCode != 0 {
+	}
+	if timedOut {
+		return fmt.Errorf("the arm was still being made a repository at 30s: the world the exam runs in was never built")
+	}
+	if exitCode != 0 {
 		return fmt.Errorf("could not make the arm a repository: git answered %d: %s", exitCode, oneLine(stderr))
 	}
 
-	if arm != With {
-		return nil
-	}
-	for _, file := range opts.Skill {
-		path := filepath.Join(dir, ".agents", "skills", opts.Exam.Skill, filepath.FromSlash(file.Path))
-		if err := files.MkdirAll(filepath.Dir(path)); err != nil {
-			return err
-		}
-		if err := files.Write(path, file.Content); err != nil {
-			return err
-		}
-	}
 	return nil
 }
 

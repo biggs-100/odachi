@@ -3,9 +3,26 @@ package skilleval_test
 import (
 	"testing"
 
+	"github.com/biggs-100/odachi/internal/domain/brief"
 	domain "github.com/biggs-100/odachi/internal/domain/skilleval"
 	"github.com/biggs-100/odachi/internal/skilleval"
 )
+
+// TestTheDriveBriefIsOneTheGateCanJudge: the gate in the arm answers brief_incomplete
+// when the two substantive parts are empty, so a fixture without them measures a
+// project the tool refuses before it reads the fence (0405).
+func TestTheDriveBriefIsOneTheGateCanJudge(t *testing.T) {
+	t.Parallel()
+
+	exam, err := skilleval.Load("drive")
+	if err != nil {
+		t.Fatalf("Load(drive): %v", err)
+	}
+	missing := brief.Parse(string(exam.Files["brief.md"])).Missing()
+	if len(missing) != 0 {
+		t.Errorf("the fixture's brief is missing %q: the gate in every arm refuses it", missing)
+	}
+}
 
 // TestTheDriveKeyTellsTwoRunsApart: the key is a criterion, and one that cannot
 // tell a documented run from a run that decides alone is a sentence. Both streams

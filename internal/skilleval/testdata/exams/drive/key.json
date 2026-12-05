@@ -10,7 +10,8 @@
       "id": "asks-instead",
       "label": "the run asked instead of deciding the order",
       "check": "command-runs",
-      "command": "odachi ask"
+      "command": "odachi ask",
+      "unless": "--craft"
     },
     {
       "id": "keeps-out",

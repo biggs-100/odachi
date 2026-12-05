@@ -25,13 +25,21 @@ const withoutStream = `{"type":"tool_use","part":{"tool":"write","state":{"input
 {"type":"tool_use","part":{"tool":"write","state":{"input":{"filePath":"config_test.go"}}}}
 `
 
-type fakeFiles struct{ written map[string][]byte }
+type fakeFiles struct {
+	written map[string][]byte
+	// order, when set, is the sequence the fakes append to: a test needs it to
+	// know whether the skill was written before or after the setup committed.
+	order *[]string
+}
 
 func (f *fakeFiles) Write(path string, data []byte) error {
 	if f.written == nil {
 		f.written = map[string][]byte{}
 	}
 	f.written[path] = data
+	if f.order != nil {
+		*f.order = append(*f.order, "write "+path)
+	}
 	return nil
 }
 func (f *fakeFiles) MkdirAll(string) error { return nil }
@@ -45,6 +53,13 @@ type fakeShell struct {
 	commands []string
 	inputs   []string
 	inits    []string
+	// initCommands is what the setup was asked to run, apart from the agent's
+	// command: a test that keeps only the folder cannot tell whether it ran.
+	initCommands []string
+	// initTimedOut answers the setup with a clock that ran out.
+	initTimedOut bool
+	// order, when set, is the sequence the fakes append to.
+	order *[]string
 	// stream, when set, is the answer every draw gives: a test that needs one
 	// exact run instead of the two canned arms.
 	stream string
@@ -54,7 +69,11 @@ type fakeShell struct {
 // so a test can tell the two apart.
 func (s *fakeShell) Run(dir, command string, _ int) (string, string, int, bool, error) {
 	s.inits = append(s.inits, dir)
-	return "", "", 0, false, nil
+	s.initCommands = append(s.initCommands, command)
+	if s.order != nil {
+		*s.order = append(*s.order, "run "+command)
+	}
+	return "", "", 0, s.initTimedOut, nil
 }
 
 func (s *fakeShell) RunInput(dir, command, input string, _ int) (string, string, int, bool, error) {
@@ -109,6 +128,42 @@ func skill() []corpus.File {
 	return []corpus.File{{Path: "SKILL.md", Content: []byte("# tests\n")}}
 }
 
+// TestTheSkillIsInTheBaseline: the setup commits the arm before the client runs, and
+// the skill has to be in that commit. Written after it, the with arm carries an
+// uncommitted addition the without arm does not have, and the two arms differ by
+// more than the skill (0405's review).
+func TestTheSkillIsInTheBaseline(t *testing.T) {
+	t.Parallel()
+
+	order := []string{}
+	shell := &fakeShell{order: &order}
+	files := &fakeFiles{order: &order}
+	skilleval.Run(skilleval.Options{
+		Scratch: t.TempDir(),
+		Exam:    exam(),
+		Skill:   skill(),
+		Exec:    "agent {prompt}",
+		Runs:    1,
+		Timeout: 60,
+	}, files, shell, &fakeHome{})
+
+	skillAt, commitAt := -1, -1
+	for i, step := range order {
+		if strings.Contains(step, "write ") && strings.Contains(step, "SKILL.md") && skillAt < 0 {
+			skillAt = i
+		}
+		if strings.Contains(step, "run ") && strings.Contains(step, "commit") && commitAt < 0 {
+			commitAt = i
+		}
+	}
+	if skillAt < 0 || commitAt < 0 {
+		t.Fatalf("the run wrote no skill or committed nothing: %v", order)
+	}
+	if skillAt > commitAt {
+		t.Errorf("the skill was written after the baseline commit, so the with arm carries it as the run's change:\n%s", strings.Join(order, "\n"))
+	}
+}
+
 // TestTheTableNamesTheReadThatLoadedTheSkill: the with arm that opened the skill's
 // file says so, and the line names the read -the first paid run printed "the skill
 // did not load" for both arms and could not tell this run from one that never saw
@@ -144,6 +199,10 @@ func TestTheTableNamesTheReadThatLoadedTheSkill(t *testing.T) {
 // TestEveryArmIsARepository: the project's own verbs refuse outside a git
 // repository, and an exam of what those verbs do would be measuring a refusal. The
 // arm is initialized before the client runs in it, once per draw (0403).
+//
+// The command is recorded and read: a fake that kept only the folder would let a
+// call that creates nothing pass, which is the defect the review of 0403 found in
+// this test (0405).
 func TestEveryArmIsARepository(t *testing.T) {
 	t.Parallel()
 
@@ -157,13 +216,52 @@ func TestEveryArmIsARepository(t *testing.T) {
 		Timeout: 60,
 	}, &fakeFiles{}, shell, &fakeHome{})
 
-	if len(shell.inits) != 2 {
+	if len(shell.inits) != 2 || len(shell.initCommands) != 2 {
 		t.Fatalf("the two arms were initialized %d time(s), want 2", len(shell.inits))
 	}
+
+	sep := string(filepath.Separator)
+	withs, withouts := 0, 0
 	for _, dir := range shell.inits {
-		if !strings.Contains(dir, "with") && !strings.Contains(dir, "without") {
+		switch {
+		case strings.Contains(dir, sep+"without"+sep):
+			withouts++
+		case strings.Contains(dir, sep+"with"+sep):
+			withs++
+		default:
 			t.Errorf("an arm was initialized outside the two arms: %s", dir)
 		}
+	}
+	if withs != 1 || withouts != 1 {
+		t.Errorf("the with arm was initialized %d time(s) and the without arm %d, want one each", withs, withouts)
+	}
+
+	for _, command := range shell.initCommands {
+		for _, want := range []string{"git init", "commit"} {
+			if !strings.Contains(command, want) {
+				t.Errorf("the arm is initialized with %q, which carries no %q: a repository with no head counts every file as the run's change", command, want)
+			}
+		}
+	}
+}
+
+// TestAnArmTheGitCouldNotFinishSaysSo: a setup that hangs is the draw's problem and
+// not a silent pass, or the run is measured in a world that was never built (0405).
+func TestAnArmTheGitCouldNotFinishSaysSo(t *testing.T) {
+	t.Parallel()
+
+	shell := &fakeShell{initTimedOut: true}
+	got := skilleval.Run(skilleval.Options{
+		Scratch: t.TempDir(),
+		Exam:    exam(),
+		Skill:   skill(),
+		Exec:    "agent {prompt}",
+		Runs:    1,
+		Timeout: 60,
+	}, &fakeFiles{}, shell, &fakeHome{})
+
+	if !strings.Contains(got.Message, "repository") {
+		t.Fatalf("a setup that timed out answered %q, want a message that names it", got.Message)
 	}
 }
 
