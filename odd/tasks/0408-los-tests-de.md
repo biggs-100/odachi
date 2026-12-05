@@ -8,7 +8,7 @@ R1 · "los tests de reloj miden la decision y no la velocidad de la maquina: la 
 - the silent-stops test asserts which clock fired, not how many seconds it took
 - the streaming test gives the first-output clock a bound that is not a proxy for process startup
 - the proof-clock test keeps its two seconds of silence and gives the total deadline room
-- go test ./... is green and odachi check --run "go test ./..." is green
+- go test ./... -timeout 30m is green and odachi check --run "go test ./... -timeout 30m" is green
 
 ## Steps
 - [ ] T1 · the three clock tests stop measuring the machine and assert the decision   R1 · route:inline
