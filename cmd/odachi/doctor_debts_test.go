@@ -246,18 +246,18 @@ func readProfileName(t *testing.T, dir string) string {
 	return ""
 }
 
-// The closing line says how many checks ran: with a new one there are eighteen,
-// and the verb's usage cannot keep saying seventeen.
-func TestDoctorUsageAndSummaryCountEighteenChecks(t *testing.T) {
+// The closing line says how many checks ran: with a new one there are nineteen,
+// and the verb's usage cannot keep saying eighteen.
+func TestDoctorUsageAndSummaryCountNineteenChecks(t *testing.T) {
 	dir := configuredProject(t)
 
 	out, _ := output(t, dir, []string{"doctor"})
-	if !strings.Contains(out, "all clear: 18 checks") {
-		t.Fatalf("the summary counts eighteen checks:\n%s", out)
+	if !strings.Contains(out, "all clear: 19 checks") {
+		t.Fatalf("the summary counts nineteen checks:\n%s", out)
 	}
 
 	usageOut, _ := output(t, dir, []string{"doctor", "-h"})
-	if !strings.Contains(usageOut, "eighteen health checks") {
-		t.Fatalf("the usage cannot keep saying seventeen:\n%s", usageOut)
+	if !strings.Contains(usageOut, "nineteen health checks") {
+		t.Fatalf("the usage cannot keep saying eighteen:\n%s", usageOut)
 	}
 }

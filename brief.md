@@ -2039,3 +2039,24 @@
 - It is used from the computer.
 - There is no sensitive data in the first version.
 - First usable version: this week.
+
+## 0400 · una-skill-que
+
+## What must exist
+- una skill que no se puede medir se cuenta como deuda: doctor nombra las skills que embarca el binario y no tienen examen, y las cuenta
+
+## Done when
+- odachi doctor prints how many of the skills it ships have no exam, and names them
+- an exam written for a skill takes it out of the count, and the number drops by one
+- a name the binary does not ship is not counted, and doctor says why it is not
+- go test ./... is green and odachi check --run "go test ./..." is green
+
+## Not included (first version)
+- an exam is not written in this feature: the corpus already carries one, and a second exam is its own decision
+- the command line of skills eval does not change: no new flag and no new verb
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
+- Wants to learn: que una medicion que nadie exige se ve como deuda, no como una virtud.
