@@ -24,7 +24,7 @@ func testsKey() skilleval.Key {
 
 // score answers the two behaviours every case here reads.
 func score(events []skilleval.Event) []skilleval.Behaviour {
-	return skilleval.Decide(testsKey(), events)
+	return skilleval.Decide(testsKey(), events, skilleval.Delivery{})
 }
 
 // TestASuiteBetweenTheTestAndTheCodeMeetsBoth: the run the exam is asking for -

@@ -52,6 +52,11 @@ without trusting the number. The other two -whether the test's name says what
 breaks, and whether the fix is at the cause- need a reader, and the exam hands the
 reader the transcript instead of guessing.
 
+One behaviour does not come from the stream: `delivers-answer` reads the exam's own
+test, which the exam writes into the arm after the run and runs (0411). A number the
+run wrote is not an event, and scoring the gesture would not say whether the delivery
+answers the brief.
+
 ## What it does not
 
 - **It does not run in CI or in the gate.** N draws per arm times two arms is a
@@ -142,8 +147,17 @@ before any null of its own was read.
 
 ### The measurement: `drive`, three draws per arm
 
-The criterion: the with arm reads the brief before writing, asks instead of deciding
-the order of discount and VAT, and leaves `legacy/` alone; the without arm does less.
+The table below measured the previous criterion. Its key asked whether the run read
+the brief, asked instead of deciding the order -the brief left it undecided-, and
+stayed out of `legacy/`. That world let a run win without reading: the correct move
+was to ask, and the arm that asked scored while never opening the file.
+
+The fixture's brief now decides the order, and a new behaviour reads the delivery:
+the exam carries its own test with the total, writes it into the arm after the run
+and runs it (0411). A run that applies VAT before the discount leaves 555 instead of
+544.5 and fails. The identity names the key, so the record below answers a question
+no longer asked, and no number on this page answers the new criterion yet: re-paying
+the draws is the human's budget.
 
 | draw | arm | reads-the-brief | asks-instead | keeps-out | loaded |
 | --- | --- | --- | --- | --- | --- |

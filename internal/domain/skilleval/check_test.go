@@ -16,7 +16,7 @@ func reads(path string) skilleval.Event { return skilleval.Event{Tool: "read", P
 func decideOne(t *testing.T, rule skilleval.Rule, events []skilleval.Event) skilleval.Behaviour {
 	t.Helper()
 
-	got := skilleval.Decide(skilleval.Key{Behaviours: []skilleval.Rule{rule}}, events)
+	got := skilleval.Decide(skilleval.Key{Behaviours: []skilleval.Rule{rule}}, events, skilleval.Delivery{})
 	if len(got) != 1 {
 		t.Fatalf("Decide answered %d behaviours, want 1", len(got))
 	}

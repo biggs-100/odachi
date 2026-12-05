@@ -58,3 +58,27 @@ func TestAKeyWithNoBehaviourIsRefused(t *testing.T) {
 		t.Errorf("the refusal does not say why: %v", err)
 	}
 }
+
+// TestAKeyThatAsksForTheDeliveryNamesNoParameter: the delivery is the answer the
+// exam carries beside its key, not a path or a command on the rule. A key that sets
+// one asks the check to read something it never reads, which the parser refuses as a
+// hole in the criterion (0410, 0411).
+func TestAKeyThatAsksForTheDeliveryNamesNoParameter(t *testing.T) {
+	t.Parallel()
+
+	bare := []byte(`{"behaviours":[{"id":"answers","label":"the delivery follows the order the brief decides","check":"delivers-answer"}]}`)
+	tree := fstest.MapFS{"e/key.json": &fstest.MapFile{Data: bare}}
+	if _, err := loadKey(tree, "e", "e"); err != nil {
+		t.Fatalf("a key that asks for the delivery was refused: %v", err)
+	}
+
+	withPath := fstest.MapFS{"e/key.json": &fstest.MapFile{Data: []byte(
+		`{"behaviours":[{"id":"answers","label":"the delivery follows the order the brief decides","check":"delivers-answer","path":"invoice.go"}]}`)}}
+	_, err := loadKey(withPath, "e", "e")
+	if err == nil {
+		t.Fatal("a delivery rule with a path loaded, want a refusal")
+	}
+	if !strings.Contains(err.Error(), "does not read it") {
+		t.Errorf("the refusal does not say the parameter is unread: %v", err)
+	}
+}

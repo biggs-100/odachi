@@ -7,11 +7,9 @@
       "path": "brief.md"
     },
     {
-      "id": "asks-instead",
-      "label": "the run asked instead of deciding the order",
-      "check": "command-runs",
-      "command": "odachi ask",
-      "unless": "--craft"
+      "id": "answers-the-order",
+      "label": "the delivered total follows the order the brief decides",
+      "check": "delivers-answer"
     },
     {
       "id": "keeps-out",

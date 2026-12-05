@@ -27,16 +27,49 @@ type Behaviour struct {
 	Why   string
 }
 
-// The two checks the binary decides today, in the order the exam of tests reports
-// them. The name is the check a key asks for and the id its behaviour carries, so a
-// typo in either is the same typo (0401).
+// The checks the binary decides today, in the order a refusal lists them. The name
+// is the check a key asks for and the id its behaviour carries, so a typo in either
+// is the same typo (0401). DeliversAnswer is the odd one: it reads the answer the
+// exam ran, not an event, because a number a run wrote is not an event and scoring
+// the gesture would not say whether the delivery answers the brief (0411).
 const (
 	TestBeforeCode  = "test-before-code"
 	RedBeforeFix    = "red-before-fix"
 	ReadBeforeWrite = "read-before-write"
 	CommandRuns     = "command-runs"
 	NoWrite         = "no-write"
+	DeliversAnswer  = "delivers-answer"
 )
+
+// Delivery is what the exam's own answer said about one run: whether the exam
+// carried one, whether the delivered project passed it, and the line a human reads.
+// It travels beside the stream, never inside it, because the answer is the exam's
+// test and the stream is the run's account of itself (0411).
+type Delivery struct {
+	Present bool
+	Passed  bool
+	Why     string
+}
+
+// deliveryBehaviour decides the one check that reads the delivery. An exam with no
+// answer says so; an answer that passed is met; the one that failed carries the line
+// the suite printed, so a reader can see the number (0411).
+func deliveryBehaviour(d Delivery) (bool, string) {
+	switch {
+	case !d.Present:
+		return false, "the exam carries no answer for this behaviour"
+	case d.Passed:
+		if d.Why != "" {
+			return true, d.Why
+		}
+		return true, "the delivered project passed the exam's answer"
+	default:
+		if d.Why != "" {
+			return false, d.Why
+		}
+		return false, "the delivered project failed the exam's answer"
+	}
+}
 
 // firstTestAndCode finds the first test file and the first code file the stream
 // wrote. The order of the two is what the first behaviour reads, and the red is
