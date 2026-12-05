@@ -1,19 +1,73 @@
 # Next session
 
-Handover written on 2026-12-05. `main` is at `a8ac3e36`, where **all eleven pull requests are
-merged**: #781 to #791, every one through four green CI jobs (Linux, macOS, Windows and the
-gate). **0410** landed as #791 and nothing is in flight.
+Handover written on 2026-12-05. `main` is at `d505563f`, where **all fourteen pull requests
+are merged**: #781 to #794, every one through four green CI jobs (Linux, macOS, Windows and
+the gate). **0410**, **0411** and **0412** landed as #791, #793 and #794, and nothing is in
+flight.
 
 ## The decision that waits
 
-The next question is the exam's, and it is sharper than the one 0407 published: the
-fixture's task says "with the order the brief decides", so the prompt **does** name
-`brief.md`, and six runs in a row read the task document and the code and never opened it.
-The exam cannot say why -the stream records what a run did- so the next exam either asks
-about the file the prompt names in a way the stream can see, or asks a question whose
-answer is not "did the model open a file".
+The exam of `drive` has no number for its new criterion. The six draws of 2026-12-04
+answered the old key, where the brief left the order undecided and asking was correct; the
+key now asks for the delivery, the fixture decides the order, and the record paid for the
+old identity cannot stand for the new one. Paying it -three draws per arm, six model calls,
+`--runs 3`- is the human's budget, and it is the only way the page's new criterion gets a
+first number.
 
-`total: 407 features · 985 steps done of 1015 · 0 open questions`
+`total: 409 features · 989 steps done of 1019 · 0 open questions`
+
+## What 0412 delivers
+
+The close separates the skill from its exam.
+
+- `Moved` splits what a diff moved: the skill's own text under `skills/<name>/`, and its
+  exam under `internal/skilleval/testdata/exams/<name>/`. Only a changed text blocks
+  without a record; an exam-only change is named, because the old identity stopped
+  counting, and the tree closes.
+- The shipped-name intersection is unchanged: a stray file in either folder names no skill.
+- 0410's brief said "the change of a skill"; the code read both folders. 0411 needed the
+  rule it now has, and the correction landed as its own feature because the tool refuses a
+  new step once a feature passes 400 authored lines.
+
+## What 0411 delivers
+
+The exam checks the delivery the brief decides.
+
+- `delivers-answer` is the one behaviour that does not come from the stream: the exam
+  carries `answer/`, writes it into the arm after the run and runs it. A red answer is the
+  behaviour's reason, carrying the line the suite printed.
+- A key that asks for the delivery with no answer is refused, and so is an answer no
+  behaviour reads.
+- The fixture's brief now decides the order -discount over the subtotal, then VAT- and the
+  answer carries 544.5 and 110, so the other order (555) and a hardcoded total fail.
+- The page says the criterion changed and that the old record answers a question no longer
+  asked.
+
+## This session landed
+
+- `475fb7b` `docs(0410)`, `22a8a39` `feat(skills)`, `b659c15` `feat(check)`,
+  `f12439c` `docs(skills)`, `dc5c88d` `fix(check)`: the close asks for the exam.
+- `4b62f9d` `docs(0411)`, `a8728fa` `feat(skills)`, `089ebe6` `feat(skills)`,
+  `853e114` `feat(skills)`, `18835c1` `docs(0411)`: the exam checks the delivery.
+- `bc9fa32` `docs(0412)`, `b33e193` `fix(check)`, `1002f28` `docs(0412)`: the rule
+  separates the text from the exam.
+
+## Debt 0411 and 0412 leave
+
+- **No number answers the new criterion.** Paying the six draws is the decision above.
+- **The exam gate only blocks locally.** CI has no store and passes `--no-review`.
+- **The 400 authored lines are enforced when a step is planned**, so a feature that grows
+  past it cannot carry its own fix: 0411 had to close with `--no-review` and 0412 was the
+  correction. Plan the correction first, or split sooner.
+- The block demands a record for the identity, not a score: an exam that measured 0 still
+  satisfies the close.
+- 25 of 27 skills still have no exam.
+- The review and the proof keep running on the same model
+  (`opencode-go/deepseek-v4.1-flash`): a second reading, not a second opinion.
+- **The installed `odachi` is v0.70.0**, older than this tree: a close must run the tree's
+  binary or it judges with a gate that does not know the last two features.
+- `go test ./... -timeout 30m` is the proof on this machine: `cmd/odachi` takes 267-298 s
+  alone.
 
 ## What 0410 delivers
 
