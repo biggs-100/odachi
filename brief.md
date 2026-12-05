@@ -2373,3 +2373,28 @@
 - There is no sensitive data in the first version.
 - First usable version: today.
 - Wants to learn: que un design system para agentes es legible y ejecutable, y la skill solo puede dar la mitad legible.
+
+## 0416 · el-examen-de
+
+## What must exist
+- el examen de drive decide el otro orden: el IVA se calcula sobre el bruto y el descuento se toma despues sobre el subtotal, 555 y no 544.5
+
+## Done when
+- el brief del fixture decide el IVA sobre el bruto y el descuento despues sobre el subtotal, y nombra 555 para diez horas a 50 con descuento 0.1 e IVA 0.21
+- la respuesta del examen espera 555 y 120, y una entrega con el orden convencional 544.5 y 110 falla answers-the-order
+- la prueba sintetica puntua 3 de 3 a la corrida que lee el brief y 0 de 3 a la que adivino el orden, sin pagar un modelo
+- la pagina de mediciones dice que el criterio cambio otra vez y que ninguna tirada nueva se pago en esta feature
+- go test ./... is green and odachi check --run "go test ./..." is green
+- ## Unreleased names it, patch (0416)
+
+## Not included (first version)
+- no se paga ninguna tirada del examen en esta feature: las seis tiradas esperan la aprobacion del humano y su presupuesto
+- no se escribe el examen de shape ni de arch-project
+- no cambia el vocabulario de checks ni la llave: delivers-answer sigue decidiendo answers-the-order
+- no se toca la cerca: esta feature no cambia odd/fence.toml
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
+- Wants to learn: que un experimento separa los brazos solo cuando la decision del brief contradice el orden que una corrida aplicaria sin leerlo.
