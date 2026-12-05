@@ -22,8 +22,11 @@ func TestChangedNamesTheSkillAndItsExam(t *testing.T) {
 		"docs/drive.md",
 	}
 	got := skilleval.Changed(paths, []string{"drive", "tests"})
-	if !slices.Equal(got, []string{"drive"}) {
-		t.Fatalf("Changed = %v, want [drive]", got)
+	if !slices.Equal(got.Text, []string{"drive"}) {
+		t.Fatalf("Changed.Text = %v, want [drive]", got.Text)
+	}
+	if !slices.Equal(got.Exam, []string{"drive"}) {
+		t.Errorf("Changed.Exam = %v, want [drive]: the key and the task are the question", got.Exam)
 	}
 }
 
@@ -34,8 +37,8 @@ func TestChangedAnswersInOneOrder(t *testing.T) {
 
 	paths := []string{"skills/tests/SKILL.md", "skills/drive/SKILL.md"}
 	got := skilleval.Changed(paths, []string{"tests", "drive"})
-	if !slices.Equal(got, []string{"drive", "tests"}) {
-		t.Fatalf("Changed = %v, want [drive tests]", got)
+	if !slices.Equal(got.Text, []string{"drive", "tests"}) {
+		t.Fatalf("Changed.Text = %v, want [drive tests]", got.Text)
 	}
 }
 
@@ -46,7 +49,7 @@ func TestDemandedBlocksOnTheSkillWhoseExamIsUnpaid(t *testing.T) {
 	t.Parallel()
 
 	got := skilleval.Demanded(
-		[]string{"drive", "commits"},
+		skilleval.Moved{Text: []string{"drive", "commits"}},
 		[]string{"drive", "tests"},
 		map[string]bool{},
 	)
@@ -65,7 +68,7 @@ func TestDemandedPassesWhenTheRecordAnswersThisIdentity(t *testing.T) {
 	t.Parallel()
 
 	got := skilleval.Demanded(
-		[]string{"drive"},
+		skilleval.Moved{Text: []string{"drive"}},
 		[]string{"drive"},
 		map[string]bool{"drive": true},
 	)
@@ -81,7 +84,7 @@ func TestDemandedDoesNotBlockOnASkillNobodyCanMeasure(t *testing.T) {
 	t.Parallel()
 
 	got := skilleval.Demanded(
-		[]string{"commits"},
+		skilleval.Moved{Text: []string{"commits"}},
 		[]string{"drive", "tests"},
 		map[string]bool{"commits": false},
 	)

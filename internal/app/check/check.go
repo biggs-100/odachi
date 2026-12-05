@@ -3768,13 +3768,13 @@ func (r *runner) examDemand(feature *tasks.Document) ([]string, string, *Result)
 	}
 
 	changed := domaineval.Changed(paths, names)
-	if len(changed) == 0 {
+	if len(changed.Text) == 0 && len(changed.Exam) == 0 {
 		return nil, "", nil
 	}
 
-	recorded := make(map[string]bool, len(changed))
-	for _, name := range changed {
-		if !slices.Contains(exams, name) {
+	recorded := make(map[string]bool, len(changed.Text)+len(changed.Exam))
+	for _, name := range append(append([]string{}, changed.Text...), changed.Exam...) {
+		if !slices.Contains(exams, name) || recorded[name] {
 			continue
 		}
 		identity, err := r.skillIdentity(name)
@@ -3791,11 +3791,14 @@ func (r *runner) examDemand(feature *tasks.Document) ([]string, string, *Result)
 	}
 
 	closed := domaineval.Demanded(changed, exams, recorded)
-	note := ""
+	notes := make([]string, 0, 2)
 	if len(closed.Unmeasured) > 0 {
-		note = "changed with no exam to pay yet: " + strings.Join(closed.Unmeasured, ", ")
+		notes = append(notes, "changed with no exam to pay yet: "+strings.Join(closed.Unmeasured, ", "))
 	}
-	return closed.Unpaid, note, nil
+	if len(closed.ExamChanged) > 0 {
+		notes = append(notes, "the exam changed and the record for its new identity is not paid: "+strings.Join(closed.ExamChanged, ", "))
+	}
+	return closed.Unpaid, strings.Join(notes, "; "), nil
 }
 
 // skillNames lists the skills this tree ships: a folder under skills/ that carries

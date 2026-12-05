@@ -2309,3 +2309,24 @@
 - There is no sensitive data in the first version.
 - First usable version: today.
 - Wants to learn: que un examen que mide lo que la corrida entrega necesita su propio criterio, y el stream no alcanza.
+
+## 0412 · el-cierre-bloquea
+
+## What must exist
+- el cierre bloquea el cambio del texto de una skill y advierte del examen que cambio, en vez de bloquear por el examen
+
+## Done when
+- un arbol que cambia solo el examen de drive no bloquea el cierre: lo nombra y sigue
+- un arbol que cambia el texto de drive sin record para su identidad si bloquea, nombrando la skill
+- el nombre de un archivo suelto en cualquiera de las dos carpetas no cuenta como skill
+
+## Not included (first version)
+- no se paga ningun draw
+- no se toca el fixture ni la key de drive
+- 0410 y 0411 no se reescriben
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: today.
+- Wants to learn: que una compuerta que exige medir el examen de una skill no puede frenar a la feature que escribe ese examen.
