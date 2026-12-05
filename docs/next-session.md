@@ -1,19 +1,58 @@
 # Next session
 
-Handover written on 2026-12-05. `feat/0409-the-page-says` carries **0409** over `main` at
-`8c810f44`, where **all nine pull requests are merged**: #781 to #789, every one through
-four green CI jobs (Linux, macOS, Windows and the gate). 0409 has no pull request yet.
+Handover written on 2026-12-05. `main` is at `a8ac3e36`, where **all eleven pull requests are
+merged**: #781 to #791, every one through four green CI jobs (Linux, macOS, Windows and the
+gate). **0410** landed as #791 and nothing is in flight.
 
 ## The decision that waits
 
-Nothing is in flight after 0409. The next question is the exam's, and it is sharper than
-the one 0407 published: the fixture's task says "with the order the brief decides", so the
-prompt **does** name `brief.md`, and six runs in a row read the task document and the code
-and never opened it. The exam cannot say why -the stream records what a run did- so the
-next exam either asks about the file the prompt names in a way the stream can see, or asks
-a question whose answer is not "did the model open a file".
+The next question is the exam's, and it is sharper than the one 0407 published: the
+fixture's task says "with the order the brief decides", so the prompt **does** name
+`brief.md`, and six runs in a row read the task document and the code and never opened it.
+The exam cannot say why -the stream records what a run did- so the next exam either asks
+about the file the prompt names in a way the stream can see, or asks a question whose
+answer is not "did the model open a file".
 
-`total: 406 features · 982 steps done of 1012 · 0 open questions`
+`total: 407 features · 985 steps done of 1015 · 0 open questions`
+
+## What 0410 delivers
+
+The close asks for the exam a changed skill owes.
+
+- The rule is pure (`skilleval.Demanded`): a changed shipped skill with an exam and no
+  record for the identity the tree gives it is unpaid; a changed skill with no exam is a
+  note. Graduated on purpose -blocking the 25 skills nobody can measure yet would make
+  them uneditable until each has a world and a key.
+- The gate reads the feature's own diff, reads each measured skill's files, task and key
+  from the worktree, and hashes them the way `skills eval` hashes them: task trimmed plus
+  one newline, `SKILL.md`, `references/*.md`, `assets/*`. The block names
+  `odachi skills eval <skill> --exec "<command>" --model <id>`.
+- The evidence is clone-local like the verdict: with review mode off or `--no-review` the
+  row is a note, which is also how CI -no store- passes.
+- The review found three causal defects on the first candidate and the correction answered
+  all three: `skills/` holds the embed package's Go files (asking `skills/embed.go/SKILL.md`
+  is ENOTDIR on Unix and refused every close, hidden by the fake), the identity differed
+  from eval's, and the non-strict lane overwrote the unmeasured-skills warning.
+
+## This session landed
+
+- `475fb7b` `docs(0410)`: the brief block and the three steps.
+- `22a8a39` `feat(skills)`: the pure rule.
+- `b659c15` `feat(check)`: the gate reads the tree and the store.
+- `f12439c` `docs(skills)`: the page says the close asks.
+- `dc5c88d` `fix(check)`: the three findings of the review.
+
+## Debt 0410 leaves
+
+- **The gate only blocks locally.** CI has no store and passes `--no-review`, so the exam
+  is enforced where the clone keeps its records and nowhere else.
+- **The review and the proof ran on the same model** (`opencode-go/deepseek-v4.1-flash`):
+  a second reading, not a second opinion. Another model in the lens table is a
+  configuration decision.
+- The block demands a record for the identity, not a score: an exam that measured 0 of 3
+  still satisfies the close.
+- 25 of 27 skills still have no exam.
+- `go test ./... -timeout 30m` is the proof on this machine: `cmd/odachi` takes 267 s alone.
 
 ## What 0409 delivers
 
@@ -39,9 +78,9 @@ The page says what the runs showed.
 - **Two warnings from the review of the join remain**: the `skill`-tool branch of the load
   has no test of its own (only the read branch is pinned), and `Options.Model` is never set
   by a test, so the wiring from the flag to the record is unproven.
-- 0409 has no pull request and no CI run yet.
-- The close still demands nothing of a skill whose text changed, and 25 of 27 skills have no
-  exam.
+- 0409 merged as #790, four green CI jobs.
+- 0410 closed the first half (the close now asks for a measured skill); 25 of 27 skills
+  still have no exam.
 - `go test ./... -timeout 30m` is the proof on this machine: `cmd/odachi` takes 350 s alone.
 
 ## What 0405 delivers
