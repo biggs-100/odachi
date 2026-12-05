@@ -14,7 +14,7 @@ R1 · "el examen de drive decide el otro orden: el IVA se calcula sobre el bruto
 
 ## Steps
 - [x] T1 · el fixture de drive decide el IVA sobre el bruto y su respuesta espera 555 y 120   R1 · route:inline · tree:5882fde9f28a0023dc309915815df7cefe65bae5
-- [ ] T2 · la pagina de mediciones y el changelog nombran el criterio nuevo sin pagar tiradas   R1 · route:inline
+- [x] T2 · la pagina de mediciones y el changelog nombran el criterio nuevo sin pagar tiradas   R1 · route:inline · tree:91885806a7f98d96c4bc9e75d621797cd7f0fd18
 
 ## History
 L1 · "el examen de drive decide el otro orden: el IVA se calcula sobre el bruto y el descuento se toma despues sobre el subtotal, 555 y no 544.5"
