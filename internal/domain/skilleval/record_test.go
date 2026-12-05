@@ -119,12 +119,23 @@ func TestARecordRoundTrips(t *testing.T) {
 // TestARecordWithoutItsIdentityIsRefused: a record that does not say what it
 // measured cannot refuse anything, and guessing on its behalf is what the file
 // exists to end.
+//
+// The fixture is rendered from the shape this binary writes, so the refusal it earns
+// is the identity's. With the schema left out it was refused by the schema guard
+// first, and the test passed for a reason it did not mean (0409).
 func TestARecordWithoutItsIdentityIsRefused(t *testing.T) {
 	t.Parallel()
 
-	if _, err := skilleval.ParseRecord([]byte(`{"skill":"tests"}`)); err == nil {
-		t.Fatal("ParseRecord accepted a record with no identity")
+	data, err := skilleval.RenderRecord(skilleval.Record{Schema: skilleval.RecordSchema, Skill: "tests"})
+	if err != nil {
+		t.Fatalf("RenderRecord: %v", err)
 	}
+	if _, err := skilleval.ParseRecord(data); err == nil {
+		t.Fatal("ParseRecord accepted a record with no identity")
+	} else if !strings.Contains(err.Error(), "identity") {
+		t.Errorf("the refusal does not name what is missing: %v", err)
+	}
+
 	if _, err := skilleval.ParseRecord([]byte("not json")); err == nil {
 		t.Fatal("ParseRecord accepted a file that is not JSON")
 	}
