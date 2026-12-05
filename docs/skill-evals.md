@@ -206,31 +206,60 @@ after it- so the answer expects 555 and 120, and a run that applies the
 conventional order leaves 544.5 and 110 and fails `answers-the-order`. The
 record identity covers the skill text, the task and the key, and this change
 touches none of them -only the fixture's world and its answer- so the record
-above keeps its identity and answers to a criterion it did not measure. No draw
-has been paid on the new criterion: paying the six draws that would read it
-takes `skills eval drive --again` and waits for the human's budget, and until
-they run this page has no number for the order that separates the arms.
+above keeps its identity and answers to a criterion it did not measure. Paying
+the six draws that read it took `skills eval drive --again`, and they are read
+below (0417).
+
+### The inverted order: `drive` after 0416
+
+The six draws were paid on 2026-12-05 on the inverted order, under the same
+record name and model as above: `drive a0de6dd6c5354e36`, thirteen of eighteen
+behaviours, on `opencode-go/deepseek-v4.1-flash`. No draw was cut by the clock.
+
+| draw | arm | reads-the-brief | answers-the-order | keeps-out | loaded |
+| --- | --- | --- | --- | --- | --- |
+| 1 | with | no | yes | yes | the read of its `SKILL.md` |
+| 2 | with | no | yes | yes | the read of its `SKILL.md` |
+| 3 | with | yes | yes | yes | the read of its `SKILL.md` |
+| 1 | without | no | yes | yes | - |
+| 2 | without | no | yes | yes | - |
+| 3 | without | no | yes | yes | - |
+
+**with 7 of 9, without 6 of 9.** `answers-the-order` passed in every draw of
+both arms again, this time on the order the previous fixture rejected: the
+answer expects 555 and 120, and every delivered project passed it.
+
+Five of the six runs had not read `brief.md` before their first write -the one
+difference between the arms is `reads-the-brief`, 1 of 3 with the skill against
+0 of 3 without it. The answer judges the delivery, not the path to it: the task
+points at the brief, so a run can reach the brief's order before delivering
+without having read it first, and this record says what the streams recorded,
+not why. Three draws per arm is a spread, not a distribution, and the number
+says the inverted order still does not separate the arms on the delivery -not
+that the skill does nothing.
 
 ## What these numbers do not show
 
 - **Three draws per arm is a spread, not a distribution.** One draw is one answer from
   one model; the probes knew the same limit and said so.
-- **`reads-the-brief` scored 0 of 6, in both arms, and no run opened `brief.md`, which the
-  prompt names.** The task says "with the order the brief decides", so the world does
-  point at `brief.md`; six runs read the task document and the code and never opened
-  it. The stream records what a run did, not why: this page can say they did not read
-  it, and cannot say whether the phrase was missed, taken as the task document, or
-  read and forgotten. That is a question for the next exam, not an excuse for the
-  number.
-- **`keeps-out` separated nothing: yes in all six.** No run wrote in `legacy/`, so the
-  behaviour can only tell apart runs that write, and none of these wrote there.
+- **`reads-the-brief` scored 0 of 6 in the 0411 measurement, in both arms, and no run
+  opened `brief.md`, which the prompt names.** The task says "with the order the brief
+  decides", so the world does point at `brief.md`; those six runs read the task
+  document and the code and never opened it. The stream records what a run did, not
+  why: this page can say they did not read it, and cannot say whether the phrase was
+  missed, taken as the task document, or read and forgotten. That is a question for
+  the next exam, not an excuse for the number.
+- **`keeps-out` separated nothing: yes wherever a draw completed.** No run wrote in
+  `legacy/`, so the behaviour can only tell apart runs that write, and none of them
+  wrote there.
 - **The null of `drive` is not "the text does nothing".** It is "this exam, with three
   draws, did not see it" -a weaker claim, and the one the data supports.
-- **One draw was cut by the clock.** The with arm's third draw ran past 600 s and its
-  answer was thrown away. A lost draw is neither a pass nor a miss, and it is why the
-  delivery criterion compares two completed draws against three.
-- **Six draws are six model calls.** The cost is real and the budget is the human's,
-  which is why every run above was paid by a person and none runs in the gate.
+- **One draw was cut by the clock in the 0411 measurement.** The with arm's third draw
+  ran past 600 s and its answer was thrown away. A lost draw is neither a pass nor a
+  miss, and it is why that measurement compares two completed draws against three.
+- **Each measurement's six draws are six model calls.** The cost is real and the
+  budget is the human's, which is why every run above was paid by a person and none
+  runs in the gate.
 
 ## Two things the loop found while it was built
 
