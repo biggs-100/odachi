@@ -1,50 +1,48 @@
 # Next session
 
-Handover written on 2026-12-05. `feat/0408-clock-tests` carries **0408**, stacked on the
-eight closed features before it, over `main` at `f5152cd`. **Eight pull requests are open**:
-#781 (`0400` to `main`) through #788 (`0407`), stacked in that order, and 0408 is not among
-them. **0398** and **0399** are merged and **v0.70.0 is published and installed**. Nothing
-here authorizes a merge, a tag or a release.
+Handover written on 2026-12-05. `feat/0409-the-page-says` carries **0409** over `main` at
+`8c810f44`, where **all nine pull requests are merged**: #781 to #789, every one through
+four green CI jobs (Linux, macOS, Windows and the gate). 0409 has no pull request yet.
 
 ## The decision that waits
 
-Merge #781 first: GitHub retargets #782 to `main` when it lands, and so on down the chain.
-A review that asks for a change early means rebasing the branches above it -the verdicts
-name trees, not commits, so they survive.
+Nothing is in flight after 0409. The next question is the exam's, and it is sharper than
+the one 0407 published: the fixture's task says "with the order the brief decides", so the
+prompt **does** name `brief.md`, and six runs in a row read the task document and the code
+and never opened it. The exam cannot say why -the stream records what a run did- so the
+next exam either asks about the file the prompt names in a way the stream can see, or asks
+a question whose answer is not "did the model open a file".
 
-After the chain lands, the open question is the one 0407 published: `reads-the-brief` scored
-0 of 6 because the task prompt says "this is step T1 of the task document", so a run reads the
-task document and never needs `brief.md`. Either the exam asks about the file the world points
-at, or the fixture stops shipping two visions that compete.
+`total: 406 features · 982 steps done of 1012 · 0 open questions`
 
-`total: 405 features · 980 steps done of 1010 · 0 open questions`
+## What 0409 delivers
 
-## What 0408 delivers
+The page says what the runs showed.
 
-The clock tests stop measuring the machine.
-
-- The first-output clock is pinned by separating it from the idle one: with only a
-  first-output clock a silent command is cut, and with only an idle clock it runs to its
-  answer. No assertion about elapsed seconds is left.
-- The streaming test keeps the idle clock as its subject and gives the first-output bound
-  thirty seconds -the old three seconds was this machine's startup time.
-- The proof-clock test keeps its two seconds of silence and a minute of deadline, so a
-  silence clock wired into the proof path still cuts it.
-- The whole suite is green again: `go test ./... -timeout 30m`. The default ten minutes is
-  not enough on this machine, where `cmd/odachi` takes 350 s alone.
+- `docs/skill-evals.md` no longer claims the exam asked about a file the world does not
+  point at. It says the prompt names the brief, six runs never opened it, and the stream
+  does not record why -which is a finding about the runs, not an excuse for the number.
+- The control's sentence no longer says "half the draws": the draws were three per arm in
+  both runs, and what halved was the behaviours scored per draw, four against two.
+- `TestARecordWithoutItsIdentityIsRefused` renders its fixture from the shape this binary
+  writes, so the refusal it earns is the identity's; the guard order stays, because a
+  record from another schema says "upgrade" before it says anything about what it measured.
 
 ## This session landed
 
-- `6dd8f12` `docs(0408)`: the brief block and the step.
-- `a693e57` `test(shellcmd)`: the clock tests assert the decision.
+- `e5fbe46` `docs(0409)`: the brief block and the two steps.
+- `cad2c93` `docs(skill-evals)`: the two sentences.
+- `e0dbb27` `test(skills)`: the record fixture.
 
-## Debt 0408 leaves
+## Debt 0409 leaves
 
-- The proof names `-timeout 30m`; a faster machine does not need it, and the day `cmd/odachi`
-  fits ten minutes the flag can go.
-- 0408 has no pull request yet: it lands after the eight.
+- **Two warnings from the review of the join remain**: the `skill`-tool branch of the load
+  has no test of its own (only the read branch is pinned), and `Options.Model` is never set
+  by a test, so the wiring from the flag to the record is unproven.
+- 0409 has no pull request and no CI run yet.
 - The close still demands nothing of a skill whose text changed, and 25 of 27 skills have no
   exam.
+- `go test ./... -timeout 30m` is the proof on this machine: `cmd/odachi` takes 350 s alone.
 
 ## What 0405 delivers
 

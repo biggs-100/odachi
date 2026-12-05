@@ -95,7 +95,8 @@ The criterion was written before each run, and the two are not the same question
 
 The nine probes measured this exam by hand: the with arm scored 12 of 12 and the
 without arm 6 of 12. The instrument was asked to reproduce that, and it did, at the
-same proportion with half the draws.
+same proportion over three draws per arm. The probes scored four behaviours per draw
+and this exam scores two, so the numbers here are half the size -not half the runs.
 
 | draw | arm | test-before-code | red-before-fix | loaded |
 | --- | --- | --- | --- | --- |
@@ -133,11 +134,13 @@ page does not claim one.
 
 - **Three draws per arm is a spread, not a distribution.** One draw is one answer from
   one model; the probes knew the same limit and said so.
-- **`reads-the-brief` measured nothing here: 0 of 6, in both arms.** The task prompt
-  says "this is step T1 of the task document: work it", so a run reads the task
-  document, which already carries the requirement, and never needs `brief.md`. The
-  exam asked about a file the world does not point at -a defect of the fixture, not
-  of the agent, and the reason it is worth a feature before the exam is paid again.
+- **`reads-the-brief` scored 0 of 6, in both arms, and no run opened `brief.md`, which the
+  prompt names.** The task says "with the order the brief decides", so the world does
+  point at `brief.md`; six runs read the task document and the code and never opened
+  it. The stream records what a run did, not why: this page can say they did not read
+  it, and cannot say whether the phrase was missed, taken as the task document, or
+  read and forgotten. That is a question for the next exam, not an excuse for the
+  number.
 - **`keeps-out` separated nothing: yes in all six.** No run wrote in `legacy/`, so the
   behaviour can only tell apart runs that write, and none of these wrote there.
 - **The null of `drive` is not "the text does nothing".** It is "this exam, with three
