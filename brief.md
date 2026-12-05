@@ -2352,3 +2352,24 @@
 - There is no sensitive data in the first version.
 - First usable version: today.
 - Wants to learn: que el descubrimiento del dominio es una conversacion que la skill estructura, no una regla que la compuerta pueda verificar.
+
+## 0415 · el-sistema-de
+
+## What must exist
+- el sistema de diseno nace con el proyecto: shape pregunta por la libreria, la pagina dorada y el legacy, y arch-project nombra los tokens, el catalogo y el check requerido
+
+## Done when
+- shape pregunta, cuando hay pantalla, por los componentes, la pagina dorada y el legacy que no se copia
+- arch-project dice como nace el sistema: tokens con rol, catalogo, pagina dorada, check requerido y ledger de gaps
+- go test ./... -timeout 30m es verde y el pin del payload sube en el mismo commit
+
+## Not included (first version)
+- no se crea una skill nueva
+- no se escribe el examen de shape ni de arch-project
+- no se toca el gate
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: today.
+- Wants to learn: que un design system para agentes es legible y ejecutable, y la skill solo puede dar la mitad legible.

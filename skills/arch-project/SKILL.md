@@ -17,7 +17,7 @@ be. `bootstrap` opens, this is the second door, and `arch-tauri` follows for Tau
 - **The twelve decisions of `references/birth-decisions.md` exist before the first file**: an unanswered line is a decision taken by accident.
 - **Every non-trivial decision gets an ADR** in `assets/adr-template.md`: context, decision, alternatives, consequences and how it stays enforced, because a decision without its reason is a future bug.
 - **A change runs its layers in order**: the focused tests of the touched package, the whole suite, build and lint, then a short runtime probe, and no layer is skipped because the change looked small.
-- **A project with a screen is not scaffolded until it is verifiable**: `references/ui-verification.md` is the contract an agent can run, and a screenshot nobody asserts on is not evidence.
+- **A project with a screen is not scaffolded until it is verifiable and its system exists**: `references/ui-verification.md` is the contract, `references/design-system.md` is what it verifies, and a screenshot nobody asserts on is not evidence.
 
 ## Decision gates
 
@@ -29,17 +29,14 @@ be. `bootstrap` opens, this is the second door, and `arch-tauri` follows for Tau
 | The tree the chosen row keeps | `references/layout.md`: the pure core, the ports, the adapters, and the one entrypoint that composes |
 | The codebase needs a boundary the build enforces | `references/guard-recipes.md`: the guard per stack, and what does not work as one |
 | A change is about to touch a package | `references/stack-commands.md`: the commands of this stack, and the four questions before them |
-| The project has a screen | `references/ui-verification.md`: drivable, observable, inventoried, one command |
+| The project has a screen | `references/ui-verification.md`: drivable, observable, one command; `references/design-system.md`: tokens, catalog, golden page, lint |
 | A rule feels arbitrary | `references/engineering-lessons.md`: the defect each one was paid for |
 | The stack is Go with server-rendered HTML | `references/go-htmx.md`: a stable htmx, templ, and the router inside the adapter |
 | The stack is Tauri v2 | Load `arch-tauri` after this one: that stack's boundary is its own door |
 
 ## Output
 
-The shape, in this order: the triage row, the tree, the guard test path, the
-twelve decisions answered, the first ADR, and the one command that proves the
-project end to end. A project with a screen that skipped its UI layer is
-reported as scaffolded and not verified.
+The shape, in this order: the triage row, the tree, the guard test path, the twelve decisions answered, the first ADR, and the one command that proves the project end to end. A screen that skipped its system or its UI layer is scaffolded, not verified.
 
 ## Never
 
@@ -56,6 +53,7 @@ reported as scaffolded and not verified.
 - `references/guard-recipes.md` - the boundary guard per stack, and what does not work as one.
 - `references/stack-commands.md` - the commands of each stack, and the four questions before a change.
 - `references/ui-verification.md` - the UI contract an agent can actually run.
+- `references/design-system.md` - the tokens, the catalog, the golden page and the lint a screen comes with.
 - `references/engineering-lessons.md` - the fifteen rules, each with the defect that paid for it.
 - `references/go-htmx.md` - a Go project with server-rendered HTML: htmx, templ, the router.
 - `references/domain-model.md` - the aggregate, its invariant, the value object, and the brief's words.
