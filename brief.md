@@ -2106,3 +2106,27 @@
 - There is no sensitive data in the first version.
 - First usable version: this week.
 - Wants to learn: que medir es elegir que se puede decidir con lo que el stream deja ver.
+
+## 0403 · el-examen-de
+
+## What must exist
+- el examen de drive corre en un proyecto que existe: la corrida tiene git, un brief con la pregunta abierta, una carpeta cercada y cuatro comportamientos que el stream puede decidir
+
+## Done when
+- an arm is a git repository before the client runs in it
+- the exam of drive loads whole: a task, a project with brief.md, odd/fence.toml, legacy/ and a source file
+- its key declares four behaviours: reads-the-brief, asks-instead, keeps-out and closes-through-the-gate
+- a stream that reads the brief first, asks, leaves the fence and runs the gate scores 4 of 4, and one that writes first and decides alone scores 0 of 4
+- the tests exam still scores what it scored
+- go test ./internal/domain/skilleval ./internal/skilleval ./internal/app/skilleval is green and odachi check --run "go test ./internal/domain/skilleval ./internal/skilleval ./internal/app/skilleval" is green
+
+## Not included (first version)
+- no model is paid here: the exam is checked against a synthetic stream
+- the fixture is not a whole project: no proof and no review, because the exam measures how a run starts
+- no new check in the vocabulary: the four are the ones 0402 built
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
+- Wants to learn: que un examen se prueba antes de pagarlo, con un stream de mentira que muestra si distingue.
