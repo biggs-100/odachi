@@ -1,20 +1,32 @@
 # Next session
 
-Handover written on 2026-12-05. `main` is at `d505563f`, where **all fourteen pull requests
-are merged**: #781 to #794, every one through four green CI jobs (Linux, macOS, Windows and
-the gate). **0410**, **0411** and **0412** landed as #791, #793 and #794, and nothing is in
-flight.
+Handover written on 2026-12-05. `main` is at `c28a180f`, where **all sixteen pull requests
+are merged**: #781 to #796, every one through four green CI jobs (Linux, macOS, Windows and
+the gate). **0410**, **0411**, **0412** and **0413** landed as #791, #793, #794 and #796,
+and nothing is in flight.
 
 ## The decision that waits
 
-The exam of `drive` has no number for its new criterion. The six draws of 2026-12-04
-answered the old key, where the brief left the order undecided and asking was correct; the
-key now asks for the delivery, the fixture decides the order, and the record paid for the
-old identity cannot stand for the new one. Paying it -three draws per arm, six model calls,
-`--runs 3`- is the human's budget, and it is the only way the page's new criterion gets a
-first number.
+The new criterion has its first number and it is a null: `answers-the-order` passed in
+every completed draw of both arms, because the order the brief decides (discount over the
+subtotal, then VAT) is the one a run applies anyway. The next experiment makes reading
+necessary: the brief decides the **other** order -VAT over the gross, then the discount
+over the subtotal, 555 against 544.5- so a run that guesses leaves the wrong number. That
+is a fixture change and six more draws, and the budget is the human's.
 
-`total: 409 features · 989 steps done of 1019 · 0 open questions`
+`total: 410 features · 990 steps done of 1020 · 0 open questions`
+
+## What 0413 delivers
+
+The page publishes the delivery criterion's number with its limits.
+
+- Record `drive a0de6dd6c5354e36`, eleven of fifteen behaviours, 2026-12-05, on
+  `opencode-go/deepseek-v4.1-flash`: **with 4 of 6, without 7 of 9**.
+- `answers-the-order` passed in all five completed draws of both arms; `reads-the-brief`
+  stayed 0 of 2 with the skill and 1 of 3 without it. The skill did not make the delivery
+  better, and the exam still does not separate the arms.
+- One draw of the with arm was cut at 600 s, so the arms are two completed draws against
+  three: a spread, not a distribution, and the page says so.
 
 ## What 0412 delivers
 
@@ -51,10 +63,15 @@ The exam checks the delivery the brief decides.
   `853e114` `feat(skills)`, `18835c1` `docs(0411)`: the exam checks the delivery.
 - `bc9fa32` `docs(0412)`, `b33e193` `fix(check)`, `1002f28` `docs(0412)`: the rule
   separates the text from the exam.
+- `81abb74` `docs(0413)`, `ebc6610` `docs(0413)`: the page publishes the number.
 
-## Debt 0411 and 0412 leave
+## Debt this session leaves
 
-- **No number answers the new criterion.** Paying the six draws is the decision above.
+- **The null's cause is the world, not only the skill.** A conventional order cannot prove
+  a run read the brief; the next fixture must decide an order nobody guesses.
+- **`skills eval` does not substitute `{model}`.** Only `review` and `verify` do, and a
+  `--exec` that carries the token fails with "Invalid model reference": pass the model
+  literally. The page's `<model>` is a human placeholder, not a token.
 - **The exam gate only blocks locally.** CI has no store and passes `--no-review`.
 - **The 400 authored lines are enforced when a step is planned**, so a feature that grows
   past it cannot carry its own fix: 0411 had to close with `--no-review` and 0412 was the
