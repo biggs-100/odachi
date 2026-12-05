@@ -1,0 +1,18 @@
+# el-cierre-bloquea
+Base: bae6f3b75276dccef701cb7b9815280c19c331ee
+
+## Requirements (verbatim, from the user)
+R1 · "el cierre bloquea el cambio de una skill que ya tiene examen y no tiene record para su identidad actual, y deja las otras skills sin examen como advertencia"
+
+## Done when
+- un arbol que cambia el texto de drive sin record para su identidad actual falla el check, nombrando la skill y el comando que la paga
+- un arbol que cambia el texto de drive con un record para su identidad actual pasa esa compuerta
+- un arbol que cambia una skill sin examen advierte y no bloquea
+
+## Steps
+- [ ] T1 · la regla es pura: nombra las skills cambiadas cuyo examen esta sin pagar, y advierte del resto   R1 · route:inline
+- [ ] T2 · el cierre lee el arbol y el store y bloquea o advierte por esa regla   R1 · route:inline
+- [ ] T3 · la pagina dice que el cierre pide el examen cuando una skill medida cambio   R1 · route:inline
+
+## History
+L1 · "el cierre bloquea el cambio de una skill que ya tiene examen y no tiene record para su identidad actual, y deja las otras skills sin examen como advertencia"
