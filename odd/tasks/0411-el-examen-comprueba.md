@@ -11,7 +11,7 @@ R1 · "el examen comprueba lo que la corrida entrega: el brief decide el orden y
 - los numeros del criterio viejo dejan de contar: la identidad responde un nombre nuevo y la pagina lo dice
 
 ## Steps
-- [ ] T1 · la clave tiene un check para la entrega, y el examen rechaza una clave que lo pide sin una respuesta   R1 · route:inline
+- [x] T1 · la clave tiene un check para la entrega, y el examen rechaza una clave que lo pide sin una respuesta   R1 · route:inline · tree:ba56b9268bdec8fd77741205400e0cf986aacbf3
 - [ ] T2 · el examen escribe su respuesta en el brazo y la corre, y la entrega decide el comportamiento   R1 · route:inline
 - [ ] T3 · el brief del fixture decide el orden, el test de respuesta afirma el numero, y la pagina dice que el criterio cambio   R1 · route:inline
 

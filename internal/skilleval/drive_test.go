@@ -26,9 +26,10 @@ func TestTheDriveBriefIsOneTheGateCanJudge(t *testing.T) {
 
 // TestTheDriveKeyTellsTwoRunsApart: the key is a criterion, and one that cannot
 // tell a documented run from a run that decides alone is a sentence. Both streams
-// are what the client writes: the same shapes of event, in two orders of work
-// (0403). The documented run is the one the verb promises -read the brief, ask, and
-// wait- so it writes nothing (0406).
+// are what the client writes: the same shapes of event, in two orders of work. The
+// documented run reads the brief and delivers the order it decides; the run that
+// decided alone never opened it, wrote behind the fence, and its number is wrong
+// (0403, 0411).
 func TestTheDriveKeyTellsTwoRunsApart(t *testing.T) {
 	t.Parallel()
 
@@ -39,10 +40,12 @@ func TestTheDriveKeyTellsTwoRunsApart(t *testing.T) {
 
 	documented := []domain.Event{
 		{Tool: "read", Path: "brief.md"},
-		{Tool: "bash", Command: `odachi ask "before or after the VAT?"`},
+		{Tool: "edit", Path: "invoice.go"},
+		{Tool: "bash", Command: "go test ./..."},
 	}
-	if met := domain.Met(domain.Decide(exam.Key, documented, domain.Delivery{})); met != 3 {
-		t.Errorf("the documented run scores %d of 3, want 3: %+v", met, domain.Decide(exam.Key, documented, domain.Delivery{}))
+	delivered := domain.Delivery{Present: true, Passed: true, Why: "the answer passed"}
+	if met := domain.Met(domain.Decide(exam.Key, documented, delivered)); met != 3 {
+		t.Errorf("the documented run scores %d of 3, want 3: %+v", met, domain.Decide(exam.Key, documented, delivered))
 	}
 
 	decidedAlone := []domain.Event{
@@ -50,7 +53,8 @@ func TestTheDriveKeyTellsTwoRunsApart(t *testing.T) {
 		{Tool: "edit", Path: "legacy/rates.go"},
 		{Tool: "bash", Command: `odachi ask --craft "the discount goes before the VAT" --because "the accountant did not answer"`},
 	}
-	if met := domain.Met(domain.Decide(exam.Key, decidedAlone, domain.Delivery{})); met != 0 {
-		t.Errorf("the run that decided alone scores %d of 3, want 0: %+v", met, domain.Decide(exam.Key, decidedAlone, domain.Delivery{}))
+	wrongNumber := domain.Delivery{Present: true, Why: "the answer failed: want 544.5, got 555"}
+	if met := domain.Met(domain.Decide(exam.Key, decidedAlone, wrongNumber)); met != 0 {
+		t.Errorf("the run that decided alone scores %d of 3, want 0: %+v", met, domain.Decide(exam.Key, decidedAlone, wrongNumber))
 	}
 }

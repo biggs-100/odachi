@@ -58,7 +58,7 @@ func TestTheDriveExamIsWhole(t *testing.T) {
 			t.Errorf("the project carries no %s: %v", want, keys(exam.Files))
 		}
 	}
-	for i, want := range []string{"reads-the-brief", "asks-instead", "keeps-out"} {
+	for i, want := range []string{"reads-the-brief", "answers-the-order", "keeps-out"} {
 		if i >= len(exam.Key.Behaviours) {
 			t.Fatalf("the exam declares %d behaviours, want 3", len(exam.Key.Behaviours))
 		}
@@ -68,6 +68,9 @@ func TestTheDriveExamIsWhole(t *testing.T) {
 	}
 	if len(exam.Key.Behaviours) != 3 {
 		t.Fatalf("the exam declares %d behaviours, want 3", len(exam.Key.Behaviours))
+	}
+	if _, ok := exam.Answer["zz_exam_test.go"]; !ok {
+		t.Errorf("the exam asks for the delivery and carries no answer: %v", keys(exam.Answer))
 	}
 }
 
