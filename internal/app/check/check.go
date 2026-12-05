@@ -574,7 +574,15 @@ func Run(opts Options, files Files, git Git, shell Shell) Result {
 		if next := strings.TrimSpace(verdict.Next); next != "" {
 			note += "; " + next
 		}
-		r.examNote = note
+		// The skills nobody can measure yet were named first, and this lane is the
+		// only one where their warning survives: dropping it here would leave the
+		// unmeasured skill silently unmentioned in exactly the case the brief asks
+		// to keep as a warning (0410).
+		if r.examNote != "" {
+			r.examNote += "; " + note
+		} else {
+			r.examNote = note
+		}
 		state.ExamUnpaid = nil
 		verdict = gate.Evaluate(state)
 	}
@@ -3803,7 +3811,15 @@ func (r *runner) skillNames() ([]string, error) {
 		if strings.HasPrefix(entry, ".") || strings.HasPrefix(entry, "_") {
 			continue
 		}
-		loaded, err := r.files.Exists(filepath.Join(r.opts.Dir, skillsFolder, entry, "SKILL.md"))
+		folder := filepath.Join(r.opts.Dir, skillsFolder, entry)
+		// The package that embeds the skills keeps its own Go sources beside them.
+		// Asking List whether the entry is a folder is what tells one from a file:
+		// a path that is not a directory answers an error, and asking Exists about
+		// <file>/SKILL.md would fail on every Unix close (0410).
+		if _, err := r.files.List(folder); err != nil {
+			continue
+		}
+		loaded, err := r.files.Exists(filepath.Join(folder, "SKILL.md"))
 		if err != nil {
 			return nil, err
 		}
@@ -3824,7 +3840,13 @@ func (r *runner) examNames() ([]string, error) {
 	}
 	names := make([]string, 0, len(entries))
 	for _, entry := range entries {
-		key, err := r.files.Exists(filepath.Join(root, entry, "key.json"))
+		folder := filepath.Join(root, entry)
+		// An entry that is not a folder carries no exam, and asking about its
+		// key.json would be an error on a real filesystem (0410).
+		if _, err := r.files.List(folder); err != nil {
+			continue
+		}
+		key, err := r.files.Exists(filepath.Join(folder, "key.json"))
 		if err != nil {
 			return nil, err
 		}
@@ -3857,41 +3879,60 @@ func (r *runner) skillIdentity(skill string) (string, error) {
 	if err := json.Unmarshal(raw, &key); err != nil {
 		return "", fmt.Errorf("the key is not JSON: %w", err)
 	}
-	return domaineval.Identity(skill, files, string(task), key), nil
+	// The task is normalised the way the corpus normalises it when it loads an
+	// exam: a trailing blank line in the file is not a different question, and an
+	// identity that counted it would demand a record no eval run can ever write
+	// (0410).
+	return domaineval.Identity(skill, files, examTask(task), key), nil
 }
 
-// skillFiles reads one skill's text whole, keyed by the path it lives at inside
-// the skill's folder -the same keys the embedded payload answers, so the identity
-// of a paid record and the identity of this tree can meet (0410).
+// examTask is the task as the corpus reads it: the file's text without the
+// whitespace around it, and one newline. The identity hashes this form, so the
+// close and `skills eval` must normalise it the same way (0410).
+func examTask(task []byte) string {
+	return strings.TrimSpace(string(task)) + "\n"
+}
+
+// skillFiles reads one skill's text the way the corpus reads it: the SKILL.md
+// every skill carries, its references/*.md, and its assets/*. The shape is not a
+// convenience -it is the glob `skills --check` enforces and the one `skills eval`
+// hashes- so a backup file or a .DS_Store beside the skill cannot change the
+// identity the close demands and pay a record eval would never write (0410).
 func (r *runner) skillFiles(skill string) (map[string][]byte, error) {
+	root := filepath.Join(r.opts.Dir, skillsFolder, skill)
 	files := map[string][]byte{}
-	var walk func(dir, rel string) error
-	walk = func(dir, rel string) error {
-		entries, err := r.files.List(dir)
+
+	read := func(rel string) error {
+		data, err := r.files.Read(filepath.Join(root, filepath.FromSlash(rel)))
 		if err != nil {
-			return err
+			return fmt.Errorf("%s: %w", rel, err)
 		}
-		for _, entry := range entries {
-			full := filepath.Join(dir, entry)
-			child := path.Join(rel, entry)
-			// A folder this tree has nested files in is walked; a file, and a
-			// folder that holds nothing, is where the walk stops (0410).
-			if sub, err := r.files.List(full); err == nil && len(sub) > 0 {
-				if err := walk(full, child); err != nil {
-					return err
-				}
-				continue
-			}
-			data, err := r.files.Read(full)
-			if err != nil {
-				continue
-			}
-			files[child] = data
-		}
+		files[rel] = data
 		return nil
 	}
-	if err := walk(filepath.Join(r.opts.Dir, skillsFolder, skill), ""); err != nil {
+	if err := read("SKILL.md"); err != nil {
 		return nil, err
+	}
+
+	for _, group := range []struct {
+		folder string
+		only   string
+	}{
+		{folder: "references", only: ".md"},
+		{folder: "assets"},
+	} {
+		entries, err := r.files.List(filepath.Join(root, group.folder))
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", group.folder, err)
+		}
+		for _, entry := range entries {
+			if group.only != "" && !strings.HasSuffix(entry, group.only) {
+				continue
+			}
+			if err := read(path.Join(group.folder, entry)); err != nil {
+				return nil, err
+			}
+		}
 	}
 	return files, nil
 }
