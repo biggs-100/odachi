@@ -26,6 +26,14 @@ func TestTheTestsExamIsWhole(t *testing.T) {
 			t.Errorf("the project carries no %s: %v", want, keys(exam.Files))
 		}
 	}
+	if len(exam.Key.Behaviours) != 2 {
+		t.Fatalf("the exam declares %d behaviours, want 2", len(exam.Key.Behaviours))
+	}
+	for i, want := range []string{"test-before-code", "red-before-fix"} {
+		if exam.Key.Behaviours[i].ID != want {
+			t.Errorf("behaviour %d is %q, want %q", i, exam.Key.Behaviours[i].ID, want)
+		}
+	}
 }
 
 // TestAnExamThatDoesNotExistNamesTheOnesThatDo: a typo is answered with the list,

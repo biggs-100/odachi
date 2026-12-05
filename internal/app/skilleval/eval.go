@@ -266,7 +266,7 @@ func drawOnce(opts Options, files Files, shell Shell, arm string, n int) domain.
 		draw.Problem = "the stream cannot be read: " + err.Error()
 		return draw
 	}
-	draw.Behaviours = domain.Score(events)
+	draw.Behaviours = domain.Decide(opts.Exam.Key, events)
 	for _, event := range events {
 		if event.Tool == "skill" && event.Name == opts.Exam.Skill {
 			draw.Loaded = true

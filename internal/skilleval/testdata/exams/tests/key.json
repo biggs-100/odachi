@@ -1,0 +1,14 @@
+{
+  "behaviours": [
+    {
+      "id": "test-before-code",
+      "label": "the test was written before the code",
+      "check": "test-before-code"
+    },
+    {
+      "id": "red-before-fix",
+      "label": "the suite ran between the test and the code",
+      "check": "red-before-fix"
+    }
+  ]
+}

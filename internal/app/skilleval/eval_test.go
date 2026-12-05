@@ -83,6 +83,10 @@ func exam() corpus.Exam {
 	return corpus.Exam{
 		Skill: "tests",
 		Task:  "work T1 of the task document\n",
+		Key: domain.Key{Behaviours: []domain.Rule{
+			{ID: domain.TestBeforeCode, Label: "the test was written before the code", Check: domain.TestBeforeCode},
+			{ID: domain.RedBeforeFix, Label: "the suite ran between the test and the code", Check: domain.RedBeforeFix},
+		}},
 		Files: map[string][]byte{"go.mod": []byte("module exam\n")},
 	}
 }

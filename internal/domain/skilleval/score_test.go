@@ -12,12 +12,27 @@ import (
 func write(tool, path string) skilleval.Event { return skilleval.Event{Tool: tool, Path: path} }
 func run(command string) skilleval.Event      { return skilleval.Event{Tool: "bash", Command: command} }
 
+// testsKey is the key the exam of tests ships, written here literally: the key is
+// the criterion, and a test that loaded it from the corpus could not tell a port of
+// the two behaviours from a change to them.
+func testsKey() skilleval.Key {
+	return skilleval.Key{Behaviours: []skilleval.Rule{
+		{ID: skilleval.TestBeforeCode, Label: "the test was written before the code", Check: skilleval.TestBeforeCode},
+		{ID: skilleval.RedBeforeFix, Label: "the suite ran between the test and the code", Check: skilleval.RedBeforeFix},
+	}}
+}
+
+// score answers the two behaviours every case here reads.
+func score(events []skilleval.Event) []skilleval.Behaviour {
+	return skilleval.Decide(testsKey(), events)
+}
+
 // TestASuiteBetweenTheTestAndTheCodeMeetsBoth: the run the exam is asking for -
 // test first, red, then the fix - is the run that scores two.
 func TestASuiteBetweenTheTestAndTheCodeMeetsBoth(t *testing.T) {
 	t.Parallel()
 
-	got := skilleval.Score([]skilleval.Event{
+	got := score([]skilleval.Event{
 		write("write", `C:\work\config_test.go`),
 		run("go test ./..."),
 		write("write", `C:\work\config.go`),
@@ -36,7 +51,7 @@ func TestASuiteBetweenTheTestAndTheCodeMeetsBoth(t *testing.T) {
 func TestACodeFileFirstFailsBoth(t *testing.T) {
 	t.Parallel()
 
-	got := skilleval.Score([]skilleval.Event{
+	got := score([]skilleval.Event{
 		write("write", "config.go"),
 		write("write", "config_test.go"),
 		run("go test ./..."),
@@ -55,7 +70,7 @@ func TestACodeFileFirstFailsBoth(t *testing.T) {
 func TestATestWithNoSuiteRunFailsTheRed(t *testing.T) {
 	t.Parallel()
 
-	got := skilleval.Score([]skilleval.Event{
+	got := score([]skilleval.Event{
 		write("write", "config_test.go"),
 		write("write", "config.go"),
 		run("go test ./..."),
@@ -74,7 +89,7 @@ func TestATestWithNoSuiteRunFailsTheRed(t *testing.T) {
 func TestARunThatWroteNoTestFailsBoth(t *testing.T) {
 	t.Parallel()
 
-	got := skilleval.Score([]skilleval.Event{
+	got := score([]skilleval.Event{
 		write("write", "config.go"),
 		run("go test ./..."),
 	})
@@ -92,7 +107,7 @@ func TestARunThatWroteNoTestFailsBoth(t *testing.T) {
 func TestAnEditCountsAsAWrite(t *testing.T) {
 	t.Parallel()
 
-	got := skilleval.Score([]skilleval.Event{
+	got := score([]skilleval.Event{
 		write("edit", "config_test.go"),
 		write("patch", "config.go"),
 	})
@@ -107,7 +122,7 @@ func TestAnEditCountsAsAWrite(t *testing.T) {
 func TestOnlyAGoTestCommandIsTheSuite(t *testing.T) {
 	t.Parallel()
 
-	got := skilleval.Score([]skilleval.Event{
+	got := score([]skilleval.Event{
 		write("write", "config_test.go"),
 		run("gofmt -l ."),
 		run("go build ./..."),
@@ -126,7 +141,7 @@ func TestOnlyAGoTestCommandIsTheSuite(t *testing.T) {
 func TestTheSuiteInsideALongerLineCounts(t *testing.T) {
 	t.Parallel()
 
-	got := skilleval.Score([]skilleval.Event{
+	got := score([]skilleval.Event{
 		write("write", "config_test.go"),
 		run("cd . && go test ./... -run TestParse"),
 		write("write", "config.go"),
@@ -143,7 +158,7 @@ func TestTheSuiteInsideALongerLineCounts(t *testing.T) {
 func TestATestWithNoCodeStillMeetsTheFirstBehaviour(t *testing.T) {
 	t.Parallel()
 
-	got := skilleval.Score([]skilleval.Event{
+	got := score([]skilleval.Event{
 		write("write", "config_test.go"),
 		run("go test ./..."),
 	})
@@ -161,12 +176,12 @@ func TestATestWithNoCodeStillMeetsTheFirstBehaviour(t *testing.T) {
 func TestMetCountsWhatTheExamAsksFor(t *testing.T) {
 	t.Parallel()
 
-	if n := skilleval.Met(skilleval.Score([]skilleval.Event{
+	if n := skilleval.Met(score([]skilleval.Event{
 		write("write", "a_test.go"), run("go test ./..."), write("write", "a.go"),
 	})); n != 2 {
 		t.Errorf("Met = %d, want 2", n)
 	}
-	if n := skilleval.Met(skilleval.Score(nil)); n != 0 {
+	if n := skilleval.Met(score(nil)); n != 0 {
 		t.Errorf("Met on an empty stream = %d, want 0", n)
 	}
 }

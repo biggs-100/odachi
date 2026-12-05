@@ -44,7 +44,7 @@ func TestTheStreamKeepsItsToolCallsInOrder(t *testing.T) {
 		t.Errorf("the fourth event is not the skill load: %+v", got[3])
 	}
 
-	behaviours := skilleval.Score(got)
+	behaviours := score(got)
 	if !behaviours[0].Met || !behaviours[1].Met {
 		t.Errorf("the stream that shows the exam's run scores %+v, want both", behaviours)
 	}

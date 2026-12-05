@@ -36,9 +36,11 @@ type Draw struct {
 }
 
 // Identity answers the hash of what an exam measures: the skill's files, by path,
-// and the task the same files are asked about. Two runs over the same text are the
-// same measurement, whatever folder they were built in.
-func Identity(skill string, files map[string][]byte, task string) string {
+// the task the same files are asked about, and the key that decides how the run is
+// read. Two runs over the same text are the same measurement, whatever folder they
+// were built in; a changed criterion is a different measurement, so a record paid
+// for one key cannot answer for another (0401).
+func Identity(skill string, files map[string][]byte, task string, key Key) string {
 	sum := sha256.New()
 	_, _ = fmt.Fprintf(sum, "skill:%s\n", skill)
 	paths := make([]string, 0, len(files))
@@ -50,6 +52,8 @@ func Identity(skill string, files map[string][]byte, task string) string {
 		_, _ = fmt.Fprintf(sum, "%s:%x\n", path, sha256.Sum256(files[path]))
 	}
 	_, _ = fmt.Fprintf(sum, "task:%x\n", sha256.Sum256([]byte(task)))
+	rendered, _ := json.Marshal(key)
+	_, _ = fmt.Fprintf(sum, "key:%x\n", sha256.Sum256(rendered))
 	return hex.EncodeToString(sum.Sum(nil))[:16]
 }
 
