@@ -134,7 +134,7 @@ page does not claim one.
 
 - **Three draws per arm is a spread, not a distribution.** One draw is one answer from
   one model; the probes knew the same limit and said so.
-- **`reads-the-brief` scored 0 of 6, in both arms, and the runs never opened a file the
+- **`reads-the-brief` scored 0 of 6, in both arms, and no run opened `brief.md`, which the
   prompt names.** The task says "with the order the brief decides", so the world does
   point at `brief.md`; six runs read the task document and the code and never opened
   it. The stream records what a run did, not why: this page can say they did not read
