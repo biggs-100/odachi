@@ -42,6 +42,9 @@ type Options struct {
 	// Exec is the command that runs an agent. {prompt} is replaced by the path of
 	// the prompt file; a command without it receives the prompt on stdin.
 	Exec string
+	// Model is who answers: the record says it, because a number nobody can
+	// attribute is half a measurement (0404).
+	Model string
 	// Runs is how many draws each arm answers.
 	Runs int
 	// Timeout is how long one draw may take, in seconds.
@@ -217,6 +220,7 @@ func Run(opts Options, files Files, shell Shell, home Home) (result Result) {
 			Schema:   domain.RecordSchema,
 			Skill:    opts.Exam.Skill,
 			Identity: opts.Identity,
+			Model:    opts.Model,
 			At:       opts.Now.UTC().Format(time.RFC3339),
 			Draws:    draws,
 		}
@@ -271,8 +275,15 @@ func drawOnce(opts Options, files Files, shell Shell, arm string, n int) domain.
 	}
 	draw.Behaviours = domain.Decide(opts.Exam.Key, events)
 	for _, event := range events {
+		if draw.Loaded {
+			break
+		}
 		if event.Tool == "skill" && event.Name == opts.Exam.Skill {
-			draw.Loaded = true
+			draw.Loaded, draw.Load = true, "the skill tool"
+			continue
+		}
+		if path, ok := domain.SkillRead(event, opts.Exam.Skill); ok {
+			draw.Loaded, draw.Load = true, "the read of "+oneLine(path)
 		}
 	}
 	return draw
@@ -334,6 +345,9 @@ func describe(draw domain.Draw) string {
 	loaded := "the skill did not load"
 	if draw.Loaded {
 		loaded = "the skill loaded"
+		if draw.Load != "" {
+			loaded += " (" + draw.Load + ")"
+		}
 	}
 	parts := make([]string, 0, len(draw.Behaviours))
 	for _, behaviour := range draw.Behaviours {

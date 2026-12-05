@@ -2130,3 +2130,26 @@
 - There is no sensitive data in the first version.
 - First usable version: this week.
 - Wants to learn: que un examen se prueba antes de pagarlo, con un stream de mentira que muestra si distingue.
+
+## 0404 · la-tabla-dice
+
+## What must exist
+- la tabla dice como se cargo la skill, y el registro dice con que modelo se dibujo
+
+## Done when
+- a stream whose skill tool names the skill says it loaded through the skill tool
+- a stream whose read opened .agents/skills/<name>/SKILL.md says it loaded through that read, and a read of another skill does not count
+- a draw with neither says the skill did not load
+- the record carries the model the run was given, and its summary line names it
+- a record whose schema is not the one this binary writes is refused, naming both, instead of read as if it were
+- go test ./internal/domain/skilleval ./internal/skilleval ./internal/app/skilleval ./cmd/odachi is green and odachi check --run "go test ./internal/domain/skilleval ./internal/skilleval ./internal/app/skilleval" is green
+
+## Not included (first version)
+- no exam is written and no draw is paid in this feature
+- the model is not parsed out of --exec: a command is text and a model is a fact
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
+- Wants to learn: que un instrumento que no dice que midio se parece demasiado a uno que mide.

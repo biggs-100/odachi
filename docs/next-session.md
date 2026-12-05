@@ -1,21 +1,48 @@
 # Next session
 
-Handover written on 2026-12-04. `feat/0403-drive-exam` carries **0403**, stacked on
-`feat/0402-three-checks`, `feat/0401-exam-key` and `feat/0400-skill-without-exam` (all
-closed, none merged), over `main` at `f5152cd`. **0398** and **0399** are merged and
-**v0.70.0 is published and installed**. Nothing here authorizes push, merge, tag, release
-or install.
+Handover written on 2026-12-04. `feat/0404-load-and-model` carries **0404**, stacked on
+`feat/0403-drive-exam`, `feat/0402-three-checks`, `feat/0401-exam-key` and
+`feat/0400-skill-without-exam` (all closed, none merged), over `main` at `f5152cd`.
+**0398** and **0399** are merged and **v0.70.0 is published and installed**. Nothing here
+authorizes push, merge, tag, release or install.
 
 ## The decision that waits
 
-The exam of drive has been paid for twice, not six times. A pilot of `--runs 1` printed **2 of 4
-for the with arm and 1 of 4 for the without**, and **both draws said the skill did not load**.
-The difference is one behaviour in one draw, and the instrument cannot say whether the with arm
-never saw the skill or read its file with `read` instead of the `skill` tool. Until the table
-answers that, the remaining four draws buy a number nobody can attribute: the next feature is
-the detector, not the payment.
+Pay the pilot again, now that the table can answer. Two draws with `--runs 1 --model
+<the model the command runs>` say whether the with arm loads the skill and how: the
+`skill` tool, or the read of its `SKILL.md`. If it does, the remaining four draws pay for
+a number that can be attributed; if it does not, the arm is the thing to fix and no draw
+buys anything. The void record `a07ecffe797570a6` is schema 1 and is now refused by name.
 
-`total: 400 features · 970 steps done of 1000 · 0 open questions`
+`total: 401 features · 972 steps done of 1002 · 0 open questions`
+
+## What 0404 delivers
+
+The instrument says what it measured.
+
+- A load is named by the event that decided it: the `skill` tool, or the read of
+  `.agents/skills/<name>/SKILL.md`. A read of another skill, of one of its references, or
+  of a file outside `.agents/skills` is not this load, and a write of the file is the arm's
+  setup.
+- `--model` names who answered, the record carries it, and the summary line prints
+  `drawn by <model>` or `drawn by an unnamed model`.
+- The record schema moves to 2, and `ParseRecord` refuses a record from another schema
+  naming both -the rule its own comment promised and the reader never kept.
+
+## This session landed
+
+- `d1debab` `docs(0404)`: the brief block and the two steps.
+- `975638a` `feat(skills)`: the load carries the event that decided it.
+- `7612099` `feat(skills)`: the record names the model and refuses another schema.
+
+## Debt 0404 leaves
+
+- **The pilot is still unpaid-as-evidence**: two draws were spent, the record is schema 1
+  and void, and the question the trials were built for is unanswered until the pilot runs
+  again with `--model`.
+- The close still demands nothing of a skill whose text changed, and 25 of 27 skills still
+  have no exam.
+- `go test ./...` still fails on the `shellcmd` timing tests named below.
 
 ## What 0403 delivers
 

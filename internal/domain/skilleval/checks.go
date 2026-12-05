@@ -1,9 +1,14 @@
 package skilleval
 
 import (
-	"path/filepath"
 	"strings"
 )
+
+// slashed answers a path the way a stream spells it on any machine: a client writes
+// the separator its platform uses, and an exam reads that stream on another one.
+// filepath.ToSlash only converts on Windows, so a path that arrives with backslashes
+// would be one long word everywhere else -which is what CI found on Linux (0404).
+func slashed(path string) string { return strings.ReplaceAll(path, `\`, "/") }
 
 // readTools are the names a client gives to a read. The list is the ones seen, not a
 // guess: a tool outside it that carries a path is a write, which is what the exam of
@@ -32,8 +37,8 @@ func firstWrite(events []Event) int {
 // is what an exam needs to keep a folder out, and every pattern is a parser to keep
 // in step forever (0402).
 func matchesPath(path, rule string) bool {
-	path = filepath.ToSlash(path)
-	rule = strings.TrimSuffix(filepath.ToSlash(rule), "/")
+	path = slashed(path)
+	rule = strings.TrimSuffix(slashed(rule), "/")
 	if rule == "" {
 		return false
 	}
@@ -62,6 +67,22 @@ func commandRuns(rule Rule, events []Event) (bool, string) {
 		}
 	}
 	return false, "no shell line carried \"" + rule.Command + "\""
+}
+
+// SkillRead answers whether a read opened this skill's own text, and the path it
+// read. A client can reach a skill two ways -the skill tool names it, or the agent
+// opens the file the client points at- and a table that counts only the first says
+// "did not load" about a run that read the text (0404).
+func SkillRead(event Event, skill string) (string, bool) {
+	if !isRead(event) || event.Path == "" || strings.TrimSpace(skill) == "" {
+		return "", false
+	}
+	want := "/.agents/skills/" + skill + "/SKILL.md"
+	path := slashed(event.Path)
+	if strings.HasSuffix(path, want) || path == strings.TrimPrefix(want, "/") {
+		return event.Path, true
+	}
+	return "", false
 }
 
 // noWrite answers whether the run left the path a rule names alone. The rule is a
