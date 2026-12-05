@@ -2222,3 +2222,24 @@
 - There is no sensitive data in the first version.
 - First usable version: today.
 - Wants to learn: que un numero sin su limite es una promesa, no una medicion.
+
+## 0408 · los-tests-de
+
+## What must exist
+- los tests de reloj miden la decision y no la velocidad de la maquina: la suite completa corre verde en una maquina cargada
+
+## Done when
+- the silent-stops test asserts which clock fired, not how many seconds it took
+- the streaming test gives the first-output clock a bound that is not a proxy for process startup
+- the proof-clock test keeps its two seconds of silence and gives the total deadline room
+- go test ./... is green and odachi check --run "go test ./..." is green
+
+## Not included (first version)
+- no behaviour of the adapter changes: the production clocks keep their bounds
+- no fake clock and no new dependency: the tests stop measuring the machine
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: today.
+- Wants to learn: que un test que mide la maquina falla cuando la maquina esta ocupada, y no mide lo que dice medir.

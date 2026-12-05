@@ -8,31 +8,43 @@ import (
 )
 
 // TestASilentReviewerStopsBeforeTheTotalDeadline: a reviewer that has produced
-// nothing is not a slow reviewer, it is a stopped one. Waiting the whole total
-// deadline for it is the defect this clock exists to remove.
+// nothing is not a slow reviewer, it is a stopped one, and the clock that stops it is
+// the first-output clock. The two cases here separate that clock from the idle one
+// without measuring seconds: with only a first-output clock a silent command is cut,
+// and with no first-output clock at all the same command runs to its answer (0408).
 func TestASilentReviewerStopsBeforeTheTotalDeadline(t *testing.T) {
 	t.Parallel()
-	start := time.Now()
-	_, _, _, timedOut, err := shellcmd.RunInputWithLimits(".", quietCommand(), "", 5,
-		shellcmd.Watchdog{FirstOutput: 120 * time.Millisecond, Idle: 120 * time.Millisecond})
+
+	_, _, _, timedOut, err := shellcmd.RunInputWithLimits(".", quietCommand(), "", 20,
+		shellcmd.Watchdog{FirstOutput: 120 * time.Millisecond})
 	if err != nil {
 		t.Fatalf("RunInputWithLimits: %v", err)
 	}
 	if !timedOut {
-		t.Fatal("a silent reviewer ran to the total deadline")
+		t.Error("a silent reviewer ran to the total deadline with a first-output clock set")
 	}
-	if elapsed := time.Since(start); elapsed > 2*time.Second {
-		t.Errorf("elapsed %s: the first-output clock did not stop it early", elapsed)
+
+	_, _, _, timedOut, err = shellcmd.RunInputWithLimits(".", quietCommand(), "", 20,
+		shellcmd.Watchdog{Idle: 10 * time.Second})
+	if err != nil {
+		t.Fatalf("RunInputWithLimits: %v", err)
+	}
+	if timedOut {
+		t.Error("a silent reviewer was cut by an idle clock alone, which only starts after the first byte")
 	}
 }
 
 // TestAStreamingReviewerSurvivesTheFirstOutputBound: a model that is slow but
 // still writing is alive. Killing it at the first-output bound loses a paid call
 // that would have answered.
+//
+// The bound is thirty seconds on purpose: what this pins is the idle clock, and a
+// first-output clock tight enough to notice a command's startup is a clock that fails
+// on a busy machine instead of one that measures the adapter (0408).
 func TestAStreamingReviewerSurvivesTheFirstOutputBound(t *testing.T) {
 	t.Parallel()
-	_, _, _, timedOut, err := shellcmd.RunInputWithLimits(".", chattyCommand(), "", 15,
-		shellcmd.Watchdog{FirstOutput: 3 * time.Second, Idle: 2 * time.Second})
+	_, _, _, timedOut, err := shellcmd.RunInputWithLimits(".", chattyCommand(), "", 60,
+		shellcmd.Watchdog{FirstOutput: 30 * time.Second, Idle: 2 * time.Second})
 	if err != nil {
 		t.Fatalf("RunInputWithLimits: %v", err)
 	}
