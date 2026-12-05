@@ -11,6 +11,7 @@ package check
 import (
 	"bytes"
 	"cmp"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"go/format"
@@ -35,6 +36,7 @@ import (
 	"github.com/biggs-100/odachi/internal/domain/proof"
 	"github.com/biggs-100/odachi/internal/domain/quote"
 	reviewdomain "github.com/biggs-100/odachi/internal/domain/review"
+	domaineval "github.com/biggs-100/odachi/internal/domain/skilleval"
 	"github.com/biggs-100/odachi/internal/domain/taskdoc"
 	"github.com/biggs-100/odachi/internal/domain/undone"
 	verifydomain "github.com/biggs-100/odachi/internal/domain/verify"
@@ -438,6 +440,14 @@ func Run(opts Options, files Files, git Git, shell Shell) Result {
 			// A strict close must say what the change can hurt before it spends an
 			// independent verifier or asks for the feature's verdict.
 			state.RiskProblem = r.riskProblem(feature)
+			// A skill whose exam exists owes the record for the identity this tree
+			// gives it: editing shipped text is the price of measuring it, and the
+			// record is the evidence the price was paid (0410).
+			unpaid, examNote, examProblem := r.examDemand(feature)
+			if examProblem != nil {
+				return *examProblem
+			}
+			state.ExamUnpaid, r.examNote = unpaid, examNote
 			// And it ships the record of somebody else reading the tree: a risk the
 			// commits declared asks for an independent verifier, and the gate reads
 			// the record instead of a sentence about one (0315).
@@ -555,6 +565,19 @@ func Run(opts Options, files Files, git Git, shell Shell) Result {
 	r.mutationRow(&state, feature, proofPath)
 
 	verdict := gate.Evaluate(state)
+	// The exam is evidence from the clone, like the verdict and the verifier: when
+	// neither the flag nor the project's switch asks for a strict close, the row is
+	// a note and the run keeps its answer. CI has no store and passes --no-review,
+	// so the question it cannot answer never blocks it (0410).
+	if !r.strictReview() && verdict.Reason == gate.ReasonExamUnpaid {
+		note := verdict.Message
+		if next := strings.TrimSpace(verdict.Next); next != "" {
+			note += "; " + next
+		}
+		r.examNote = note
+		state.ExamUnpaid = nil
+		verdict = gate.Evaluate(state)
+	}
 	// A store this close could not look at is not a tree with "no verification it
 	// can read": the sentence says the store could not be looked at, and it names
 	// the fix in the same breath. The block carries no continuation, because no
@@ -692,6 +715,10 @@ type runner struct {
 	// note and never a block: the line is a claim the agent wrote, not evidence the
 	// command produced.
 	coverNote string
+	// examNote is what the close says about shipped text it changed: a skill whose
+	// exam is unpaid when the switch is off, or the skills nobody can measure yet.
+	// It never carries the blocking answer the gate gives (0410).
+	examNote string
 	// work is the one read of the candidate: tree, changed paths and diff. The
 	// fence, the lens class and the proof all describe these same bytes.
 	work *worktree
@@ -3305,6 +3332,11 @@ func (r *runner) report(verdict gate.Result, haveProof bool) Result {
 	if r.coverNote != "" {
 		result.Lines = append(result.Lines, r.coverNote)
 	}
+	// The exam the close did not pay, or the changed skills nobody can measure yet:
+	// a line a reader acts on, not a block the switch is allowed to soften (0410).
+	if r.examNote != "" {
+		result.Lines = append(result.Lines, "exam: "+r.examNote)
+	}
 	// The row that reverts the change says what it could not judge, or that it
 	// was not owed: a row that disappears without a word is the silence this gate
 	// exists to avoid.
@@ -3681,4 +3713,185 @@ func (r *runner) applyMutation(state *gate.State, e mutated.Evidence) {
 	case mutated.Unknown:
 		r.mutateNote = "could not be judged: " + e.Note
 	}
+}
+
+// The two folders one shipped skill owns in the tree: its text, which the client
+// loads, and the exam that measures it. The exam travels beside the binary's
+// source because it is a question with a world, not part of what the client reads
+// (0410).
+const (
+	skillsFolder = "skills"
+	examsFolder  = "internal/skilleval/testdata/exams"
+)
+
+// examDemand answers what this close owes the exam: the changed skills whose exam
+// exists and whose identity has no record, and the changed skills nobody can
+// measure yet. The identity is read from the tree, not from the binary: the close
+// judges the bytes that stand, and the gate CI builds from the base asks about the
+// worktree all the same (0410).
+func (r *runner) examDemand(feature *tasks.Document) ([]string, string, *Result) {
+	names, err := r.skillNames()
+	if err != nil {
+		problem := blocked("could not read the skills this tree ships: " + oneLine(err.Error()) + "; check the permissions and run odachi check again")
+		return nil, "", &problem
+	}
+	if len(names) == 0 {
+		return nil, "", nil
+	}
+
+	exams, err := r.examNames()
+	if err != nil {
+		problem := blocked("could not read the exams this tree carries: " + oneLine(err.Error()) + "; check the permissions and run odachi check again")
+		return nil, "", &problem
+	}
+
+	// The feature's own range is the diff a verdict would judge; the candidate's
+	// paths are measured against HEAD, and a committed change has already left
+	// them. A document that names no base falls back to the candidate (0410).
+	paths := r.work.paths
+	if base := feature.Doc.Base; base != "" {
+		between, err := r.git.Between(r.opts.Dir, base, r.work.tree)
+		if err != nil {
+			problem := blocked(fmt.Sprintf("could not read what the feature changed since %s: %s; check git and run odachi check again",
+				base, oneLine(err.Error())))
+			return nil, "", &problem
+		}
+		paths = between
+	}
+
+	changed := domaineval.Changed(paths, names)
+	if len(changed) == 0 {
+		return nil, "", nil
+	}
+
+	recorded := make(map[string]bool, len(changed))
+	for _, name := range changed {
+		if !slices.Contains(exams, name) {
+			continue
+		}
+		identity, err := r.skillIdentity(name)
+		if err != nil {
+			problem := blocked("the exam for " + name + " cannot be read: " + oneLine(err.Error()) + "; fix the exam and run odachi check again")
+			return nil, "", &problem
+		}
+		paid, err := r.files.Exists(domaineval.Path(r.opts.Store, name, identity))
+		if err != nil {
+			problem := blocked("could not look at the store for " + name + "'s exam: " + oneLine(err.Error()) + "; check the permissions and run odachi check again")
+			return nil, "", &problem
+		}
+		recorded[name] = paid
+	}
+
+	closed := domaineval.Demanded(changed, exams, recorded)
+	note := ""
+	if len(closed.Unmeasured) > 0 {
+		note = "changed with no exam to pay yet: " + strings.Join(closed.Unmeasured, ", ")
+	}
+	return closed.Unpaid, note, nil
+}
+
+// skillNames lists the skills this tree ships: a folder under skills/ that carries
+// the file the client loads. The embed fixture is not shipped text, and a name
+// that starts with a dot or an underscore is never a skill (0410).
+func (r *runner) skillNames() ([]string, error) {
+	entries, err := r.files.List(filepath.Join(r.opts.Dir, skillsFolder))
+	if err != nil {
+		return nil, err
+	}
+	names := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		if strings.HasPrefix(entry, ".") || strings.HasPrefix(entry, "_") {
+			continue
+		}
+		loaded, err := r.files.Exists(filepath.Join(r.opts.Dir, skillsFolder, entry, "SKILL.md"))
+		if err != nil {
+			return nil, err
+		}
+		if loaded {
+			names = append(names, entry)
+		}
+	}
+	return names, nil
+}
+
+// examNames lists the skills this tree carries an exam for: the key is the
+// criterion, and an exam without one measures nothing (0401, 0410).
+func (r *runner) examNames() ([]string, error) {
+	root := filepath.Join(r.opts.Dir, filepath.FromSlash(examsFolder))
+	entries, err := r.files.List(root)
+	if err != nil {
+		return nil, err
+	}
+	names := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		key, err := r.files.Exists(filepath.Join(root, entry, "key.json"))
+		if err != nil {
+			return nil, err
+		}
+		if key {
+			names = append(names, entry)
+		}
+	}
+	return names, nil
+}
+
+// skillIdentity names the bytes this tree would measure: the skill's files, the
+// task and the key, hashed the way `skills eval` hashes them. Reading them from
+// the tree -and not from the binary that runs the check- is what makes the close
+// judge the candidate (0410).
+func (r *runner) skillIdentity(skill string) (string, error) {
+	files, err := r.skillFiles(skill)
+	if err != nil {
+		return "", err
+	}
+	exam := filepath.Join(r.opts.Dir, filepath.FromSlash(examsFolder), skill)
+	task, err := r.files.Read(filepath.Join(exam, "task.md"))
+	if err != nil {
+		return "", fmt.Errorf("the task: %w", err)
+	}
+	raw, err := r.files.Read(filepath.Join(exam, "key.json"))
+	if err != nil {
+		return "", fmt.Errorf("the key: %w", err)
+	}
+	var key domaineval.Key
+	if err := json.Unmarshal(raw, &key); err != nil {
+		return "", fmt.Errorf("the key is not JSON: %w", err)
+	}
+	return domaineval.Identity(skill, files, string(task), key), nil
+}
+
+// skillFiles reads one skill's text whole, keyed by the path it lives at inside
+// the skill's folder -the same keys the embedded payload answers, so the identity
+// of a paid record and the identity of this tree can meet (0410).
+func (r *runner) skillFiles(skill string) (map[string][]byte, error) {
+	files := map[string][]byte{}
+	var walk func(dir, rel string) error
+	walk = func(dir, rel string) error {
+		entries, err := r.files.List(dir)
+		if err != nil {
+			return err
+		}
+		for _, entry := range entries {
+			full := filepath.Join(dir, entry)
+			child := path.Join(rel, entry)
+			// A folder this tree has nested files in is walked; a file, and a
+			// folder that holds nothing, is where the walk stops (0410).
+			if sub, err := r.files.List(full); err == nil && len(sub) > 0 {
+				if err := walk(full, child); err != nil {
+					return err
+				}
+				continue
+			}
+			data, err := r.files.Read(full)
+			if err != nil {
+				continue
+			}
+			files[child] = data
+		}
+		return nil
+	}
+	if err := walk(filepath.Join(r.opts.Dir, skillsFolder, skill), ""); err != nil {
+		return nil, err
+	}
+	return files, nil
 }

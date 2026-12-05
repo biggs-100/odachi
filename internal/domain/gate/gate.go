@@ -55,6 +55,10 @@ const (
 	// cause that did not name what the run expected. A guard that does not fire is
 	// a comment with a test's name on it (0297).
 	ReasonMutationFailed = "mutation_failed"
+	// ReasonExamUnpaid is a close that changes a skill whose exam exists and has
+	// no record for the identity the tree gives it: the measurement is the price
+	// of editing shipped text, and the record is the only proof it was paid (0410).
+	ReasonExamUnpaid = "exam_unpaid"
 	// ReasonVerifyMissing is a close whose commits declared a risk and whose tree
 	// carries no verification an independent verifier signed: who writes does not
 	// verify itself, and the record is what makes it checkable (0315).
@@ -98,6 +102,7 @@ func Reasons() []string {
 		ReasonUnplanned,
 		ReasonQuoteMismatch,
 		ReasonRiskDeclaration,
+		ReasonExamUnpaid,
 		ReasonProofMissing,
 		ReasonProofStale,
 		ReasonProofFailed,
@@ -178,6 +183,12 @@ type State struct {
 	// RiskProblem names every invalid risk declaration a strict, non-passive close
 	// found. The commit has to answer before a verifier or review can be spent.
 	RiskProblem []string
+	// ExamUnpaid names the changed skills whose exam exists and whose identity has
+	// no record: shipped text that changes without a measurement is a number
+	// nobody paid for, and the close cannot ship it (0410). A skill with no exam is
+	// the caller's note, never this list: the close cannot ask for a measurement
+	// that does not exist.
+	ExamUnpaid []string
 	// VerificationMissing names the risks whose commits asked for a verifier and
 	// whose record this tree does not have, or the file it cannot read. It is
 	// gathered at the close, like the quote: mid-feature the record would name a
@@ -318,6 +329,16 @@ func evaluate(s State) Result {
 			Message: "the commits do not declare a valid risk: " + strings.Join(s.RiskProblem, "; ") +
 				"; amend the commit with a valid Risk: line (Risk: none - <reason> is the none form)",
 			Next: "git commit --amend"}
+	// A skill whose exam exists and whose text changed owes the record for the
+	// identity this tree gives it: the measurement is the price of editing shipped
+	// text, and paying it is agent work, not a decision (0410). It comes before a
+	// verifier is spent, because a verifier reading a skill nobody measured would
+	// second a number that does not exist.
+	case len(s.ExamUnpaid) > 0:
+		return Result{Code: NeedsWork, Reason: ReasonExamUnpaid,
+			Message: "the close changes " + strings.Join(s.ExamUnpaid, ", ") +
+				" and the exam has no record for the identity this tree gives it",
+			Next: examNext(s.ExamUnpaid[0])}
 	// A close that owes a verifier measures its candidate first: a verifier spent
 	// on a tree nobody can finish is a verdict that cannot land, and the rest of
 	// the work is a feature of its own, not the tail of this one (0331). The
@@ -387,6 +408,13 @@ func evaluate(s State) Result {
 // `odachi plan` would print usage, which the bench calls a dead end.
 func nextPlan(requirement string) string {
 	return `odachi plan "<text>" --req ` + requirement
+}
+
+// examNext is the command that pays one skill's exam. The model is not filled
+// in: the record names who answered, and choosing the model is the human's
+// budget, not the gate's (0404, 0410).
+func examNext(skill string) string {
+	return `odachi skills eval ` + skill + ` --exec "<command>" --model <id>`
 }
 
 // proofLastLine says what the failing command last printed. A command that

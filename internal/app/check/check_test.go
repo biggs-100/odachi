@@ -14,6 +14,7 @@ import (
 	"github.com/biggs-100/odachi/internal/domain/gate"
 	"github.com/biggs-100/odachi/internal/domain/layout"
 	"github.com/biggs-100/odachi/internal/domain/proof"
+	"github.com/biggs-100/odachi/internal/domain/skilleval"
 	"github.com/biggs-100/odachi/internal/domain/taskdoc"
 	"github.com/biggs-100/odachi/internal/domain/undone"
 )
@@ -112,14 +113,32 @@ func (f *fakeFiles) List(path string) ([]string, error) {
 	if f.err != nil {
 		return nil, f.err
 	}
+	return f.entries(path), nil
+}
+
+// entries is what os.ReadDir answers: the files and the folders directly inside
+// one directory. A folder the walk needs to descend into is an entry too, and a
+// listing that answered only files would make a tree of skills look empty (0410).
+func (f *fakeFiles) entries(path string) []string {
 	var names []string
+	dir := filepath.ToSlash(path)
 	for file := range f.files {
-		if filepath.ToSlash(filepath.Dir(file)) == filepath.ToSlash(path) {
+		slashed := filepath.ToSlash(file)
+		if filepath.ToSlash(filepath.Dir(file)) == dir {
 			names = append(names, filepath.Base(file))
+			continue
+		}
+		prefix := strings.TrimSuffix(dir, "/") + "/"
+		if !strings.HasPrefix(slashed, prefix) {
+			continue
+		}
+		rest := strings.TrimPrefix(slashed, prefix)
+		if i := strings.Index(rest, "/"); i > 0 {
+			names = append(names, rest[:i])
 		}
 	}
 	slices.Sort(names)
-	return names, nil
+	return names
 }
 
 // ModTime is when the store wrote the file: the order the newest verdict is read
@@ -1825,5 +1844,109 @@ func TestProofNextNamesTheRecordedCommandForTheHook(t *testing.T) {
 	}
 	if got := check.ProofNext("", "", proofHint); got != proofHint {
 		t.Errorf("ProofNext with no command = %q, want %q", got, proofHint)
+	}
+}
+
+// driveKey is the criterion the fixture exam declares: one behaviour, the one the
+// drive exam asks about first (0410).
+const driveKey = `{"behaviours":[{"id":"reads-the-brief","label":"the brief was read before the first write","check":"read-before-write","path":"brief.md"}]}`
+
+// driveExam seeds the tree with drive's text and the exam that measures it, which
+// is what a close that changes a measured skill has in front of it (0410).
+func driveExam(files *fakeFiles) {
+	files.files[filepath.Join(dir, "skills", "drive", "SKILL.md")] = []byte("the rules")
+	exam := filepath.Join(dir, filepath.FromSlash("internal/skilleval/testdata/exams/drive"))
+	files.files[filepath.Join(exam, "task.md")] = []byte("the task")
+	files.files[filepath.Join(exam, "key.json")] = []byte(driveKey)
+}
+
+// driveIdentity is the identity the tree's bytes answer, hashed the way
+// `skills eval` hashes them: the test names the record the close must find (0410).
+func driveIdentity() string {
+	return skilleval.Identity("drive",
+		map[string][]byte{"SKILL.md": []byte("the rules")},
+		"the task",
+		skilleval.Key{Behaviours: []skilleval.Rule{{
+			ID: "reads-the-brief", Label: "the brief was read before the first write",
+			Check: skilleval.ReadBeforeWrite, Path: "brief.md",
+		}}})
+}
+
+// TestAChangedSkillWhoseExamIsUnpaidBlocksTheClose: the close changes a skill that
+// has an exam, and no record answers the identity this tree gives it. Paying the
+// exam is agent work, so the block is the tree's, not a question for the human
+// (0410).
+func TestAChangedSkillWhoseExamIsUnpaidBlocksTheClose(t *testing.T) {
+	files := newFakeFiles(closedFiles())
+	driveExam(files)
+	files.files[filepath.Join(dir, "odd", "tasks", "0007-turnos.md")] = []byte(reviewableDoc("abc1234", true))
+	git := &fakeGit{tree: currentTree, betweenByFrom: map[string][]string{"abc1234": {"skills/drive/SKILL.md"}}}
+
+	got := run(t, files, git, check.Options{RequireReview: true})
+
+	if got.Code != int(gate.NeedsWork) || got.Reason != gate.ReasonExamUnpaid {
+		t.Fatalf("Code = %d, Reason = %q (message %q), want the unpaid exam", got.Code, got.Reason, got.Message)
+	}
+	if !strings.Contains(got.Message, "drive") {
+		t.Errorf("the block does not name the skill it asks about: %q", got.Message)
+	}
+	if !strings.Contains(got.Next, "odachi skills eval drive") {
+		t.Errorf("the block does not name the command that pays it: %q", got.Next)
+	}
+}
+
+// TestAChangedSkillWhoseExamIsPaidCloses: the record for these exact bytes is the
+// whole answer. A close that changed the skill after paying answers a new identity
+// and owes again, which is what the identity is for (0401, 0410).
+func TestAChangedSkillWhoseExamIsPaidCloses(t *testing.T) {
+	files := newFakeFiles(closedFiles())
+	driveExam(files)
+	files.files[filepath.Join(dir, "odd", "tasks", "0007-turnos.md")] = []byte(waivedReviewableDoc("abc1234", true))
+	files.files[filepath.Join(store, "evals", "drive-"+driveIdentity()+".json")] = []byte("{}")
+	git := &fakeGit{tree: currentTree, betweenByFrom: map[string][]string{"abc1234": {"skills/drive/SKILL.md"}}}
+
+	got := run(t, files, git, check.Options{RequireReview: true})
+
+	if got.Code != int(gate.Ready) {
+		t.Fatalf("Code = %d, Reason = %q (message %q), want ready: the exam is paid for these bytes",
+			got.Code, got.Reason, got.Message)
+	}
+}
+
+// TestAChangedSkillWithNoExamIsANote: a skill nobody can measure yet is debt the
+// close names and lets through. Blocking it would demand writing the exam first,
+// and that is another feature (0410).
+func TestAChangedSkillWithNoExamIsANote(t *testing.T) {
+	files := newFakeFiles(closedFiles())
+	files.files[filepath.Join(dir, "skills", "commits", "SKILL.md")] = []byte("the rules")
+	files.files[filepath.Join(dir, "odd", "tasks", "0007-turnos.md")] = []byte(waivedReviewableDoc("abc1234", true))
+	git := &fakeGit{tree: currentTree, betweenByFrom: map[string][]string{"abc1234": {"skills/commits/SKILL.md"}}}
+
+	got := run(t, files, git, check.Options{RequireReview: true})
+
+	if got.Code != int(gate.Ready) {
+		t.Fatalf("Code = %d, Reason = %q (message %q), want ready: a skill with no exam is not a gate", got.Code, got.Reason, got.Message)
+	}
+	if lines := strings.Join(got.Lines, "\n"); !strings.Contains(lines, "commits") {
+		t.Errorf("the close says nothing about the skill nobody measured:\n%s", lines)
+	}
+}
+
+// TestAnUnpaidExamIsANoteWhenTheCloseIsNotStrict: CI has no store and passes
+// --no-review, and the project's switch is the human's. With neither asking for a
+// strict close the row is a note, and the run keeps its answer (0410).
+func TestAnUnpaidExamIsANoteWhenTheCloseIsNotStrict(t *testing.T) {
+	files := newFakeFiles(closedFiles())
+	driveExam(files)
+	files.files[filepath.Join(dir, "odd", "tasks", "0007-turnos.md")] = []byte(reviewableDoc("abc1234", true))
+	git := &fakeGit{tree: currentTree, betweenByFrom: map[string][]string{"abc1234": {"skills/drive/SKILL.md"}}}
+
+	got := run(t, files, git, check.Options{})
+
+	if got.Code != int(gate.Ready) {
+		t.Fatalf("Code = %d, Reason = %q (message %q), want ready: the switch is off", got.Code, got.Reason, got.Message)
+	}
+	if lines := strings.Join(got.Lines, "\n"); !strings.Contains(lines, "odachi skills eval drive") {
+		t.Errorf("the close says nothing about the exam it did not pay:\n%s", lines)
 	}
 }

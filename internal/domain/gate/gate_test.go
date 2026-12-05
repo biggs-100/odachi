@@ -89,6 +89,15 @@ func buildEvaluationCases() []evaluationCase {
 	riskInvalid.VerificationMissing = []string{"security"}
 	riskInvalid.ProofTreeHash = ""
 
+	// A skill whose exam exists and whose text changed owes the record, and the row
+	// comes before the verifier: spending one on a measurement nobody paid would
+	// second a number that does not exist (0410). The verifier is owed in this
+	// state on purpose, so the test tells the order apart.
+	examUnpaid := ready()
+	examUnpaid.ExamUnpaid = []string{"drive"}
+	examUnpaid.VerificationMissing = []string{"contract"}
+	examUnpaid.ProofTreeHash = ""
+
 	// A risk asked for a verifier and no record answers this tree; the answer that
 	// a record exists and says the requirement does not hold is its own row, because
 	// "there is no record" would be a lie about a file that is there (0315).
@@ -212,6 +221,14 @@ func buildEvaluationCases() []evaluationCase {
 			reason:  gate.ReasonRiskDeclaration,
 			message: `the commits do not declare a valid risk: no commit declares a Risk: line; unknown risk "mystery"; amend the commit with a valid Risk: line (Risk: none - <reason> is the none form)`,
 			next:    "git commit --amend",
+		}, {
+			name:    "a changed skill whose exam is unpaid",
+			kind:    gate.TransitionExecute,
+			state:   examUnpaid,
+			code:    gate.NeedsWork,
+			reason:  gate.ReasonExamUnpaid,
+			message: "the close changes drive and the exam has no record for the identity this tree gives it",
+			next:    `odachi skills eval drive --exec "<command>" --model <id>`,
 		}, {
 			name:    "proof missing",
 			kind:    gate.TransitionExecute,

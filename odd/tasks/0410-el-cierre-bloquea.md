@@ -10,7 +10,7 @@ R1 · "el cierre bloquea el cambio de una skill que ya tiene examen y no tiene r
 - un arbol que cambia una skill sin examen advierte y no bloquea
 
 ## Steps
-- [ ] T1 · la regla es pura: nombra las skills cambiadas cuyo examen esta sin pagar, y advierte del resto   R1 · route:inline
+- [x] T1 · la regla es pura: nombra las skills cambiadas cuyo examen esta sin pagar, y advierte del resto   R1 · route:inline · tree:508e712f37606842d76edaa4700b2d9b82dd2c95
 - [ ] T2 · el cierre lee el arbol y el store y bloquea o advierte por esa regla   R1 · route:inline
 - [ ] T3 · la pagina dice que el cierre pide el examen cuando una skill medida cambio   R1 · route:inline
 
