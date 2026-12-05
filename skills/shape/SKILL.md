@@ -32,9 +32,9 @@ is obvious: there `drive` is enough.
   same reason -one decision would change every copy at once- and extract then. A
   wrong abstraction costs more than the duplication it replaced; if it is already
   wrong, inline it back first.
-- **The props test.** If the props describe the situation (mode, variant,
-  isSpecial), you merged similar things; if they describe what is rendered, the
-  abstraction is probably sound.
+- **The props test.** Props that describe the situation -mode, variant, isSpecial- mean similar things merged; props that describe what is rendered mean the abstraction is sound.
+- **A screen has a system before it has a page.** Ask which components exist, which page
+  is the golden one, and what UI is legacy; `arch-project` owns the tokens and the check.
 - Ask the human the question the exploration opened, not the seven questions of
   the interview. One question per real fork; what cannot be answered now is
   recorded with `odachi ask`.
