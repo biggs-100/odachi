@@ -273,7 +273,7 @@ func drawOnce(opts Options, files Files, shell Shell, arm string, n int) domain.
 		draw.Problem = "the stream cannot be read: " + err.Error()
 		return draw
 	}
-	draw.Behaviours = domain.Decide(opts.Exam.Key, events)
+	draw.Behaviours = domain.Decide(opts.Exam.Key, events, domain.Delivery{})
 	for _, event := range events {
 		if draw.Loaded {
 			break

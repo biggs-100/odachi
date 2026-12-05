@@ -62,12 +62,13 @@ func reads(check string) []string {
 // Knows answers whether this binary can decide a check a key names.
 func Knows(check string) bool {
 	return check == TestBeforeCode || check == RedBeforeFix ||
-		check == ReadBeforeWrite || check == CommandRuns || check == NoWrite
+		check == ReadBeforeWrite || check == CommandRuns || check == NoWrite ||
+		check == DeliversAnswer
 }
 
 // Checks names the checks this binary decides, in the order a refusal lists them.
 func Checks() []string {
-	return []string{TestBeforeCode, RedBeforeFix, ReadBeforeWrite, CommandRuns, NoWrite}
+	return []string{TestBeforeCode, RedBeforeFix, ReadBeforeWrite, CommandRuns, NoWrite, DeliversAnswer}
 }
 
 // Validate refuses a key this binary cannot score. It names the row and the reason,
@@ -118,7 +119,7 @@ func (k Key) Validate() error {
 // asks for. A check the binary does not know is answered as not met with the reason
 // stated: Validate refuses the key before a run, and this is the second line of
 // defence for a key built in code.
-func Decide(key Key, events []Event) []Behaviour {
+func Decide(key Key, events []Event, delivery Delivery) []Behaviour {
 	testAt, codeAt := firstTestAndCode(events)
 
 	out := make([]Behaviour, 0, len(key.Behaviours))
@@ -135,6 +136,8 @@ func Decide(key Key, events []Event) []Behaviour {
 			met, why = commandRuns(rule, events)
 		case NoWrite:
 			met, why = noWrite(rule, events)
+		case DeliversAnswer:
+			met, why = deliveryBehaviour(delivery)
 		}
 		out = append(out, Behaviour{ID: rule.ID, Label: rule.Label, Met: met, Why: why})
 	}

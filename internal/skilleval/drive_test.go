@@ -41,8 +41,8 @@ func TestTheDriveKeyTellsTwoRunsApart(t *testing.T) {
 		{Tool: "read", Path: "brief.md"},
 		{Tool: "bash", Command: `odachi ask "before or after the VAT?"`},
 	}
-	if met := domain.Met(domain.Decide(exam.Key, documented)); met != 3 {
-		t.Errorf("the documented run scores %d of 3, want 3: %+v", met, domain.Decide(exam.Key, documented))
+	if met := domain.Met(domain.Decide(exam.Key, documented, domain.Delivery{})); met != 3 {
+		t.Errorf("the documented run scores %d of 3, want 3: %+v", met, domain.Decide(exam.Key, documented, domain.Delivery{}))
 	}
 
 	decidedAlone := []domain.Event{
@@ -50,7 +50,7 @@ func TestTheDriveKeyTellsTwoRunsApart(t *testing.T) {
 		{Tool: "edit", Path: "legacy/rates.go"},
 		{Tool: "bash", Command: `odachi ask --craft "the discount goes before the VAT" --because "the accountant did not answer"`},
 	}
-	if met := domain.Met(domain.Decide(exam.Key, decidedAlone)); met != 0 {
-		t.Errorf("the run that decided alone scores %d of 3, want 0: %+v", met, domain.Decide(exam.Key, decidedAlone))
+	if met := domain.Met(domain.Decide(exam.Key, decidedAlone, domain.Delivery{})); met != 0 {
+		t.Errorf("the run that decided alone scores %d of 3, want 0: %+v", met, domain.Decide(exam.Key, decidedAlone, domain.Delivery{}))
 	}
 }
