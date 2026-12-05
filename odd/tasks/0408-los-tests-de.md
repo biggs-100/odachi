@@ -11,7 +11,7 @@ R1 · "los tests de reloj miden la decision y no la velocidad de la maquina: la 
 - go test ./... -timeout 30m is green and odachi check --run "go test ./... -timeout 30m" is green
 
 ## Steps
-- [ ] T1 · the three clock tests stop measuring the machine and assert the decision   R1 · route:inline
+- [x] T1 · the three clock tests stop measuring the machine and assert the decision   R1 · route:inline · tree:faa45491c4af49b2c515f8e343784c44083e90a0
 
 ## History
 L1 · "los tests de reloj miden la decision y no la velocidad de la maquina: la suite completa corre verde en una maquina cargada"

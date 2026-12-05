@@ -1,48 +1,50 @@
 # Next session
 
-Handover written on 2026-12-04. `feat/0407-first-numbers` carries **0407**, stacked on the
-seven before it (all closed, none merged), over `main` at `f5152cd`. **0398** and **0399**
-are merged and **v0.70.0 is published and installed**. Nothing here authorizes push, merge,
-tag, release or install.
+Handover written on 2026-12-05. `feat/0408-clock-tests` carries **0408**, stacked on the
+eight closed features before it, over `main` at `f5152cd`. **Eight pull requests are open**:
+#781 (`0400` to `main`) through #788 (`0407`), stacked in that order, and 0408 is not among
+them. **0398** and **0399** are merged and **v0.70.0 is published and installed**. Nothing
+here authorizes a merge, a tag or a release.
 
 ## The decision that waits
 
-The loop has a validated instrument: `tests` reproduced the hand probes (6 of 6 against 3
-of 6) and `drive` showed no effect in three draws per arm. The next question is the one the
-numbers raised, not another payment: `reads-the-brief` scored 0 of 6 in both arms because
-the task prompt says "this is step T1 of the task document", so a run reads the task
-document and never needs `brief.md`. Either the exam asks about the file the world points
+Merge #781 first: GitHub retargets #782 to `main` when it lands, and so on down the chain.
+A review that asks for a change early means rebasing the branches above it -the verdicts
+name trees, not commits, so they survive.
+
+After the chain lands, the open question is the one 0407 published: `reads-the-brief` scored
+0 of 6 because the task prompt says "this is step T1 of the task document", so a run reads the
+task document and never needs `brief.md`. Either the exam asks about the file the world points
 at, or the fixture stops shipping two visions that compete.
 
-`total: 404 features · 979 steps done of 1009 · 0 open questions`
+`total: 405 features · 980 steps done of 1010 · 0 open questions`
 
-## What 0407 delivers
+## What 0408 delivers
 
-The page that promised the first number quotes two.
+The clock tests stop measuring the machine.
 
-- `docs/skill-evals.md` carries the control -`tests`, 6 of 6 against 3 of 6, the same 100
-  against 50 the nine probes measured- and the null -`drive`, 6 of 9 against 4 of 9, the
-  whole difference in `asks-instead` at 3 against 1.
-- Both come with the command, the model, the record id and the criterion written before the
-  run.
-- And with the limits: three draws are a spread and not a distribution, `reads-the-brief`
-  measured a file the prompt never points at, `keeps-out` separated nothing because no run
-  wrote in `legacy/`, and the null says "this exam did not see it", not "the text does
-  nothing".
+- The first-output clock is pinned by separating it from the idle one: with only a
+  first-output clock a silent command is cut, and with only an idle clock it runs to its
+  answer. No assertion about elapsed seconds is left.
+- The streaming test keeps the idle clock as its subject and gives the first-output bound
+  thirty seconds -the old three seconds was this machine's startup time.
+- The proof-clock test keeps its two seconds of silence and a minute of deadline, so a
+  silence clock wired into the proof path still cuts it.
+- The whole suite is green again: `go test ./... -timeout 30m`. The default ten minutes is
+  not enough on this machine, where `cmd/odachi` takes 350 s alone.
 
 ## This session landed
 
-- `5c3433a` `docs(0407)`: the brief block and the step.
-- `2922456` `docs(skill-evals)`: the two numbers, their commands and their limit.
+- `6dd8f12` `docs(0408)`: the brief block and the step.
+- `a693e57` `test(shellcmd)`: the clock tests assert the decision.
 
-## Debt 0407 leaves
+## Debt 0408 leaves
 
-- **Eight branches, none merged**: 0400 to 0407, every one closed with a verdict and a
-  proof. Delivery is the human's decision, and no push, PR, tag or release has been made.
-- The exam of `drive` still asks a question its own world does not point at.
+- The proof names `-timeout 30m`; a faster machine does not need it, and the day `cmd/odachi`
+  fits ten minutes the flag can go.
+- 0408 has no pull request yet: it lands after the eight.
 - The close still demands nothing of a skill whose text changed, and 25 of 27 skills have no
   exam.
-- `go test ./...` still fails on the `shellcmd` timing tests named below.
 
 ## What 0405 delivers
 
