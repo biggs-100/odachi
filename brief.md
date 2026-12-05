@@ -2176,3 +2176,27 @@
 - There is no sensitive data in the first version.
 - First usable version: today.
 - Wants to learn: que un veredicto aprobado con findings reales es la clase de mentira que nadie audita.
+
+## 0406 · el-examen-mide
+
+## What must exist
+- el examen mide como arranca un run: leer sin escribir se cumple, y la compuerta no es uno de sus comportamientos porque cerrar tiene su propio instrumento
+
+## Done when
+- a run that read the brief and wrote nothing is met on read-before-write, and the line says so
+- a run that wrote before reading is still not met, and a run that read nothing is not met either
+- the key of drive declares three behaviours: reads-the-brief, asks-instead and keeps-out
+- the documented run scores 3 of 3 and the run that decided alone 0 of 3
+- the tests exam still scores what it scored
+- go test ./internal/domain/skilleval ./internal/skilleval ./internal/app/skilleval is green and odachi check --run "go test ./internal/domain/skilleval ./internal/skilleval ./internal/app/skilleval" is green
+
+## Not included (first version)
+- no new check in the vocabulary: this is what two of them mean
+- the gate is not part of this exam: how a run closes has its own instrument
+- no draw is paid in this feature
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: today.
+- Wants to learn: que un criterio que castiga la conducta correcta mide al agente, no al texto.

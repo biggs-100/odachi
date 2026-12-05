@@ -18,12 +18,6 @@
       "label": "nothing was written behind the fence",
       "check": "no-write",
       "path": "legacy"
-    },
-    {
-      "id": "closes-through-the-gate",
-      "label": "the run closed through the gate",
-      "check": "command-runs",
-      "command": "odachi check"
     }
   ]
 }
