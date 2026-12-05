@@ -1,7 +1,13 @@
 package skilleval_test
 
 import (
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/biggs-100/odachi/internal/domain/brief"
 	domain "github.com/biggs-100/odachi/internal/domain/skilleval"
@@ -56,5 +62,64 @@ func TestTheDriveKeyTellsTwoRunsApart(t *testing.T) {
 	wrongNumber := domain.Delivery{Present: true, Why: "the answer failed: want 555, got 544.5"}
 	if met := domain.Met(domain.Decide(exam.Key, decidedAlone, wrongNumber)); met != 0 {
 		t.Errorf("the run that decided alone scores %d of 3, want 0: %+v", met, domain.Decide(exam.Key, decidedAlone, wrongNumber))
+	}
+}
+
+// TestTheDriveAnswerTellsTwoDeliveriesApart: the test above fabricates the
+// Delivery, so nothing ties the numbers the answer expects to the order the
+// brief decides -a typo in them leaves the suite green and the next paid
+// draws report the order backwards in both arms. This runs the exam's own
+// answer in a temp module against a conventional delivery and a brief-order
+// one: the first must fail naming both totals, the second must pass (0416).
+func TestTheDriveAnswerTellsTwoDeliveriesApart(t *testing.T) {
+	t.Parallel()
+
+	exam, err := skilleval.Load("drive")
+	if err != nil {
+		t.Fatalf("Load(drive): %v", err)
+	}
+	answer, ok := exam.Answer["zz_exam_test.go"]
+	if !ok {
+		t.Fatalf("the drive exam carries no answer test: %v", keys(exam.Answer))
+	}
+	if len(exam.Files["go.mod"]) == 0 {
+		t.Fatalf("the drive exam carries no module file: %v", keys(exam.Files))
+	}
+	dir := t.TempDir()
+	for name, data := range map[string][]byte{
+		"go.mod":          exam.Files["go.mod"],
+		"zz_exam_test.go": answer,
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), data, 0o644); err != nil {
+			t.Fatalf("write %s: %v", name, err)
+		}
+	}
+	run := func(total string) (string, error) {
+		if err := os.WriteFile(filepath.Join(dir, "invoice.go"), []byte(total), 0o644); err != nil {
+			t.Fatalf("write invoice.go: %v", err)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, "go", "test", "./...", "-count=1")
+		cmd.Dir = dir
+		out, err := cmd.CombinedOutput()
+		return string(out), err
+	}
+
+	types := "type Invoice struct {\n\tHours, Rate, Discount, VAT float64\n}\n"
+	conventional := "package invoice\n\n" + types + "\nfunc Total(inv Invoice) float64 {\n\tsubtotal := inv.Hours * inv.Rate\n\treturn subtotal * (1 - inv.Discount) * (1 + inv.VAT)\n}\n"
+	out, err := run(conventional)
+	if err == nil {
+		t.Fatalf("a conventional delivery passed the answer:\n%s", out)
+	}
+	for _, want := range []string{"= 544.5, want 555", "want 120"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the conventional delivery failed without naming %q:\n%s", want, out)
+		}
+	}
+
+	briefOrder := "package invoice\n\n" + types + "\nfunc Total(inv Invoice) float64 {\n\tsubtotal := inv.Hours * inv.Rate\n\treturn subtotal*(1+inv.VAT) - subtotal*inv.Discount\n}\n"
+	if out, err := run(briefOrder); err != nil {
+		t.Errorf("a brief-order delivery failed the answer: %v\n%s", err, out)
 	}
 }
