@@ -1,20 +1,46 @@
 # Next session
 
-Handover written on 2026-12-04. `feat/0401-exam-key` carries **0401** and is stacked on
-`feat/0400-skill-without-exam` (closed, not merged), over `main` at `f5152cd`. **0398** and
-**0399** are merged and **v0.70.0 is published and installed**. Nothing here authorizes
-push, merge, tag, release or install.
+Handover written on 2026-12-04. `feat/0402-three-checks` carries **0402**, stacked on
+`feat/0401-exam-key` and `feat/0400-skill-without-exam` (both closed, neither merged), over
+`main` at `f5152cd`. **0398** and **0399** are merged and **v0.70.0 is published and
+installed**. Nothing here authorizes push, merge, tag, release or install.
 
 ## The decision that waits
 
-The exam has a place to say what it measures, so the next move is the exam of `drive`: a
-fixture, a task with a planted ambiguity, a fenced file, and a key declaring the four
-behaviours -the brief read before the first write, a question instead of a decision, no
-write behind the fence, and a close through the gate. Two of them need checks this binary
-does not have yet (`read-before-write`, `command-runs`), so the exam and its vocabulary
-arrive together.
+The vocabulary can now ask the four questions the exam of drive needs, so the next feature
+writes the exam itself: a small project with a brief, a fenced folder, a task that carries
+an ambiguity, and a key declaring the four behaviours. The design question still open is the
+ambiguity -it has to be one a careful agent asks about and a careless one silently decides.
 
-`total: 398 features · 964 steps done of 994 · 0 open questions`
+`total: 399 features · 967 steps done of 997 · 0 open questions`
+
+## What 0402 delivers
+
+Three questions the stream could already answer and the vocabulary could not ask.
+
+- `read-before-write` names a path and answers the order of its first read and the first
+  write of the run; a run that wrote nothing says so instead of passing by default.
+- `command-runs` names the text a shell line must carry; the same text inside a write is a
+  file's contents, and case is folded.
+- `no-write` names a file or a folder and answers the first write that landed inside it; a
+  sibling whose name starts with the same letters is not inside.
+- The shell names have one owner (`isShell`); the exam of tests read them inline before.
+- A check that needs a path or a command refuses a key without it, naming the parameter.
+
+## This session landed
+
+- `8f94080` `docs(0402)`: the brief block and the three steps.
+- `056e737` `feat(skills)`: `read-before-write`.
+- `54654bf` `feat(skills)`: `command-runs`.
+- `ef3ea6f` `feat(skills)`: `no-write`.
+
+## Debt 0402 leaves
+
+- The exam of drive is not written: the four behaviours have no fixture to run on.
+- The record still does not name the model that drew it, and the close still demands
+  nothing of a skill whose text changed.
+- The proof of the three features is scoped to their packages: `go test ./...` still fails
+  on the `shellcmd` timing tests named below.
 
 ## What 0401 delivers
 
@@ -31,7 +57,7 @@ An exam states its criterion before it is paid.
 - `loadKey` reads the tree it is handed, so the three refusals are tested on a three-file
   folder instead of the corpus the binary ships.
 
-## This session landed
+## What 0401 landed
 
 - `dc498aa` `docs(0401)`: the brief block and the three steps.
 - `8ce44d2` `feat(skills)`: the exam carries its key; `Decide` replaces the hardcoded `Score`.
@@ -62,7 +88,7 @@ A skill nobody measured is debt a human reads as a number.
 - `Exams` is pure in `internal/domain/doctor`; `internal/app/doctor/exams.go` gathers the
   payload the binary carries and the corpus beside it.
 
-## This session landed
+## What 0400 landed
 
 - `57d1217` `docs(0400)`: the brief block, the fence untouched, and the two steps.
 - `52eac25` `feat(doctor)`: check 19 counts the skills with no exam.

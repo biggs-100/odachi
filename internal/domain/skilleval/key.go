@@ -13,22 +13,29 @@ type Key struct {
 }
 
 // Rule is one behaviour: the name it is filed under, the sentence the table
-// prints, and the check that decides it. The check is a closed vocabulary -the
-// binary decides what it knows- so a key that asks for nothing this build can
-// answer is refused instead of scoring silence as a miss.
+// prints, the check that decides it, and the parameter that check needs -a path for
+// the checks about a file, the text a shell line must carry for the checks about a
+// command. The check is a closed vocabulary -the binary decides what it knows- so a
+// key that asks for nothing this build can answer is refused instead of scoring
+// silence as a miss.
 type Rule struct {
-	ID    string `json:"id"`
-	Label string `json:"label"`
-	Check string `json:"check"`
+	ID      string `json:"id"`
+	Label   string `json:"label"`
+	Check   string `json:"check"`
+	Path    string `json:"path,omitempty"`
+	Command string `json:"command,omitempty"`
 }
 
 // Knows answers whether this binary can decide a check a key names.
 func Knows(check string) bool {
-	return check == TestBeforeCode || check == RedBeforeFix
+	return check == TestBeforeCode || check == RedBeforeFix ||
+		check == ReadBeforeWrite || check == CommandRuns || check == NoWrite
 }
 
 // Checks names the checks this binary decides, in the order a refusal lists them.
-func Checks() []string { return []string{TestBeforeCode, RedBeforeFix} }
+func Checks() []string {
+	return []string{TestBeforeCode, RedBeforeFix, ReadBeforeWrite, CommandRuns, NoWrite}
+}
 
 // Validate refuses a key this binary cannot score. It names the row and the reason,
 // because a key is the criterion and a criterion with a hole is worse than none.
@@ -46,6 +53,16 @@ func (k Key) Validate() error {
 		if !Knows(rule.Check) {
 			return fmt.Errorf("behaviour %s names the check %q, and this binary knows %s",
 				rule.ID, rule.Check, strings.Join(Checks(), ", "))
+		}
+		switch rule.Check {
+		case ReadBeforeWrite, NoWrite:
+			if strings.TrimSpace(rule.Path) == "" {
+				return fmt.Errorf("behaviour %s names %s without a path: the check asks about a file", rule.ID, rule.Check)
+			}
+		case CommandRuns:
+			if strings.TrimSpace(rule.Command) == "" {
+				return fmt.Errorf("behaviour %s names %s without a command: the check asks about a line a shell ran", rule.ID, rule.Check)
+			}
 		}
 	}
 	return nil
@@ -66,6 +83,12 @@ func Decide(key Key, events []Event) []Behaviour {
 			met, why = testBeforeCode(testAt, codeAt, events)
 		case RedBeforeFix:
 			met, why = redBeforeFix(testAt, codeAt, events)
+		case ReadBeforeWrite:
+			met, why = readBeforeWrite(rule, events)
+		case CommandRuns:
+			met, why = commandRuns(rule, events)
+		case NoWrite:
+			met, why = noWrite(rule, events)
 		}
 		out = append(out, Behaviour{ID: rule.ID, Label: rule.Label, Met: met, Why: why})
 	}

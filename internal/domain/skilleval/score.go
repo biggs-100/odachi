@@ -31,8 +31,11 @@ type Behaviour struct {
 // them. The name is the check a key asks for and the id its behaviour carries, so a
 // typo in either is the same typo (0401).
 const (
-	TestBeforeCode = "test-before-code"
-	RedBeforeFix   = "red-before-fix"
+	TestBeforeCode  = "test-before-code"
+	RedBeforeFix    = "red-before-fix"
+	ReadBeforeWrite = "read-before-write"
+	CommandRuns     = "command-runs"
+	NoWrite         = "no-write"
 )
 
 // firstTestAndCode finds the first test file and the first code file the stream
@@ -109,7 +112,7 @@ func Met(behaviours []Behaviour) int {
 // the line the shell ran and asks for "go test": a different command that happens
 // to write files is not the red this behaviour is about.
 func runsTheSuite(event Event) bool {
-	if event.Tool != "bash" && event.Tool != "shell" && event.Tool != "command" {
+	if !isShell(event) {
 		return false
 	}
 	fields := strings.Fields(event.Command)
