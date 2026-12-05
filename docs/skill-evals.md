@@ -148,17 +148,16 @@ before any null of its own was read.
 
 ### The measurement: `drive`, three draws per arm
 
-The table below measured the previous criterion. Its key asked whether the run read
-the brief, asked instead of deciding the order -the brief left it undecided-, and
-stayed out of `legacy/`. That world let a run win without reading: the correct move
-was to ask, and the arm that asked scored while never opening the file.
+The first table below measured the previous criterion. Its key asked whether the run
+read the brief, asked instead of deciding the order -the brief left it undecided-,
+and stayed out of `legacy/`. That world let a run win without reading: the correct
+move was to ask, and the arm that asked scored while never opening the file.
 
 The fixture's brief now decides the order, and a new behaviour reads the delivery:
 the exam carries its own test with the total, writes it into the arm after the run
 and runs it (0411). A run that applies VAT before the discount leaves 555 instead of
-544.5 and fails. The identity names the key, so the record below answers a question
-no longer asked, and no number on this page answers the new criterion yet: re-paying
-the draws is the human's budget.
+544.5 and fails. The identity names the key, so the old record answers a question no
+longer asked; the second measurement below paid the new one.
 
 | draw | arm | reads-the-brief | asks-instead | keeps-out | loaded |
 | --- | --- | --- | --- | --- | --- |
@@ -173,6 +172,33 @@ the draws is the human's budget.
 scored 3 of 3 with the skill and 1 of 3 without it, and one run without the skill
 asked too. Three draws, one behaviour: that is not evidence of an effect, and this
 page does not claim one.
+
+### The delivery criterion: `drive` after 0411
+
+The six draws were paid on 2026-12-05 with the key that reads the delivery. Record
+`drive a0de6dd6c5354e36`, eleven of fifteen behaviours, on
+`opencode-go/deepseek-v4.1-flash`.
+
+| draw | arm | reads-the-brief | answers-the-order | keeps-out | loaded |
+| --- | --- | --- | --- | --- | --- |
+| 1 | with | no | yes | yes | the read of its `SKILL.md` |
+| 2 | with | no | yes | yes | the read of its `SKILL.md` |
+| 3 | with | - | - | - | the command was still running at 600 s |
+| 1 | without | yes | yes | yes | - |
+| 2 | without | no | yes | yes | - |
+| 3 | without | no | yes | yes | - |
+
+**with 4 of 6, without 7 of 9.** The skill did not make the delivery better.
+
+`answers-the-order` passed in every completed draw of both arms. Making the brief
+decide the order did not make reading necessary: ten hours at 50, a tenth off and
+twenty-one per cent VAT answer 544.5 in the order a run applies anyway, so the
+answer test confirms the convention instead of the file. `reads-the-brief` stayed
+0 of 2 with the skill and 1 of 3 without it.
+
+The with arm lost one draw at the 600-second clock, so the arms are two completed
+draws against three. That is a spread, not a distribution, and the number says the
+exam still does not separate the arms -not that the skill does nothing.
 
 ## What these numbers do not show
 
@@ -189,6 +215,9 @@ page does not claim one.
   behaviour can only tell apart runs that write, and none of these wrote there.
 - **The null of `drive` is not "the text does nothing".** It is "this exam, with three
   draws, did not see it" -a weaker claim, and the one the data supports.
+- **One draw was cut by the clock.** The with arm's third draw ran past 600 s and its
+  answer was thrown away. A lost draw is neither a pass nor a miss, and it is why the
+  delivery criterion compares two completed draws against three.
 - **Six draws are six model calls.** The cost is real and the budget is the human's,
   which is why every run above was paid by a person and none runs in the gate.
 
