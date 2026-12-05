@@ -273,7 +273,14 @@ func drawOnce(opts Options, files Files, shell Shell, arm string, n int) domain.
 		draw.Problem = "the stream cannot be read: " + err.Error()
 		return draw
 	}
-	draw.Behaviours = domain.Decide(opts.Exam.Key, events, domain.Delivery{})
+	// The stream says what the run did; the delivery says what it left behind. The
+	// answer is written after the client, so it never lands in the world the run
+	// worked in (0411).
+	delivery := domain.Delivery{}
+	if len(opts.Exam.Answer) > 0 {
+		delivery = runAnswer(opts, files, shell, dir)
+	}
+	draw.Behaviours = domain.Decide(opts.Exam.Key, events, delivery)
 	for _, event := range events {
 		if draw.Loaded {
 			break
@@ -287,6 +294,56 @@ func drawOnce(opts Options, files Files, shell Shell, arm string, n int) domain.
 		}
 	}
 	return draw
+}
+
+// answerCommand is how the exam's own test runs in the arm after the client: the
+// fixture is a Go module and the delivery is a number a test can read (0411).
+const answerCommand = "go test ./..."
+
+// runAnswer writes the test the exam carries into the delivered arm and runs it. A
+// failure is the delivery's answer, not the draw's: the stream still scores what the
+// run did, and the behaviour names the line the suite printed (0411).
+func runAnswer(opts Options, files Files, shell Shell, dir string) domain.Delivery {
+	delivery := domain.Delivery{Present: true}
+	for rel, data := range opts.Exam.Answer {
+		target := filepath.Join(dir, filepath.FromSlash(rel))
+		if err := files.MkdirAll(filepath.Dir(target)); err != nil {
+			delivery.Why = "the answer could not be written: " + oneLine(err.Error())
+			return delivery
+		}
+		if err := files.Write(target, data); err != nil {
+			delivery.Why = "the answer could not be written: " + oneLine(err.Error())
+			return delivery
+		}
+	}
+
+	stdout, stderr, exitCode, timedOut, err := shell.Run(dir, answerCommand, opts.Timeout)
+	switch {
+	case err != nil:
+		delivery.Why = "the answer could not run: " + oneLine(err.Error())
+	case timedOut:
+		delivery.Why = fmt.Sprintf("the answer was still running at %ds", opts.Timeout)
+	case exitCode != 0:
+		line := lastLine(stdout)
+		if line == "" {
+			line = lastLine(stderr)
+		}
+		if line == "" {
+			line = fmt.Sprintf("the command answered %d", exitCode)
+		}
+		delivery.Why = "the answer failed: " + line
+	default:
+		delivery.Passed = true
+		delivery.Why = "the delivered project passed the exam's answer"
+	}
+	return delivery
+}
+
+// lastLine is the line a failing suite printed last, which is the one a reader needs:
+// the assertion, not the banner.
+func lastLine(output string) string {
+	lines := strings.Split(strings.TrimSpace(output), "\n")
+	return strings.TrimSpace(lines[len(lines)-1])
 }
 
 // armSetup is how an arm becomes a project: a repository with a head, so the gate in

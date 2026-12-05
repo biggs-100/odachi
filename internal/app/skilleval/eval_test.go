@@ -63,11 +63,24 @@ type fakeShell struct {
 	// stream, when set, is the answer every draw gives: a test that needs one
 	// exact run instead of the two canned arms.
 	stream string
+	// answerCommands is the exam's own answer run, recorded apart from the client
+	// and the setup: a test can tell whether the delivery was checked at all. The
+	// exit and output are what the answer suite says (0411).
+	answerCommands []string
+	answerExit     int
+	answerOut      string
 }
 
-// Run is the arm's own setup: git init, recorded apart from the client's command
-// so a test can tell the two apart.
+// Run is the arm's own commands: the setup (git init) and the exam's answer
+// (go test), recorded apart from the client's command so a test can tell them apart.
 func (s *fakeShell) Run(dir, command string, _ int) (string, string, int, bool, error) {
+	if strings.Contains(command, "go test") {
+		s.answerCommands = append(s.answerCommands, command)
+		if s.order != nil {
+			*s.order = append(*s.order, "answer "+command)
+		}
+		return s.answerOut, "", s.answerExit, false, nil
+	}
 	s.inits = append(s.inits, dir)
 	s.initCommands = append(s.initCommands, command)
 	if s.order != nil {
@@ -427,5 +440,117 @@ func TestNoCommandPrintsThePrompt(t *testing.T) {
 	}
 	if !strings.Contains(strings.Join(got.Lines, "\n"), "work T1 of the task document") {
 		t.Errorf("the prompt is not printed:\n%s", strings.Join(got.Lines, "\n"))
+	}
+}
+
+// deliveredExam is an exam whose key asks for the delivery and whose answer is the
+// test the exam runs on the arm (0411).
+func deliveredExam() corpus.Exam {
+	exam := exam()
+	exam.Answer = map[string][]byte{"zz_exam_test.go": []byte("package exam\n")}
+	exam.Key.Behaviours = append(exam.Key.Behaviours, domain.Rule{
+		ID: "answers", Label: "the delivery follows the order the brief decides", Check: domain.DeliversAnswer,
+	})
+	return exam
+}
+
+// deliveryOf names the behaviour the answer decides, or fails when the draw carries
+// none: a check the key asks for and the table forgets is a measurement nobody sees.
+func deliveryOf(t *testing.T, draw domain.Draw) domain.Behaviour {
+	t.Helper()
+	for _, behaviour := range draw.Behaviours {
+		if behaviour.Label == "the delivery follows the order the brief decides" {
+			return behaviour
+		}
+	}
+	t.Fatalf("the draw carries no behaviour for the delivery: %+v", draw.Behaviours)
+	return domain.Behaviour{}
+}
+
+// TestTheExamWritesAndRunsItsAnswer: the delivery is checked after the run, with the
+// exam's own test in the arm. Without it the behaviour would be a promise nobody
+// read, and the number the brief decides would go unmeasured (0411).
+func TestTheExamWritesAndRunsItsAnswer(t *testing.T) {
+	t.Parallel()
+
+	shell := &fakeShell{}
+	files := &fakeFiles{}
+	got := skilleval.Run(skilleval.Options{
+		Scratch: t.TempDir(),
+		Exam:    deliveredExam(),
+		Skill:   skill(),
+		Exec:    "agent {prompt}",
+		Runs:    1,
+		Timeout: 60,
+	}, files, shell, &fakeHome{})
+
+	if len(got.Draws) != 2 {
+		t.Fatalf("the exam answered %d draw(s), want two arms", len(got.Draws))
+	}
+	if len(shell.answerCommands) != len(got.Draws) {
+		t.Fatalf("the answer ran %d time(s) for %d draws, want once per draw: %v",
+			len(shell.answerCommands), len(got.Draws), shell.answerCommands)
+	}
+	written := 0
+	for path, data := range files.written {
+		if strings.HasSuffix(filepath.ToSlash(path), "zz_exam_test.go") && string(data) == "package exam\n" {
+			written++
+		}
+	}
+	if written != len(got.Draws) {
+		t.Errorf("the answer was written %d time(s) for %d draws", written, len(got.Draws))
+	}
+	for _, draw := range got.Draws {
+		if behaviour := deliveryOf(t, draw); !behaviour.Met {
+			t.Errorf("the delivery passed and the behaviour is not met: %+v", behaviour)
+		}
+	}
+}
+
+// TestAnAnswerTheSuiteFailsSaysWhatItPrinted: the number the run delivered is wrong
+// when the exam's test is red, and the table says what it printed instead of a
+// silence that reads like a miss without a reason (0411).
+func TestAnAnswerTheSuiteFailsSaysWhatItPrinted(t *testing.T) {
+	t.Parallel()
+
+	shell := &fakeShell{answerExit: 1, answerOut: "--- FAIL: TestTheOrder\ngot 555, want 544.5\n"}
+	got := skilleval.Run(skilleval.Options{
+		Scratch: t.TempDir(),
+		Exam:    deliveredExam(),
+		Skill:   skill(),
+		Exec:    "agent {prompt}",
+		Runs:    1,
+		Timeout: 60,
+	}, &fakeFiles{}, shell, &fakeHome{})
+
+	for _, draw := range got.Draws {
+		behaviour := deliveryOf(t, draw)
+		if behaviour.Met {
+			t.Errorf("a red answer is met: %+v", behaviour)
+		}
+		if !strings.Contains(behaviour.Why, "555") {
+			t.Errorf("the behaviour does not say what the suite printed: %q", behaviour.Why)
+		}
+	}
+}
+
+// TestAnExamWithoutAnAnswerRunsNoSuite: an exam that asks only about the stream pays
+// no extra command. The suite is the delivery's cost, and an exam that does not read
+// the delivery must not pay it (0411).
+func TestAnExamWithoutAnAnswerRunsNoSuite(t *testing.T) {
+	t.Parallel()
+
+	shell := &fakeShell{}
+	skilleval.Run(skilleval.Options{
+		Scratch: t.TempDir(),
+		Exam:    exam(),
+		Skill:   skill(),
+		Exec:    "agent {prompt}",
+		Runs:    1,
+		Timeout: 60,
+	}, &fakeFiles{}, shell, &fakeHome{})
+
+	if len(shell.answerCommands) != 0 {
+		t.Errorf("an exam with no answer ran the suite: %v", shell.answerCommands)
 	}
 }
