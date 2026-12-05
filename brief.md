@@ -2330,3 +2330,25 @@
 - There is no sensitive data in the first version.
 - First usable version: today.
 - Wants to learn: que una compuerta que exige medir el examen de una skill no puede frenar a la feature que escribe ese examen.
+
+## 0414 · el-descubrimiento-del
+
+## What must exist
+- el descubrimiento del dominio ocurre antes del brief: shape pregunta por eventos, decisiones, core y terminos, y arch-project nombra el modelo del dominio
+
+## Done when
+- shape lleva el paso de descubrimiento y dice que su salida son tres lineas para el brief, no un diagrama
+- arch-project tiene references/domain-model.md con agregado, invariante y value object, enrutado desde sus puertas de decision
+- no se crea una skill nueva y la deuda de su examen queda nombrada
+- go test ./... -timeout 30m es verde
+
+## Not included (first version)
+- no se escribe el examen de shape
+- no se toca el gate
+- no se crea una skill nueva
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: today.
+- Wants to learn: que el descubrimiento del dominio es una conversacion que la skill estructura, no una regla que la compuerta pueda verificar.

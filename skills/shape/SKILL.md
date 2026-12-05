@@ -18,6 +18,12 @@ is obvious: there `drive` is enough.
 - Explore before you declare. Read the code the request names, run the command
   that fails, look at the data. Three reads that end in "now I know what to
   build" are cheaper than a brief that has to be rewritten.
+- **The domain comes before the boundary.** Before the brief, ask what happens,
+  who decides, what the business refuses, and what its words mean. Three answers
+  place the work: core -what makes it different-, supporting -needed-, generic
+  -reuse or buy-. The output is three lines for the brief.
+- **One word, one meaning, per context.** If one word means two things, that is
+  two contexts and the brief names both; if two words mean one thing, pick one.
 - **The smallest change that satisfies the requirement.** Before you declare,
   name what the change reuses, what it adds (files, dependencies, abstractions)
   and what it deletes. A file or an abstraction needs a reason; an abstraction
@@ -48,7 +54,7 @@ is obvious: there `drive` is enough.
 
 ## Output
 
-The draft it hands over: the outcome in one sentence, the observable done-when, the non-goals with the path each one protects and the condition that reopens it, and the decisions taken with their reason. The questions exploration opened that nobody answered, recorded with `odachi ask`, and the `start` command that records the brief.
+The draft it hands over: the outcome in one sentence, the observable done-when, the non-goals with the path each one protects and the condition that reopens it, the decisions taken with their reason, and the domain in three lines -the core, the words it uses, the contexts it names. The questions exploration opened that nobody answered, recorded with `odachi ask`, and the `start` command that records the brief.
 
 ## Never
 
