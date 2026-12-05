@@ -84,11 +84,10 @@ identity, and that is what makes the record a comparison instead of a repetition
 ## What the close asks
 
 A feature that changes a shipped skill's text owes its measurement, and the close
-is where the gate asks for it. When the tree changes `skills/<name>/` or the exam
-that measures it, `odachi check` reads the skill's files, the task and the key
-from the worktree, hashes them the way `skills eval` hashes them, and looks for a
-record under that identity. No record and the close blocks, naming the skill and
-the command that pays it:
+is where the gate asks for it. When the tree changes `skills/<name>/`, `odachi
+check` reads the skill's files, the task and the key from the worktree, hashes them
+the way `skills eval` hashes them, and looks for a record under that identity. No
+record and the close blocks, naming the skill and the command that pays it:
 
 ```
 odachi skills eval <skill> --exec "<command>" --model <id>
@@ -97,7 +96,9 @@ odachi skills eval <skill> --exec "<command>" --model <id>
 The identity is read from the tree and not from the binary that runs the check,
 so the gate CI builds from the base still asks about the worktree: the same rule
 the suite obeys. Editing the key or the task edits the measurement and answers a
-new identity, and the record paid for the old one stops counting.
+new identity, and the record paid for the old one stops counting -the close names
+that, and does not block, because paying it is the human's budget and a feature
+that builds the exam cannot be asked to pay the measurement it is still writing.
 
 The rule is graduated on purpose. A changed skill that has an exam blocks; a
 changed skill that has no exam is a note. Enforcing all twenty-five unmeasured

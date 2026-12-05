@@ -2002,3 +2002,27 @@ func TestAGoFileBesideTheSkillsIsNotASkill(t *testing.T) {
 			got.Code, got.Reason, got.Message)
 	}
 }
+
+// TestAChangedExamIsNamedAndDoesNotBlock: editing the key changes the question, and
+// the old record stops answering it -but the skill's text did not move, and a feature
+// that builds the exam cannot be asked to pay the measurement it is still writing
+// (0410's word was "the change of a skill", 0411).
+func TestAChangedExamIsNamedAndDoesNotBlock(t *testing.T) {
+	files := newFakeFiles(closedFiles())
+	driveExam(files)
+	files.files[filepath.Join(dir, "odd", "tasks", "0007-turnos.md")] = []byte(waivedReviewableDoc("abc1234", true))
+	git := &fakeGit{tree: currentTree, betweenByFrom: map[string][]string{
+		"abc1234": {"internal/skilleval/testdata/exams/drive/key.json"},
+	}}
+
+	got := run(t, files, git, check.Options{RequireReview: true})
+
+	if got.Code != int(gate.Ready) {
+		t.Fatalf("Code = %d, Reason = %q (message %q), want ready: an exam-only change is not the skill's text",
+			got.Code, got.Reason, got.Message)
+	}
+	lines := strings.Join(got.Lines, "\n")
+	if !strings.Contains(lines, "drive") || !strings.Contains(lines, "exam changed") {
+		t.Errorf("the close does not name the exam it changed:\n%s", lines)
+	}
+}
