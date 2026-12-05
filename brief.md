@@ -2287,3 +2287,25 @@
 - There is no sensitive data in the first version.
 - First usable version: today.
 - Wants to learn: que una compuerta que exige medir una skill solo puede pedirlo donde ya hay con que medirla.
+
+## 0411 · el-examen-comprueba
+
+## What must exist
+- el examen comprueba lo que la corrida entrega: el brief decide el orden y el examen corre su propio test con el total correcto, asi una corrida que adivino el orden falla
+
+## Done when
+- el brief del fixture decide el orden: el descuento sobre el subtotal y despues el IVA
+- el examen lleva su propio test, lo escribe en el brazo y lo corre: un total que adivino el otro orden falla
+- una clave que nombra la entrega sin una respuesta en el examen se rechaza, nombrando el archivo que espera
+- los numeros del criterio viejo dejan de contar: la identidad responde un nombre nuevo y la pagina lo dice
+
+## Not included (first version)
+- no se paga ningun draw en esta feature
+- los examenes de las otras skills no se tocan
+- el registro de las nueve sondas no se reescribe
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: today.
+- Wants to learn: que un examen que mide lo que la corrida entrega necesita su propio criterio, y el stream no alcanza.
