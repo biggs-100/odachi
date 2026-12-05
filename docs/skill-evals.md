@@ -204,10 +204,12 @@ Since that measurement the criterion changed again (0416). The fixture's brief n
 decides the other order -VAT over the gross subtotal, then the discount subtracted
 after it- so the answer expects 555 and 120, and a run that applies the
 conventional order leaves 544.5 and 110 and fails `answers-the-order`. The
-identity names the key, so the record above answers a question no longer asked.
-No draw has been paid on the new criterion: the six draws that would read it wait
-for the human's budget, and until they run this page has no number for the order
-that separates the arms.
+record identity covers the skill text, the task and the key, and this change
+touches none of them -only the fixture's world and its answer- so the record
+above keeps its identity and answers to a criterion it did not measure. No draw
+has been paid on the new criterion: paying the six draws that would read it
+takes `skills eval drive --again` and waits for the human's budget, and until
+they run this page has no number for the order that separates the arms.
 
 ## What these numbers do not show
 
