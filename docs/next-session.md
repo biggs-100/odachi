@@ -1,20 +1,53 @@
 # Next session
 
-Handover written on 2026-12-05. `main` is at `c28a180f`, where **all sixteen pull requests
-are merged**: #781 to #796, every one through four green CI jobs (Linux, macOS, Windows and
-the gate). **0410**, **0411**, **0412** and **0413** landed as #791, #793, #794 and #796,
-and nothing is in flight.
+Handover written on 2026-12-05. `main` is at `a2c9450e`, where **all eighteen pull requests
+are merged**: #781 to #799, every one through four green CI jobs (Linux, macOS, Windows and
+the gate). **0410** to **0415** landed, and nothing is in flight.
 
 ## The decision that waits
 
-The new criterion has its first number and it is a null: `answers-the-order` passed in
-every completed draw of both arms, because the order the brief decides (discount over the
-subtotal, then VAT) is the one a run applies anyway. The next experiment makes reading
-necessary: the brief decides the **other** order -VAT over the gross, then the discount
-over the subtotal, 555 against 544.5- so a run that guesses leaves the wrong number. That
-is a fixture change and six more draws, and the budget is the human's.
+Two questions, and both need the human.
 
-`total: 410 features · 990 steps done of 1020 · 0 open questions`
+1. **The exam still does not separate the arms.** `answers-the-order` passed in every
+   completed draw of both arms, because the order the brief decides (discount over the
+   subtotal, then VAT) is the one a run applies anyway. The next experiment decides the
+   **other** order -VAT over the gross, then the discount over the subtotal, 555 against
+   544.5- so a run that guesses leaves the wrong number. A fixture change and six more
+   draws, on the human's budget.
+2. **The skills that create a project have no exam.** `shape` and `arch-project` grew in
+   0414 and 0415 and neither is measured; 25 of 27 skills were already in that debt.
+
+`total: 412 features · 994 steps done of 1024 · 0 open questions`
+
+## What 0415 delivers
+
+The design system comes with the screen.
+
+- `shape` asks, when the work has a screen, which components exist, which page is the
+  golden one, and what UI is legacy and must not be copied. Three answers for the brief.
+- `arch-project` gains `references/design-system.md`: the readable half -tokens by role in
+  the DTCG format, the catalog with when-not, one golden page, the gap ledger- and the
+  enforceable half: impossible before caught before derived before stated, one rule engine
+  with a required check, no raw color, the legacy import banned, and the meta-rules an
+  agent needs because it games checks.
+- The payload pin was raised in each step's commit, so no commit was left red.
+
+## What 0414 delivers
+
+The domain comes before the brief.
+
+- `shape` asks what happens, who decides, what the business refuses and what its words
+  mean; three answers place the work as core, supporting or generic.
+- `arch-project` gains `references/domain-model.md`: the aggregate whose invariants hold
+  together, the invariant as a sentence a test states, the value object for a concept with
+  no identity, and the event another context reads.
+
+## This session also landed
+
+- `8fcb145` `docs(0414)`, `d065c64` `feat(skills)`, `66c3eb2` `feat(skills)`,
+  `60c23d3` `fix(skills)`: the domain before the brief.
+- `019c45f` `docs(0415)`, `14e8dc4` `feat(skills)`, `650af41` `feat(skills)`,
+  `70d1d9d` `docs(0415)`: the design system comes with the screen.
 
 ## What 0413 delivers
 
@@ -78,7 +111,13 @@ The exam checks the delivery the brief decides.
   correction. Plan the correction first, or split sooner.
 - The block demands a record for the identity, not a score: an exam that measured 0 still
   satisfies the close.
-- 25 of 27 skills still have no exam.
+- 25 of 27 skills still have no exam; `shape` and `arch-project` are two of them.
+- **A skill's text moves the embedded payload pin.** Raise it in the same commit as the
+  text, or `TestTheContractBytesArePinned` is red before the review gets there (0414's
+  review found exactly that).
+- **The design system's enforceable half is not in the gate.** `arch-project` states it;
+  the required check lives in each project's `review.toml`, and no scaffold writes one
+  yet.
 - The review and the proof keep running on the same model
   (`opencode-go/deepseek-v4.1-flash`): a second reading, not a second opinion.
 - **The installed `odachi` is v0.70.0**, older than this tree: a close must run the tree's
