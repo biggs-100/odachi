@@ -2266,3 +2266,24 @@
 - There is no sensitive data in the first version.
 - First usable version: today.
 - Wants to learn: que una causa inventada en una pagina de medicion es peor que el nulo que explica.
+
+## 0410 · el-cierre-bloquea
+
+## What must exist
+- el cierre bloquea el cambio de una skill que ya tiene examen y no tiene record para su identidad actual, y deja las otras skills sin examen como advertencia
+
+## Done when
+- un arbol que cambia el texto de drive sin record para su identidad actual falla el check, nombrando la skill y el comando que la paga
+- un arbol que cambia el texto de drive con un record para su identidad actual pasa esa compuerta
+- un arbol que cambia una skill sin examen advierte y no bloquea
+
+## Not included (first version)
+- no se escribe ningun examen en esta feature
+- el check 19 del doctor conserva su numero y su advertencia
+- no se paga ningun draw
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: today.
+- Wants to learn: que una compuerta que exige medir una skill solo puede pedirlo donde ya hay con que medirla.
