@@ -1,45 +1,45 @@
 # Next session
 
-Handover written on 2026-12-04. `feat/0406-start-of-run` carries **0406**, stacked on
-`feat/0405-judgeable-fixture` and the four before it (all closed, none merged), over `main`
-at `f5152cd`. **0398** and **0399** are merged and **v0.70.0 is published and installed**.
-Nothing here authorizes push, merge, tag, release or install.
+Handover written on 2026-12-04. `feat/0407-first-numbers` carries **0407**, stacked on the
+seven before it (all closed, none merged), over `main` at `f5152cd`. **0398** and **0399**
+are merged and **v0.70.0 is published and installed**. Nothing here authorizes push, merge,
+tag, release or install.
 
 ## The decision that waits
 
-The third pilot answered the instrument's question and exposed the key's. The with arm
-**loaded the skill** (the read of its `SKILL.md`), read the brief, asked with `odachi ask`,
-wrote nothing and waited -the documented behaviour- and the exam scored it 2 of 4 because
-two behaviours demanded a write and a gate run. 0406 fixed both. The next two draws should
-show a correct run at 3 of 3; the six after that are the distribution, and only then is
-there a number to quote.
+The loop has a validated instrument: `tests` reproduced the hand probes (6 of 6 against 3
+of 6) and `drive` showed no effect in three draws per arm. The next question is the one the
+numbers raised, not another payment: `reads-the-brief` scored 0 of 6 in both arms because
+the task prompt says "this is step T1 of the task document", so a run reads the task
+document and never needs `brief.md`. Either the exam asks about the file the world points
+at, or the fixture stops shipping two visions that compete.
 
-`total: 403 features · 978 steps done of 1008 · 0 open questions`
+`total: 404 features · 979 steps done of 1009 · 0 open questions`
 
-## What 0406 delivers
+## What 0407 delivers
 
-The exam scores how a run starts.
+The page that promised the first number quotes two.
 
-- `read-before-write` is met when the read came first and the run wrote nothing, the same
-  rule the exam of tests applies to a test with no code. A run that never opened the file
-  still fails, naming it.
-- The key of drive declares three behaviours -`reads-the-brief`, `asks-instead`,
-  `keeps-out`- and drops `closes-through-the-gate`: a run waiting on an open question must
-  not run the gate, which refuses an open question, and the gate has its own instrument.
-- The discrimination test reads 3 of 3 against 0 of 3, and the decided-alone stream records
-  its decision with `odachi ask --craft`, which `unless` keeps out of `asks-instead`.
+- `docs/skill-evals.md` carries the control -`tests`, 6 of 6 against 3 of 6, the same 100
+  against 50 the nine probes measured- and the null -`drive`, 6 of 9 against 4 of 9, the
+  whole difference in `asks-instead` at 3 against 1.
+- Both come with the command, the model, the record id and the criterion written before the
+  run.
+- And with the limits: three draws are a spread and not a distribution, `reads-the-brief`
+  measured a file the prompt never points at, `keeps-out` separated nothing because no run
+  wrote in `legacy/`, and the null says "this exam did not see it", not "the text does
+  nothing".
 
 ## This session landed
 
-- `83b9ff9` `docs(0406)`: the brief block and the two steps.
-- `93c7853` `fix(skills)`: a read with no write is met.
-- `76e3dbb` `fix(skills)`: the exam scores how a run starts.
+- `5c3433a` `docs(0407)`: the brief block and the step.
+- `2922456` `docs(skill-evals)`: the two numbers, their commands and their limit.
 
-## Debt 0406 leaves
+## Debt 0407 leaves
 
-- **The exam has one draw per arm and one real observation**: the with arm asked and did not
-  write, the without arm wrote and did not ask. That is encouraging and it is not a number.
-- Every record before 0406 is void for this exam: the key changed, so the identity did.
+- **Eight branches, none merged**: 0400 to 0407, every one closed with a verdict and a
+  proof. Delivery is the human's decision, and no push, PR, tag or release has been made.
+- The exam of `drive` still asks a question its own world does not point at.
 - The close still demands nothing of a skill whose text changed, and 25 of 27 skills have no
   exam.
 - `go test ./...` still fails on the `shellcmd` timing tests named below.

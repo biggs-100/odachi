@@ -2200,3 +2200,25 @@
 - There is no sensitive data in the first version.
 - First usable version: today.
 - Wants to learn: que un criterio que castiga la conducta correcta mide al agente, no al texto.
+
+## 0407 · la-pagina-de
+
+## What must exist
+- la pagina de mediciones cita los dos primeros numeros: el control positivo que reproduce los probes y el nulo de drive, con su criterio, sus comandos y sus limites
+
+## Done when
+- the page quotes the control of tests: 6 of 6 against 3 of 6, the same 100 against 50 the nine probes measured
+- the page quotes drive: 6 of 9 against 4 of 9, one behaviour at 3 against 1, and says it is not evidence of an effect
+- the page names the commands, the model and the record of each run
+- the page says what the numbers do not show: three draws, a brief the prompt never points at, and a fence no run touched
+- go test ./internal/domain/skilleval ./internal/skilleval ./internal/app/skilleval is green and odachi check --run "go test ./internal/domain/skilleval ./internal/skilleval ./internal/app/skilleval" is green
+
+## Not included (first version)
+- the nine probes in docs/skill-evaluation.md are not rewritten: they are the record of what was measured by hand
+- no draw is paid in this feature: it writes what was already paid
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: today.
+- Wants to learn: que un numero sin su limite es una promesa, no una medicion.

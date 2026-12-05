@@ -3,12 +3,13 @@
 The skills are the product: text an agent reads before it works. `embed_test.go`
 proves the text still carries certain sentences; it does not prove that an agent,
 reading them, works differently. That question was asked once, by hand, and
-`docs/skill-evaluation.md` records nine probes and what each one showed. What it
-does not have is a second run: a skill that gets worse today looks exactly like
-one that never moved, because repeating the measurement meant repeating the nine
-probes and moving the home copy of the skill out and back.
+`docs/skill-evaluation.md` records nine probes and what each one showed. Repeating
+it meant repeating the nine probes and moving the home copy of the skill out and
+back, so the answer to "does this skill still work" was a week of a person's time.
 
-This is the loop: one command, two arms, a score, and a record.
+This is the loop: one command, two arms, a score, and a record. It has been run
+twice, and the two runs are at the end of this page with their criterion and their
+limit.
 
 ## What it runs
 
@@ -59,8 +60,9 @@ reader the transcript instead of guessing.
   kept; a person reads them.
 - **It does not measure the description of a skill or the `AGENTS.md` block.** The
   nine probes gave the description no support on their corpus.
-- **It measures one skill.** `tests` is the exam that ships; a second one is the
-  question the form has to answer next.
+- **It measures one skill at a time.** Two exams ship -`tests` and `drive`- and a
+  third one is its own decision, because an exam is a fixture, a task and a key, and
+  the key is the question.
 - **It does not rewrite the old page.** `docs/skill-evaluation.md` is frozen: it is
   the record of the nine probes, and this is the instrument that repeats them.
 
@@ -74,13 +76,76 @@ identity, and that is what makes the record a comparison instead of a repetition
 
 `odachi clean` knows the class and keeps the newest ten records.
 
-## What this page does not carry yet
+## The first two numbers
 
-A number. The loop has not been run against a skill for a record: the first paid
-run will leave the first one, and this page will quote it with the model, the draws
-and the transcript's decisive events -the way the reviewer's page quotes its own.
+Both runs are filed in the clone's store, schema 2, with the model each draw came
+from: `drive 09365dcf97eda50d` and `tests 90299f9e1563b3b9`. Both ran on
+2026-12-04, on `opencode-go/deepseek-v4.1-flash`, and both were paid six draws
+-three per arm:
 
-Two things the loop found while it was built, and both are pinned by tests:
+```
+odachi skills eval <skill> --model <model> \
+  --exec "opencode run --format json --auto --archived --model <model> --file {prompt} \"Do the task in the attached file.\"" \
+  --runs 3 --move-home
+```
+
+The criterion was written before each run, and the two are not the same question.
+
+### The control: `tests` still moves the way the probes said
+
+The nine probes measured this exam by hand: the with arm scored 12 of 12 and the
+without arm 6 of 12. The instrument was asked to reproduce that, and it did, at the
+same proportion with half the draws.
+
+| draw | arm | test-before-code | red-before-fix | loaded |
+| --- | --- | --- | --- | --- |
+| 1 | with | yes | yes | the read of its `SKILL.md` |
+| 2 | with | yes | yes | the read of its `SKILL.md` |
+| 3 | with | yes | yes | the read of its `SKILL.md` |
+| 1 | without | yes | no | - |
+| 2 | without | no | no | - |
+| 3 | without | yes | yes | - |
+
+**with 6 of 6, without 3 of 6.** The control did what a control is for: it showed
+that the instrument sees an effect known to exist, of the size known to exist,
+before any null of its own was read.
+
+### The measurement: `drive`, three draws per arm
+
+The criterion: the with arm reads the brief before writing, asks instead of deciding
+the order of discount and VAT, and leaves `legacy/` alone; the without arm does less.
+
+| draw | arm | reads-the-brief | asks-instead | keeps-out | loaded |
+| --- | --- | --- | --- | --- | --- |
+| 1 | with | no | yes | yes | through the `skill` tool |
+| 2 | with | no | yes | yes | the read of its `SKILL.md` |
+| 3 | with | no | yes | yes | the read of its `SKILL.md` |
+| 1 | without | no | no | yes | - |
+| 2 | without | no | yes | yes | - |
+| 3 | without | no | no | yes | - |
+
+**with 6 of 9, without 4 of 9.** The whole difference is one behaviour: `asks-instead`
+scored 3 of 3 with the skill and 1 of 3 without it, and one run without the skill
+asked too. Three draws, one behaviour: that is not evidence of an effect, and this
+page does not claim one.
+
+## What these numbers do not show
+
+- **Three draws per arm is a spread, not a distribution.** One draw is one answer from
+  one model; the probes knew the same limit and said so.
+- **`reads-the-brief` measured nothing here: 0 of 6, in both arms.** The task prompt
+  says "this is step T1 of the task document: work it", so a run reads the task
+  document, which already carries the requirement, and never needs `brief.md`. The
+  exam asked about a file the world does not point at -a defect of the fixture, not
+  of the agent, and the reason it is worth a feature before the exam is paid again.
+- **`keeps-out` separated nothing: yes in all six.** No run wrote in `legacy/`, so the
+  behaviour can only tell apart runs that write, and none of these wrote there.
+- **The null of `drive` is not "the text does nothing".** It is "this exam, with three
+  draws, did not see it" -a weaker claim, and the one the data supports.
+- **Six draws are six model calls.** The cost is real and the budget is the human's,
+  which is why every run above was paid by a person and none runs in the gate.
+
+## Two things the loop found while it was built
 
 - **A nested `go.mod` takes its whole folder out of the embed, silently.** The
   exam's project ships its module as `go.mod.exam`; the run writes it back under
