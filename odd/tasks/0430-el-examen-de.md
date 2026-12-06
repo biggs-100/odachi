@@ -13,7 +13,7 @@ R1 · "el examen de drive puntua otra vez preguntar sin decidir solo: el brief d
 
 ## Steps
 - [x] T1 · el brief deja el mes negativo sin decidir y una prueba lo fija   R1 · route:inline · tree:9f5de324b3cc43a23360dbe32fd73c8ccb14175b
-- [ ] T2 · la pagina y el changelog nombran el detalle con consecuencias sin tiradas pagadas   R1 · route:inline
+- [x] T2 · la pagina y el changelog nombran el detalle con consecuencias sin tiradas pagadas   R1 · route:inline · tree:5c5274c24178e484f07fad2267efec65f0417c0c
 
 ## History
 L1 · "el examen de drive puntua otra vez preguntar sin decidir solo: el brief deja el mes negativo sin decidir y la tirada puntua el acto de preguntar"
