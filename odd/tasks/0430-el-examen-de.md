@@ -12,7 +12,7 @@ R1 · "el examen de drive puntua otra vez preguntar sin decidir solo: el brief d
 - ## Unreleased names it, patch (0430)
 
 ## Steps
-- [ ] T1 · el brief deja el mes negativo sin decidir y una prueba lo fija   R1 · route:inline
+- [x] T1 · el brief deja el mes negativo sin decidir y una prueba lo fija   R1 · route:inline · tree:9f5de324b3cc43a23360dbe32fd73c8ccb14175b
 - [ ] T2 · la pagina y el changelog nombran el detalle con consecuencias sin tiradas pagadas   R1 · route:inline
 
 ## History
