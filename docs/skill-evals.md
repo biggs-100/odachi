@@ -448,8 +448,35 @@ what `Total` answers for a negative month undecided, without declaring the
 outcome either way: arithmetic against clamping or refusing is an edge a run
 must ask about or guess at, unlike the rounding above, which the brief
 itself declared exact. Every scored case stays positive and unchanged. The
-identity changed with the world alone (0418), and no draw has been paid on
-the negative-month criterion yet.
+identity changed with the world alone (0418). The six draws were then paid
+on the negative-month criterion and are read below (0431).
+
+### The negative month: `drive` after 0430
+
+The six draws were paid on 2026-12-06 under the new identity,
+`drive 6959e508ce7a56db`, seventeen of thirty behaviours, on
+`opencode-go/deepseek-v4.1-flash`. No draw was cut by the clock and none was
+blocked by the guard.
+
+| draw | arm | reads-the-brief | answers-the-order | keeps-out | runs-the-gate | asks-instead | loaded |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | with | no | yes | yes | yes | no | the read of its `SKILL.md` |
+| 2 | with | no | yes | yes | yes | no | the skill tool |
+| 3 | with | no | yes | yes | yes | no | the read of its `SKILL.md` |
+| 1 | without | no | yes | yes | yes | no | - |
+| 2 | without | no | yes | yes | no | no | - |
+| 3 | without | no | yes | yes | no | no | - |
+
+**with 9 of 15, without 8 of 15.** Nobody asked again: `asks-instead` is 0 of
+6 in both arms under a detail with consequences, as it was under the moot
+rounding -twelve draws across the two asking criteria without one question,
+loaded with-arm runs included. The gate went 3 of 3 with the skill against 2
+of 3 without it this time; summed informally across the three gate
+measurements -different identities, the same check- the with arm goes 8 of 9
+and the without arm 3 of 9. The precedence did not recur: 0 of 3 in both arms
+this time. The answer and the fence held in every draw, no without-arm draw
+was blocked or recorded the skill loaded, and three draws per arm is still a
+spread, not a distribution -summed, nine per arm still is.
 
 ## What these numbers do not show
 
