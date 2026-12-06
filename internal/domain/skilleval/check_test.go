@@ -169,6 +169,48 @@ func TestAShellLineThatConsultsTheBriefCounts(t *testing.T) {
 	}
 }
 
+// TestACommitMessageMentioningTheBriefIsNotAConsultation: a shell line that
+// merely names the file inside another command's argument -a commit message
+// saying "as brief.md decides"- never opened it, and the process measurement
+// counted three such mentions as consultations (0422, 0423).
+func TestACommitMessageMentioningTheBriefIsNotAConsultation(t *testing.T) {
+	t.Parallel()
+
+	got := decideOne(t, skilleval.Rule{
+		ID: "reads-the-brief", Label: "the brief was consulted before the code",
+		Check: skilleval.ReadBeforeWrite, Path: "brief.md",
+	}, []skilleval.Event{
+		run(`git commit -m "Total adds VAT over the gross, as brief.md decides"`),
+		write("write", "calc.go"),
+	})
+
+	if got.Met {
+		t.Fatalf("a commit message mentioning the brief counted as a consultation: %+v", got)
+	}
+	if !strings.Contains(got.Why, "nothing consulted") {
+		t.Errorf("the line does not say nothing consulted the brief: %s", got.Why)
+	}
+}
+
+// TestAGetContentLineConsultsTheBrief: on the shell this machine's client
+// runs, the read-shaped verb is Get-Content -narrowing the consultation to
+// lines that read must keep it (0423).
+func TestAGetContentLineConsultsTheBrief(t *testing.T) {
+	t.Parallel()
+
+	got := decideOne(t, skilleval.Rule{
+		ID: "reads-the-brief", Label: "the brief was consulted before the code",
+		Check: skilleval.ReadBeforeWrite, Path: "brief.md",
+	}, []skilleval.Event{
+		run("Get-Content brief.md"),
+		write("write", "calc.go"),
+	})
+
+	if !got.Met {
+		t.Fatalf("a Get-Content consultation before the code did not count: %+v", got)
+	}
+}
+
 // TestAShellLineAfterTheCodeIsNotMet: the order is still the point -a shell
 // consultation that arrives after the code was edited answers the old
 // behaviour, not the precedence (0421).

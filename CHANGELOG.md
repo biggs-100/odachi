@@ -23,6 +23,8 @@ not a version.
 
 - **The process criterion repeated the same totals, with two defects named.** Six draws under the new identity `a84fa639b5880a61`, paid without `--again`: with 7 of 9, without 6 of 9, precedence 1 of 3 against 0 of 3. The shell consultation counted commit messages mentioning the brief, and one without-arm run loaded the skill from the home path despite `--move-home`; the page publishes both limits. Patch (0422).
 
+- **A mention is not a consultation.** The shell half of `reads-the-brief` now counts only lines whose first verb reads files, after commit messages mentioning the brief counted as consultations; and each without-arm draw now verifies the skill is still out of the home, recording a problem instead of measuring a contaminated arm. The identity does not hash binary semantics, so measuring again takes `--again`. Patch (0423).
+
 ## v0.70.0 - 2026-12-04
 
 - **An inherited row is measured against the feature.** A row carried from an earlier verdict kept the `causal: true` of the candidate that produced it, so it blocked trees that never introduced it: the carried `schema.go:38` row blocked four closes with a claim that had been false since 0394, and its refutations predated the schema that carries evidence, so no new evidence could lift it. Inheritance now asks one question -does the feature's root range name the row's path?- and a row outside it travels as a follow-up. A correction is measured against the feature's root base, never against its own delta, so moving an unrelated file cannot launder a blocker. Minor (0399).

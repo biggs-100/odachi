@@ -2471,3 +2471,27 @@
 - There is no sensitive data in the first version.
 - First usable version: this week.
 - Wants to learn: que medir una skill es atribuir un proceso: la entrega es competencia compartida y el proceso es donde el texto puede cambiar algo.
+
+## 0423 · la-consulta-por
+
+## What must exist
+- la consulta por shell solo cuenta si la linea lee el archivo, y el brazo sin skill se niega a medir si la skill reaparece en el home
+
+## Done when
+- una linea de shell solo cuenta como consulta si su primer verbo lee archivos y nombra la ruta: un mensaje de commit o un add que menciona brief.md no cuenta
+- antes de cada tirada sin skill se verifica que la skill sigue fuera del home: si reaparece, la tirada queda registrada como problema y ningun agente corre en ese brazo
+- la pagina dice que la definicion se estrecho, que la identidad no cambia con el binario y que ninguna tirada se pago en esta feature
+- go test ./... is green and odachi check --run "go test ./..." is green
+- ## Unreleased names it, patch (0423)
+
+## Not included (first version)
+- no se paga ninguna tirada en esta feature: una medicion nueva toma --again porque la identidad no hashea la semantica del binario
+- no se persigue quien recrea la skill en el home: vuelve cuando la fuente de la reaparicion este identificada
+- no cambia el objetivo de precedencia: sigue siendo el primer archivo de codigo, no cualquier escritura
+- no se toca la cerca: esta feature no cambia odd/fence.toml
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
+- Wants to learn: que una mencion no es una lectura: el stream distingue verbos, no intenciones.

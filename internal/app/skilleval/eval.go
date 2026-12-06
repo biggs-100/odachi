@@ -182,6 +182,24 @@ func Run(opts Options, files Files, shell Shell, home Home) (result Result) {
 	lines := []string{}
 	for _, arm := range arms {
 		for n := 1; n <= runs; n++ {
+			// The arm without the skill is the folder absent: if the skill
+			// is home when this arm runs -taken out at the start or created
+			// by an earlier arm- this draw would measure a contaminated arm:
+			// record the problem and run no agent there (0423).
+			if arm == Without {
+				path, still, err := home.Installed(opts.Exam.Skill)
+				if err != nil {
+					return blocked(err.Error())
+				}
+				if still {
+					draw := domain.Draw{Arm: arm, Run: n, Problem: fmt.Sprintf(
+						"the skill %s is back at %s while this arm runs without it: the arm is not isolated, so this draw measured nothing",
+						opts.Exam.Skill, path)}
+					draws = append(draws, draw)
+					lines = append(lines, describe(draw))
+					continue
+				}
+			}
 			draw := drawOnce(opts, files, shell, arm, n)
 			draws = append(draws, draw)
 			lines = append(lines, describe(draw))

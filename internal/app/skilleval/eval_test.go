@@ -107,13 +107,34 @@ type fakeHome struct {
 	at      string
 	took    []string
 	restore []string
+	// recreated answers a skill that came back home while it was taken out:
+	// Installed says present again even though Take ran (0423).
+	recreated bool
+	// appearsAfter answers a skill that was absent at the first look and
+	// present at every later one, as if an earlier arm created the copy.
+	appearsAfter   int
+	installedCalls int
 }
 
 func (h *fakeHome) Installed(string) (string, bool, error) {
-	if h.at == "" {
-		return filepath.FromSlash("C:/home/.agents/skills/tests"), false, nil
+	path := h.at
+	if path == "" {
+		path = filepath.FromSlash("C:/home/.agents/skills/tests")
 	}
-	return h.at, true, nil
+	if h.appearsAfter > 0 {
+		h.installedCalls++
+		return path, h.installedCalls > h.appearsAfter, nil
+	}
+	if h.recreated {
+		return path, true, nil
+	}
+	if h.at == "" {
+		return path, false, nil
+	}
+	if len(h.took) > 0 {
+		return path, false, nil
+	}
+	return path, true, nil
 }
 func (h *fakeHome) Take(name string) (domain.Mark, error) {
 	h.took = append(h.took, name)
@@ -371,6 +392,76 @@ func TestTheSkillGoesBackAfterTheRun(t *testing.T) {
 	}
 	if len(home.took) != 1 || len(home.restore) != 1 || home.restore[0] != "tests" {
 		t.Fatalf("took = %v, restore = %v; want one of each for tests", home.took, home.restore)
+	}
+}
+
+// TestAWithoutDrawDoesNotRunWhenTheSkillIsBackHome: the permission covers one
+// run, and something put the skill back while it was taken out -the process
+// measurement recorded exactly that (0422). The arm without the skill is the
+// folder absent: when it is not absent, the draw is a problem that names it
+// and no agent runs in that arm (0423).
+func TestAWithoutDrawDoesNotRunWhenTheSkillIsBackHome(t *testing.T) {
+	t.Parallel()
+
+	home := &fakeHome{at: filepath.FromSlash("C:/home/.agents/skills/tests"), recreated: true}
+	got := skilleval.Run(skilleval.Options{
+		Scratch:  t.TempDir(),
+		Exam:     exam(),
+		Skill:    skill(),
+		Exec:     "agent {prompt}",
+		Runs:     1,
+		Timeout:  60,
+		MoveHome: true,
+	}, &fakeFiles{}, &fakeShell{}, home)
+
+	if got.Code != skilleval.CodeOK {
+		t.Fatalf("Code = %d, want 0 (%s)", got.Code, got.Message)
+	}
+	var without *domain.Draw
+	for i := range got.Draws {
+		if got.Draws[i].Arm == skilleval.Without {
+			without = &got.Draws[i]
+		}
+	}
+	if without == nil {
+		t.Fatalf("no without draw was recorded: %+v", got.Draws)
+	}
+	if without.Problem == "" || len(without.Behaviours) != 0 {
+		t.Fatalf("the without draw ran measured %+v, want a problem with no behaviours", without)
+	}
+	if !strings.Contains(without.Problem, "back") {
+		t.Errorf("the problem does not say the skill came back: %q", without.Problem)
+	}
+}
+
+// TestAWithoutDrawDoesNotRunWhenTheSkillAppearsInTheHome: the guard is not
+// only for a skill that was taken out -a home copy created by an earlier arm
+// (an init writes the skills home) contaminates the without arm just the
+// same, and the run must say so instead of measuring it (0423's review).
+func TestAWithoutDrawDoesNotRunWhenTheSkillAppearsInTheHome(t *testing.T) {
+	t.Parallel()
+
+	home := &fakeHome{appearsAfter: 1}
+	got := skilleval.Run(skilleval.Options{
+		Scratch: t.TempDir(),
+		Exam:    exam(),
+		Skill:   skill(),
+		Exec:    "agent {prompt}",
+		Runs:    1,
+		Timeout: 60,
+	}, &fakeFiles{}, &fakeShell{}, home)
+
+	if got.Code != skilleval.CodeOK {
+		t.Fatalf("Code = %d, want 0 (%s)", got.Code, got.Message)
+	}
+	var without *domain.Draw
+	for i := range got.Draws {
+		if got.Draws[i].Arm == skilleval.Without {
+			without = &got.Draws[i]
+		}
+	}
+	if without == nil || without.Problem == "" || len(without.Behaviours) != 0 {
+		t.Fatalf("the without draw = %+v, want a problem with no behaviours", without)
 	}
 }
 
