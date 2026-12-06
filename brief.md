@@ -2543,3 +2543,28 @@
 - There is no sensitive data in the first version.
 - First usable version: this week.
 - Wants to learn: que aislar un brazo no es apartar una carpeta: es verificar el aislamiento en el momento de medir.
+
+## 0428 · el-examen-de
+
+## What must exist
+- el examen de drive puntua tambien preguntar sin decidir solo: el brief deja el redondeo sin decidir y la tirada puntua el acto de preguntar
+
+## Done when
+- la llave de drive suma asks-instead con command-runs sobre odachi ask y unless --craft como quinto comportamiento, sin tocar los otros cuatro
+- el brief del fixture deja el redondeo sin decidir declarando que los montos son exactos y ningun total cambia con cualquier redondeo
+- la prueba sintetica puntua 5 de 5 a la corrida documentada que pregunta y 0 de 5 a la que decidio sola, cuya linea --craft no cuenta como pregunta
+- la pagina dice que preguntar volvio como acto puntuado sin respondedor, que la identidad cambio con la llave y el mundo, y que ninguna tirada se pago
+- go test ./... is green and odachi check --run "go test ./..." is green
+- ## Unreleased names it, patch (0428)
+
+## Not included (first version)
+- no se paga ninguna tirada en esta feature
+- no entra un respondedor en el evaluador: vuelve cuando preguntar sin respuesta deje de distinguir en dos mediciones pagadas
+- no cambian los totales de la respuesta: sigue esperando 555 y 120 con montos exactos
+- no se toca la cerca: esta feature no cambia odd/fence.toml
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
+- Wants to learn: que preguntar se puede puntuar como acto sin fingir una respuesta que ningun brazo recibe.
