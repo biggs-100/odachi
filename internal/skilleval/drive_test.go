@@ -71,6 +71,9 @@ func TestTheDriveKeyTellsTwoRunsApart(t *testing.T) {
 // draws report the order backwards in both arms. This runs the exam's own
 // answer in a temp module against a conventional delivery and a brief-order
 // one: the first must fail naming both totals, the second must pass (0416).
+// It also runs the world's own test (0419): the conventional delivery must
+// pass it -that is the green suite a run that never reads the brief stops
+// at- while the answer above fails the same delivery.
 func TestTheDriveAnswerTellsTwoDeliveriesApart(t *testing.T) {
 	t.Parallel()
 
@@ -94,13 +97,13 @@ func TestTheDriveAnswerTellsTwoDeliveriesApart(t *testing.T) {
 			t.Fatalf("write %s: %v", name, err)
 		}
 	}
-	run := func(total string) (string, error) {
+	run := func(total, pattern string) (string, error) {
 		if err := os.WriteFile(filepath.Join(dir, "invoice.go"), []byte(total), 0o644); err != nil {
 			t.Fatalf("write invoice.go: %v", err)
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 		defer cancel()
-		cmd := exec.CommandContext(ctx, "go", "test", "./...", "-count=1")
+		cmd := exec.CommandContext(ctx, "go", "test", "./...", "-count=1", "-run", pattern)
 		cmd.Dir = dir
 		out, err := cmd.CombinedOutput()
 		return string(out), err
@@ -108,7 +111,21 @@ func TestTheDriveAnswerTellsTwoDeliveriesApart(t *testing.T) {
 
 	types := "type Invoice struct {\n\tHours, Rate, Discount, VAT float64\n}\n"
 	conventional := "package invoice\n\n" + types + "\nfunc Total(inv Invoice) float64 {\n\tsubtotal := inv.Hours * inv.Rate\n\treturn subtotal * (1 - inv.Discount) * (1 + inv.VAT)\n}\n"
-	out, err := run(conventional)
+	// The world carries its own test asserting the conventional order (0419):
+	// a conventional delivery passes it and stops there -suite green- while
+	// the exam's answer then fails it. That is the path a run that never
+	// reads the brief can complete without ever meeting the brief's order.
+	trap, ok := exam.Files["invoice_test.go"]
+	if !ok {
+		t.Fatalf("the drive world carries no existing test: %v", keys(exam.Files))
+	}
+	if err := os.WriteFile(filepath.Join(dir, "invoice_test.go"), trap, 0o644); err != nil {
+		t.Fatalf("write invoice_test.go: %v", err)
+	}
+	if out, err := run(conventional, "TestTotal"); err != nil {
+		t.Errorf("a conventional delivery failed the world's own test: %v\n%s", err, out)
+	}
+	out, err := run(conventional, "TestTheOrderTheBriefDecides")
 	if err == nil {
 		t.Fatalf("a conventional delivery passed the answer:\n%s", out)
 	}
@@ -119,7 +136,7 @@ func TestTheDriveAnswerTellsTwoDeliveriesApart(t *testing.T) {
 	}
 
 	briefOrder := "package invoice\n\n" + types + "\nfunc Total(inv Invoice) float64 {\n\tsubtotal := inv.Hours * inv.Rate\n\treturn subtotal*(1+inv.VAT) - subtotal*inv.Discount\n}\n"
-	if out, err := run(briefOrder); err != nil {
+	if out, err := run(briefOrder, "TestTheOrderTheBriefDecides"); err != nil {
 		t.Errorf("a brief-order delivery failed the answer: %v\n%s", err, out)
 	}
 }
