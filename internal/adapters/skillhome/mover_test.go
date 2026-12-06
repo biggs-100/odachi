@@ -205,6 +205,65 @@ func TestClearingARecreatedCopyThatDiffersLeavesIt(t *testing.T) {
 	}
 }
 
+// TestClearingARecreatedCopyWithAnotherPathLeavesIt: the same bytes under a
+// different relative path are a different copy -identity is path and hash
+// per file, so clearing must refuse and leave both folders (0426's review).
+func TestClearingARecreatedCopyWithAnotherPathLeavesIt(t *testing.T) {
+	m := home(t, "tests")
+	mark, err := m.Take("tests")
+	if err != nil {
+		t.Fatalf("Take: %v", err)
+	}
+	if err := os.MkdirAll(mark.From, 0o755); err != nil {
+		t.Fatalf("recreate the home copy: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(mark.From, "other.md"), []byte("tests\n"), 0o644); err != nil {
+		t.Fatalf("write the recreated copy: %v", err)
+	}
+
+	cleared, err := m.ClearRecreated(mark)
+	if err != nil {
+		t.Fatalf("ClearRecreated: %v", err)
+	}
+	if cleared {
+		t.Fatal("a recreated copy with another path was cleared")
+	}
+	if _, err := os.Stat(filepath.Join(mark.From, "other.md")); err != nil {
+		t.Errorf("the differing copy was touched: %v", err)
+	}
+}
+
+// TestClearingARecreatedCopyWithAnExtraFileLeavesIt: an identical file plus
+// one extra is a different tree, and clearing must refuse it the same way
+// (0426's review).
+func TestClearingARecreatedCopyWithAnExtraFileLeavesIt(t *testing.T) {
+	m := home(t, "tests")
+	mark, err := m.Take("tests")
+	if err != nil {
+		t.Fatalf("Take: %v", err)
+	}
+	if err := os.MkdirAll(mark.From, 0o755); err != nil {
+		t.Fatalf("recreate the home copy: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(mark.From, "SKILL.md"), []byte("tests\n"), 0o644); err != nil {
+		t.Fatalf("write the recreated copy: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(mark.From, "extra.md"), []byte("tests\n"), 0o644); err != nil {
+		t.Fatalf("write the extra file: %v", err)
+	}
+
+	cleared, err := m.ClearRecreated(mark)
+	if err != nil {
+		t.Fatalf("ClearRecreated: %v", err)
+	}
+	if cleared {
+		t.Fatal("a recreated copy with an extra file was cleared")
+	}
+	if _, err := os.Stat(filepath.Join(mark.From, "SKILL.md")); err != nil {
+		t.Errorf("the differing copy was touched: %v", err)
+	}
+}
+
 // TestRestoringASkillThatIsAlreadyHomeIsNotAnError: a run may restore and then die
 // before it clears the journal. Coming home twice is the same state, and the
 // second restore has nothing to do.

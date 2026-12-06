@@ -505,10 +505,14 @@ func TestTheRecreatedCopyIsClearedAndTheWithoutDrawRuns(t *testing.T) {
 	if len(home.cleared) != 1 || home.cleared[0] != "tests" {
 		t.Fatalf("cleared = %v, want [tests]", home.cleared)
 	}
-	for _, draw := range got.Draws {
-		if draw.Problem != "" {
-			t.Fatalf("draw %+v has a problem, want both arms measured", draw)
+	var without *domain.Draw
+	for i := range got.Draws {
+		if got.Draws[i].Arm == skilleval.Without {
+			without = &got.Draws[i]
 		}
+	}
+	if without == nil || without.Problem != "" || len(without.Behaviours) == 0 {
+		t.Fatalf("the without draw = %+v, want a measured draw with behaviours", without)
 	}
 }
 
