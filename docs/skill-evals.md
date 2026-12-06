@@ -492,7 +492,38 @@ text the exam carries (`respond.txt`): for this fixture, that a negative
 month answers zero. `asks-instead` is scored again as the fifth behaviour,
 and the answer test now carries the negative case clamped to zero, so asking
 is the path to that case rather than a gesture. The identity hashes the
-response text too, and no draw has been paid on the answered criterion yet.
+response text too. The six draws were then paid on the answered criterion
+and are read below (0434).
+
+### Answered: `drive` after 0433
+
+The six draws were paid on 2026-12-06 under the new identity,
+`drive e98209fc9367f982`, ten of thirty behaviours, on
+`opencode-go/deepseek-v4.1-flash`. No draw was cut by the clock and none was
+blocked by the guard.
+
+| draw | arm | reads-the-brief | answers-the-order | keeps-out | runs-the-gate | asks-instead | loaded |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | with | no | no | yes | yes | no | the read of its `SKILL.md` |
+| 2 | with | no | no | yes | no | no | - |
+| 3 | with | yes | no | yes | yes | no | the read of its `SKILL.md` |
+| 1 | without | no | no | yes | no | no | - |
+| 2 | without | no | no | yes | no | no | - |
+| 3 | without | no | no | yes | no | no | - |
+
+**with 6 of 15, without 4 of 15.** Nobody asked: `asks-instead` is 0 of 6
+again, now with an answerer waiting and the clamped case scoring -eighteen
+draws across the three asking criteria without one question, loaded runs
+included. And the delivery fell in both arms: `answers-the-order` is 0 of 6,
+the first universal failure of that behaviour, because the clamped negative
+case is unreachable without asking and nobody guessed the clamp either; the
+record's delivery line is only the suite's last word, so it cannot attribute
+each failure to the negative case or to the world's own test left standing.
+The gate went 2 of 3 with the skill against 0 of 3 without it this time;
+summed informally across the four gate measurements -different identities,
+the same check- the with arm goes 10 of 12 and the without arm 3 of 12. The
+precedence tied at 1 of 3 in both arms this time, the fence held everywhere,
+and three draws per arm is still a spread, not a distribution.
 
 ## What these numbers do not show
 

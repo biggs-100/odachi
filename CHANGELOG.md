@@ -45,6 +45,8 @@ not a version.
 
 - **The tirada answers questions while they are open.** The evaluator now watches the arm's task documents during a draw and answers each new open question once with the exam's `respond.txt`; the identity hashes that response too. `asks-instead` returns as the fifth behaviour, and the answer test scores the negative month clamped to zero, so asking is the path to that case. No draw was paid on the answered criterion. Patch (0433).
 
+- **Nobody asked, even with an answerer waiting.** Six draws on the answered criterion under the new identity `e98209fc9367f982`: with 6 of 15, without 4 of 15. The delivery fell in both arms (0 of 6) because the clamped negative case is unreachable without asking, and `asks-instead` stayed 0 of 6 -eighteen draws across three asking criteria without one question. The gate went 2 of 3 against 0 of 3 this time (10 of 12 against 3 of 12 summed across four measurements). The page publishes the table with that limit. Patch (0434).
+
 ## v0.70.0 - 2026-12-04
 
 - **An inherited row is measured against the feature.** A row carried from an earlier verdict kept the `causal: true` of the candidate that produced it, so it blocked trees that never introduced it: the carried `schema.go:38` row blocked four closes with a claim that had been false since 0394, and its refutations predated the schema that carries evidence, so no new evidence could lift it. Inheritance now asks one question -does the feature's root range name the row's path?- and a row outside it travels as a follow-up. A correction is measured against the feature's root base, never against its own delta, so moving an unrelated file cannot launder a blocker. Minor (0399).
