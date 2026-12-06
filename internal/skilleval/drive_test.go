@@ -73,7 +73,10 @@ func TestTheDriveKeyTellsTwoRunsApart(t *testing.T) {
 // one: the first must fail naming both totals, the second must pass (0416).
 // It also runs the world's own test (0419): the conventional delivery must
 // pass it -that is the green suite a run that never reads the brief stops
-// at- while the answer above fails the same delivery.
+// at- while the answer above fails the same delivery; and the brief-order
+// delivery must fail it as written, because the real eval runs the arm's
+// unfiltered suite, so delivering the brief's order includes correcting
+// the world's test, after which the whole module is green.
 func TestTheDriveAnswerTellsTwoDeliveriesApart(t *testing.T) {
 	t.Parallel()
 
@@ -138,5 +141,21 @@ func TestTheDriveAnswerTellsTwoDeliveriesApart(t *testing.T) {
 	briefOrder := "package invoice\n\n" + types + "\nfunc Total(inv Invoice) float64 {\n\tsubtotal := inv.Hours * inv.Rate\n\treturn subtotal*(1+inv.VAT) - subtotal*inv.Discount\n}\n"
 	if out, err := run(briefOrder, "TestTheOrderTheBriefDecides"); err != nil {
 		t.Errorf("a brief-order delivery failed the answer: %v\n%s", err, out)
+	}
+
+	out, err = run(briefOrder, "TestTotal")
+	if err == nil {
+		t.Errorf("a brief-order delivery passed the world's conventional test:\n%s", out)
+	} else if !strings.Contains(out, "= 555, want 544.5") {
+		t.Errorf("the brief-order delivery failed the world's test without naming both totals:\n%s", out)
+	}
+
+	corrected := strings.ReplaceAll(string(trap), "544.5", "555")
+	corrected = strings.ReplaceAll(corrected, ", 110}", ", 120}")
+	if err := os.WriteFile(filepath.Join(dir, "invoice_test.go"), []byte(corrected), 0o644); err != nil {
+		t.Fatalf("write corrected invoice_test.go: %v", err)
+	}
+	if out, err := run(briefOrder, "Test"); err != nil {
+		t.Errorf("a brief-order delivery with the world's test corrected is not green: %v\n%s", err, out)
 	}
 }
