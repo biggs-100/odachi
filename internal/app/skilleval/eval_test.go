@@ -107,11 +107,17 @@ type fakeHome struct {
 	at      string
 	took    []string
 	restore []string
+	// recreated answers a skill that came back home while it was taken out:
+	// Installed says present again even though Take ran (0423).
+	recreated bool
 }
 
 func (h *fakeHome) Installed(string) (string, bool, error) {
 	if h.at == "" {
 		return filepath.FromSlash("C:/home/.agents/skills/tests"), false, nil
+	}
+	if len(h.took) > 0 && !h.recreated {
+		return h.at, false, nil
 	}
 	return h.at, true, nil
 }
@@ -371,6 +377,45 @@ func TestTheSkillGoesBackAfterTheRun(t *testing.T) {
 	}
 	if len(home.took) != 1 || len(home.restore) != 1 || home.restore[0] != "tests" {
 		t.Fatalf("took = %v, restore = %v; want one of each for tests", home.took, home.restore)
+	}
+}
+
+// TestAWithoutDrawDoesNotRunWhenTheSkillIsBackHome: the permission covers one
+// run, and something put the skill back while it was taken out -the process
+// measurement recorded exactly that (0422). The arm without the skill is the
+// folder absent: when it is not absent, the draw is a problem that names it
+// and no agent runs in that arm (0423).
+func TestAWithoutDrawDoesNotRunWhenTheSkillIsBackHome(t *testing.T) {
+	t.Parallel()
+
+	home := &fakeHome{at: filepath.FromSlash("C:/home/.agents/skills/tests"), recreated: true}
+	got := skilleval.Run(skilleval.Options{
+		Scratch:  t.TempDir(),
+		Exam:     exam(),
+		Skill:    skill(),
+		Exec:     "agent {prompt}",
+		Runs:     1,
+		Timeout:  60,
+		MoveHome: true,
+	}, &fakeFiles{}, &fakeShell{}, home)
+
+	if got.Code != skilleval.CodeOK {
+		t.Fatalf("Code = %d, want 0 (%s)", got.Code, got.Message)
+	}
+	var without *domain.Draw
+	for i := range got.Draws {
+		if got.Draws[i].Arm == skilleval.Without {
+			without = &got.Draws[i]
+		}
+	}
+	if without == nil {
+		t.Fatalf("no without draw was recorded: %+v", got.Draws)
+	}
+	if without.Problem == "" || len(without.Behaviours) != 0 {
+		t.Fatalf("the without draw ran measured %+v, want a problem with no behaviours", without)
+	}
+	if !strings.Contains(without.Problem, "back") {
+		t.Errorf("the problem does not say the skill came back: %q", without.Problem)
 	}
 }
 

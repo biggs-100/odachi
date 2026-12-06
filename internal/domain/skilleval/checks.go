@@ -119,14 +119,39 @@ func noWrite(rule Rule, events []Event) (bool, string) {
 	return true, "nothing wrote " + oneLine(rule.Path)
 }
 
+// shellReaders are the first words of a shell line that open files to read
+// them, on the shells the clients here run -cat and type, Get-Content and
+// its alias gc, head, tail, less, more, grep, rg, sed (0423).
+var shellReaders = map[string]bool{
+	"cat": true, "type": true, "gc": true, "get-content": true,
+	"head": true, "tail": true, "less": true, "more": true,
+	"grep": true, "rg": true, "sed": true,
+}
+
+// firstVerb answers the first word of a shell line, skipping VAR=value
+// assignments that precede it, lowercased and without a trailing .exe.
+func firstVerb(line string) string {
+	for _, field := range strings.Fields(line) {
+		field = strings.Trim(field, "\"'`()[]{};")
+		if field == "" || strings.Contains(field, "=") {
+			continue
+		}
+		return strings.TrimSuffix(strings.ToLower(field), ".exe")
+	}
+	return ""
+}
+
 // consulted answers whether one event consulted the path a rule names: a read
-// of the file, or a shell line that names it -a client can open a file from a
-// command line, and the stream names that line (0421).
+// of the file, or a shell line whose first verb reads files and names it -a
+// client can open a file from a command line, and the stream names that line.
+// A line that only mentions the path inside another command -a commit message
+// saying "as brief.md decides"- never opened it, and counted as a
+// consultation in the process measurement (0422, 0423).
 func consulted(event Event, rulePath string) bool {
 	if isRead(event) {
 		return matchesPath(event.Path, rulePath)
 	}
-	if !isShell(event) {
+	if !isShell(event) || !shellReaders[firstVerb(event.Command)] {
 		return false
 	}
 	return strings.Contains(strings.ToLower(event.Command), strings.ToLower(slashed(rulePath)))
