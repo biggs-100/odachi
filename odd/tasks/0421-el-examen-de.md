@@ -13,7 +13,7 @@ R1 · "el examen de drive puntua el proceso: el brief se consulta antes de edita
 
 ## Steps
 - [x] T1 · la precedencia se redefine en el dominio y la llave de drive la nombra   R1 · route:inline · tree:7e9854df24ce1ce8066b59b85f90c8c6f162fca5
-- [ ] T2 · la pagina y el changelog nombran el criterio de proceso sin tiradas pagadas   R1 · route:inline
+- [x] T2 · la pagina y el changelog nombran el criterio de proceso sin tiradas pagadas   R1 · route:inline · tree:cf330ae6d9c025d09ff0a9270f9621b34165c01d
 
 ## History
 L1 · "el examen de drive puntua el proceso: el brief se consulta antes de editar el codigo y la entrega queda como piso"
