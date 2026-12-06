@@ -3861,9 +3861,9 @@ func (r *runner) examNames() ([]string, error) {
 }
 
 // skillIdentity names the bytes this tree would measure: the skill's files, the
-// task and the key, hashed the way `skills eval` hashes them. Reading them from
-// the tree -and not from the binary that runs the check- is what makes the close
-// judge the candidate (0410).
+// task, the key, the exam's world and its answer, hashed the way `skills eval`
+// hashes them. Reading them from the tree -and not from the binary that runs
+// the check- is what makes the close judge the candidate (0410, 0418).
 func (r *runner) skillIdentity(skill string) (string, error) {
 	files, err := r.skillFiles(skill)
 	if err != nil {
@@ -3886,7 +3886,59 @@ func (r *runner) skillIdentity(skill string) (string, error) {
 	// exam: a trailing blank line in the file is not a different question, and an
 	// identity that counted it would demand a record no eval run can ever write
 	// (0410).
-	return domaineval.Identity(skill, files, examTask(task), key), nil
+	world, err := r.examFolder(exam, "project")
+	if err != nil {
+		return "", err
+	}
+	answer, err := r.examFolder(exam, "answer")
+	if err != nil {
+		return "", err
+	}
+	return domaineval.Identity(skill, files, examTask(task), key, world, answer), nil
+}
+
+// examFolder reads one folder of an exam whole, keyed by the path inside it with
+// forward slashes and the corpus's hidden suffix trimmed, so the close hashes
+// the same names `skills eval` hashes from the shipped corpus: go.mod ships as
+// go.mod.exam and loads as go.mod. A folder that is not there lists empty
+// through the port; any other listing failure is returned, the way the corpus
+// propagates it (0418).
+func (r *runner) examFolder(exam, name string) (map[string][]byte, error) {
+	files := map[string][]byte{}
+	root := filepath.Join(exam, name)
+	if _, err := r.files.List(root); err != nil {
+		return nil, fmt.Errorf("%s: %w", name, err)
+	}
+	var walk func(dir, rel string) error
+	walk = func(dir, rel string) error {
+		entries, err := r.files.List(dir)
+		if err != nil {
+			return fmt.Errorf("%s: %w", rel, err)
+		}
+		for _, entry := range entries {
+			childRel := entry
+			if rel != "" {
+				childRel = path.Join(rel, entry)
+			}
+			child := filepath.Join(dir, entry)
+			if _, err := r.files.List(child); err == nil {
+				if err := walk(child, childRel); err != nil {
+					return err
+				}
+				continue
+			}
+			data, err := r.files.Read(child)
+			if err != nil {
+				return fmt.Errorf("%s: %w", childRel, err)
+			}
+			files[strings.TrimSuffix(childRel, ".exam")] = data
+		}
+		return nil
+	}
+	if err := walk(root, ""); err != nil {
+		return nil, err
+	}
+	return files, nil
 }
 
 // examTask is the task as the corpus reads it: the file's text without the

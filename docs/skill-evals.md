@@ -74,7 +74,8 @@ answers the brief.
 ## The record
 
 A run files what it measured in the clone's store, `.git/odachi/evals/`, under the
-identity of the bytes: the skill's files by path and the task they are asked about.
+identity of the bytes: the skill's files by path, the task they are asked about,
+the key, the exam's world and its answer (0418).
 The same text over the same exam is refused instead of paid again; `--again` is the
 human saying the second run is worth it. A skill that changes answers a different
 identity, and that is what makes the record a comparison instead of a repetition.
@@ -85,7 +86,8 @@ identity, and that is what makes the record a comparison instead of a repetition
 
 A feature that changes a shipped skill's text owes its measurement, and the close
 is where the gate asks for it. When the tree changes `skills/<name>/`, `odachi
-check` reads the skill's files, the task and the key from the worktree, hashes them
+check` reads the skill's files, the task, the key, the world and the answer from
+the worktree, hashes them
 the way `skills eval` hashes them, and looks for a record under that identity. No
 record and the close blocks, naming the skill and the command that pays it:
 
@@ -95,8 +97,9 @@ odachi skills eval <skill> --exec "<command>" --model <id>
 
 The identity is read from the tree and not from the binary that runs the check,
 so the gate CI builds from the base still asks about the worktree: the same rule
-the suite obeys. Editing the key or the task edits the measurement and answers a
-new identity, and the record paid for the old one stops counting -the close names
+the suite obeys. Editing the key, the task, the world or the answer edits the
+measurement and answers a new identity, and the record paid for the old one stops
+counting -the close names
 that, and does not block, because paying it is the human's budget and a feature
 that builds the exam cannot be asked to pay the measurement it is still writing.
 
@@ -204,9 +207,10 @@ Since that measurement the criterion changed again (0416). The fixture's brief n
 decides the other order -VAT over the gross subtotal, then the discount subtracted
 after it- so the answer expects 555 and 120, and a run that applies the
 conventional order leaves 544.5 and 110 and fails `answers-the-order`. The
-record identity covers the skill text, the task and the key, and this change
-touches none of them -only the fixture's world and its answer- so the record
-above keeps its identity and answers to a criterion it did not measure. Paying
+record identity then covered only the skill text, the task and the key, and this
+change touches none of them -only the fixture's world and its answer- so the
+record above keeps its identity and answers to a criterion it did not measure.
+The identity has covered the world and the answer since 0418. Paying
 the six draws that read it took `skills eval drive --again`, and they are read
 below (0417).
 

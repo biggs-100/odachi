@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"hash"
 	"path/filepath"
 	"sort"
 )
@@ -15,9 +16,9 @@ const RecordSchema = 2
 
 // Record is what one exam leaves in the clone: which skill, which text, the model
 // that drew it, and what each draw showed. It is filed under the identity of what
-// was measured -the skill's files, the key, and the exam's task- so the next run can
-// say "this was already paid for" instead of paying again, and a skill that changes
-// answers a new name.
+// was measured -the skill's files, the key, the exam's task, its world and its
+// answer- so the next run can say "this was already paid for" instead of paying
+// again, and a skill that changes answers a new name.
 type Record struct {
 	Schema   int    `json:"schema"`
 	Skill    string `json:"skill"`
@@ -40,13 +41,28 @@ type Draw struct {
 }
 
 // Identity answers the hash of what an exam measures: the skill's files, by path,
-// the task the same files are asked about, and the key that decides how the run is
-// read. Two runs over the same text are the same measurement, whatever folder they
-// were built in; a changed criterion is a different measurement, so a record paid
-// for one key cannot answer for another (0401).
-func Identity(skill string, files map[string][]byte, task string, key Key) string {
+// the task the same files are asked about, the key that decides how the run is
+// read, the world the run works in and the answer it is judged by. Two runs over
+// the same text are the same measurement, whatever folder they were built in; a
+// changed criterion is a different measurement, so a record paid for one world
+// cannot answer for another (0401, 0418).
+func Identity(skill string, files map[string][]byte, task string, key Key, world, answer map[string][]byte) string {
 	sum := sha256.New()
 	_, _ = fmt.Fprintf(sum, "skill:%s\n", skill)
+	hashNamed(sum, "files", files)
+	_, _ = fmt.Fprintf(sum, "task:%x\n", sha256.Sum256([]byte(task)))
+	rendered, _ := json.Marshal(key)
+	_, _ = fmt.Fprintf(sum, "key:%x\n", sha256.Sum256(rendered))
+	hashNamed(sum, "world", world)
+	hashNamed(sum, "answer", answer)
+	return hex.EncodeToString(sum.Sum(nil))[:16]
+}
+
+// hashNamed writes one named group of files -path and byte hash, in path order-
+// so the skill text, the world and the answer are compared in one place and a
+// file that moves between groups answers a different identity (0418).
+func hashNamed(sum hash.Hash, section string, files map[string][]byte) {
+	_, _ = fmt.Fprintf(sum, "%s:\n", section)
 	paths := make([]string, 0, len(files))
 	for path := range files {
 		paths = append(paths, path)
@@ -55,10 +71,6 @@ func Identity(skill string, files map[string][]byte, task string, key Key) strin
 	for _, path := range paths {
 		_, _ = fmt.Fprintf(sum, "%s:%x\n", path, sha256.Sum256(files[path]))
 	}
-	_, _ = fmt.Fprintf(sum, "task:%x\n", sha256.Sum256([]byte(task)))
-	rendered, _ := json.Marshal(key)
-	_, _ = fmt.Fprintf(sum, "key:%x\n", sha256.Sum256(rendered))
-	return hex.EncodeToString(sum.Sum(nil))[:16]
 }
 
 // Path is where a record lives: the store's evals folder, named by the skill and

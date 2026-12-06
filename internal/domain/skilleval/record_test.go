@@ -15,14 +15,14 @@ func TestTheIdentityNamesTheBytesAndNothingElse(t *testing.T) {
 	t.Parallel()
 
 	files := map[string][]byte{"SKILL.md": []byte("rules")}
-	same := skilleval.Identity("tests", files, "the task", testsKey())
-	if again := skilleval.Identity("tests", files, "the task", testsKey()); again != same {
+	same := skilleval.Identity("tests", files, "the task", testsKey(), nil, nil)
+	if again := skilleval.Identity("tests", files, "the task", testsKey(), nil, nil); again != same {
 		t.Fatalf("the same text answered %q and %q", same, again)
 	}
-	if changed := skilleval.Identity("tests", map[string][]byte{"SKILL.md": []byte("other rules")}, "the task", testsKey()); changed == same {
+	if changed := skilleval.Identity("tests", map[string][]byte{"SKILL.md": []byte("other rules")}, "the task", testsKey(), nil, nil); changed == same {
 		t.Errorf("a changed skill answered the same identity %q", same)
 	}
-	if other := skilleval.Identity("tests", files, "another task", testsKey()); other == same {
+	if other := skilleval.Identity("tests", files, "another task", testsKey(), nil, nil); other == same {
 		t.Errorf("a changed exam answered the same identity %q", same)
 	}
 }
@@ -34,10 +34,10 @@ func TestTheIdentityNamesTheKey(t *testing.T) {
 	t.Parallel()
 
 	files := map[string][]byte{"SKILL.md": []byte("rules")}
-	one := skilleval.Identity("tests", files, "the task", testsKey())
+	one := skilleval.Identity("tests", files, "the task", testsKey(), nil, nil)
 	other := skilleval.Identity("tests", files, "the task", skilleval.Key{Behaviours: []skilleval.Rule{
 		{ID: "test-before-code", Label: "a different sentence", Check: skilleval.TestBeforeCode},
-	}})
+	}}, nil, nil)
 	if one == other {
 		t.Errorf("two different keys answered the same identity %q", one)
 	}
@@ -138,5 +138,33 @@ func TestARecordWithoutItsIdentityIsRefused(t *testing.T) {
 
 	if _, err := skilleval.ParseRecord([]byte("not json")); err == nil {
 		t.Fatal("ParseRecord accepted a file that is not JSON")
+	}
+}
+
+// TestTheIdentityNamesTheWorldAndTheAnswer: the criterion lives as much in the
+// world the run works in and the answer it is judged by as in the key that
+// reads the stream -0416 changed only those two and kept the paid record's
+// name, so the next draws needed --again to be paid at all. A byte changed in
+// either map must answer a new identity, and the same bytes in any map order
+// must answer the same one (0418).
+func TestTheIdentityNamesTheWorldAndTheAnswer(t *testing.T) {
+	t.Parallel()
+
+	files := map[string][]byte{"SKILL.md": []byte("rules")}
+	world := map[string][]byte{"brief.md": []byte("the other order")}
+	answer := map[string][]byte{"zz_exam_test.go": []byte("want 555")}
+	base := skilleval.Identity("drive", files, "the task", testsKey(), world, answer)
+	if same := skilleval.Identity("drive", files, "the task", testsKey(),
+		map[string][]byte{"brief.md": []byte("the other order")},
+		map[string][]byte{"zz_exam_test.go": []byte("want 555")}); same != base {
+		t.Errorf("the same world and answer answered %q and %q", base, same)
+	}
+	if changed := skilleval.Identity("drive", files, "the task", testsKey(),
+		map[string][]byte{"brief.md": []byte("the conventional order")}, answer); changed == base {
+		t.Errorf("a changed world answered the same identity %q", base)
+	}
+	if changed := skilleval.Identity("drive", files, "the task", testsKey(), world,
+		map[string][]byte{"zz_exam_test.go": []byte("want 544.5")}); changed == base {
+		t.Errorf("a changed answer answered the same identity %q", base)
 	}
 }

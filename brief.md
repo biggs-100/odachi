@@ -2398,3 +2398,28 @@
 - There is no sensitive data in the first version.
 - First usable version: this week.
 - Wants to learn: que un experimento separa los brazos solo cuando la decision del brief contradice el orden que una corrida aplicaria sin leerlo.
+
+## 0418 · la-identidad-de
+
+## What must exist
+- la identidad de un examen nombra tambien su mundo y su respuesta: un criterio que cambia en el fixture deja de ser el registro pagado
+
+## Done when
+- la identidad hashea los archivos del mundo y de la respuesta ademas del texto de la skill, la tarea y la llave, y un cambio de un byte en cualquiera de los dos mapas cambia la identidad
+- skills eval y la puerta de check calculan la misma identidad desde el mismo examen, con las mismas llaves de ruta
+- un cambio solo en el mundo del fixture produce una identidad nueva ante la que el registro anterior no cuenta, sin --again ni edicion del registro
+- los registros guardados con la identidad anterior quedan en el store sin reescribir: dejan de coincidir y no se borran
+- go test ./... is green and odachi check --run "go test ./..." is green
+- ## Unreleased names it, patch (0418)
+
+## Not included (first version)
+- no se migra ni se borra ningun registro ya guardado: drive y tests quedan sin registro coincidente hasta medir de nuevo cuando la puerta lo pida
+- no cambia la regla de la puerta del examen (0410) ni el esquema del registro: solo cambia lo que la identidad hashea
+- no se paga ninguna tirada en esta feature
+- no se toca la cerca: esta feature no cambia odd/fence.toml
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
+- Wants to learn: que una identidad vale por lo que no cubre: lo que queda afuera se vuelve una respuesta vieja que la puerta sigue aceptando.
