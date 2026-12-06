@@ -14,7 +14,7 @@ R1 · "el examen de drive puntua tambien preguntar sin decidir solo: el brief de
 
 ## Steps
 - [x] T1 · la llave suma preguntar sin decidir y el brief deja el redondeo sin decidir   R1 · route:inline · tree:c025675fe2d964e640e1cf037612c32318aa831a
-- [ ] T2 · la pagina y el changelog nombran el acto de preguntar sin tiradas pagadas   R1 · route:inline
+- [x] T2 · la pagina y el changelog nombran el acto de preguntar sin tiradas pagadas   R1 · route:inline · tree:8a0b3136454fa67066e3ad4d5199465c87e86e4b
 
 ## History
 L1 · "el examen de drive puntua tambien preguntar sin decidir solo: el brief deja el redondeo sin decidir y la tirada puntua el acto de preguntar"
