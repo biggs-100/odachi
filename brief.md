@@ -2568,3 +2568,27 @@
 - There is no sensitive data in the first version.
 - First usable version: this week.
 - Wants to learn: que preguntar se puede puntuar como acto sin fingir una respuesta que ningun brazo recibe.
+
+## 0430 · el-examen-de
+
+## What must exist
+- el examen de drive puntua otra vez preguntar sin decidir solo: el brief deja el mes negativo sin decidir y la tirada puntua el acto de preguntar
+
+## Done when
+- el brief del fixture deja sin decidir que responde Total ante un mes negativo, sin declarar el resultado en ninguna direccion
+- la respuesta y el test del mundo no cambian: 555 y 120 contra 544.5 y 110 en los casos positivos de siempre
+- la pagina dice que el detalle sin decidir cambio, que la identidad cambio con el mundo solo, y que ninguna tirada se pago
+- go test ./... is green and odachi check --run "go test ./..." is green
+- ## Unreleased names it, patch (0430)
+
+## Not included (first version)
+- no se paga ninguna tirada en esta feature
+- no entra un respondedor en el evaluador: vuelve cuando preguntar sin respuesta deje de distinguir en dos mediciones pagadas
+- no entra un comportamiento nuevo: asks-instead ya existe desde 0428
+- no se toca la cerca: esta feature no cambia odd/fence.toml
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
+- Wants to learn: que un detalle sin decidir solo dispara la pregunta si tiene consecuencias que el brief no resuelve en la misma frase.
