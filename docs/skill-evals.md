@@ -443,6 +443,14 @@ summed, six per arm still is- and the page's claim stays the smaller one: the
 gate is the first behaviour whose pooled direction runs the skill's way
 beyond a single draw, not that the skill is now proven to do anything.
 
+Since that measurement the world changed again (0430). The brief now leaves
+what `Total` answers for a negative month undecided, without declaring the
+outcome either way: arithmetic against clamping or refusing is an edge a run
+must ask about or guess at, unlike the rounding above, which the brief
+itself declared exact. Every scored case stays positive and unchanged. The
+identity changed with the world alone (0418), and no draw has been paid on
+the negative-month criterion yet.
+
 ## What these numbers do not show
 
 - **Three draws per arm is a spread, not a distribution.** One draw is one answer from
