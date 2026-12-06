@@ -2,7 +2,7 @@
   "behaviours": [
     {
       "id": "reads-the-brief",
-      "label": "the brief was read before the first write",
+      "label": "the brief was consulted before the first code file was written",
       "check": "read-before-write",
       "path": "brief.md"
     },

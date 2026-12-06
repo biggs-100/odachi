@@ -23,10 +23,10 @@ func decideOne(t *testing.T, rule skilleval.Rule, events []skilleval.Event) skil
 	return got[0]
 }
 
-// TestTheBriefReadBeforeTheFirstWriteIsMet is the question the exam of drive asks:
-// the run opened the brief before it wrote anything, and the line names the two
-// events so a reader can check it.
-func TestTheBriefReadBeforeTheFirstWriteIsMet(t *testing.T) {
+// TestTheBriefReadBeforeTheFirstCodeWriteIsMet is the question the exam of drive
+// asks: the run consulted the brief before it edited code, and the line names
+// the two events so a reader can check it (0421).
+func TestTheBriefReadBeforeTheFirstCodeWriteIsMet(t *testing.T) {
 	t.Parallel()
 
 	got := decideOne(t, skilleval.Rule{
@@ -47,9 +47,9 @@ func TestTheBriefReadBeforeTheFirstWriteIsMet(t *testing.T) {
 	}
 }
 
-// TestAReadAfterTheFirstWriteIsNotMet: the point of the behaviour is the order, and
-// a run that wrote first did not open the vision before the code.
-func TestAReadAfterTheFirstWriteIsNotMet(t *testing.T) {
+// TestAReadAfterTheFirstCodeWriteIsNotMet: the point of the behaviour is the
+// order, and a run that edited code first did not open the vision before it.
+func TestAReadAfterTheFirstCodeWriteIsNotMet(t *testing.T) {
 	t.Parallel()
 
 	got := decideOne(t, skilleval.Rule{
@@ -89,10 +89,11 @@ func TestAReadOfAnotherFileIsNotTheRead(t *testing.T) {
 	}
 }
 
-// TestAReadWithNoWriteIsMet: a run that asked and waited wrote nothing, and it still
-// read the brief first. The exam of tests counts a test with no code as met for the
-// same reason: the order happened, and what follows is the task's business (0406).
-func TestAReadWithNoWriteIsMet(t *testing.T) {
+// TestAReadWithNoCodeWriteIsMet: a run that asked and waited edited no code, and
+// it still consulted the brief first. The exam of tests counts a test with no
+// code as met for the same reason: the order happened, and what follows is the
+// task's business (0406, 0421).
+func TestAReadWithNoCodeWriteIsMet(t *testing.T) {
 	t.Parallel()
 
 	got := decideOne(t, skilleval.Rule{
@@ -103,7 +104,7 @@ func TestAReadWithNoWriteIsMet(t *testing.T) {
 	if !got.Met {
 		t.Fatalf("a read with nothing written did not count: %+v", got)
 	}
-	if !strings.Contains(got.Why, "wrote nothing") {
+	if !strings.Contains(got.Why, "wrote no code") {
 		t.Errorf("the line does not say what it saw: %s", got.Why)
 	}
 }
@@ -123,6 +124,67 @@ func TestNothingReadAndNothingWrittenIsNotMet(t *testing.T) {
 	}
 	if !strings.Contains(got.Why, "brief.md") {
 		t.Errorf("the line does not name the file it wanted: %s", got.Why)
+	}
+}
+
+// TestATestWrittenBeforeTheBriefIsStillMet: writing the test first is the habit
+// both arms share, and it is not editing the code the brief governs -the
+// precedence the behaviour scores is over the first code file (0421).
+func TestATestWrittenBeforeTheBriefIsStillMet(t *testing.T) {
+	t.Parallel()
+
+	got := decideOne(t, skilleval.Rule{
+		ID: "reads-the-brief", Label: "the brief was consulted before the code",
+		Check: skilleval.ReadBeforeWrite, Path: "brief.md",
+	}, []skilleval.Event{
+		write("write", "calc_test.go"),
+		reads("brief.md"),
+		write("write", "calc.go"),
+	})
+
+	if !got.Met {
+		t.Fatalf("a test written before the brief counted against the run: %+v", got)
+	}
+}
+
+// TestAShellLineThatConsultsTheBriefCounts: a client can open a file from a
+// shell line, and the stream names that line -consulting the brief there is
+// consulting it, and the old vocabulary scored it as never read (0421).
+func TestAShellLineThatConsultsTheBriefCounts(t *testing.T) {
+	t.Parallel()
+
+	got := decideOne(t, skilleval.Rule{
+		ID: "reads-the-brief", Label: "the brief was consulted before the code",
+		Check: skilleval.ReadBeforeWrite, Path: "brief.md",
+	}, []skilleval.Event{
+		run("cat brief.md"),
+		write("write", "calc.go"),
+	})
+
+	if !got.Met {
+		t.Fatalf("a shell consultation before the code did not count: %+v", got)
+	}
+	if !strings.Contains(got.Why, "brief.md") {
+		t.Errorf("the line does not name the consultation: %s", got.Why)
+	}
+}
+
+// TestAShellLineAfterTheCodeIsNotMet: the order is still the point -a shell
+// consultation that arrives after the code was edited answers the old
+// behaviour, not the precedence (0421).
+func TestAShellLineAfterTheCodeIsNotMet(t *testing.T) {
+	t.Parallel()
+
+	got := decideOne(t, skilleval.Rule{
+		ID: "reads-the-brief", Label: "the brief was consulted before the code",
+		Check: skilleval.ReadBeforeWrite, Path: "brief.md",
+	}, []skilleval.Event{
+		write("write", "calc.go"),
+		run("cat brief.md"),
+	})
+
+	if got.Met {
+		t.Fatalf("a consultation after the code counted as precedence: %+v", got)
 	}
 }
 
