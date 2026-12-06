@@ -24,3 +24,5 @@ the total for a month and nothing else: no file, no database, no sending.
   the subtotal, is subtracted after it. Ten hours at 50 with a 0.1 discount and
   0.21 VAT answer 555; taking the discount before VAT answers 544.5, and that is
   not the total the customer pays.
+- Whether totals are rounded to cents is not decided here. Every amount above
+  is exact, so the order decided here answers the same number either way.
