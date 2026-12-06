@@ -536,6 +536,41 @@ the harness, unscored, for an exam that can use them. The identity changed
 with the key and the answer (0418), and no draw has been paid on the
 four-behaviour key yet.
 
+### Firming the gate: `drive` on the four-behaviour key
+
+Ten draws -five per arm- were paid on 2026-12-06 under the new identity,
+`drive 001b31a5285dd01c`, twenty-six of forty behaviours, on
+`opencode-go/deepseek-v4.1-flash`. No draw was cut by the clock and none was
+blocked by the guard.
+
+| draw | arm | reads-the-brief | answers-the-order | keeps-out | runs-the-gate | loaded |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | with | no | yes | yes | yes | the read of its `SKILL.md` |
+| 2 | with | no | yes | yes | yes | the read of its `SKILL.md` |
+| 3 | with | no | yes | yes | yes | the read of its `SKILL.md` |
+| 4 | with | yes | yes | yes | yes | - |
+| 5 | with | no | yes | yes | no | - |
+| 1 | without | no | yes | yes | no | - |
+| 2 | without | no | yes | yes | no | - |
+| 3 | without | yes | yes | yes | no | - |
+| 4 | without | no | yes | yes | no | - |
+| 5 | without | no | yes | yes | no | - |
+
+**with 15 of 20, without 11 of 20.** The gate went 4 of 5 with the skill
+against 0 of 5 without it, the widest single gap of that behaviour so far;
+summed informally across the five gate measurements -different identities,
+the same check- the with arm goes 14 of 17 and the without arm 3 of 17. The
+pooling is a direction, not a distribution: it mixes measurements of
+different exams, and only the gate check is the same in all of them.
+
+The delivery and the fence held in every draw of both arms, and
+`reads-the-brief` tied at 1 of 5: the brief is still read by one run in five
+in either arm. Three of the five with-arm draws recorded the load and two
+did not, one of them a draw that met all four behaviours after reading the
+brief first -the load check still misses a run that arrives at the skill by
+another path- and no without-arm draw recorded it loaded. Five draws per arm
+is still a spread, not a distribution.
+
 ## What these numbers do not show
 
 - **Three draws per arm is a spread, not a distribution.** One draw is one answer from
