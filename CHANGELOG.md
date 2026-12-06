@@ -25,6 +25,8 @@ not a version.
 
 - **A mention is not a consultation.** The shell half of `reads-the-brief` now counts only lines whose first verb reads files, after commit messages mentioning the brief counted as consultations; and each without-arm draw now verifies the skill is still out of the home, recording a problem instead of measuring a contaminated arm. The identity does not hash binary semantics, so measuring again takes `--again`. Patch (0423).
 
+- **The corrected definition repeated the same totals.** Six draws paid again under `--again` on the narrowed consultation: with 7 of 9, without 6 of 9, precedence 1 of 3 against 0 of 3 by a `Get-Content` line. No commit message counted this time, no without-arm draw was blocked by the guard or loaded the skill, and the load check missed the one with-arm run that consulted the brief first. The page publishes the correction. Patch (0424).
+
 ## v0.70.0 - 2026-12-04
 
 - **An inherited row is measured against the feature.** A row carried from an earlier verdict kept the `causal: true` of the candidate that produced it, so it blocked trees that never introduced it: the carried `schema.go:38` row blocked four closes with a claim that had been false since 0394, and its refutations predated the schema that carries evidence, so no new evidence could lift it. Inheritance now asks one question -does the feature's root range name the row's path?- and a row outside it travels as a follow-up. A correction is measured against the feature's root base, never against its own delta, so moving an unrelated file cannot launder a blocker. Minor (0399).

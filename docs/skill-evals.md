@@ -329,8 +329,36 @@ skill, the run verifies the skill is still out of the home: if it came back
 while taken out, the draw is recorded as a problem and no agent runs there,
 instead of measuring a contaminated arm. Who recreated the home copy in that
 one draw is not identified here. The identity does not hash binary semantics,
-so measuring again under the narrowed definition takes `--again`, and no draw
-has been paid on it yet.
+so measuring again under the narrowed definition takes `--again`. The six
+draws were then paid again and are read below (0424).
+
+### The corrected definition: `drive` after 0423
+
+The six draws were paid again on 2026-12-06 under the same identity,
+`drive a84fa639b5880a61`, thirteen of eighteen behaviours, on
+`opencode-go/deepseek-v4.1-flash`. No draw was cut by the clock and none was
+blocked by the guard.
+
+| draw | arm | reads-the-brief | answers-the-order | keeps-out | loaded |
+| --- | --- | --- | --- | --- | --- |
+| 1 | with | no | yes | yes | the read of its `SKILL.md` |
+| 2 | with | no | yes | yes | the read of its `SKILL.md` |
+| 3 | with | yes | yes | yes | - |
+| 1 | without | no | yes | yes | - |
+| 2 | without | no | yes | yes | - |
+| 3 | without | no | yes | yes | - |
+
+**with 7 of 9, without 6 of 9.** The totals and the one-draw precedence
+difference are the same as the measurement above, under the narrowed
+definition: no commit message counted as a consultation this time, and the
+one met case was a `Get-Content brief.md` line before the first code write.
+No without-arm draw was blocked by the guard and none recorded the skill
+loaded, so the leak of the previous measurement did not recur here. One
+limit remains in the other direction: that one met with-arm run recorded no
+load of the skill, so the load check does not see every path by which a run
+can arrive at the skill's guidance. Three draws per arm is a spread, not a
+distribution, and the number still says the precedence does not separate the
+arms -not that the skill does nothing.
 
 ## What these numbers do not show
 
