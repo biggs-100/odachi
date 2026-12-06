@@ -13,8 +13,9 @@ R1 · "la identidad de un examen nombra tambien su mundo y su respuesta: un crit
 - ## Unreleased names it, patch (0418)
 
 ## Steps
-- [ ] T1 · la identidad hashea el mundo y la respuesta del examen en eval y en check   R1 · route:inline
+- [x] T1 · la identidad hashea el mundo y la respuesta del examen en eval y en check   R1 · route:inline · tree:d30e2a03eb4785a15b62a5d4f41dcc2c9fb3eb66
 - [ ] T2 · la pagina y el changelog nombran la identidad nueva sin reescribir la medicion anterior   R1 · route:inline
 
 ## History
 L1 · "la identidad de un examen nombra tambien su mundo y su respuesta: un criterio que cambia en el fixture deja de ser el registro pagado"
+L2 · OFICIO · "la identidad hashea el mundo y la respuesta ademas del texto, la tarea y la llave" (porque un criterio cambiado solo en el fixture conservaba el nombre del registro pagado y la puerta aceptaba una respuesta que no midio esos bytes)

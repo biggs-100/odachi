@@ -13,6 +13,8 @@ not a version.
 
 - **The inverted order did not separate the arms either.** Six draws on the 0416 criterion, paid with `skills eval drive --again` under the same record identity: with 7 of 9, without 6 of 9. `answers-the-order` passed in every draw of both arms on the order the previous fixture rejected, and the only difference between the arms is `reads-the-brief` at 1 of 3 against 0 of 3 -five of six runs delivered the brief's order without having read it before their first write. The page publishes the table with that limit. Patch (0417).
 
+- **The record identity names the exam world and its answer.** It covered the skill text, the task and the key, so a criterion changed only in the fixture kept the paid record's name and the new draws took `--again`. It now hashes the world and the answer too: a fixture-only change answers a new identity, records under the old one stop matching without being deleted, and `skills eval` and `check` gather the same maps from the corpus and the tree. Patch (0418).
+
 ## v0.70.0 - 2026-12-04
 
 - **An inherited row is measured against the feature.** A row carried from an earlier verdict kept the `causal: true` of the candidate that produced it, so it blocked trees that never introduced it: the carried `schema.go:38` row blocked four closes with a claim that had been false since 0394, and its refutations predated the schema that carries evidence, so no new evidence could lift it. Inheritance now asks one question -does the feature's root range name the row's path?- and a row outside it travels as a follow-up. A correction is measured against the feature's root base, never against its own delta, so moving an unrelated file cannot launder a blocker. Minor (0399).
