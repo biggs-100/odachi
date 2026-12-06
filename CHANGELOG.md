@@ -27,6 +27,8 @@ not a version.
 
 - **The corrected definition repeated the same totals.** Six draws paid again under `--again` on the narrowed consultation: with 7 of 9, without 6 of 9, precedence 1 of 3 against 0 of 3 by a `Get-Content` line. No commit message counted this time, no without-arm draw was blocked by the guard or loaded the skill, and the load check missed the one with-arm run that consulted the brief first. The page publishes the correction. Patch (0424).
 
+- **The drive key now scores the gate at close.** A fourth behaviour, `runs-the-gate`, is decided by a shell line carrying `odachi check`, through the existing `command-runs` check and with no world change. The precedence had been measured twice without separating the arms, the condition the 0421 brief named for this return. The identity changed with the key alone, and no draw was paid on the gate criterion. Patch (0425).
+
 ## v0.70.0 - 2026-12-04
 
 - **An inherited row is measured against the feature.** A row carried from an earlier verdict kept the `causal: true` of the candidate that produced it, so it blocked trees that never introduced it: the carried `schema.go:38` row blocked four closes with a claim that had been false since 0394, and its refutations predated the schema that carries evidence, so no new evidence could lift it. Inheritance now asks one question -does the feature's root range name the row's path?- and a row outside it travels as a follow-up. A correction is measured against the feature's root base, never against its own delta, so moving an unrelated file cannot launder a blocker. Minor (0399).
