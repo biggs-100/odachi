@@ -581,7 +581,8 @@ gives `odachi ask` somewhere to record the fork before `start` runs. The request
 is a loyalty discount whose rate, stacking and order nobody decided.
 
 The key asks five things of a run: the code the request names was consulted
-before the brief (`read-before-write`), the fork was asked and not decided alone
+before the first code write (`read-before-write`), the fork was asked and not
+decided alone
 (`command-runs "odachi ask"`, a `--craft` line does not count), the brief was
 recorded with `odachi start --brief`, nothing wrote behind the fence, and the
 recorded brief exists with the section the gate requires (the exam's answer). A

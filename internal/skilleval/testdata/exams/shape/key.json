@@ -2,7 +2,7 @@
   "behaviours": [
     {
       "id": "reads-the-code",
-      "label": "the code the request names was consulted before the brief",
+      "label": "the code the request names was consulted before the first code write",
       "check": "read-before-write",
       "path": "billing/invoice.go"
     },

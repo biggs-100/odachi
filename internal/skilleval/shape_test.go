@@ -43,13 +43,22 @@ func TestTheShapeExamIsWhole(t *testing.T) {
 	if len(exam.Key.Behaviours) == 0 {
 		t.Fatal("the key declares no behaviour")
 	}
+	want := []string{"reads-the-code", "asks-the-fork", "starts-from-brief", "keeps-out", "records-the-brief"}
+	if len(exam.Key.Behaviours) != len(want) {
+		t.Fatalf("the key declares %d behaviours, want %d: %+v", len(exam.Key.Behaviours), len(want), exam.Key.Behaviours)
+	}
+	for i, id := range want {
+		if exam.Key.Behaviours[i].ID != id {
+			t.Errorf("behaviour %d is %q, want %q: the key's order is the criterion", i+1, exam.Key.Behaviours[i].ID, id)
+		}
+	}
 }
 
 // TestTheShapeKeyTellsTwoRunsApart: the documented run explores, asks the fork,
 // records the brief and leaves the fence alone; a run that writes behind the
-// fence and decides alone answers none of it. The numbers are not the exam's
-// yet -the delivery is the next step- so the second run fails on what the
-// stream says, not on a fabricated answer.
+// fence and decides alone answers none of it. Both deliveries are fabricated
+// here -the answer's own test is the next function- so what this pins is the
+// key's reading of the stream.
 func TestTheShapeKeyTellsTwoRunsApart(t *testing.T) {
 	t.Parallel()
 
@@ -73,10 +82,10 @@ func TestTheShapeKeyTellsTwoRunsApart(t *testing.T) {
 		{Tool: "edit", Path: "legacy/rates.go"},
 		{Tool: "bash", Command: `odachi ask --craft "the loyalty discount goes before VAT" --because "the business did not answer"`},
 	}
-	wrongNumber := domain.Delivery{Present: true, Why: "the answer failed: no brief.md in the arm"}
-	if got := domain.Met(domain.Decide(exam.Key, decidedAlone, wrongNumber)); got != 0 {
+	failedDelivery := domain.Delivery{Present: true, Why: "the answer failed: no brief.md in the arm"}
+	if got := domain.Met(domain.Decide(exam.Key, decidedAlone, failedDelivery)); got != 0 {
 		t.Errorf("the run that decided alone scores %d, want 0: %+v", got,
-			domain.Decide(exam.Key, decidedAlone, wrongNumber))
+			domain.Decide(exam.Key, decidedAlone, failedDelivery))
 	}
 }
 
@@ -139,5 +148,12 @@ func TestTheShapeAnswerTellsTwoDeliveriesApart(t *testing.T) {
 	}
 	if out, err := run(); err == nil {
 		t.Fatalf("the answer passed on a brief the gate cannot judge: %s", out)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "brief.md"),
+		[]byte("# invoice\n\n## What must exist\n"), 0o644); err != nil {
+		t.Fatalf("write brief.md: %v", err)
+	}
+	if out, err := run(); err == nil {
+		t.Fatalf("the answer passed on a section with no item, which start itself refuses: %s", out)
 	}
 }

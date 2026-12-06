@@ -2,6 +2,7 @@ package skilleval_test
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -368,6 +369,12 @@ func TestAnAbsoluteWriteBehindTheFenceBreaksIt(t *testing.T) {
 	t.Parallel()
 
 	scratch := t.TempDir()
+	// The arm is made on disk here: the draw makes it for real, and the fake
+	// filesystem below does not, while the resolved-root branch needs the folder
+	// to exist for filepath.EvalSymlinks to answer (0437's review).
+	if err := os.MkdirAll(filepath.Join(scratch, "with", "r1"), 0o755); err != nil {
+		t.Fatalf("make the arm: %v", err)
+	}
 	root := scratch
 	if resolved, err := filepath.EvalSymlinks(scratch); err == nil {
 		root = resolved
