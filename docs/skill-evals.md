@@ -367,6 +367,18 @@ precedence had been measured without separating, as it now has twice. The
 identity changed with the key alone (0418), and no draw has been paid on the
 gate criterion yet.
 
+That payment then exposed the recreation itself (0426). The first six draws
+on the gate criterion ended with both home copies present -the set-aside one
+and a byte-identical recreation that appeared during the with-arm draws- so
+the guard recorded the three without-arm draws as problems, no agent ran
+there, and the restore refused to guess between the copies. The mover now
+clears a recreated home copy only when its tree matches the set-aside copy
+file by file, and the guard attempts that clear before recording a problem:
+a differing copy is left untouched and stays a problem. Who recreates the
+copy is still not identified. The identity does not hash binary semantics, so
+measuring again under the cleared definition takes `--again`, and no draw
+has been paid on it yet.
+
 ## What these numbers do not show
 
 - **Three draws per arm is a spread, not a distribution.** One draw is one answer from

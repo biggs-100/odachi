@@ -89,6 +89,7 @@ type Shell interface {
 type Home interface {
 	Installed(name string) (path string, ok bool, err error)
 	Take(name string) (domain.Mark, error)
+	ClearRecreated(mark domain.Mark) (bool, error)
 	Restore(mark domain.Mark) error
 	Recover() ([]string, error)
 }
@@ -183,13 +184,21 @@ func Run(opts Options, files Files, shell Shell, home Home) (result Result) {
 	for _, arm := range arms {
 		for n := 1; n <= runs; n++ {
 			// The arm without the skill is the folder absent: if the skill
-			// is home when this arm runs -taken out at the start or created
-			// by an earlier arm- this draw would measure a contaminated arm:
-			// record the problem and run no agent there (0423).
+			// is home when this arm runs, first clear a recreated copy that
+			// matches the set-aside one (0426); one that does not -or one
+			// with nothing set aside to compare- records the problem and
+			// runs no agent there (0423).
 			if arm == Without {
 				path, still, err := home.Installed(opts.Exam.Skill)
 				if err != nil {
 					return blocked(err.Error())
+				}
+				if still && taken.Skill != "" {
+					cleared, err := home.ClearRecreated(taken)
+					if err != nil {
+						return blocked(err.Error())
+					}
+					still = !cleared
 				}
 				if still {
 					draw := domain.Draw{Arm: arm, Run: n, Problem: fmt.Sprintf(

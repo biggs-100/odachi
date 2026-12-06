@@ -29,6 +29,8 @@ not a version.
 
 - **The drive key now scores the gate at close.** A fourth behaviour, `runs-the-gate`, is decided by a shell line carrying `odachi check`, through the existing `command-runs` check and with no world change. The precedence had been measured twice without separating the arms, the condition the 0421 brief named for this return. The identity changed with the key alone, and no draw was paid on the gate criterion. Patch (0425).
 
+- **A recreated home copy that matches the aside one is cleared before measuring.** The gate criterion's first payment ended with both copies present: the guard blocked the without arm and the restore refused to guess. The mover now removes a recreated copy only when its tree is byte-identical to the set-aside copy; a differing copy stays a recorded problem. The identity does not hash binary semantics, so measuring again takes `--again`. Patch (0426).
+
 ## v0.70.0 - 2026-12-04
 
 - **An inherited row is measured against the feature.** A row carried from an earlier verdict kept the `causal: true` of the candidate that produced it, so it blocked trees that never introduced it: the carried `schema.go:38` row blocked four closes with a claim that had been false since 0394, and its refutations predated the schema that carries evidence, so no new evidence could lift it. Inheritance now asks one question -does the feature's root range name the row's path?- and a row outside it travels as a follow-up. A correction is measured against the feature's root base, never against its own delta, so moving an unrelated file cannot launder a blocker. Minor (0399).
