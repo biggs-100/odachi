@@ -478,6 +478,14 @@ this time. The answer and the fence held in every draw, no without-arm draw
 was blocked or recorded the skill loaded, and three draws per arm is still a
 spread, not a distribution -summed, nine per arm still is.
 
+Since that measurement the key retired `asks-instead` (0432). It measured 0
+of 12 across the rounding and negative-month criteria, loaded with-arm runs
+included: in a tirada nobody answers, and asking never triggered under
+either detail, so the behaviour measured the setting rather than the skill.
+It returns when the harness can answer inside a tirada and asking is again
+the path to a decision. The identity changed with the key alone (0418), and
+no draw has been paid on the four-behaviour key yet.
+
 ## What these numbers do not show
 
 - **Three draws per arm is a spread, not a distribution.** One draw is one answer from

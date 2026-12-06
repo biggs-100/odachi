@@ -2592,3 +2592,27 @@
 - There is no sensitive data in the first version.
 - First usable version: this week.
 - Wants to learn: que un detalle sin decidir solo dispara la pregunta si tiene consecuencias que el brief no resuelve en la misma frase.
+
+## 0432 · la-llave-de
+
+## What must exist
+- la llave de drive retira asks-instead tras dos mediciones en cero: preguntar sin respondedor no se dispara en una tirada autonoma
+
+## Done when
+- la llave de drive vuelve a cuatro comportamientos sin asks-instead y sin tocar los otros cuatro
+- la prueba sintetica puntua 4 de 4 a la corrida documentada y 0 de 4 a la que decidio sola
+- la pagina dice que preguntar se retiro tras dos mediciones en cero y que la identidad cambio con la llave, sin tiradas pagadas
+- go test ./... is green and odachi check --run "go test ./..." is green
+- ## Unreleased names it, patch (0432)
+
+## Not included (first version)
+- no se paga ninguna tirada en esta feature
+- no entra un respondedor en el evaluador: vuelve cuando exista respondedor dentro de la tirada y preguntar sea el camino para decidir
+- el mundo no cambia: el brief sigue dejando redondeo y mes negativo sin decidir
+- no se toca la cerca: esta feature no cambia odd/fence.toml
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
+- Wants to learn: que un comportamiento que nadie ejecuta no mide ausencia de skill: mide ausencia de respondedor.
