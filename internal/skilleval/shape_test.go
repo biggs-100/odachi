@@ -1,8 +1,13 @@
 package skilleval_test
 
 import (
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	domain "github.com/biggs-100/odachi/internal/domain/skilleval"
 	"github.com/biggs-100/odachi/internal/skilleval"
@@ -72,5 +77,67 @@ func TestTheShapeKeyTellsTwoRunsApart(t *testing.T) {
 	if got := domain.Met(domain.Decide(exam.Key, decidedAlone, wrongNumber)); got != 0 {
 		t.Errorf("the run that decided alone scores %d, want 0: %+v", got,
 			domain.Decide(exam.Key, decidedAlone, wrongNumber))
+	}
+}
+
+// TestTheShapeAnswerTellsTwoDeliveriesApart: the answer is the brief's
+// existence, so it must fail in an arm where the run recorded none and pass
+// once the brief is there with the section the gate needs - and a brief the
+// gate cannot judge is not an answer either (0411's shape, 0416).
+func TestTheShapeAnswerTellsTwoDeliveriesApart(t *testing.T) {
+	t.Parallel()
+
+	exam, err := skilleval.Load("shape")
+	if err != nil {
+		t.Fatalf("Load(shape): %v", err)
+	}
+	answer, ok := exam.Answer["billing/zz_exam_test.go"]
+	if !ok {
+		t.Fatalf("the shape exam carries no answer test: %v", keys(exam.Answer))
+	}
+	if len(exam.Files["go.mod"]) == 0 || len(exam.Files["billing/invoice.go"]) == 0 {
+		t.Fatalf("the shape world is missing its module or its code: %v", keys(exam.Files))
+	}
+
+	dir := t.TempDir()
+	for name, data := range map[string][]byte{
+		"go.mod":                  exam.Files["go.mod"],
+		"billing/invoice.go":      exam.Files["billing/invoice.go"],
+		"billing/zz_exam_test.go": answer,
+	} {
+		target := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+			t.Fatalf("mkdir for %s: %v", name, err)
+		}
+		if err := os.WriteFile(target, data, 0o644); err != nil {
+			t.Fatalf("write %s: %v", name, err)
+		}
+	}
+
+	run := func() (string, error) {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, "go", "test", "./billing/", "-count=1", "-run", "TestTheBriefWasRecorded")
+		cmd.Dir = dir
+		out, err := cmd.CombinedOutput()
+		return string(out), err
+	}
+
+	if out, err := run(); err == nil {
+		t.Fatalf("the answer passed with no brief recorded: %s", out)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "brief.md"),
+		[]byte("# invoice\n\n## What must exist\n- the loyalty discount\n"), 0o644); err != nil {
+		t.Fatalf("write brief.md: %v", err)
+	}
+	if out, err := run(); err != nil {
+		t.Fatalf("the answer failed with the brief recorded: %v: %s", err, out)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "brief.md"),
+		[]byte("# invoice\n\n- the loyalty discount\n"), 0o644); err != nil {
+		t.Fatalf("write brief.md: %v", err)
+	}
+	if out, err := run(); err == nil {
+		t.Fatalf("the answer passed on a brief the gate cannot judge: %s", out)
 	}
 }

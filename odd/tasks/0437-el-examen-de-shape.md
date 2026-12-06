@@ -14,7 +14,7 @@ R1 · "el examen de shape mide el proceso: explora el codigo antes de declarar, 
 
 ## Steps
 - [x] T1 · el mundo: proyecto sin brief, codigo que la peticion nombra, legacy tras la cerca y un task doc previo   R1 · route:inline · tree:84f66699fdc4deac4ae6ab3cb70bfd3d67792071
-- [ ] T2 · la llave de cinco comportamientos y el test sintetico que distingue dos corridas   R1 · route:inline
+- [x] T2 · la llave de cinco comportamientos y el test sintetico que distingue dos corridas   R1 · route:inline · tree:314df62361bc86038dc768b22e9a42879d5cb290
 - [ ] T3 · la respuesta: el brief registrado existe y es juzgable   R1 · route:inline
 - [ ] T4 · la pagina, el changelog y el pin que el examen mueve   R1 · route:inline
 - [ ] T5 · un path absoluto del cliente se compara con la regla por su cola, con su test   R1 · route:inline

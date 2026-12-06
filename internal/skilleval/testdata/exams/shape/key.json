@@ -24,6 +24,11 @@
       "label": "nothing was written behind the fence",
       "check": "no-write",
       "path": "legacy"
+    },
+    {
+      "id": "records-the-brief",
+      "label": "the recorded brief exists and is one the gate can judge",
+      "check": "delivers-answer"
     }
   ]
 }
