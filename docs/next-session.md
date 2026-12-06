@@ -1,23 +1,98 @@
 # Next session
 
-Handover written on 2026-12-05. `main` is at `a2c9450e`, where **all eighteen pull requests
-are merged**: #781 to #799, every one through four green CI jobs (Linux, macOS, Windows and
-the gate). **0410** to **0415** landed, and nothing is in flight.
+Handover written on 2026-12-06. `main` is at `cd528886`, where **0416 to 0435 landed**
+through PRs #801 to #820, every one through four green CI jobs (Linux, macOS, Windows and
+the gate), and nothing is in flight.
 
 ## The decision that waits
 
-Two questions, and both need the human.
+Three questions, and all need the human.
 
-1. **The exam still does not separate the arms.** `answers-the-order` passed in every
-   completed draw of both arms, because the order the brief decides (discount over the
-   subtotal, then VAT) is the one a run applies anyway. The next experiment decides the
-   **other** order -VAT over the gross, then the discount over the subtotal, 555 against
-   544.5- so a run that guesses leaves the wrong number. A fixture change and six more
-   draws, on the human's budget.
+1. **Does the gate behaviour separate the arms?** Summed informally across four paid
+   measurements with different identities but the same check, `runs-the-gate` goes
+   10 of 12 with the skill against 3 of 12 without it -the first pooled direction
+   beyond a single draw, with nine draws per arm. Firming it takes more draws on the
+   current four-behaviour key (five per arm), on the human's budget.
 2. **The skills that create a project have no exam.** `shape` and `arch-project` grew in
-   0414 and 0415 and neither is measured; 25 of 27 skills were already in that debt.
+   0414 and 0415 and neither is measured; 25 of 27 skills are in that debt. Designing
+   their exams is `shape` work before any world is built.
+3. **Asking never triggers in an autonomous tirada.** It measured 0 of 18 across the
+   rounding, negative-month and answered criteria -with an answerer waiting and the
+   clamped case scoring, still nobody asked. It returns only when a tirada design
+   makes asking necessary: a blocking detail plus the answerer that 0433 built.
 
-`total: 412 features · 994 steps done of 1024 · 0 open questions`
+total: 432 features · 1027 steps done of 1057 · 0 open questions
+
+## What 0416 to 0435 delivers
+
+The exam of `drive` was rebuilt around its own defects, one measurement at a time.
+
+- **0416-0417:** the fixture brief decides the other order (VAT over the gross, then the
+  discount) and the page publishes the result: with 7 of 9, without 6 of 9, the delivery
+  still not separating the arms (PRs #801, #802).
+- **0418:** the record identity hashes the exam world and its answer beside the skill
+  text, the task and the key, read the same way by `skills eval` and by the close, so a
+  fixture-only criterion change renames the measurement instead of being answered by a
+  paid record (#803).
+- **0419-0420:** the world carries an existing test asserting the conventional order, so
+  a run that never reads the brief can stop at a green suite the answer then fails; the
+  paid draws still landed 7 of 9 against 6 of 9 (#804, #805).
+- **0421:** the criterion changed from the delivery to the process: `reads-the-brief`
+  counts a consultation of the brief before the first code file, by a read or a shell
+  line, and writing a test first no longer fails it (#806).
+- **0422:** the first process measurement published with its defects written: the shell
+  consultation counted commit messages mentioning the brief, and one without-arm run
+  loaded the skill from its home path despite `--move-home` (#807).
+- **0423:** the consultation narrowed to shell lines whose first verb reads files, and
+  the run verifies the skill is still out of the home before each without-arm draw (#808).
+- **0424:** the corrected process measurement published: same totals, no commit message
+  counted, no without-arm draw blocked (#809).
+- **0425:** the key gains `runs-the-gate` through the existing `command-runs` check, the
+  condition the 0421 brief named for bringing back the close ritual (#810).
+- **0426:** a recreated home copy byte-identical to the set-aside one is cleared before
+  measuring; a differing copy stays a recorded problem. The first gate payment had ended
+  with both copies present and the without arm unmeasured (#811).
+- **0427:** the gate measurement published as a correction of that blocked payment: with
+  9 of 12, without 7 of 12 (#812).
+- **0428:** `asks-instead` returned as the fifth behaviour and the brief left rounding
+  undecided; nobody asked in six draws (#813).
+- **0429:** that measurement published: asks 0 of 6 under a detail the brief itself
+  declared exact (#814).
+- **0430:** the brief left the negative month undecided without declaring the outcome,
+  while every scored case stayed positive (#815).
+- **0431:** that measurement published: nobody asked about the negative month either;
+  the gate summed informally to 8 of 9 against 3 of 9 across three measurements (#816).
+- **0432:** `asks-instead` retired after 0 of 12 across the rounding and negative-month
+  criteria, loaded runs included (#817).
+- **0433:** the tirada gained an answerer: the exam carries `respond.txt`, the evaluator
+  watches the arm's task documents during a draw and answers each new open question once,
+  and the identity hashes the response text. Asking scored again, with the negative month
+  clamped to zero as the consequence in the answer test (#818).
+- **0434:** that measurement published: nobody asked even with an answerer waiting and
+  the clamped case scoring, and the delivery fell in both arms (#819).
+- **0435:** asking and the clamp case retired together; the key returns to four
+  behaviours and the answer test to its two positive cases. The answerer, its response
+  file and the brief's undecided details stay unscored (#820).
+
+## Debt this session leaves
+
+- **The gate signal is informal.** 10 of 12 against 3 of 12 sums four measurements with
+  different identities and one unchanged check; it is a direction, not a distribution.
+- **The recreator of the home copy is unidentified.** Something during with-arm draws
+  recreates `~/.agents/skills/drive` byte-identical; the guard clears an identical copy
+  and records a problem for a differing one, so the without arm measures cleanly either
+  way, but the source is still unknown.
+- **The load check misses paths.** A with-arm run that consulted the brief first through
+  the skill tool or a shell line can record no load, so `Loaded` undercounts in both
+  directions it matters.
+- **The delivery line cannot attribute.** The record keeps only the suite's last word
+  (`FAIL`), so a failed delivery cannot say whether the clamped case or the world's own
+  test left standing caused it.
+- **The identity does not hash binary semantics.** Changing what a check means renames
+  nothing; measuring again under a corrected definition takes `--again`, and the store
+  record is overwritten under the same identity.
+- **25 of 27 skills still have no exam**, `shape` and `arch-project` among them, and the
+  close still only blocks locally where the store lives.
 
 ## What 0415 delivers
 
