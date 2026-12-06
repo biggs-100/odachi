@@ -321,6 +321,17 @@ arm is not proven by this run. Three draws per arm is a spread, not a
 distribution, and the number says the precedence still does not separate the
 arms -not that the skill does nothing.
 
+Both defects are narrowed since that measurement (0423). A shell line now
+counts as a consultation only when its first verb reads files -cat, type,
+Get-Content among them- on a line naming the brief; a commit message that
+mentions it no longer counts. And before each draw of the arm without the
+skill, the run verifies the skill is still out of the home: if it came back
+while taken out, the draw is recorded as a problem and no agent runs there,
+instead of measuring a contaminated arm. Who recreated the home copy in that
+one draw is not identified here. The identity does not hash binary semantics,
+so measuring again under the narrowed definition takes `--again`, and no draw
+has been paid on it yet.
+
 ## What these numbers do not show
 
 - **Three draws per arm is a spread, not a distribution.** One draw is one answer from
