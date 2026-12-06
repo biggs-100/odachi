@@ -525,6 +525,17 @@ the same check- the with arm goes 10 of 12 and the without arm 3 of 12. The
 precedence tied at 1 of 3 in both arms this time, the fence held everywhere,
 and three draws per arm is still a spread, not a distribution.
 
+Since that measurement both pieces were retired (0435). `asks-instead`
+measured 0 of 18 across the three asking criteria, loaded runs included, and
+the delivery fell in every draw of the last measurement, with the clamped
+case unreachable without asking -the record cannot attribute each failure
+between that case and the world's own test left standing, as noted above- so
+the key returns to four behaviours and the answer test to its two positive
+cases. The answerer and the brief's undecided details stay in the world and
+the harness, unscored, for an exam that can use them. The identity changed
+with the key and the answer (0418), and no draw has been paid on the
+four-behaviour key yet.
+
 ## What these numbers do not show
 
 - **Three draws per arm is a spread, not a distribution.** One draw is one answer from
