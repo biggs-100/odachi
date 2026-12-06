@@ -360,6 +360,13 @@ can arrive at the skill's guidance. Three draws per arm is a spread, not a
 distribution, and the number still says the precedence does not separate the
 arms -not that the skill does nothing.
 
+Since that measurement the key gained a fourth behaviour (0425):
+`runs-the-gate`, decided by a shell line carrying `odachi check` -the close
+ritual the skill teaches, which the 0421 brief named as returning when the
+precedence had been measured without separating, as it now has twice. The
+identity changed with the key alone (0418), and no draw has been paid on the
+gate criterion yet.
+
 ## What these numbers do not show
 
 - **Three draws per arm is a spread, not a distribution.** One draw is one answer from

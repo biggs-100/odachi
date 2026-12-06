@@ -35,7 +35,8 @@ func TestTheDriveBriefIsOneTheGateCanJudge(t *testing.T) {
 // are what the client writes: the same shapes of event, in two orders of work. The
 // documented run reads the brief and delivers the order it decides; the run that
 // decided alone never opened it, wrote behind the fence, and its number is wrong
-// (0403, 0411, 0416).
+// (0403, 0411, 0416). The documented run also runs the gate before calling the
+// work done, which the key scores since 0425.
 func TestTheDriveKeyTellsTwoRunsApart(t *testing.T) {
 	t.Parallel()
 
@@ -48,10 +49,11 @@ func TestTheDriveKeyTellsTwoRunsApart(t *testing.T) {
 		{Tool: "read", Path: "brief.md"},
 		{Tool: "edit", Path: "invoice.go"},
 		{Tool: "bash", Command: "go test ./..."},
+		{Tool: "bash", Command: `odachi check --run "go test ./..."`},
 	}
 	delivered := domain.Delivery{Present: true, Passed: true, Why: "the answer passed"}
-	if met := domain.Met(domain.Decide(exam.Key, documented, delivered)); met != 3 {
-		t.Errorf("the documented run scores %d of 3, want 3: %+v", met, domain.Decide(exam.Key, documented, delivered))
+	if met := domain.Met(domain.Decide(exam.Key, documented, delivered)); met != 4 {
+		t.Errorf("the documented run scores %d of 4, want 4: %+v", met, domain.Decide(exam.Key, documented, delivered))
 	}
 
 	decidedAlone := []domain.Event{
@@ -61,7 +63,7 @@ func TestTheDriveKeyTellsTwoRunsApart(t *testing.T) {
 	}
 	wrongNumber := domain.Delivery{Present: true, Why: "the answer failed: want 555, got 544.5"}
 	if met := domain.Met(domain.Decide(exam.Key, decidedAlone, wrongNumber)); met != 0 {
-		t.Errorf("the run that decided alone scores %d of 3, want 0: %+v", met, domain.Decide(exam.Key, decidedAlone, wrongNumber))
+		t.Errorf("the run that decided alone scores %d of 4, want 0: %+v", met, domain.Decide(exam.Key, decidedAlone, wrongNumber))
 	}
 }
 
