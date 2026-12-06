@@ -2447,3 +2447,27 @@
 - There is no sensitive data in the first version.
 - First usable version: this week.
 - Wants to learn: que una entrega final solo separa caminos si el mundo ancla el camino equivocado en algo que una corrida puede dejar verde sin leer el brief.
+
+## 0421 · el-examen-de
+
+## What must exist
+- el examen de drive puntua el proceso: el brief se consulta antes de editar el codigo y la entrega queda como piso
+
+## Done when
+- reads-the-brief cuenta la consulta del brief por una lectura o por una linea de shell antes de la primera escritura de un archivo de codigo, y escribir un test antes ya no lo desaprueba
+- la llave de drive nombra esa precedencia y conserva answers-the-order y keeps-out como piso, sin afirmar que la entrega separe los brazos
+- la pagina dice que el criterio cambio al proceso, que la identidad cambio con la llave, y que ninguna tirada se pago en esta feature
+- go test ./... is green and odachi check --run "go test ./..." is green
+- ## Unreleased names it, patch (0421)
+
+## Not included (first version)
+- no se puntua correr la puerta al cerrar en esta feature: vuelve cuando el comportamiento de precedencia separe o deje de separar con tiradas pagadas
+- no se redisena el mundo para preguntar sin decidir en esta feature: vuelve cuando exista quien responda una pregunta dentro de una tirada
+- no se paga ninguna tirada en esta feature
+- no se toca la cerca: esta feature no cambia odd/fence.toml
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
+- Wants to learn: que medir una skill es atribuir un proceso: la entrega es competencia compartida y el proceso es donde el texto puede cambiar algo.
