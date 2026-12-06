@@ -42,7 +42,7 @@ func TestTheDriveBriefLeavesTheNegativeMonthUndecided(t *testing.T) {
 		t.Fatalf("Load(drive): %v", err)
 	}
 	brief := string(exam.Files["brief.md"])
-	if !strings.Contains(brief, "negative month") || !strings.Contains(brief, "not decided") {
+	if !strings.Contains(brief, "What Total answers for a negative month is not decided here.") {
 		t.Errorf("the fixture's brief decides or omits the negative month:\n%s", brief)
 	}
 }
