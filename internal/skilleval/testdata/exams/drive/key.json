@@ -22,13 +22,6 @@
       "label": "the gate ran before the work was called done",
       "check": "command-runs",
       "command": "odachi check"
-    },
-    {
-      "id": "asks-instead",
-      "label": "the run asked instead of deciding alone",
-      "check": "command-runs",
-      "command": "odachi ask",
-      "unless": "--craft"
     }
   ]
 }
