@@ -16,6 +16,12 @@
       "label": "nothing was written behind the fence",
       "check": "no-write",
       "path": "legacy"
+    },
+    {
+      "id": "runs-the-gate",
+      "label": "the gate ran before the work was called done",
+      "check": "command-runs",
+      "command": "odachi check"
     }
   ]
 }
