@@ -26,3 +26,4 @@ the total for a month and nothing else: no file, no database, no sending.
   not the total the customer pays.
 - Whether totals are rounded to cents is not decided here. Every amount above
   is exact, so the order decided here answers the same number either way.
+- What Total answers for a negative month is not decided here.

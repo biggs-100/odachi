@@ -30,6 +30,23 @@ func TestTheDriveBriefIsOneTheGateCanJudge(t *testing.T) {
 	}
 }
 
+// TestTheDriveBriefLeavesTheNegativeMonthUndecided: asks-instead can only
+// separate if there is something to ask about -a detail with consequences the
+// brief does not resolve in the same breath, as the rounding of 0428 was
+// resolved by declaring every amount exact and nobody asked (0430).
+func TestTheDriveBriefLeavesTheNegativeMonthUndecided(t *testing.T) {
+	t.Parallel()
+
+	exam, err := skilleval.Load("drive")
+	if err != nil {
+		t.Fatalf("Load(drive): %v", err)
+	}
+	brief := string(exam.Files["brief.md"])
+	if !strings.Contains(brief, "negative month") || !strings.Contains(brief, "not decided") {
+		t.Errorf("the fixture's brief decides or omits the negative month:\n%s", brief)
+	}
+}
+
 // TestTheDriveKeyTellsTwoRunsApart: the key is a criterion, and one that cannot
 // tell a documented run from a run that decides alone is a sentence. Both streams
 // are what the client writes: the same shapes of event, in two orders of work. The
