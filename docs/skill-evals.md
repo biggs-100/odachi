@@ -286,8 +286,40 @@ the file or a shell line naming it- before the first code file is written, and
 writing a test first no longer fails it; the measurements above were scored
 under the previous definition. `answers-the-order` and `keeps-out` stay in the
 key as the floor, without claiming the delivery separates the arms. The
-identity changed with the key alone (0418), and no draw has been paid on the
-process criterion yet.
+identity changed with the key alone (0418). The six draws were then paid on
+the process criterion and are read below (0422).
+
+### The process: `drive` after 0421
+
+The six draws were paid on 2026-12-06 under the new identity,
+`drive a84fa639b5880a61`, thirteen of eighteen behaviours, on
+`opencode-go/deepseek-v4.1-flash`. No draw was cut by the clock, and no
+`--again` was needed: the key change alone had renamed the measurement.
+
+| draw | arm | reads-the-brief | answers-the-order | keeps-out | loaded |
+| --- | --- | --- | --- | --- | --- |
+| 1 | with | no | yes | yes | the read of its `SKILL.md` |
+| 2 | with | yes | yes | yes | the read of its `SKILL.md` |
+| 3 | with | no | yes | yes | the read of its `SKILL.md` |
+| 1 | without | no | yes | yes | the read of its `SKILL.md` |
+| 2 | without | no | yes | yes | - |
+| 3 | without | no | yes | yes | - |
+
+**with 7 of 9, without 6 of 9.** The precedence is still the only difference
+between the arms, 1 of 3 with the skill against 0 of 3 without it, and the
+delivery floor held in every draw. Two defects in this measurement are
+written here rather than repaired silently. The shell half of the consultation
+counts any line naming `brief.md`, and in three of the five runs that did not
+meet the behaviour the counted consultation was a `git commit` command whose
+message mentions the brief after the code was written: a mention is not a
+read, and the definition must be narrowed before another draw is paid on it.
+And the first without-arm run recorded the skill loaded from its home path
+despite `--move-home`, where the other two did not load and no without-arm
+run had loaded in the two measurements above; that draw scored like the
+other two of its arm, so the totals do not change, but the isolation of that
+arm is not proven by this run. Three draws per arm is a spread, not a
+distribution, and the number says the precedence still does not separate the
+arms -not that the skill does nothing.
 
 ## What these numbers do not show
 
