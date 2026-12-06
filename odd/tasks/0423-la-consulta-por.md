@@ -13,7 +13,7 @@ R1 · "la consulta por shell solo cuenta si la linea lee el archivo, y el brazo 
 
 ## Steps
 - [x] T1 · la consulta por shell solo cuenta lineas que leen y el brazo sin skill verifica su aislamiento   R1 · route:inline · tree:a00fca4745ad848ac429a1990a3f1e074a6b0467
-- [ ] T2 · la pagina y el changelog nombran la definicion corregida y la guardia sin tiradas pagadas   R1 · route:inline
+- [x] T2 · la pagina y el changelog nombran la definicion corregida y la guardia sin tiradas pagadas   R1 · route:inline · tree:e720873de36259b87c529d3ad37b2a4676df5c59
 
 ## History
 L1 · "la consulta por shell solo cuenta si la linea lee el archivo, y el brazo sin skill se niega a medir si la skill reaparece en el home"
