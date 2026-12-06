@@ -13,7 +13,7 @@ R1 · "el mundo del examen de drive afirma el orden convencional en un test exis
 
 ## Steps
 - [x] T1 · el mundo de drive lleva el test convencional y la prueba corre las dos entregas contra los dos test   R1 · route:inline · tree:4a6f3f01dcde28b2df64a9b0e80c45b41e86b872
-- [ ] T2 · la pagina y el changelog nombran el mundo nuevo y su identidad nueva sin tiradas pagadas   R1 · route:inline
+- [x] T2 · la pagina y el changelog nombran el mundo nuevo y su identidad nueva sin tiradas pagadas   R1 · route:inline · tree:c110760081af60cc0ed7c63c851b72592a34bde3
 
 ## History
 L1 · "el mundo del examen de drive afirma el orden convencional en un test existente: una corrida que no lee el brief deja la suite verde en 544.5 y falla la respuesta"
