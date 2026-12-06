@@ -1884,6 +1884,12 @@ func driveExam(files *fakeFiles) {
 	// run writes (0410).
 	files.files[filepath.Join(exam, "task.md")] = []byte("the task\n\n")
 	files.files[filepath.Join(exam, "key.json")] = []byte(driveKey)
+	// The world and the answer are part of the identity (0418): a nested file
+	// and a go.mod.exam pin the recursion and the suffix the corpus trims.
+	files.files[filepath.Join(exam, "project", "brief.md")] = []byte("the brief")
+	files.files[filepath.Join(exam, "project", "go.mod.exam")] = []byte("module invoice\n")
+	files.files[filepath.Join(exam, "project", "odd", "tasks", "0001-x.md")] = []byte("a task")
+	files.files[filepath.Join(exam, "answer", "zz_exam_test.go")] = []byte("want 555")
 }
 
 // driveIdentity is the identity the tree's bytes answer, hashed the way
@@ -1895,7 +1901,13 @@ func driveIdentity() string {
 		skilleval.Key{Behaviours: []skilleval.Rule{{
 			ID: "reads-the-brief", Label: "the brief was read before the first write",
 			Check: skilleval.ReadBeforeWrite, Path: "brief.md",
-		}}})
+		}}},
+		map[string][]byte{
+			"brief.md":            []byte("the brief"),
+			"go.mod":              []byte("module invoice\n"),
+			"odd/tasks/0001-x.md": []byte("a task"),
+		},
+		map[string][]byte{"zz_exam_test.go": []byte("want 555")})
 }
 
 // TestAChangedSkillWhoseExamIsUnpaidBlocksTheClose: the close changes a skill that
