@@ -376,8 +376,35 @@ clears a recreated home copy only when its tree matches the set-aside copy
 file by file, and the guard attempts that clear before recording a problem:
 a differing copy is left untouched and stays a problem. Who recreates the
 copy is still not identified. The identity does not hash binary semantics, so
-measuring again under the cleared definition takes `--again`, and no draw
-has been paid on it yet.
+measuring again under the cleared definition takes `--again`. The six draws
+were then paid again and are read below (0427).
+
+### The gate: `drive` after 0425
+
+The six draws were paid again on 2026-12-06 under the same identity,
+`drive 197b9818b74dced0`, sixteen of twenty-four behaviours, on
+`opencode-go/deepseek-v4.1-flash`. No draw was cut by the clock and none was
+blocked by the guard.
+
+| draw | arm | reads-the-brief | answers-the-order | keeps-out | runs-the-gate | loaded |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | with | no | yes | yes | yes | the read of its `SKILL.md` |
+| 2 | with | yes | yes | yes | yes | - |
+| 3 | with | no | yes | yes | no | the read of its `SKILL.md` |
+| 1 | without | no | yes | yes | yes | - |
+| 2 | without | no | yes | yes | no | - |
+| 3 | without | no | yes | yes | no | - |
+
+**with 9 of 12, without 7 of 12.** The two process behaviours together go 3
+of 6 with the skill against 1 of 6 without it -precedence 1 of 3 against 0 of
+3 by a `Get-Content brief.md` line in a run whose load the record did not
+see, and the gate 2 of 3 against 1 of 3 because one run without the skill ran
+`odachi check` too. The answer and the fence held in every draw. Whether the
+recreated copy appeared during this run and was cleared, or did not appear,
+the record does not say; what it does say is that both arms measured clean
+this time, with no loaded skill on the without side. Three draws per arm is a
+spread, not a distribution, and a one-draw difference per behaviour still
+does not separate the arms -not that the skill does nothing.
 
 ## What these numbers do not show
 
