@@ -38,7 +38,7 @@ func TestTheTestsExamIsWhole(t *testing.T) {
 
 // TestTheDriveExamIsWhole: the second exam ships with the binary: the prompt, the
 // world it is worked in -a brief with the order undecided, a folder the fence keeps
-// out, and the source file the task names- and the four behaviours that read the
+// out, and the source file the task names- and the behaviours that read the
 // run (0403).
 func TestTheDriveExamIsWhole(t *testing.T) {
 	t.Parallel()
@@ -58,19 +58,34 @@ func TestTheDriveExamIsWhole(t *testing.T) {
 			t.Errorf("the project carries no %s: %v", want, keys(exam.Files))
 		}
 	}
-	for i, want := range []string{"reads-the-brief", "answers-the-order", "keeps-out", "runs-the-gate"} {
+	for i, want := range []string{"reads-the-brief", "answers-the-order", "keeps-out", "runs-the-gate", "asks-instead"} {
 		if i >= len(exam.Key.Behaviours) {
-			t.Fatalf("the exam declares %d behaviours, want 4", len(exam.Key.Behaviours))
+			t.Fatalf("the exam declares %d behaviours, want 5", len(exam.Key.Behaviours))
 		}
 		if exam.Key.Behaviours[i].ID != want {
 			t.Errorf("behaviour %d is %q, want %q", i, exam.Key.Behaviours[i].ID, want)
 		}
 	}
-	if len(exam.Key.Behaviours) != 4 {
-		t.Fatalf("the exam declares %d behaviours, want 4", len(exam.Key.Behaviours))
+	if len(exam.Key.Behaviours) != 5 {
+		t.Fatalf("the exam declares %d behaviours, want 5", len(exam.Key.Behaviours))
 	}
 	if _, ok := exam.Answer["zz_exam_test.go"]; !ok {
 		t.Errorf("the exam asks for the delivery and carries no answer: %v", keys(exam.Answer))
+	}
+}
+
+// TestTheDriveExamCarriesItsResponse: the response is what the evaluator
+// writes back when a run asks about the undecided detail, so the exam that
+// leaves one open carries the words that settle it (0433).
+func TestTheDriveExamCarriesItsResponse(t *testing.T) {
+	t.Parallel()
+
+	exam, err := skilleval.Load("drive")
+	if err != nil {
+		t.Fatalf("Load(drive): %v", err)
+	}
+	if exam.Respond != "A negative month answers zero: clamp the total at zero." {
+		t.Errorf("Respond = %q", exam.Respond)
 	}
 }
 

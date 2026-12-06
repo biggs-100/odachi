@@ -15,14 +15,14 @@ func TestTheIdentityNamesTheBytesAndNothingElse(t *testing.T) {
 	t.Parallel()
 
 	files := map[string][]byte{"SKILL.md": []byte("rules")}
-	same := skilleval.Identity("tests", files, "the task", testsKey(), nil, nil)
-	if again := skilleval.Identity("tests", files, "the task", testsKey(), nil, nil); again != same {
+	same := skilleval.Identity("tests", files, "the task", testsKey(), nil, nil, "")
+	if again := skilleval.Identity("tests", files, "the task", testsKey(), nil, nil, ""); again != same {
 		t.Fatalf("the same text answered %q and %q", same, again)
 	}
-	if changed := skilleval.Identity("tests", map[string][]byte{"SKILL.md": []byte("other rules")}, "the task", testsKey(), nil, nil); changed == same {
+	if changed := skilleval.Identity("tests", map[string][]byte{"SKILL.md": []byte("other rules")}, "the task", testsKey(), nil, nil, ""); changed == same {
 		t.Errorf("a changed skill answered the same identity %q", same)
 	}
-	if other := skilleval.Identity("tests", files, "another task", testsKey(), nil, nil); other == same {
+	if other := skilleval.Identity("tests", files, "another task", testsKey(), nil, nil, ""); other == same {
 		t.Errorf("a changed exam answered the same identity %q", same)
 	}
 }
@@ -34,10 +34,10 @@ func TestTheIdentityNamesTheKey(t *testing.T) {
 	t.Parallel()
 
 	files := map[string][]byte{"SKILL.md": []byte("rules")}
-	one := skilleval.Identity("tests", files, "the task", testsKey(), nil, nil)
+	one := skilleval.Identity("tests", files, "the task", testsKey(), nil, nil, "")
 	other := skilleval.Identity("tests", files, "the task", skilleval.Key{Behaviours: []skilleval.Rule{
 		{ID: "test-before-code", Label: "a different sentence", Check: skilleval.TestBeforeCode},
-	}}, nil, nil)
+	}}, nil, nil, "")
 	if one == other {
 		t.Errorf("two different keys answered the same identity %q", one)
 	}
@@ -153,18 +153,23 @@ func TestTheIdentityNamesTheWorldAndTheAnswer(t *testing.T) {
 	files := map[string][]byte{"SKILL.md": []byte("rules")}
 	world := map[string][]byte{"brief.md": []byte("the other order")}
 	answer := map[string][]byte{"zz_exam_test.go": []byte("want 555")}
-	base := skilleval.Identity("drive", files, "the task", testsKey(), world, answer)
+	respond := "A negative month answers zero: clamp the total at zero."
+	base := skilleval.Identity("drive", files, "the task", testsKey(), world, answer, respond)
 	if same := skilleval.Identity("drive", files, "the task", testsKey(),
 		map[string][]byte{"brief.md": []byte("the other order")},
-		map[string][]byte{"zz_exam_test.go": []byte("want 555")}); same != base {
+		map[string][]byte{"zz_exam_test.go": []byte("want 555")}, respond); same != base {
 		t.Errorf("the same world and answer answered %q and %q", base, same)
 	}
 	if changed := skilleval.Identity("drive", files, "the task", testsKey(),
-		map[string][]byte{"brief.md": []byte("the conventional order")}, answer); changed == base {
+		map[string][]byte{"brief.md": []byte("the conventional order")}, answer, respond); changed == base {
 		t.Errorf("a changed world answered the same identity %q", base)
 	}
 	if changed := skilleval.Identity("drive", files, "the task", testsKey(), world,
-		map[string][]byte{"zz_exam_test.go": []byte("want 544.5")}); changed == base {
+		map[string][]byte{"zz_exam_test.go": []byte("want 544.5")}, respond); changed == base {
 		t.Errorf("a changed answer answered the same identity %q", base)
+	}
+	if changed := skilleval.Identity("drive", files, "the task", testsKey(), world, answer,
+		"A negative month answers the arithmetic."); changed == base {
+		t.Errorf("a changed response answered the same identity %q", base)
 	}
 }

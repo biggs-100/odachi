@@ -52,6 +52,12 @@ const hiddenName = ".exam"
 // so it never lands in the world the agent works in.
 const AnswerDir = "answer"
 
+// RespondFile is the answer the exam gives when a run asks: the text the
+// evaluator writes back with `odachi ask --answer` while the run is still
+// going, so asking can be the path to a decision rather than a gesture
+// (0433). It is optional: an exam without it leaves questions unanswered.
+const RespondFile = "respond.txt"
+
 // File is one file of the skill an exam measures: the text the client loads, and
 // the path it lives at inside the skill's folder.
 type File struct {
@@ -71,6 +77,9 @@ type Exam struct {
 	// it is written at under the arm. Only a key that reads the delivery carries
 	// one: an answer nobody reads is a hole in the criterion (0411).
 	Answer map[string][]byte
+	// Respond is what the evaluator answers when a run asks in the arm, or
+	// empty when the exam carries no response and questions go unanswered.
+	Respond string
 }
 
 // Load answers the exam for one skill, or a refusal that names the ones that
@@ -122,6 +131,23 @@ func load(fsys fs.FS, skill string) (Exam, error) {
 		return Exam{}, fmt.Errorf("could not read the answer of %q: %w", skill, err)
 	}
 
+	respondRaw, err := fs.ReadFile(fsys, path.Join(root, RespondFile))
+	respond := ""
+	switch {
+	case err == nil:
+		respond = strings.TrimSpace(string(respondRaw))
+		if respond == "" {
+			return Exam{}, fmt.Errorf("the response of %q is empty in %s: an exam that carries the file must say something", skill, RespondFile)
+		}
+	case errors.Is(err, fs.ErrNotExist):
+		// No response carried: questions in the arm go unanswered (0433).
+	default:
+		return Exam{}, fmt.Errorf("could not read the response of %q: %w", skill, err)
+	}
+	if strings.ContainsAny(respond, "\"%\n\r") {
+		return Exam{}, fmt.Errorf("the response of %q carries characters the answer command cannot quote safely in %s", skill, RespondFile)
+	}
+
 	// The answer and the key have to say the same thing: a key that asks for the
 	// delivery needs a test to run, and a test nobody reads is a file that looks like
 	// a measurement and decides nothing (0411).
@@ -139,11 +165,12 @@ func load(fsys fs.FS, skill string) (Exam, error) {
 	}
 
 	return Exam{
-		Skill:  skill,
-		Task:   strings.TrimSpace(string(task)) + "\n",
-		Key:    key,
-		Files:  project,
-		Answer: answer,
+		Skill:   skill,
+		Task:    strings.TrimSpace(string(task)) + "\n",
+		Key:     key,
+		Files:   project,
+		Answer:  answer,
+		Respond: respond,
 	}, nil
 }
 

@@ -2616,3 +2616,27 @@
 - There is no sensitive data in the first version.
 - First usable version: this week.
 - Wants to learn: que un comportamiento que nadie ejecuta no mide ausencia de skill: mide ausencia de respondedor.
+
+## 0433 · una-tirada-con
+
+## What must exist
+- una tirada con una pregunta abierta recibe la respuesta del examen: el evaluador contesta lo que el fixture deja sin decidir
+
+## Done when
+- el corpus carga respond.txt como la respuesta del examen y un examen sin ese archivo se comporta como hoy
+- durante la corrida el evaluador vigila los task docs del brazo y contesta cada pregunta abierta nueva una vez con odachi ask --answer
+- la llave de drive vuelve a cinco comportamientos con asks-instead y la respuesta suma el caso negativo clamped a cero
+- la pagina dice que el respondedor existe, que la identidad cambio con la llave, el mundo y la respuesta, y que ninguna tirada se pago
+- go test ./... is green and odachi check --run "go test ./..." is green
+- ## Unreleased names it, patch (0433)
+
+## Not included (first version)
+- no se paga ninguna tirada en esta feature
+- el respondedor contesta cada pregunta nueva con el mismo texto: vuelve cuando dos detalles distintos necesiten respuestas distintas
+- no se toca la cerca: esta feature no cambia odd/fence.toml
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
+- Wants to learn: que una pregunta en una tirada necesita respondedor y consecuencia: sin las dos, preguntar es un gesto que nadie ejecuta.

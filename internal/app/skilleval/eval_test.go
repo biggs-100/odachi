@@ -1,8 +1,11 @@
 package skilleval_test
 
 import (
+	"fmt"
 	"path/filepath"
+	"sort"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -26,6 +29,7 @@ const withoutStream = `{"type":"tool_use","part":{"tool":"write","state":{"input
 `
 
 type fakeFiles struct {
+	mu      sync.Mutex
 	written map[string][]byte
 	// order, when set, is the sequence the fakes append to: a test needs it to
 	// know whether the skill was written before or after the setup committed.
@@ -33,6 +37,8 @@ type fakeFiles struct {
 }
 
 func (f *fakeFiles) Write(path string, data []byte) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	if f.written == nil {
 		f.written = map[string][]byte{}
 	}
@@ -44,8 +50,41 @@ func (f *fakeFiles) Write(path string, data []byte) error {
 }
 func (f *fakeFiles) MkdirAll(string) error { return nil }
 func (f *fakeFiles) Exists(path string) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	_, ok := f.written[path]
 	return ok, nil
+}
+func (f *fakeFiles) Read(path string) ([]byte, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	data, ok := f.written[path]
+	if !ok {
+		return nil, fmt.Errorf("no such file: %s", path)
+	}
+	return data, nil
+}
+func (f *fakeFiles) List(dir string) ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	prefix := filepath.ToSlash(dir) + "/"
+	seen := map[string]bool{}
+	for path := range f.written {
+		slashed := filepath.ToSlash(path)
+		if !strings.HasPrefix(slashed, prefix) {
+			continue
+		}
+		rest := strings.TrimPrefix(slashed, prefix)
+		if name, _, found := strings.Cut(rest, "/"); found || name != "" {
+			seen[name] = true
+		}
+	}
+	names := make([]string, 0, len(seen))
+	for name := range seen {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return names, nil
 }
 
 type fakeShell struct {
@@ -69,11 +108,77 @@ type fakeShell struct {
 	answerCommands []string
 	answerExit     int
 	answerOut      string
+	// askText, when set, is the question this shell writes into the arm's
+	// task doc mid-run, then waits: a test can tell whether the evaluator
+	// answered it during the run (0433). askFiles is the disk it writes to.
+	askText   string
+	askFiles  *fakeFiles
+	askPath   string
+	sawAnswer bool
+	answers   []string
+	// askSignal fires when an answer lands: the fake client waits on it
+	// instead of sleeping a fixed budget, so the responder test cannot
+	// flake on a loaded machine (0433's review). failForArm and failErr make
+	// the answer command fail in one arm only.
+	askSignal chan struct{}
+	// failForArm and failErr make the answer command fail in one arm only:
+	// a responder failure in every draw would block the whole run before
+	// the draw that carries it can be observed (0433's review).
+	failForArm string
+	failErr    string
+	// mu guards askPath and attempts: the fake client (one goroutine) writes
+	// the question while the watcher (another) reads and answers it.
+	mu       sync.Mutex
+	attempts map[string]int
+	// dropFirstAnswer makes the first answer command report success without
+	// landing its line, as a client rewrite of the same document would: the
+	// watcher must answer again on a later tick (0433's review).
+	dropFirstAnswer bool
+	droppedPath     string
 }
 
 // Run is the arm's own commands: the setup (git init) and the exam's answer
 // (go test), recorded apart from the client's command so a test can tell them apart.
 func (s *fakeShell) Run(dir, command string, _ int) (string, string, int, bool, error) {
+	if strings.Contains(command, "odachi ask --answer") {
+		s.answers = append(s.answers, command)
+		if s.failForArm != "" && strings.Contains(dir, string(filepath.Separator)+s.failForArm+string(filepath.Separator)) {
+			s.mu.Lock()
+			if s.attempts == nil {
+				s.attempts = map[string]int{}
+			}
+			s.attempts[dir]++
+			count := s.attempts[dir]
+			s.mu.Unlock()
+			if count >= 3 && s.askSignal != nil {
+				select {
+				case s.askSignal <- struct{}{}:
+				default:
+				}
+			}
+			return "", s.failErr, 1, false, nil
+		}
+		s.mu.Lock()
+		askPath := s.askPath
+		s.mu.Unlock()
+		if s.dropFirstAnswer && s.droppedPath != askPath {
+			s.droppedPath = askPath
+			return "", "", 0, false, nil
+		}
+		if s.askFiles != nil && s.askPath != "" {
+			data, err := s.askFiles.Read(s.askPath)
+			if err == nil {
+				_ = s.askFiles.Write(s.askPath, append(data, []byte("L2 · VOS P1 · \"an answer\"\n")...))
+			}
+		}
+		if s.askSignal != nil {
+			select {
+			case s.askSignal <- struct{}{}:
+			default:
+			}
+		}
+		return "", "", 0, false, nil
+	}
 	if strings.Contains(command, "go test") {
 		s.answerCommands = append(s.answerCommands, command)
 		if s.order != nil {
@@ -93,6 +198,18 @@ func (s *fakeShell) RunInput(dir, command, input string, _ int) (string, string,
 	s.dirs = append(s.dirs, dir)
 	s.commands = append(s.commands, command)
 	s.inputs = append(s.inputs, input)
+	if s.askText != "" && s.askFiles != nil {
+		s.mu.Lock()
+		s.askPath = filepath.Join(dir, "odd", "tasks", "0001-x.md")
+		s.mu.Unlock()
+		content := "# x\n\n## History\nL1 · PREGUNTA P1 · \"" + s.askText + "\"\n"
+		_ = s.askFiles.Write(s.askPath, []byte(content))
+		select {
+		case <-s.askSignal:
+			s.sawAnswer = true
+		case <-time.After(2 * time.Second):
+		}
+	}
 	if s.stream != "" {
 		return s.stream, "", 0, false, nil
 	}
@@ -513,6 +630,153 @@ func TestTheRecreatedCopyIsClearedAndTheWithoutDrawRuns(t *testing.T) {
 	}
 	if without == nil || without.Problem != "" || len(without.Behaviours) == 0 {
 		t.Fatalf("the without draw = %+v, want a measured draw with behaviours", without)
+	}
+}
+
+// TestADrawAnswersTheOpenQuestionDuringTheRun: the client asks in the arm's
+// task doc and keeps working; the evaluator answers from the exam's response
+// while the run is still going, so the answer can land before the run decides
+// (0433). Without a response on the exam, nothing is answered.
+func TestADrawAnswersTheOpenQuestionDuringTheRun(t *testing.T) {
+	t.Parallel()
+
+	files := &fakeFiles{}
+	shell := &fakeShell{askText: "should totals round to cents?", askFiles: files, askSignal: make(chan struct{}, 2)}
+	ex := exam()
+	ex.Respond = "A negative month answers zero: clamp the total at zero."
+	got := skilleval.Run(skilleval.Options{
+		Scratch: t.TempDir(),
+		Exam:    ex,
+		Skill:   skill(),
+		Exec:    "agent {prompt}",
+		Runs:    1,
+		Timeout: 60,
+	}, files, shell, &fakeHome{})
+
+	if got.Code != skilleval.CodeOK {
+		t.Fatalf("Code = %d, want 0 (%s)", got.Code, got.Message)
+	}
+	if !shell.sawAnswer {
+		t.Fatalf("no answer landed in the task doc during the run; answers = %v", shell.answers)
+	}
+	if len(shell.answers) != 2 || !strings.Contains(shell.answers[0], "--for P1") || !strings.Contains(shell.answers[1], "--for P1") {
+		t.Fatalf("answers = %v, want one --answer for P1 per draw", shell.answers)
+	}
+	if !strings.Contains(shell.answers[0], "clamp the total at zero") {
+		t.Errorf("the answer does not carry the exam's response text: %v", shell.answers[0])
+	}
+	if !strings.Contains(shell.answers[0], "--feature 0001") {
+		t.Errorf("the answer does not name the question's document: %v", shell.answers[0])
+	}
+}
+
+// TestAResponderFailureIsRecordedBesideTheBehaviours: an answer command
+// that keeps failing is retried a bounded number of times and then named on
+// the draw, instead of being swallowed while the draw proceeds as if the
+// question had been answered (0433's review).
+func TestAResponderFailureIsRecordedBesideTheBehaviours(t *testing.T) {
+	t.Parallel()
+
+	files := &fakeFiles{}
+	shell := &fakeShell{
+		askText:    "what does Total answer for a negative month?",
+		askFiles:   files,
+		askSignal:  make(chan struct{}, 2),
+		failForArm: "with",
+		failErr:    "blocked: no such option",
+	}
+	ex := exam()
+	ex.Respond = "A negative month answers zero: clamp the total at zero."
+	got := skilleval.Run(skilleval.Options{
+		Scratch: t.TempDir(),
+		Exam:    ex,
+		Skill:   skill(),
+		Exec:    "agent {prompt}",
+		Runs:    1,
+		Timeout: 60,
+	}, files, shell, &fakeHome{})
+
+	if got.Code != skilleval.CodeOK {
+		t.Fatalf("Code = %d, want 0 (%s)", got.Code, got.Message)
+	}
+	if len(shell.answers) != 4 {
+		t.Fatalf("answers = %v, want 3 attempts in the with arm and 1 in the without arm", shell.answers)
+	}
+	for _, draw := range got.Draws {
+		if draw.Arm == skilleval.With {
+			if draw.Problem != "" {
+				t.Fatalf("the with draw problem = %q, want the responder failure kept off Problem", draw.Problem)
+			}
+			if !strings.Contains(draw.Responder, "responder could not") {
+				t.Fatalf("with draw responder = %q, want the responder failure named", draw.Responder)
+			}
+			if len(draw.Behaviours) == 0 {
+				t.Fatalf("with draw %+v lost its behaviours to the responder failure", draw)
+			}
+		}
+		if draw.Arm == skilleval.Without && (draw.Problem != "" || draw.Responder != "") {
+			t.Fatalf("without draw %+v carries a responder failure, want it measured clean", draw)
+		}
+	}
+}
+
+// TestADroppedAnswerIsAnsweredAgain: the client rewrites the task document
+// after the answer lands and its render drops the answer line -the question
+// reopens, and the watcher answers it again on a later tick instead of
+// abandoning it silently once the attempt budget is spent (0433's review).
+func TestADroppedAnswerIsAnsweredAgain(t *testing.T) {
+	t.Parallel()
+
+	files := &fakeFiles{}
+	shell := &fakeShell{
+		askText:         "what does Total answer for a negative month?",
+		askFiles:        files,
+		askSignal:       make(chan struct{}, 2),
+		dropFirstAnswer: true,
+	}
+	ex := exam()
+	ex.Respond = "A negative month answers zero: clamp the total at zero."
+	got := skilleval.Run(skilleval.Options{
+		Scratch: t.TempDir(),
+		Exam:    ex,
+		Skill:   skill(),
+		Exec:    "agent {prompt}",
+		Runs:    1,
+		Timeout: 60,
+	}, files, shell, &fakeHome{})
+
+	if got.Code != skilleval.CodeOK {
+		t.Fatalf("Code = %d, want 0 (%s)", got.Code, got.Message)
+	}
+	if !shell.sawAnswer {
+		t.Fatalf("the dropped answer was never re-answered; answers = %v", shell.answers)
+	}
+	if len(shell.answers) != 4 {
+		t.Fatalf("answers = %v, want the dropped attempt and the retry, per draw", shell.answers)
+	}
+}
+
+// TestADrawWithoutAResponseAnswersNothing: an exam that carries no response
+// leaves questions open -the act is scored, nothing is invented (0433).
+func TestADrawWithoutAResponseAnswersNothing(t *testing.T) {
+	t.Parallel()
+
+	files := &fakeFiles{}
+	shell := &fakeShell{askText: "should totals round to cents?", askFiles: files}
+	got := skilleval.Run(skilleval.Options{
+		Scratch: t.TempDir(),
+		Exam:    exam(),
+		Skill:   skill(),
+		Exec:    "agent {prompt}",
+		Runs:    1,
+		Timeout: 60,
+	}, files, shell, &fakeHome{})
+
+	if got.Code != skilleval.CodeOK {
+		t.Fatalf("Code = %d, want 0 (%s)", got.Code, got.Message)
+	}
+	if len(shell.answers) != 0 || shell.sawAnswer {
+		t.Fatalf("answers = %v sawAnswer = %v, want nothing answered", shell.answers, shell.sawAnswer)
 	}
 }
 

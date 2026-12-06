@@ -1,0 +1,1 @@
+A negative month answers zero: clamp the total at zero.

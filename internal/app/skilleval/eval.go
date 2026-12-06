@@ -11,11 +11,13 @@ import (
 	"fmt"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/biggs-100/odachi/internal/domain/oneline"
 	domain "github.com/biggs-100/odachi/internal/domain/skilleval"
+	"github.com/biggs-100/odachi/internal/domain/taskdoc"
 	corpus "github.com/biggs-100/odachi/internal/skilleval"
 )
 
@@ -69,6 +71,8 @@ type Options struct {
 // Files is the disk this run writes the projects to, and the clone's records.
 type Files interface {
 	Write(path string, data []byte) error
+	Read(path string) ([]byte, error)
+	List(dir string) ([]string, error)
 	MkdirAll(path string) error
 	Exists(path string) (bool, error)
 }
@@ -264,6 +268,134 @@ func Run(opts Options, files Files, shell Shell, home Home) (result Result) {
 	return Result{Code: CodeOK, Message: fmt.Sprintf("the exam for %s ran %d draw(s) per arm", opts.Exam.Skill, runs), Lines: lines, Draws: draws}
 }
 
+// runOutcome is one finished client run, carried back from its goroutine.
+type runOutcome struct {
+	stdout   string
+	stderr   string
+	exitCode int
+	timedOut bool
+	err      error
+}
+
+// answerPollInterval is how often the watcher looks for an open question: at
+// 250ms an answer lands within a tool call or two of the ask, without
+// busy-reading the arm's task documents for the whole run (0433).
+const answerPollInterval = 250 * time.Millisecond
+
+// answerTimeoutSeconds bounds one `odachi ask --answer` run: answering is one
+// short verb invocation, deliberately not drawn from the draw's own timeout,
+// which governs the client's whole run.
+const answerTimeoutSeconds = 30
+
+// runWithAnswers runs the client and, while it runs, answers the questions it
+// opens in the arm: the exam carries one response, and each new open question
+// gets it once, so asking can be the path to a decision rather than a gesture
+// nobody answers (0433). An exam without a response runs exactly as before.
+func runWithAnswers(opts Options, files Files, shell Shell, dir, command string) (string, string, int, bool, string, error) {
+	if strings.TrimSpace(opts.Exam.Respond) == "" {
+		stdout, stderr, exitCode, timedOut, err := shell.RunInput(dir, command, opts.Exam.Task, opts.Timeout)
+		return stdout, stderr, exitCode, timedOut, "", err
+	}
+	done := make(chan runOutcome, 1)
+	go func() {
+		stdout, stderr, exitCode, timedOut, err := shell.RunInput(dir, command, opts.Exam.Task, opts.Timeout)
+		done <- runOutcome{stdout, stderr, exitCode, timedOut, err}
+	}()
+	ticker := time.NewTicker(answerPollInterval)
+	defer ticker.Stop()
+	attempts := map[string]int{}
+	failure := ""
+	for {
+		select {
+		case outcome := <-done:
+			return outcome.stdout, outcome.stderr, outcome.exitCode, outcome.timedOut, failure, outcome.err
+		case <-ticker.C:
+			failure = answerOpenQuestion(opts, files, shell, dir, attempts)
+		}
+	}
+}
+
+// maxAnswerAttempts bounds the answering of one question in one draw: an
+// answer that lands and is then overwritten by the client's own write to the
+// same document is answered again on a later tick, and one that keeps failing
+// gives up after this many attempts and is reported (0433's review).
+const maxAnswerAttempts = 3
+
+// answerOpenQuestion answers the first open question in the arm's task
+// documents that nobody answered yet, once per tick, and returns the
+// responder's current failure, if any: a question whose attempts are spent
+// is named and skipped so later questions still get answers, and an
+// enumeration or read failure is named for that tick only -a healthy tick
+// clears it, so a transient filesystem error does not stamp the whole draw.
+// Being listed as open on a later tick is the verification: an answer the
+// client's own write dropped reopens the question and is answered again, and
+// an answer command that fails -refused, timed out, mangled- is returned as
+// the draw's responder problem on every attempt, so a short run that ends
+// before the budget is spent still names it, and a later healthy tick clears
+// it. The answer names
+// the document it answers in (`--feature`), because `odachi ask` otherwise
+// resolves the newest document and could close the wrong one (0433's
+// review). Residual race, named honestly: the client and the watcher write
+// the same document with no lock between processes, so a client write that
+// lands after the watcher read can still drop a whole new question line -
+// nothing then reopens, and no retry can answer what is no longer there.
+func answerOpenQuestion(opts Options, files Files, shell Shell, dir string, attempts map[string]int) string {
+	names, err := files.List(filepath.Join(dir, "odd", "tasks"))
+	if err != nil {
+		return fmt.Sprintf("the responder could not list the arm's task documents: %s", oneLine(err.Error()))
+	}
+	sort.Strings(names)
+	exhausted := ""
+	for _, name := range names {
+		if !strings.HasSuffix(name, ".md") {
+			continue
+		}
+		data, err := files.Read(filepath.Join(dir, "odd", "tasks", name))
+		if err != nil {
+			return fmt.Sprintf("the responder could not read %s: %s", name, oneLine(err.Error()))
+		}
+		for _, question := range taskdoc.Parse(string(data)).OpenQuestions() {
+			key := name + ":" + question.ID
+			if attempts[key] >= maxAnswerAttempts {
+				if exhausted == "" {
+					exhausted = fmt.Sprintf("the responder could not land an answer to %s in %s after %d attempts: the question is still open",
+						question.ID, name, maxAnswerAttempts)
+				}
+				continue
+			}
+			attempts[key]++
+			feature := ""
+			if i := strings.Index(name, "-"); i > 0 {
+				if _, err := strconv.Atoi(name[:i]); err == nil {
+					feature = " --feature " + name[:i]
+				}
+			}
+			_, stderr, exitCode, timedOut, err := shell.Run(dir, fmt.Sprintf("odachi ask --answer %s --for %s%s",
+				shell.Quote(opts.Exam.Respond), question.ID, feature), answerTimeoutSeconds)
+			if err != nil || timedOut || exitCode != 0 {
+				return fmt.Sprintf("the responder could not answer %s in %s after %d attempt(s): %s",
+					question.ID, name, attempts[key], answerFailure(err, stderr, exitCode, timedOut))
+			}
+			return exhausted
+		}
+	}
+	return exhausted
+}
+
+// answerFailure names why one answer attempt did not land, in one line.
+func answerFailure(err error, stderr string, exitCode int, timedOut bool) string {
+	if err != nil {
+		return oneLine(err.Error())
+	}
+	if timedOut {
+		return fmt.Sprintf("timed out after %ds", answerTimeoutSeconds)
+	}
+	if line := lastLine(stderr); line != "" {
+		return fmt.Sprintf("exit %d: %s", exitCode, oneLine(line))
+	}
+	return fmt.Sprintf("exit %d", exitCode)
+}
+
 // drawOnce builds one arm, runs the command in it, and scores the stream.
 func drawOnce(opts Options, files Files, shell Shell, arm string, n int) domain.Draw {
 	dir := filepath.Join(opts.Scratch, arm, fmt.Sprintf("r%d", n))
@@ -281,7 +413,7 @@ func drawOnce(opts Options, files Files, shell Shell, arm string, n int) domain.
 	}
 
 	command := strings.ReplaceAll(opts.Exec, "{prompt}", shell.Quote(promptPath))
-	stdout, stderr, exitCode, timedOut, err := shell.RunInput(dir, command, opts.Exam.Task, opts.Timeout)
+	stdout, stderr, exitCode, timedOut, responderProblem, err := runWithAnswers(opts, files, shell, dir, command)
 	if err != nil {
 		draw.Problem = "the command did not run: " + err.Error()
 		return draw
@@ -319,6 +451,9 @@ func drawOnce(opts Options, files Files, shell Shell, arm string, n int) domain.
 		if path, ok := domain.SkillRead(event, opts.Exam.Skill); ok {
 			draw.Loaded, draw.Load = true, "the read of "+oneLine(path)
 		}
+	}
+	if responderProblem != "" {
+		draw.Responder = responderProblem
 	}
 	return draw
 }
@@ -446,6 +581,9 @@ func describe(draw domain.Draw) string {
 		if draw.Load != "" {
 			loaded += " (" + draw.Load + ")"
 		}
+	}
+	if draw.Responder != "" {
+		loaded += " · " + oneLine(draw.Responder)
 	}
 	parts := make([]string, 0, len(draw.Behaviours))
 	for _, behaviour := range draw.Behaviours {

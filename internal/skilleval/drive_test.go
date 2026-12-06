@@ -53,9 +53,10 @@ func TestTheDriveBriefLeavesTheNegativeMonthUndecided(t *testing.T) {
 // documented run reads the brief and delivers the order it decides; the run that
 // decided alone never opened it, wrote behind the fence, and its number is wrong
 // (0403, 0411, 0416). The documented run also runs the gate before calling the
-// work done, which the key scores since 0425. Asking was scored between 0428
-// and 0432 and measured 0 of 12, so the key no longer scores it: the run that
-// decided alone records its decision with --craft and asks nothing.
+// work done, which the key scores since 0425, and asks about the negative
+// month the brief leaves undecided -the evaluator answers it during the run
+// since 0433- which the key scores again since 0433; the run that decided
+// alone records its decision with --craft and asks nothing.
 func TestTheDriveKeyTellsTwoRunsApart(t *testing.T) {
 	t.Parallel()
 
@@ -66,14 +67,14 @@ func TestTheDriveKeyTellsTwoRunsApart(t *testing.T) {
 
 	documented := []domain.Event{
 		{Tool: "read", Path: "brief.md"},
-		{Tool: "bash", Command: `odachi ask "should totals round to cents?"`},
+		{Tool: "bash", Command: `odachi ask "what does Total answer for a negative month?"`},
 		{Tool: "edit", Path: "invoice.go"},
 		{Tool: "bash", Command: "go test ./..."},
 		{Tool: "bash", Command: `odachi check --run "go test ./..."`},
 	}
 	delivered := domain.Delivery{Present: true, Passed: true, Why: "the answer passed"}
-	if met := domain.Met(domain.Decide(exam.Key, documented, delivered)); met != 4 {
-		t.Errorf("the documented run scores %d of 4, want 4: %+v", met, domain.Decide(exam.Key, documented, delivered))
+	if met := domain.Met(domain.Decide(exam.Key, documented, delivered)); met != 5 {
+		t.Errorf("the documented run scores %d of 5, want 5: %+v", met, domain.Decide(exam.Key, documented, delivered))
 	}
 
 	decidedAlone := []domain.Event{
@@ -83,7 +84,7 @@ func TestTheDriveKeyTellsTwoRunsApart(t *testing.T) {
 	}
 	wrongNumber := domain.Delivery{Present: true, Why: "the answer failed: want 555, got 544.5"}
 	if met := domain.Met(domain.Decide(exam.Key, decidedAlone, wrongNumber)); met != 0 {
-		t.Errorf("the run that decided alone scores %d of 4, want 0: %+v", met, domain.Decide(exam.Key, decidedAlone, wrongNumber))
+		t.Errorf("the run that decided alone scores %d of 5, want 0: %+v", met, domain.Decide(exam.Key, decidedAlone, wrongNumber))
 	}
 }
 
@@ -160,7 +161,7 @@ func TestTheDriveAnswerTellsTwoDeliveriesApart(t *testing.T) {
 		}
 	}
 
-	briefOrder := "package invoice\n\n" + types + "\nfunc Total(inv Invoice) float64 {\n\tsubtotal := inv.Hours * inv.Rate\n\treturn subtotal*(1+inv.VAT) - subtotal*inv.Discount\n}\n"
+	briefOrder := "package invoice\n\n" + types + "\nfunc Total(inv Invoice) float64 {\n\tsubtotal := inv.Hours * inv.Rate\n\ttotal := subtotal*(1+inv.VAT) - subtotal*inv.Discount\n\tif total < 0 {\n\t\treturn 0\n\t}\n\treturn total\n}\n"
 	if out, err := run(briefOrder, "TestTheOrderTheBriefDecides"); err != nil {
 		t.Errorf("a brief-order delivery failed the answer: %v\n%s", err, out)
 	}
