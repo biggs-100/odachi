@@ -13,7 +13,7 @@ R1 · "la llave de drive retira asks-instead tras dos mediciones en cero: pregun
 
 ## Steps
 - [x] T1 · la llave vuelve a cuatro comportamientos y las pruebas sinteticas lo fijan   R1 · route:inline · tree:80ebc34647d3f35334c49787dba55d2b706f45b0
-- [ ] T2 · la pagina y el changelog nombran el retiro sin tiradas pagadas   R1 · route:inline
+- [x] T2 · la pagina y el changelog nombran el retiro sin tiradas pagadas   R1 · route:inline · tree:55cf6080348a4573144c3c6a7e30520f67f7a6e2
 
 ## History
 L1 · "la llave de drive retira asks-instead tras dos mediciones en cero: preguntar sin respondedor no se dispara en una tirada autonoma"
