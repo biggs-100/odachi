@@ -13,7 +13,7 @@ R1 · "el brazo sin skill mide de verdad aunque el cliente recree la copia del h
 
 ## Steps
 - [x] T1 · el mover retira la copia reaparecida identica y la guardia la usa antes de medir   R1 · route:inline · tree:8daeb7d9bb47d567aaf4f0bc0b94acbf69aec510
-- [ ] T2 · la pagina y el changelog nombran la copia retirada sin tiradas pagadas   R1 · route:inline
+- [x] T2 · la pagina y el changelog nombran la copia retirada sin tiradas pagadas   R1 · route:inline · tree:ecb0e511be80270afca3cc1bc42ac9fc259e40a3
 
 ## History
 L1 · "el brazo sin skill mide de verdad aunque el cliente recree la copia del home: si es identica a la apartada se retira y la tirada corre"
