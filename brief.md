@@ -2495,3 +2495,27 @@
 - There is no sensitive data in the first version.
 - First usable version: this week.
 - Wants to learn: que una mencion no es una lectura: el stream distingue verbos, no intenciones.
+
+## 0425 · el-examen-de
+
+## What must exist
+- el examen de drive puntua tambien la puerta al cerrar: correr odachi check antes de dar el trabajo por hecho
+
+## Done when
+- la llave de drive suma runs-the-gate con command-runs sobre odachi check como cuarto comportamiento, sin tocar los otros tres
+- la prueba sintetica del examen puntua 4 de 4 a la corrida documentada que corre la puerta y 0 de 4 a la que decidio sola
+- la pagina dice que la puerta entro al criterio, que la identidad cambio con la llave, y que ninguna tirada se pago en esta feature
+- go test ./... is green and odachi check --run "go test ./..." is green
+- ## Unreleased names it, patch (0425)
+
+## Not included (first version)
+- no se paga ninguna tirada en esta feature
+- no se redisena el mundo para preguntar sin decidir: vuelve cuando exista quien responda una pregunta dentro de una tirada
+- no entra un check nuevo: command-runs ya decide esta linea
+- no se toca la cerca: esta feature no cambia odd/fence.toml
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
+- Wants to learn: que un comportamiento de cierre se puntua con el vocabulario que ya existe sin inventar un check nuevo.
