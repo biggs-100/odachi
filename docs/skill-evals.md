@@ -280,6 +280,15 @@ inverted one with a trap in the world. Three draws per arm is a spread, not a
 distribution, and the number says measuring the delivery still does not
 separate the arms -not that the skill does nothing.
 
+Since that measurement the criterion changed from the delivery to the process
+(0421). `reads-the-brief` now counts a consultation of the brief -a read of
+the file or a shell line naming it- before the first code file is written, and
+writing a test first no longer fails it; the measurements above were scored
+under the previous definition. `answers-the-order` and `keeps-out` stay in the
+key as the floor, without claiming the delivery separates the arms. The
+identity changed with the key alone (0418), and no draw has been paid on the
+process criterion yet.
+
 ## What these numbers do not show
 
 - **Three draws per arm is a spread, not a distribution.** One draw is one answer from

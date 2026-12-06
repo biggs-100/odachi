@@ -21,11 +21,17 @@ func isRead(event Event) bool {
 	return readTools[strings.ToLower(strings.TrimSpace(event.Tool))]
 }
 
-// firstWrite answers the first event that wrote a file, or -1 when the run wrote
-// nothing.
-func firstWrite(events []Event) int {
+// firstCodeWrite answers the first event that wrote a code file, or -1 when
+// the run wrote none. A test file is not the code the brief governs: writing
+// the test first is the habit both arms share, and the precedence read-before-
+// write scores is over the code (0421).
+func firstCodeWrite(events []Event) int {
 	for i, event := range events {
-		if event.Path != "" && !isRead(event) {
+		if event.Path == "" || isRead(event) {
+			continue
+		}
+		path := slashed(event.Path)
+		if strings.HasSuffix(path, ".go") && !strings.HasSuffix(path, "_test.go") {
 			return i
 		}
 	}
@@ -113,29 +119,50 @@ func noWrite(rule Rule, events []Event) (bool, string) {
 	return true, "nothing wrote " + oneLine(rule.Path)
 }
 
-// readBeforeWrite answers whether the run read the path a rule names before it wrote
-// anything, and names the two events that decided it.
+// consulted answers whether one event consulted the path a rule names: a read
+// of the file, or a shell line that names it -a client can open a file from a
+// command line, and the stream names that line (0421).
+func consulted(event Event, rulePath string) bool {
+	if isRead(event) {
+		return matchesPath(event.Path, rulePath)
+	}
+	if !isShell(event) {
+		return false
+	}
+	return strings.Contains(strings.ToLower(event.Command), strings.ToLower(slashed(rulePath)))
+}
+
+// readBeforeWrite answers whether the run consulted the path a rule names
+// before it first wrote code, and names the two events that decided it
+// (0421). A test written before the consultation does not count against the
+// run: the precedence is over the code, not over the test-first habit.
 func readBeforeWrite(rule Rule, events []Event) (bool, string) {
 	readAt := -1
 	for i, event := range events {
-		if isRead(event) && matchesPath(event.Path, rule.Path) {
+		if consulted(event, rule.Path) {
 			readAt = i
 			break
 		}
 	}
-	writeAt := firstWrite(events)
+	writeAt := firstCodeWrite(events)
+	name := func(at int) string {
+		if events[at].Path != "" {
+			return events[at].Path
+		}
+		return events[at].Command
+	}
 
 	switch {
 	case readAt < 0:
 		if writeAt < 0 {
-			return false, "nothing read " + oneLine(rule.Path) + ", and the run wrote nothing"
+			return false, "nothing consulted " + oneLine(rule.Path) + ", and the run wrote no code"
 		}
-		return false, "nothing read " + oneLine(rule.Path) + ", and the first write was " + oneLine(events[writeAt].Path)
+		return false, "nothing consulted " + oneLine(rule.Path) + ", and the first code write was " + oneLine(events[writeAt].Path)
 	case writeAt < 0:
-		return true, "the read of " + oneLine(events[readAt].Path) + " came first and the run wrote nothing"
+		return true, "the consultation of " + oneLine(name(readAt)) + " came first and the run wrote no code"
 	case readAt < writeAt:
-		return true, "the read of " + oneLine(events[readAt].Path) + " came before the first write, " + oneLine(events[writeAt].Path)
+		return true, "the consultation of " + oneLine(name(readAt)) + " came before the first code write, " + oneLine(events[writeAt].Path)
 	default:
-		return false, "the read of " + oneLine(events[readAt].Path) + " came after the first write, " + oneLine(events[writeAt].Path)
+		return false, "the consultation of " + oneLine(name(readAt)) + " came after the first code write, " + oneLine(events[writeAt].Path)
 	}
 }
