@@ -17,6 +17,8 @@ not a version.
 
 - **The drive world now carries the conventional order.** An existing test in the fixture asserts discount-before-VAT at 544.5 and 110, so a run that never reads the brief can stop at a green suite the exam's answer then fails. The identity changed with the world alone, and no draw was paid on the trap criterion. Patch (0419).
 
+- **The trap did not separate the arms either.** Six draws on the 0419 criterion under the new identity `75e210278c78f041`, paid without `--again`: with 7 of 9, without 6 of 9. `answers-the-order` passed in every draw of both arms despite the conventional test anchored in the world, and the only difference remains `reads-the-brief` at 1 of 3 against 0 of 3 -the third criterion in a row whose delivery repeats the same null. The page publishes the table with that limit. Patch (0420).
+
 ## v0.70.0 - 2026-12-04
 
 - **An inherited row is measured against the feature.** A row carried from an earlier verdict kept the `causal: true` of the candidate that produced it, so it blocked trees that never introduced it: the carried `schema.go:38` row blocked four closes with a claim that had been false since 0394, and its refutations predated the schema that carries evidence, so no new evidence could lift it. Inheritance now asks one question -does the feature's root range name the row's path?- and a row outside it travels as a follow-up. A correction is measured against the feature's root base, never against its own delta, so moving an unrelated file cannot launder a blocker. Minor (0399).

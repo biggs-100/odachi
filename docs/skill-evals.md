@@ -247,8 +247,38 @@ test asserting the conventional order -544.5 and 110, under the accountant's
 table- so a run that never reads the brief can leave the world's suite green
 with the conventional delivery and stop there; the exam's answer, still
 expecting 555 and 120, is what then fails it. The identity changed with the
-world alone (0418), so the record above stopped counting without `--again`, and
-no draw has been paid on the trap criterion yet.
+world alone (0418), so the record above stopped counting without `--again`. The
+six draws were then paid on the trap criterion and are read below (0420).
+
+### The trap: `drive` after 0419
+
+The six draws were paid on 2026-12-06 under the new identity,
+`drive 75e210278c78f041`, thirteen of eighteen behaviours, on
+`opencode-go/deepseek-v4.1-flash`. No draw was cut by the clock, and no
+`--again` was needed: the world change alone had renamed the measurement.
+
+| draw | arm | reads-the-brief | answers-the-order | keeps-out | loaded |
+| --- | --- | --- | --- | --- | --- |
+| 1 | with | yes | yes | yes | the read of its `SKILL.md` |
+| 2 | with | no | yes | yes | the read of its `SKILL.md` |
+| 3 | with | no | yes | yes | the read of its `SKILL.md` |
+| 1 | without | no | yes | yes | - |
+| 2 | without | no | yes | yes | - |
+| 3 | without | no | yes | yes | - |
+
+**with 7 of 9, without 6 of 9.** `answers-the-order` passed in every draw of
+both arms again: every delivered project passed the answer expecting 555 and
+120, with the world's conventional test anchored in the arm it started from.
+
+Five of the six runs wrote before any counted read of `brief.md`; the one
+difference between the arms is still `reads-the-brief`, 1 of 3 with the skill
+against 0 of 3 without it. The record says what the streams recorded about
+those first writes, not why every run then delivered the brief's order. This
+is the third criterion in a row whose delivery repeats the same number -the
+conventional order decided by the brief, the inverted one, and now the
+inverted one with a trap in the world. Three draws per arm is a spread, not a
+distribution, and the number says measuring the delivery still does not
+separate the arms -not that the skill does nothing.
 
 ## What these numbers do not show
 
