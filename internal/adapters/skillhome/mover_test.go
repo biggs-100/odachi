@@ -138,6 +138,73 @@ func TestASecondTakeRefusesInsteadOfNesting(t *testing.T) {
 	}
 }
 
+// TestClearingARecreatedCopyThatMatchesTheAside: something recreated the home
+// copy byte-identical while the skill was aside, and the restore refused to
+// guess between the two (0425's paid draws). Clearing the recreation when it
+// matches the aside byte for byte leaves the aside as the only copy, so the
+// restore that follows brings the original home (0426).
+func TestClearingARecreatedCopyThatMatchesTheAside(t *testing.T) {
+	m := home(t, "tests")
+	mark, err := m.Take("tests")
+	if err != nil {
+		t.Fatalf("Take: %v", err)
+	}
+	if err := os.MkdirAll(mark.From, 0o755); err != nil {
+		t.Fatalf("recreate the home copy: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(mark.From, "SKILL.md"), []byte("tests\n"), 0o644); err != nil {
+		t.Fatalf("write the recreated copy: %v", err)
+	}
+
+	cleared, err := m.ClearRecreated(mark)
+	if err != nil {
+		t.Fatalf("ClearRecreated: %v", err)
+	}
+	if !cleared {
+		t.Fatal("an identical recreated copy was not cleared")
+	}
+	if _, err := os.Stat(mark.From); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the recreated copy is still home after clearing: %v", err)
+	}
+	if _, err := os.Stat(mark.To); err != nil {
+		t.Errorf("the set-aside copy is gone after clearing: %v", err)
+	}
+	if err := m.Restore(mark); err != nil {
+		t.Fatalf("Restore after clearing: %v", err)
+	}
+}
+
+// TestClearingARecreatedCopyThatDiffersLeavesIt: a recreated copy that differs
+// from the aside is not ours to delete -it may be the user's newer copy- so
+// clearing answers false and both folders stay for a human to judge (0426).
+func TestClearingARecreatedCopyThatDiffersLeavesIt(t *testing.T) {
+	m := home(t, "tests")
+	mark, err := m.Take("tests")
+	if err != nil {
+		t.Fatalf("Take: %v", err)
+	}
+	if err := os.MkdirAll(mark.From, 0o755); err != nil {
+		t.Fatalf("recreate the home copy: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(mark.From, "SKILL.md"), []byte("other\n"), 0o644); err != nil {
+		t.Fatalf("write the recreated copy: %v", err)
+	}
+
+	cleared, err := m.ClearRecreated(mark)
+	if err != nil {
+		t.Fatalf("ClearRecreated: %v", err)
+	}
+	if cleared {
+		t.Fatal("a differing recreated copy was cleared")
+	}
+	if _, err := os.Stat(filepath.Join(mark.From, "SKILL.md")); err != nil {
+		t.Errorf("the differing copy was touched: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(mark.To, "SKILL.md")); err != nil {
+		t.Errorf("the set-aside copy is gone: %v", err)
+	}
+}
+
 // TestRestoringASkillThatIsAlreadyHomeIsNotAnError: a run may restore and then die
 // before it clears the journal. Coming home twice is the same state, and the
 // second restore has nothing to do.

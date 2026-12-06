@@ -114,6 +114,19 @@ type fakeHome struct {
 	// present at every later one, as if an earlier arm created the copy.
 	appearsAfter   int
 	installedCalls int
+	// clearRecreated answers whether clearing the recreated copy succeeds;
+	// cleared records what was cleared.
+	clearRecreated bool
+	cleared        []string
+}
+
+func (h *fakeHome) ClearRecreated(mark domain.Mark) (bool, error) {
+	if !h.clearRecreated {
+		return false, nil
+	}
+	h.cleared = append(h.cleared, mark.Skill)
+	h.recreated = false
+	return true, nil
 }
 
 func (h *fakeHome) Installed(string) (string, bool, error) {
@@ -462,6 +475,40 @@ func TestAWithoutDrawDoesNotRunWhenTheSkillAppearsInTheHome(t *testing.T) {
 	}
 	if without == nil || without.Problem == "" || len(without.Behaviours) != 0 {
 		t.Fatalf("the without draw = %+v, want a problem with no behaviours", without)
+	}
+}
+
+// TestTheRecreatedCopyIsClearedAndTheWithoutDrawRuns: when the copy that came
+// back home matches the set-aside one, the mover clears it and the without
+// draw measures for real -the arm is absent again (0426).
+func TestTheRecreatedCopyIsClearedAndTheWithoutDrawRuns(t *testing.T) {
+	t.Parallel()
+
+	home := &fakeHome{
+		at:             filepath.FromSlash("C:/home/.agents/skills/tests"),
+		recreated:      true,
+		clearRecreated: true,
+	}
+	got := skilleval.Run(skilleval.Options{
+		Scratch:  t.TempDir(),
+		Exam:     exam(),
+		Skill:    skill(),
+		Exec:     "agent {prompt}",
+		Runs:     1,
+		Timeout:  60,
+		MoveHome: true,
+	}, &fakeFiles{}, &fakeShell{}, home)
+
+	if got.Code != skilleval.CodeOK {
+		t.Fatalf("Code = %d, want 0 (%s)", got.Code, got.Message)
+	}
+	if len(home.cleared) != 1 || home.cleared[0] != "tests" {
+		t.Fatalf("cleared = %v, want [tests]", home.cleared)
+	}
+	for _, draw := range got.Draws {
+		if draw.Problem != "" {
+			t.Fatalf("draw %+v has a problem, want both arms measured", draw)
+		}
 	}
 }
 

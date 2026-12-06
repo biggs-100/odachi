@@ -7,8 +7,10 @@
 package skillhome
 
 import (
+	"crypto/sha256"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 
@@ -65,6 +67,80 @@ func (m Mover) Take(name string) (taken skilleval.Mark, problem error) {
 		return skilleval.Mark{}, fmt.Errorf("could not move %s out of the way: %w", from, err)
 	}
 	return mark, nil
+}
+
+// ClearRecreated retires a home copy that reappeared while the skill was set
+// aside, but only when it is byte-identical to the set-aside copy: a copy that
+// differs may be the user's newer one, and this tool will not delete it. It
+// answers whether the home copy is gone afterwards, so the caller can measure
+// without the skill or record the draw as a problem (0426).
+func (m Mover) ClearRecreated(mark skilleval.Mark) (bool, error) {
+	if _, err := os.Stat(mark.From); errors.Is(err, os.ErrNotExist) {
+		return true, nil
+	} else if err != nil {
+		return false, fmt.Errorf("could not look at %s: %w", mark.From, err)
+	}
+	if _, err := os.Stat(mark.To); errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	} else if err != nil {
+		return false, fmt.Errorf("could not look at %s: %w", mark.To, err)
+	}
+	same, err := sameTree(mark.From, mark.To)
+	if err != nil {
+		return false, err
+	}
+	if !same {
+		return false, nil
+	}
+	if err := os.RemoveAll(mark.From); err != nil {
+		return false, fmt.Errorf("could not clear the recreated copy at %s: %w", mark.From, err)
+	}
+	return true, nil
+}
+
+// sameTree answers whether two folders carry the same relative paths with the
+// same bytes, so an identical recreation is one the set-aside copy already
+// answers for and a differing one is left alone (0426).
+func sameTree(a, b string) (bool, error) {
+	hashes := func(root string) (map[string][sha256.Size]byte, error) {
+		files := map[string][sha256.Size]byte{}
+		err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if entry.IsDir() {
+				return nil
+			}
+			rel, err := filepath.Rel(root, path)
+			if err != nil {
+				return err
+			}
+			data, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			files[filepath.ToSlash(rel)] = sha256.Sum256(data)
+			return nil
+		})
+		return files, err
+	}
+	left, err := hashes(a)
+	if err != nil {
+		return false, fmt.Errorf("could not read %s: %w", a, err)
+	}
+	right, err := hashes(b)
+	if err != nil {
+		return false, fmt.Errorf("could not read %s: %w", b, err)
+	}
+	if len(left) != len(right) {
+		return false, nil
+	}
+	for path, hash := range left {
+		if right[path] != hash {
+			return false, nil
+		}
+	}
+	return true, nil
 }
 
 // Restore puts one taken skill back and drops its mark. A skill already home is a
