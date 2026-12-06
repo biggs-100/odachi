@@ -12,7 +12,7 @@ R1 · "la llave de drive retira asks-instead tras dos mediciones en cero: pregun
 - ## Unreleased names it, patch (0432)
 
 ## Steps
-- [ ] T1 · la llave vuelve a cuatro comportamientos y las pruebas sinteticas lo fijan   R1 · route:inline
+- [x] T1 · la llave vuelve a cuatro comportamientos y las pruebas sinteticas lo fijan   R1 · route:inline · tree:80ebc34647d3f35334c49787dba55d2b706f45b0
 - [ ] T2 · la pagina y el changelog nombran el retiro sin tiradas pagadas   R1 · route:inline
 
 ## History

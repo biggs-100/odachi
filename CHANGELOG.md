@@ -41,6 +41,8 @@ not a version.
 
 - **Nobody asked about the negative month either.** Six draws on the undecided-edge criterion under the new identity `6959e508ce7a56db`: with 9 of 15, without 8 of 15. The gate went 3 of 3 against 2 of 3 this time (8 of 9 against 3 of 9 summed across the three gate measurements), precedence 0 of 3 in both arms, and `asks-instead` 0 of 6 in both arms again. The page publishes the table with that limit. Patch (0431).
 
+- **`asks-instead` is retired from the drive key.** It measured 0 of 12 across the rounding and negative-month criteria, loaded runs included: in an autonomous tirada with nobody to answer, asking never triggers, so the behaviour measured the setting rather than the skill. It returns when the harness can answer inside a tirada. The identity changed with the key alone, and no draw was paid on the four-behaviour key. Patch (0432).
+
 ## v0.70.0 - 2026-12-04
 
 - **An inherited row is measured against the feature.** A row carried from an earlier verdict kept the `causal: true` of the candidate that produced it, so it blocked trees that never introduced it: the carried `schema.go:38` row blocked four closes with a claim that had been false since 0394, and its refutations predated the schema that carries evidence, so no new evidence could lift it. Inheritance now asks one question -does the feature's root range name the row's path?- and a row outside it travels as a follow-up. A correction is measured against the feature's root base, never against its own delta, so moving an unrelated file cannot launder a blocker. Minor (0399).
