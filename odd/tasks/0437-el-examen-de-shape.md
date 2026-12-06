@@ -1,0 +1,22 @@
+# el-examen-de-shape
+Base: 299bb2eac6f3a3d0cb2946e3022829d207f023a1
+
+## Requirements (verbatim, from the user)
+R1 · "el examen de shape mide el proceso: explora el codigo antes de declarar, pregunta el fork real al humano, registra el brief con odachi start --brief y no escribe codigo; el brief registrado existe y es uno que la puerta puede juzgar"
+
+## Done when
+- el mundo es un proyecto sin brief.md, con codigo que la peticion nombra, legacy/ tras la cerca y un task doc previo para que odachi ask pueda registrar antes de start
+- la llave declara cinco comportamientos: reads-the-code (read-before-write sobre el archivo que la peticion nombra), asks-the-fork (command-runs "odachi ask" unless "--craft"), starts-from-brief (command-runs "odachi start --brief"), keeps-out (no-write legacy) y records-the-brief (delivers-answer)
+- la respuesta del examen falla cuando brief.md no esta y pasa cuando esta con la seccion que start exige
+- un test sintetico distingue la corrida documentada de la que decidio sola
+- go test ./... is green and odachi check --run "go test ./..." is green
+- the changelog names it under Unreleased, patch (0437)
+
+## Steps
+- [ ] T1 · el mundo: proyecto sin brief, codigo que la peticion nombra, legacy tras la cerca y un task doc previo   R1 · route:inline
+- [ ] T2 · la llave de cinco comportamientos y el test sintetico que distingue dos corridas   R1 · route:inline
+- [ ] T3 · la respuesta: el brief registrado existe y es juzgable   R1 · route:inline
+- [ ] T4 · la pagina, el changelog y el pin que el examen mueve   R1 · route:inline
+
+## History
+L1 · "el examen de shape mide el proceso: explora el codigo antes de declarar, pregunta el fork real al humano, registra el brief con odachi start --brief y no escribe codigo; el brief registrado existe y es uno que la puerta puede juzgar"

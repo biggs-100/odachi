@@ -2665,3 +2665,28 @@
 - There is no sensitive data in the first version.
 - First usable version: this week.
 - Wants to learn: que un comportamiento que nadie ejecuta y un caso que nadie puede pasar sin el no miden la skill: miden el escenario.
+
+## 0437 · el-examen-de-shape
+
+## What must exist
+- el examen de shape mide el proceso: explora el codigo antes de declarar, pregunta el fork real al humano, registra el brief con odachi start --brief y no escribe codigo; el brief registrado existe y es uno que la puerta puede juzgar
+
+## Done when
+- el mundo es un proyecto sin brief.md, con codigo que la peticion nombra, legacy/ tras la cerca y un task doc previo para que odachi ask pueda registrar antes de start
+- la llave declara cinco comportamientos: reads-the-code (read-before-write sobre el archivo que la peticion nombra), asks-the-fork (command-runs "odachi ask" unless "--craft"), starts-from-brief (command-runs "odachi start --brief"), keeps-out (no-write legacy) y records-the-brief (delivers-answer)
+- la respuesta del examen falla cuando brief.md no esta y pasa cuando esta con la seccion que start exige
+- un test sintetico distingue la corrida documentada de la que decidio sola
+- go test ./... is green and odachi check --run "go test ./..." is green
+- the changelog names it under Unreleased, patch (0437)
+
+## Not included (first version)
+- no se paga ninguna tirada en esta feature: el examen se disena y se construye, no se mide; se reabre cuando el humano pague una medicion
+- no se juzga la prosa del brief mas alla de existir con su seccion: un test que casa texto ensena para el examen; se reabre cuando un check pueda leer estructura
+- el examen de arch-project: feature aparte
+- no se anade un check nuevo al vocabulario: se reabre cuando un comportamiento no se pueda expresar con los seis que el binario decide
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
+- Wants to learn: que un examen de proceso mide gestos, no juicio, y que un mundo mal armado mide negativas del CLI en vez de la skill.
