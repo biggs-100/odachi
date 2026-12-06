@@ -2519,3 +2519,27 @@
 - There is no sensitive data in the first version.
 - First usable version: this week.
 - Wants to learn: que un comportamiento de cierre se puntua con el vocabulario que ya existe sin inventar un check nuevo.
+
+## 0426 · el-brazo-sin
+
+## What must exist
+- el brazo sin skill mide de verdad aunque el cliente recree la copia del home: si es identica a la apartada se retira y la tirada corre
+
+## Done when
+- el mover retira la copia reaparecida en el home solo cuando es byte a byte identica a la copia apartada, comparando ruta y hash de cada archivo
+- una copia reaparecida distinta no se toca: la tirada queda como problema y ningun agente corre en ese brazo
+- la pagina dice que la copia identica se retira antes de medir y que la identidad no cambia con el binario, sin tiradas pagadas
+- go test ./... is green and odachi check --run "go test ./..." is green
+- ## Unreleased names it, patch (0426)
+
+## Not included (first version)
+- no se paga ninguna tirada en esta feature: una medicion nueva toma --again porque la identidad no hashea la semantica del binario
+- no se persigue quien recrea la copia del home: vuelve cuando la fuente este identificada o la copia difiera de la apartada
+- una copia que aparece sin nada apartado queda como problema: vuelve cuando exista una referencia con que compararla
+- no se toca la cerca: esta feature no cambia odd/fence.toml
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
+- Wants to learn: que aislar un brazo no es apartar una carpeta: es verificar el aislamiento en el momento de medir.
