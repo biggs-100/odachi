@@ -17,7 +17,7 @@ R1 · "el examen de shape mide el proceso: explora el codigo antes de declarar, 
 - [x] T2 · la llave de cinco comportamientos y el test sintetico que distingue dos corridas   R1 · route:inline · tree:314df62361bc86038dc768b22e9a42879d5cb290
 - [x] T3 · la respuesta: el brief registrado existe y es juzgable   R1 · route:inline · tree:d85164a244eedb577ae212b9534387431128eae3
 - [ ] T4 · la pagina, el changelog y el pin que el examen mueve   R1 · route:inline
-- [ ] T5 · un path absoluto del cliente se compara con la regla por su cola, con su test   R1 · route:inline
+- [x] T5 · un path absoluto del cliente se compara con la regla por su cola, con su test   R1 · route:inline · tree:59b5b23ae5332d99411987bb26c737ce1e97443e
 
 ## History
 L1 · "el examen de shape mide el proceso: explora el codigo antes de declarar, pregunta el fork real al humano, registra el brief con odachi start --brief y no escribe codigo; el brief registrado existe y es uno que la puerta puede juzgar"

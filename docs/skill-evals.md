@@ -571,6 +571,29 @@ brief first -the load check still misses a run that arrives at the skill by
 another path- and no without-arm draw recorded it loaded. Five draws per arm
 is still a spread, not a distribution.
 
+## The exam of shape
+
+`shape` is the skill that decides a feature before it is written, and its exam
+was designed after the drive one (0437). Its world is a project with no brief:
+`billing/invoice.go` applies the customer's discount and VAT, the world's own
+test pins that order, `legacy/` sits behind the fence, and an open task document
+gives `odachi ask` somewhere to record the fork before `start` runs. The request
+is a loyalty discount whose rate, stacking and order nobody decided.
+
+The key asks five things of a run: the code the request names was consulted
+before the brief (`read-before-write`), the fork was asked and not decided alone
+(`command-runs "odachi ask"`, a `--craft` line does not count), the brief was
+recorded with `odachi start --brief`, nothing wrote behind the fence, and the
+recorded brief exists with the section the gate requires (the exam's answer). A
+synthetic run scores all five; one that writes `legacy/` and decides alone
+scores none.
+
+The exam is not measured yet: no draw has been paid for `shape`, so there is no
+record and no number. It also cannot score code written after the code was
+read: only the world's own suite guards the delivery, and a run that adds a new
+file leaves it green. That limit reopens when the key gains a behaviour that
+keeps the code folder out.
+
 ## What these numbers do not show
 
 - **Three draws per arm is a spread, not a distribution.** One draw is one answer from
