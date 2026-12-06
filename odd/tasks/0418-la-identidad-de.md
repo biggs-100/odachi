@@ -14,7 +14,7 @@ R1 · "la identidad de un examen nombra tambien su mundo y su respuesta: un crit
 
 ## Steps
 - [x] T1 · la identidad hashea el mundo y la respuesta del examen en eval y en check   R1 · route:inline · tree:d30e2a03eb4785a15b62a5d4f41dcc2c9fb3eb66
-- [ ] T2 · la pagina y el changelog nombran la identidad nueva sin reescribir la medicion anterior   R1 · route:inline
+- [x] T2 · la pagina y el changelog nombran la identidad nueva sin reescribir la medicion anterior   R1 · route:inline · tree:228b49e9dbb0b8c393b5e15762c4a018f0de4472
 
 ## History
 L1 · "la identidad de un examen nombra tambien su mundo y su respuesta: un criterio que cambia en el fixture deja de ser el registro pagado"
