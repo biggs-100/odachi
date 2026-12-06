@@ -14,7 +14,7 @@ R1 · "la llave vuelve a cuatro comportamientos y la respuesta vuelve a los dos 
 
 ## Steps
 - [x] T1 · la llave vuelve a cuatro y la respuesta a dos casos positivos   R1 · route:inline · tree:78e0575e167f97e7d5a05ab421ae5acc10e09d94
-- [ ] T2 · la pagina y el changelog nombran el retiro sin tiradas pagadas   R1 · route:inline
+- [x] T2 · la pagina y el changelog nombran el retiro sin tiradas pagadas   R1 · route:inline · tree:6673ad4d9075589dde6e2df92f4c76f40e936cde
 
 ## History
 L1 · "la llave vuelve a cuatro comportamientos y la respuesta vuelve a los dos casos positivos: preguntar y el recorte quedan fuera tras tres mediciones en cero"
