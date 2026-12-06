@@ -242,6 +242,14 @@ not why. Three draws per arm is a spread, not a distribution, and the number
 says the inverted order still does not separate the arms on the delivery -not
 that the skill does nothing.
 
+Since that measurement the world changed again (0419). It now carries its own
+test asserting the conventional order -544.5 and 110, under the accountant's
+table- so a run that never reads the brief can leave the world's suite green
+with the conventional delivery and stop there; the exam's answer, still
+expecting 555 and 120, is what then fails it. The identity changed with the
+world alone (0418), so the record above stopped counting without `--again`, and
+no draw has been paid on the trap criterion yet.
+
 ## What these numbers do not show
 
 - **Three draws per arm is a spread, not a distribution.** One draw is one answer from
