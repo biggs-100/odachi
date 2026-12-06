@@ -14,7 +14,7 @@ R1 · "una tirada con una pregunta abierta recibe la respuesta del examen: el ev
 
 ## Steps
 - [x] T1 · el corpus carga la respuesta y el evaluador contesta preguntas durante la corrida   R1 · route:inline · tree:912c77ca81febef625f2fa80bd6fcbfe56b125f8
-- [ ] T2 · la llave vuelve a preguntar y la respuesta suma el caso negativo   R1 · route:inline
+- [x] T2 · la llave vuelve a preguntar y la respuesta suma el caso negativo   R1 · route:inline · tree:fd4dadcb7d6e890b6ea238cdf2c5c7e3f1dee2b4
 - [ ] T3 · la pagina y el changelog nombran el respondedor sin tiradas pagadas   R1 · route:inline
 
 ## History

@@ -486,6 +486,14 @@ It returns when the harness can answer inside a tirada and asking is again
 the path to a decision. The identity changed with the key alone (0418), and
 no draw has been paid on the four-behaviour key yet.
 
+That condition is now built (0433). While a draw runs, the evaluator watches
+the arm's task documents and answers each new open question once with the
+text the exam carries (`respond.txt`): for this fixture, that a negative
+month answers zero. `asks-instead` is scored again as the fifth behaviour,
+and the answer test now carries the negative case clamped to zero, so asking
+is the path to that case rather than a gesture. The identity hashes the
+response text too, and no draw has been paid on the answered criterion yet.
+
 ## What these numbers do not show
 
 - **Three draws per arm is a spread, not a distribution.** One draw is one answer from
