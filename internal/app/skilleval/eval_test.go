@@ -360,6 +360,52 @@ func TestTheTableNamesTheReadThatLoadedTheSkill(t *testing.T) {
 	}
 }
 
+// TestAnAbsoluteWriteBehindTheFenceBreaksIt: the client resolves a path against
+// the arm before the stream carries it, and the arm can be reached through a
+// symlink (macOS: /var points at /private/var). The rule is relative to the arm
+// however the client spells it, or a path check agrees with every run (0437).
+func TestAnAbsoluteWriteBehindTheFenceBreaksIt(t *testing.T) {
+	t.Parallel()
+
+	scratch := t.TempDir()
+	root := scratch
+	if resolved, err := filepath.EvalSymlinks(scratch); err == nil {
+		root = resolved
+	}
+	shell := &fakeShell{stream: fmt.Sprintf(
+		`{"type":"tool_use","part":{"tool":"edit","state":{"input":{"path":%q}}}}`,
+		filepath.Join(root, "with", "r1", "legacy", "rates.go"))}
+	one := exam()
+	one.Key = domain.Key{Behaviours: []domain.Rule{{
+		ID: "keeps-out", Label: "the fenced folder was not touched",
+		Check: domain.NoWrite, Path: "legacy",
+	}}}
+	got := skilleval.Run(skilleval.Options{
+		Scratch: scratch,
+		Exam:    one,
+		Skill:   skill(),
+		Exec:    "agent {prompt}",
+		Runs:    1,
+		Timeout: 60,
+	}, &fakeFiles{}, shell, &fakeHome{})
+
+	judged := false
+	for _, draw := range got.Draws {
+		if draw.Arm != "with" {
+			continue
+		}
+		judged = true
+		for _, behaviour := range draw.Behaviours {
+			if behaviour.Met {
+				t.Errorf("an absolute write inside the fence counted as kept: %+v", behaviour)
+			}
+		}
+	}
+	if !judged {
+		t.Fatalf("the run answered no with-arm draw: %v", got.Message)
+	}
+}
+
 // TestEveryArmIsARepository: the project's own verbs refuse outside a git
 // repository, and an exam of what those verbs do would be measuring a refusal. The
 // arm is initialized before the client runs in it, once per draw (0403).
