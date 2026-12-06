@@ -15,6 +15,8 @@ not a version.
 
 - **The record identity names the exam world and its answer.** It covered the skill text, the task and the key, so a criterion changed only in the fixture kept the paid record's name and the new draws took `--again`. It now hashes the world and the answer too: a fixture-only change answers a new identity, records under the old one stop matching without being deleted, and `skills eval` and `check` gather the same maps from the corpus and the tree. Patch (0418).
 
+- **The drive world now carries the conventional order.** An existing test in the fixture asserts discount-before-VAT at 544.5 and 110, so a run that never reads the brief can stop at a green suite the exam's answer then fails. The identity changed with the world alone, and no draw was paid on the trap criterion. Patch (0419).
+
 ## v0.70.0 - 2026-12-04
 
 - **An inherited row is measured against the feature.** A row carried from an earlier verdict kept the `causal: true` of the candidate that produced it, so it blocked trees that never introduced it: the carried `schema.go:38` row blocked four closes with a claim that had been false since 0394, and its refutations predated the schema that carries evidence, so no new evidence could lift it. Inheritance now asks one question -does the feature's root range name the row's path?- and a row outside it travels as a follow-up. A correction is measured against the feature's root base, never against its own delta, so moving an unrelated file cannot launder a blocker. Minor (0399).

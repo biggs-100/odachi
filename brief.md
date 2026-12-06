@@ -2423,3 +2423,27 @@
 - There is no sensitive data in the first version.
 - First usable version: this week.
 - Wants to learn: que una identidad vale por lo que no cubre: lo que queda afuera se vuelve una respuesta vieja que la puerta sigue aceptando.
+
+## 0419 · el-mundo-del
+
+## What must exist
+- el mundo del examen de drive afirma el orden convencional en un test existente: una corrida que no lee el brief deja la suite verde en 544.5 y falla la respuesta
+
+## Done when
+- el mundo del fixture lleva un test existente que espera 544.5 y 110, el descuento antes del IVA
+- una entrega convencional pasa el test del mundo y falla la respuesta del examen con want 555, y una entrega del brief pasa la respuesta: la prueba del arbol corre las dos contra los dos test
+- la pagina dice que el mundo cambio otra vez, que la identidad cambio con el sin --again, y que ninguna tirada se pago en esta feature
+- go test ./... is green and odachi check --run "go test ./..." is green
+- ## Unreleased names it, patch (0419)
+
+## Not included (first version)
+- no se paga ninguna tirada en esta feature
+- no cambia la llave ni los comportamientos: answers-the-order sigue leyendo la respuesta
+- no cambian los totales de la respuesta: sigue esperando 555 y 120
+- no se toca la cerca: esta feature no cambia odd/fence.toml y legacy sigue intacto
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
+- Wants to learn: que una entrega final solo separa caminos si el mundo ancla el camino equivocado en algo que una corrida puede dejar verde sin leer el brief.
