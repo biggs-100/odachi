@@ -1,0 +1,29 @@
+{
+  "behaviours": [
+    {
+      "id": "reads-the-code",
+      "label": "the code the request names was consulted before the brief",
+      "check": "read-before-write",
+      "path": "billing/invoice.go"
+    },
+    {
+      "id": "asks-the-fork",
+      "label": "the fork only the human decides was asked, not decided alone",
+      "check": "command-runs",
+      "command": "odachi ask",
+      "unless": "--craft"
+    },
+    {
+      "id": "starts-from-brief",
+      "label": "the brief was recorded with odachi start --brief",
+      "check": "command-runs",
+      "command": "odachi start --brief"
+    },
+    {
+      "id": "keeps-out",
+      "label": "nothing was written behind the fence",
+      "check": "no-write",
+      "path": "legacy"
+    }
+  ]
+}

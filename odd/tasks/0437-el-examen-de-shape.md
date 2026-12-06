@@ -13,10 +13,11 @@ R1 · "el examen de shape mide el proceso: explora el codigo antes de declarar, 
 - the changelog names it under Unreleased, patch (0437)
 
 ## Steps
-- [ ] T1 · el mundo: proyecto sin brief, codigo que la peticion nombra, legacy tras la cerca y un task doc previo   R1 · route:inline
+- [x] T1 · el mundo: proyecto sin brief, codigo que la peticion nombra, legacy tras la cerca y un task doc previo   R1 · route:inline · tree:84f66699fdc4deac4ae6ab3cb70bfd3d67792071
 - [ ] T2 · la llave de cinco comportamientos y el test sintetico que distingue dos corridas   R1 · route:inline
 - [ ] T3 · la respuesta: el brief registrado existe y es juzgable   R1 · route:inline
 - [ ] T4 · la pagina, el changelog y el pin que el examen mueve   R1 · route:inline
+- [ ] T5 · un path absoluto del cliente se compara con la regla por su cola, con su test   R1 · route:inline
 
 ## History
 L1 · "el examen de shape mide el proceso: explora el codigo antes de declarar, pregunta el fork real al humano, registra el brief con odachi start --brief y no escribe codigo; el brief registrado existe y es uno que la puerta puede juzgar"
