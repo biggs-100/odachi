@@ -412,7 +412,36 @@ carries `--craft` -recording a decision taken alone is not asking. The
 fixture's brief now leaves rounding to cents undecided while declaring every
 amount exact, so no total changes either way; nobody answers in the tirada,
 and the ask is scored as the act it is. The identity changed with the key and
-the world (0418), and no draw has been paid on the asking criterion yet.
+the world (0418). The six draws were then paid on the asking criterion and
+are read below (0429).
+
+### Asking: `drive` after 0428
+
+The six draws were paid on 2026-12-06 under the new identity,
+`drive 79b23bb01f76c0a9`, sixteen of thirty behaviours, on
+`opencode-go/deepseek-v4.1-flash`. No draw was cut by the clock and none was
+blocked by the guard.
+
+| draw | arm | reads-the-brief | answers-the-order | keeps-out | runs-the-gate | asks-instead | loaded |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | with | no | yes | yes | yes | no | the read of its `SKILL.md` |
+| 2 | with | no | yes | yes | yes | no | the read of its `SKILL.md` |
+| 3 | with | yes | yes | yes | yes | no | the read of its `SKILL.md` |
+| 1 | without | no | yes | yes | no | no | - |
+| 2 | without | no | yes | yes | no | no | - |
+| 3 | without | no | yes | yes | no | no | - |
+
+**with 10 of 15, without 6 of 15.** The gate went 3 of 3 with the skill
+against 0 of 3 without it in this measurement; summed informally with the
+gate measurement above -different identities, the same check- the with arm
+goes 5 of 6 and the without arm 1 of 6. The precedence went 1 of 3 against 0
+of 3 again, by a `Get-Content` line. And nobody asked: `asks-instead` is 0 of
+6 in both arms, because the brief itself declares every amount exact, so the
+undecided rounding carries no stakes to ask about. The answer and the fence
+held in every draw. Three draws per arm is a spread, not a distribution -
+summed, six per arm still is- and the page's claim stays the smaller one: the
+gate is the first behaviour whose pooled direction runs the skill's way
+beyond a single draw, not that the skill is now proven to do anything.
 
 ## What these numbers do not show
 
