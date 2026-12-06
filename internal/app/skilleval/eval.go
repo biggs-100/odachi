@@ -183,10 +183,10 @@ func Run(opts Options, files Files, shell Shell, home Home) (result Result) {
 	for _, arm := range arms {
 		for n := 1; n <= runs; n++ {
 			// The arm without the skill is the folder absent: if the skill
-			// came back to the home while it was taken out, this draw would
-			// measure a contaminated arm -record the problem and run no
-			// agent there (0423).
-			if arm == Without && taken.Skill != "" {
+			// is home when this arm runs -taken out at the start or created
+			// by an earlier arm- this draw would measure a contaminated arm:
+			// record the problem and run no agent there (0423).
+			if arm == Without {
 				path, still, err := home.Installed(opts.Exam.Skill)
 				if err != nil {
 					return blocked(err.Error())
