@@ -13,7 +13,7 @@ R1 · "el examen de drive puntua tambien la puerta al cerrar: correr odachi chec
 
 ## Steps
 - [x] T1 · la llave suma correr la puerta y la prueba sintetica puntua los cuatro comportamientos   R1 · route:inline · tree:d51b600f3a799d66c90e16f300b267e799bc2883
-- [ ] T2 · la pagina y el changelog nombran el comportamiento de cierre sin tiradas pagadas   R1 · route:inline
+- [x] T2 · la pagina y el changelog nombran el comportamiento de cierre sin tiradas pagadas   R1 · route:inline · tree:a7c9a43dccd1706ed59c735dc8f822744596bada
 
 ## History
 L1 · "el examen de drive puntua tambien la puerta al cerrar: correr odachi check antes de dar el trabajo por hecho"
