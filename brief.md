@@ -2640,3 +2640,28 @@
 - There is no sensitive data in the first version.
 - First usable version: this week.
 - Wants to learn: que una pregunta en una tirada necesita respondedor y consecuencia: sin las dos, preguntar es un gesto que nadie ejecuta.
+
+## 0435 · la-llave-vuelve
+
+## What must exist
+- la llave vuelve a cuatro comportamientos y la respuesta vuelve a los dos casos positivos: preguntar y el recorte quedan fuera tras tres mediciones en cero
+
+## Done when
+- la llave de drive vuelve a reads-the-brief, answers-the-order, keeps-out y runs-the-gate, sin asks-instead
+- la respuesta del examen vuelve a los dos casos positivos 555 y 120 sin el caso negativo recortado
+- la prueba sintetica puntua 4 de 4 a la corrida documentada y 0 de 4 a la que decidio sola
+- la pagina dice que preguntar y el recorte se retiran tras tres mediciones en cero, que la identidad cambio con la llave y la respuesta, y que ninguna tirada se pago
+- go test ./... is green and odachi check --run "go test ./..." is green
+- ## Unreleased names it, patch (0435)
+
+## Not included (first version)
+- no se paga ninguna tirada en esta feature
+- el respondedor y respond.txt quedan en el arnes: vuelven a usarse cuando un examen tenga un detalle bloqueante con respondedor
+- el mundo no cambia: el brief sigue dejando redondeo y mes negativo sin decidir, ya sin puntuar
+- no se toca la cerca: esta feature no cambia odd/fence.toml
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
+- Wants to learn: que un comportamiento que nadie ejecuta y un caso que nadie puede pasar sin el no miden la skill: miden el escenario.
