@@ -13,7 +13,7 @@ R1 · "el examen de drive puntua tambien preguntar sin decidir solo: el brief de
 - ## Unreleased names it, patch (0428)
 
 ## Steps
-- [ ] T1 · la llave suma preguntar sin decidir y el brief deja el redondeo sin decidir   R1 · route:inline
+- [x] T1 · la llave suma preguntar sin decidir y el brief deja el redondeo sin decidir   R1 · route:inline · tree:c025675fe2d964e640e1cf037612c32318aa831a
 - [ ] T2 · la pagina y el changelog nombran el acto de preguntar sin tiradas pagadas   R1 · route:inline
 
 ## History

@@ -406,6 +406,14 @@ this time, with no loaded skill on the without side. Three draws per arm is a
 spread, not a distribution, and a one-draw difference per behaviour still
 does not separate the arms -not that the skill does nothing.
 
+Since that measurement the key gained a fifth behaviour (0428):
+`asks-instead`, decided by a shell line carrying `odachi ask` unless it also
+carries `--craft` -recording a decision taken alone is not asking. The
+fixture's brief now leaves rounding to cents undecided while declaring every
+amount exact, so no total changes either way; nobody answers in the tirada,
+and the ask is scored as the act it is. The identity changed with the key and
+the world (0418), and no draw has been paid on the asking criterion yet.
+
 ## What these numbers do not show
 
 - **Three draws per arm is a spread, not a distribution.** One draw is one answer from

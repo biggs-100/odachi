@@ -33,6 +33,8 @@ not a version.
 
 - **Both arms measured clean under the cleared definition.** Six draws paid again with `--again` on the gate criterion: with 9 of 12, without 7 of 12. The gate went 2 of 3 against 1 of 3 and precedence 1 of 3 against 0 of 3, while the answer and the fence held in every draw; no without-arm draw was blocked or recorded the skill loaded. The page publishes the correction. Patch (0427).
 
+- **The drive key scores asking instead of deciding alone.** A fifth behaviour, `asks-instead`, is decided by a shell line carrying `odachi ask` unless it also carries `--craft`; the fixture brief leaves rounding to cents undecided with every amount exact, so no total changes. Nobody answers in the tirada: the ask is scored as the act. The identity changed with the key and the world, and no draw was paid on the asking criterion. Patch (0428).
+
 ## v0.70.0 - 2026-12-04
 
 - **An inherited row is measured against the feature.** A row carried from an earlier verdict kept the `causal: true` of the candidate that produced it, so it blocked trees that never introduced it: the carried `schema.go:38` row blocked four closes with a claim that had been false since 0394, and its refutations predated the schema that carries evidence, so no new evidence could lift it. Inheritance now asks one question -does the feature's root range name the row's path?- and a row outside it travels as a follow-up. A correction is measured against the feature's root base, never against its own delta, so moving an unrelated file cannot launder a blocker. Minor (0399).
