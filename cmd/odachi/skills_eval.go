@@ -78,7 +78,7 @@ func runSkillsEval(dir string, args []string, stdout, stderr io.Writer) int {
 	for _, file := range opts.Skill {
 		text[file.Path] = file.Content
 	}
-	opts.Identity = domaineval.Identity(name, text, exam.Task, exam.Key, exam.Files, exam.Answer)
+	opts.Identity = domaineval.Identity(name, text, exam.Task, exam.Key, exam.Files, exam.Answer, exam.Respond)
 	opts.Now = time.Now()
 
 	home, err := os.UserHomeDir()

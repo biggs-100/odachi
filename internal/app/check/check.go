@@ -3894,7 +3894,17 @@ func (r *runner) skillIdentity(skill string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return domaineval.Identity(skill, files, examTask(task), key, world, answer), nil
+	respond := ""
+	if exists, err := r.files.Exists(filepath.Join(exam, "respond.txt")); err != nil {
+		return "", err
+	} else if exists {
+		data, err := r.files.Read(filepath.Join(exam, "respond.txt"))
+		if err != nil {
+			return "", fmt.Errorf("the response: %w", err)
+		}
+		respond = strings.TrimSpace(string(data))
+	}
+	return domaineval.Identity(skill, files, examTask(task), key, world, answer, respond), nil
 }
 
 // examFolder reads one folder of an exam whole, keyed by the path inside it with

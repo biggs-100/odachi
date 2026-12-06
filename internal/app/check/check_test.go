@@ -1909,7 +1909,7 @@ func driveIdentity() string {
 			"go.mod":              []byte("module invoice\n"),
 			"odd/tasks/0001-x.md": []byte("a task"),
 		},
-		map[string][]byte{"zz_exam_test.go": []byte("want 555")})
+		map[string][]byte{"zz_exam_test.go": []byte("want 555")}, "")
 }
 
 // TestAChangedSkillWhoseExamIsUnpaidBlocksTheClose: the close changes a skill that

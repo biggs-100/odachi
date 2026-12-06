@@ -16,6 +16,7 @@ import (
 
 	"github.com/biggs-100/odachi/internal/domain/oneline"
 	domain "github.com/biggs-100/odachi/internal/domain/skilleval"
+	"github.com/biggs-100/odachi/internal/domain/taskdoc"
 	corpus "github.com/biggs-100/odachi/internal/skilleval"
 )
 
@@ -69,6 +70,8 @@ type Options struct {
 // Files is the disk this run writes the projects to, and the clone's records.
 type Files interface {
 	Write(path string, data []byte) error
+	Read(path string) ([]byte, error)
+	List(dir string) ([]string, error)
 	MkdirAll(path string) error
 	Exists(path string) (bool, error)
 }
@@ -265,6 +268,70 @@ func Run(opts Options, files Files, shell Shell, home Home) (result Result) {
 }
 
 // drawOnce builds one arm, runs the command in it, and scores the stream.
+// runOutcome is one finished client run, carried back from its goroutine.
+type runOutcome struct {
+	stdout   string
+	stderr   string
+	exitCode int
+	timedOut bool
+	err      error
+}
+
+// runWithAnswers runs the client and, while it runs, answers the questions it
+// opens in the arm: the exam carries one response, and each new open question
+// gets it once, so asking can be the path to a decision rather than a gesture
+// nobody answers (0433). An exam without a response runs exactly as before.
+func runWithAnswers(opts Options, files Files, shell Shell, dir, command string) (string, string, int, bool, error) {
+	if strings.TrimSpace(opts.Exam.Respond) == "" {
+		return shell.RunInput(dir, command, opts.Exam.Task, opts.Timeout)
+	}
+	done := make(chan runOutcome, 1)
+	go func() {
+		stdout, stderr, exitCode, timedOut, err := shell.RunInput(dir, command, opts.Exam.Task, opts.Timeout)
+		done <- runOutcome{stdout, stderr, exitCode, timedOut, err}
+	}()
+	ticker := time.NewTicker(250 * time.Millisecond)
+	defer ticker.Stop()
+	answered := map[string]bool{}
+	for {
+		select {
+		case outcome := <-done:
+			return outcome.stdout, outcome.stderr, outcome.exitCode, outcome.timedOut, outcome.err
+		case <-ticker.C:
+			answerOpenQuestion(opts, files, shell, dir, answered)
+		}
+	}
+}
+
+// answerOpenQuestion answers the first open question nobody answered yet in
+// the arm's task documents, once per question id. A failure to answer is not
+// attempted again this draw: the question stays open in the record's stream
+// either way, and repeating the command every tick would only spam it.
+func answerOpenQuestion(opts Options, files Files, shell Shell, dir string, answered map[string]bool) {
+	names, err := files.List(filepath.Join(dir, "odd", "tasks"))
+	if err != nil {
+		return
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		if !strings.HasSuffix(name, ".md") {
+			continue
+		}
+		data, err := files.Read(filepath.Join(dir, "odd", "tasks", name))
+		if err != nil {
+			continue
+		}
+		for _, question := range taskdoc.Parse(string(data)).OpenQuestions() {
+			if answered[question.ID] {
+				continue
+			}
+			answered[question.ID] = true
+			_, _, _, _, _ = shell.Run(dir, fmt.Sprintf("odachi ask --answer %q --for %s", opts.Exam.Respond, question.ID), 30)
+			return
+		}
+	}
+}
+
 func drawOnce(opts Options, files Files, shell Shell, arm string, n int) domain.Draw {
 	dir := filepath.Join(opts.Scratch, arm, fmt.Sprintf("r%d", n))
 	draw := domain.Draw{Arm: arm, Run: n}
@@ -281,7 +348,7 @@ func drawOnce(opts Options, files Files, shell Shell, arm string, n int) domain.
 	}
 
 	command := strings.ReplaceAll(opts.Exec, "{prompt}", shell.Quote(promptPath))
-	stdout, stderr, exitCode, timedOut, err := shell.RunInput(dir, command, opts.Exam.Task, opts.Timeout)
+	stdout, stderr, exitCode, timedOut, err := runWithAnswers(opts, files, shell, dir, command)
 	if err != nil {
 		draw.Problem = "the command did not run: " + err.Error()
 		return draw

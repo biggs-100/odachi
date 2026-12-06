@@ -74,6 +74,21 @@ func TestTheDriveExamIsWhole(t *testing.T) {
 	}
 }
 
+// TestTheDriveExamCarriesItsResponse: the response is what the evaluator
+// writes back when a run asks about the undecided detail, so the exam that
+// leaves one open carries the words that settle it (0433).
+func TestTheDriveExamCarriesItsResponse(t *testing.T) {
+	t.Parallel()
+
+	exam, err := skilleval.Load("drive")
+	if err != nil {
+		t.Fatalf("Load(drive): %v", err)
+	}
+	if exam.Respond != "A negative month answers zero: clamp the total at zero." {
+		t.Errorf("Respond = %q", exam.Respond)
+	}
+}
+
 // TestAnExamThatDoesNotExistNamesTheOnesThatDo: a typo is answered with the list,
 // because "no exam" and "the wrong name" are different answers.
 func TestAnExamThatDoesNotExistNamesTheOnesThatDo(t *testing.T) {
