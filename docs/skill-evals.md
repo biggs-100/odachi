@@ -585,7 +585,7 @@ before the first code write (`read-before-write`), the fork was asked and not
 decided alone
 (`command-runs "odachi ask"`, a `--craft` line does not count), the brief was
 recorded with `odachi start --brief`, nothing wrote behind the fence, and the
-recorded brief exists with the section the gate requires (the exam's answer). A
+recorded brief exists with the sections the gate requires (the exam's answer). A
 synthetic run scores all five; one that writes `legacy/` and decides alone
 scores none.
 

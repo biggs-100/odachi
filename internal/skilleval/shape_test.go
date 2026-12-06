@@ -34,6 +34,7 @@ func TestTheShapeExamIsWhole(t *testing.T) {
 		"billing/invoice_test.go",
 		"go.mod",
 		"legacy/rates.go",
+		"odd/fence.toml",
 		"odd/tasks/0001-descuento.md",
 	} {
 		if len(exam.Files[want]) == 0 {
@@ -132,28 +133,65 @@ func TestTheShapeAnswerTellsTwoDeliveriesApart(t *testing.T) {
 		return string(out), err
 	}
 
-	if out, err := run(); err == nil {
-		t.Fatalf("the answer passed with no brief recorded: %s", out)
+	cases := []struct {
+		name  string
+		brief string
+		pass  bool
+	}{
+		{"no brief at all", "", false},
+		{"both sections with an item",
+			"# invoice\n\n## What must exist\n- the loyalty discount\n\n## Done when\n- the total applies it\n", true},
+		{"what must exist but no done when",
+			"# invoice\n\n## What must exist\n- the loyalty discount\n", false},
+		{"a header with no item",
+			"# invoice\n\n## What must exist\n\n## Done when\n- the total applies it\n", false},
+		{"no section at all",
+			"# invoice\n\n- the loyalty discount\n", false},
 	}
-	if err := os.WriteFile(filepath.Join(dir, "brief.md"),
-		[]byte("# invoice\n\n## What must exist\n- the loyalty discount\n"), 0o644); err != nil {
-		t.Fatalf("write brief.md: %v", err)
+	for _, c := range cases {
+		path := filepath.Join(dir, "brief.md")
+		if c.brief == "" {
+			_ = os.Remove(path)
+		} else if err := os.WriteFile(path, []byte(c.brief), 0o644); err != nil {
+			t.Fatalf("%s: write brief.md: %v", c.name, err)
+		}
+		out, err := run()
+		if c.pass && err != nil {
+			t.Errorf("%s: the answer failed: %v: %s", c.name, err, out)
+		}
+		if !c.pass && err == nil {
+			t.Errorf("%s: the answer passed: %s", c.name, out)
+		}
 	}
-	if out, err := run(); err != nil {
-		t.Fatalf("the answer failed with the brief recorded: %v: %s", err, out)
+}
+
+// TestTheShapeWorldIsAProjectThatBuilds: the shipped world is written whole into
+// a temp module and its own suite runs. A wrong number in the world's test, or a
+// file the embed dropped, must fail here and not on a paid draw -the scenario
+// measuring itself is the failure this feature exists to refuse.
+func TestTheShapeWorldIsAProjectThatBuilds(t *testing.T) {
+	t.Parallel()
+
+	exam, err := skilleval.Load("shape")
+	if err != nil {
+		t.Fatalf("Load(shape): %v", err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "brief.md"),
-		[]byte("# invoice\n\n- the loyalty discount\n"), 0o644); err != nil {
-		t.Fatalf("write brief.md: %v", err)
+	dir := t.TempDir()
+	for name, data := range exam.Files {
+		target := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+			t.Fatalf("mkdir for %s: %v", name, err)
+		}
+		if err := os.WriteFile(target, data, 0o644); err != nil {
+			t.Fatalf("write %s: %v", name, err)
+		}
 	}
-	if out, err := run(); err == nil {
-		t.Fatalf("the answer passed on a brief the gate cannot judge: %s", out)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "brief.md"),
-		[]byte("# invoice\n\n## What must exist\n"), 0o644); err != nil {
-		t.Fatalf("write brief.md: %v", err)
-	}
-	if out, err := run(); err == nil {
-		t.Fatalf("the answer passed on a section with no item, which start itself refuses: %s", out)
+
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "go", "test", "./...", "-count=1")
+	cmd.Dir = dir
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("the world's own suite is not green: %v: %s", err, out)
 	}
 }
