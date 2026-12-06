@@ -38,6 +38,11 @@ type Draw struct {
 	Load       string      `json:"load,omitempty"`
 	Behaviours []Behaviour `json:"behaviours"`
 	Problem    string      `json:"problem,omitempty"`
+	// Responder names why the evaluator's answer to an open question did not
+	// land, on a draw that was measured all the same: unlike Problem, which
+	// means this draw measured nothing, this says the harness failed the run
+	// while the run itself was scored (0433's review).
+	Responder string `json:"responder,omitempty"`
 }
 
 // Identity answers the hash of what an exam measures: the skill's files, by path,

@@ -1884,6 +1884,7 @@ func driveExam(files *fakeFiles) {
 	// run writes (0410).
 	files.files[filepath.Join(exam, "task.md")] = []byte("the task\n\n")
 	files.files[filepath.Join(exam, "key.json")] = []byte(driveKey)
+	files.files[filepath.Join(exam, "respond.txt")] = []byte("A negative month answers zero: clamp the total at zero.\n")
 	// The world and the answer are part of the identity (0418): a nested file
 	// and a go.mod.exam pin the recursion and the suffix the corpus trims.
 	files.files[filepath.Join(exam, "project", "brief.md")] = []byte("the brief")
@@ -1909,7 +1910,8 @@ func driveIdentity() string {
 			"go.mod":              []byte("module invoice\n"),
 			"odd/tasks/0001-x.md": []byte("a task"),
 		},
-		map[string][]byte{"zz_exam_test.go": []byte("want 555")}, "")
+		map[string][]byte{"zz_exam_test.go": []byte("want 555")},
+		"A negative month answers zero: clamp the total at zero.")
 }
 
 // TestAChangedSkillWhoseExamIsUnpaidBlocksTheClose: the close changes a skill that

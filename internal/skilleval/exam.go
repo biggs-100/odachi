@@ -136,10 +136,16 @@ func load(fsys fs.FS, skill string) (Exam, error) {
 	switch {
 	case err == nil:
 		respond = strings.TrimSpace(string(respondRaw))
+		if respond == "" {
+			return Exam{}, fmt.Errorf("the response of %q is empty in %s: an exam that carries the file must say something", skill, RespondFile)
+		}
 	case errors.Is(err, fs.ErrNotExist):
 		// No response carried: questions in the arm go unanswered (0433).
 	default:
 		return Exam{}, fmt.Errorf("could not read the response of %q: %w", skill, err)
+	}
+	if strings.ContainsAny(respond, "\"%\n\r") {
+		return Exam{}, fmt.Errorf("the response of %q carries characters the answer command cannot quote safely in %s", skill, RespondFile)
 	}
 
 	// The answer and the key have to say the same thing: a key that asks for the

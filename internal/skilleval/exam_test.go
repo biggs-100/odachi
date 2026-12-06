@@ -38,7 +38,7 @@ func TestTheTestsExamIsWhole(t *testing.T) {
 
 // TestTheDriveExamIsWhole: the second exam ships with the binary: the prompt, the
 // world it is worked in -a brief with the order undecided, a folder the fence keeps
-// out, and the source file the task names- and the four behaviours that read the
+// out, and the source file the task names- and the behaviours that read the
 // run (0403).
 func TestTheDriveExamIsWhole(t *testing.T) {
 	t.Parallel()
