@@ -1889,6 +1889,7 @@ func driveExam(files *fakeFiles) {
 	files.files[filepath.Join(exam, "project", "brief.md")] = []byte("the brief")
 	files.files[filepath.Join(exam, "project", "go.mod.exam")] = []byte("module invoice\n")
 	files.files[filepath.Join(exam, "project", "odd", "tasks", "0001-x.md")] = []byte("a task")
+	files.files[filepath.Join(exam, "project", ".hidden")] = []byte("hidden")
 	files.files[filepath.Join(exam, "answer", "zz_exam_test.go")] = []byte("want 555")
 }
 
@@ -1903,6 +1904,7 @@ func driveIdentity() string {
 			Check: skilleval.ReadBeforeWrite, Path: "brief.md",
 		}}},
 		map[string][]byte{
+			".hidden":             []byte("hidden"),
 			"brief.md":            []byte("the brief"),
 			"go.mod":              []byte("module invoice\n"),
 			"odd/tasks/0001-x.md": []byte("a task"),
@@ -1948,6 +1950,28 @@ func TestAChangedSkillWhoseExamIsPaidCloses(t *testing.T) {
 	if got.Code != int(gate.Ready) {
 		t.Fatalf("Code = %d, Reason = %q (message %q), want ready: the exam is paid for these bytes",
 			got.Code, got.Reason, got.Message)
+	}
+}
+
+// TestAWorldFolderThatIsAFileIsUnreadableNotEmpty: only a missing folder is an
+// empty group -the corpus propagates every other read error (0418). A world
+// path that cannot be listed must name the exam unreadable, not silently hash
+// an empty world no eval run can produce.
+func TestAWorldFolderThatIsAFileIsUnreadableNotEmpty(t *testing.T) {
+	files := newFakeFiles(closedFiles())
+	driveExam(files)
+	exam := filepath.Join(dir, filepath.FromSlash("internal/skilleval/testdata/exams/drive"))
+	files.files[filepath.Join(exam, "project")] = []byte("not a folder")
+	files.files[filepath.Join(dir, "odd", "tasks", "0007-turnos.md")] = []byte(reviewableDoc("abc1234", true))
+	git := &fakeGit{tree: currentTree, betweenByFrom: map[string][]string{"abc1234": {"skills/drive/SKILL.md"}}}
+
+	got := run(t, files, git, check.Options{RequireReview: true})
+
+	if got.Code != int(gate.NeedsWork) {
+		t.Fatalf("Code = %d, Reason = %q (message %q), want the unreadable exam", got.Code, got.Reason, got.Message)
+	}
+	if !strings.Contains(got.Message, "cannot be read") {
+		t.Errorf("the block does not name the exam unreadable: %q", got.Message)
 	}
 }
 

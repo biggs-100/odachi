@@ -3900,13 +3900,14 @@ func (r *runner) skillIdentity(skill string) (string, error) {
 // examFolder reads one folder of an exam whole, keyed by the path inside it with
 // forward slashes and the corpus's hidden suffix trimmed, so the close hashes
 // the same names `skills eval` hashes from the shipped corpus: go.mod ships as
-// go.mod.exam and loads as go.mod. A folder that is not there is an empty group,
-// the answer of an exam whose key reads no delivery (0418).
+// go.mod.exam and loads as go.mod. A folder that is not there lists empty
+// through the port; any other listing failure is returned, the way the corpus
+// propagates it (0418).
 func (r *runner) examFolder(exam, name string) (map[string][]byte, error) {
 	files := map[string][]byte{}
 	root := filepath.Join(exam, name)
 	if _, err := r.files.List(root); err != nil {
-		return files, nil
+		return nil, fmt.Errorf("%s: %w", name, err)
 	}
 	var walk func(dir, rel string) error
 	walk = func(dir, rel string) error {
@@ -3915,9 +3916,6 @@ func (r *runner) examFolder(exam, name string) (map[string][]byte, error) {
 			return fmt.Errorf("%s: %w", rel, err)
 		}
 		for _, entry := range entries {
-			if strings.HasPrefix(entry, ".") || strings.HasPrefix(entry, "_") {
-				continue
-			}
 			childRel := entry
 			if rel != "" {
 				childRel = path.Join(rel, entry)
