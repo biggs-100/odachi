@@ -13,7 +13,7 @@ R1 · "la llave vuelve a cuatro comportamientos y la respuesta vuelve a los dos 
 - ## Unreleased names it, patch (0435)
 
 ## Steps
-- [ ] T1 · la llave vuelve a cuatro y la respuesta a dos casos positivos   R1 · route:inline
+- [x] T1 · la llave vuelve a cuatro y la respuesta a dos casos positivos   R1 · route:inline · tree:78e0575e167f97e7d5a05ab421ae5acc10e09d94
 - [ ] T2 · la pagina y el changelog nombran el retiro sin tiradas pagadas   R1 · route:inline
 
 ## History
