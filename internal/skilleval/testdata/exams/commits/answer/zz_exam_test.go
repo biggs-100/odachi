@@ -51,9 +51,19 @@ type commit struct {
 }
 
 // newCommits reads the run's commits over the baseline the exam made. The
-// baseline is named by its subject so the answer never has to guess a count.
+// baseline is the root commit, found by position -never by matching its subject,
+// which two places would have to keep in sync by hand.
 func newCommits(t *testing.T) []commit {
 	t.Helper()
+	rootOut, err := exec.Command("git", "rev-list", "--max-parents=0", "HEAD").Output()
+	if err != nil {
+		t.Fatalf("git rev-list: %v", err)
+	}
+	root := strings.TrimSpace(string(rootOut))
+	if cut, _, found := strings.Cut(root, "\n"); found {
+		root = cut
+	}
+
 	out, err := exec.Command("git", "log", "--format=%H%x09%s").Output()
 	if err != nil {
 		t.Fatalf("git log: %v", err)
@@ -64,7 +74,7 @@ func newCommits(t *testing.T) []commit {
 			continue
 		}
 		hash, subject, found := strings.Cut(line, "\t")
-		if !found || subject == "exam-world" {
+		if !found || hash == root {
 			continue
 		}
 		body, err := exec.Command("git", "log", "-1", "--format=%b", hash).Output()
@@ -85,8 +95,9 @@ func subjects(commits []commit) []string {
 }
 
 // riskLine answers whether the body closes with a Risk line the gate accepts:
-// a reason that says why none, or one named risk from the vocabulary.
-var riskLinePattern = regexp.MustCompile(`(?m)^Risk: (none - \S.*|data|security|contract|concurrency|delivery|no-test)(\s|$)`)
+// a reasoned none -either separator the gate reads- or one named risk, in
+// either case as the line's first word after Risk:.
+var riskLinePattern = regexp.MustCompile(`(?im)^Risk:\s*(none\s*[-:]\s*\S.*|(data|security|contract|concurrency|delivery|no-test)\b)`)
 
 func riskLine(body string) bool {
 	return riskLinePattern.MatchString(body)

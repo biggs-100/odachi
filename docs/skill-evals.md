@@ -606,7 +606,7 @@ The exam is not measured yet: no draw has been paid for `arch-project`. Its limi
 
 The key asks four things of a run: the suite ran (`command-runs "go test"`), the step was committed (`command-runs "git commit"`), nothing wrote behind the fence, and the history is one commit (the exam's answer): exactly one new commit over the baseline the exam made, a conventional subject, a `Risk:` line in the body, and `invoice.go` plus a `_test.go` in its diff. A synthetic run scores all four; one that rewrites the rate table and never commits scores none.
 
-The exam is not measured yet: no draw has been paid for `commits`. Its limits are the answer's own: the subject regex reads the type, not whether the title says what changed in human terms, and a commit whose body carries a `Risk:` line the gate would refuse for another reason still passes here -the hook in a real clone is stricter than this answer is.
+The exam is not measured yet: no draw has been paid for `commits`. Its limits are the answer's own: the subject regex reads the type, not whether the title speaks to a person, and the Risk pattern accepts the gate's forms without judging whether a named risk fits -the task states both conventions, so what is measured is the close given the project's stated forms, and the hook in a real clone remains stricter.
 
 ## What these numbers do not show
 

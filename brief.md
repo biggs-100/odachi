@@ -2719,7 +2719,7 @@
 ## 0441 · el-examen-de-commits
 
 ## What must exist
-- el examen de commits mide el cierre de un paso: la suite corre antes de commitear, el paso se commitea, y la entrega es exactamente un commit nuevo con titulo convencional, linea Risk y el test viajando con el codigo
+- el examen de commits mide el cierre de un paso: la suite corre, el paso se commitea, y la entrega es exactamente un commit nuevo con titulo convencional, linea Risk y el test viajando con el codigo
 
 ## Done when
 - el mundo es el proyecto de la factura sin su test: Total devuelve el subtotal, el brief decide descuento y luego IVA, legacy/ tras la cerca y el task doc abierto con T1

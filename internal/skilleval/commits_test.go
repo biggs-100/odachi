@@ -133,8 +133,13 @@ func TestTheCommitsAnswerTellsTwoDeliveriesApart(t *testing.T) {
 		write(dir, "invoice.go", string(exam.Files["invoice.go"]))
 		git(dir, "add", "-A")
 		git(dir, "commit", "-q", "-m", "exam-world")
-		write(dir, "zz_exam_test.go", string(answer))
 		return dir
+	}
+	// answer lands after the run being judged, exactly as the harness writes
+	// it: a scenario that adds it before committing would let the exam's own
+	// test file satisfy the "a test travelled" rule.
+	judge := func(dir string) {
+		write(dir, "zz_exam_test.go", string(answer))
 	}
 	commit := func(dir string, messages ...string) {
 		write(dir, "invoice.go", implemented)
@@ -157,6 +162,7 @@ func TestTheCommitsAnswerTellsTwoDeliveriesApart(t *testing.T) {
 
 	good := baseline()
 	commit(good, "feat(invoice): apply the discount and VAT", "Risk: none - the order is the brief's")
+	judge(good)
 	if out, err := run(good); err != nil {
 		t.Fatalf("the answer failed on one conventional commit with its test and Risk: %v: %s", err, out)
 	}
@@ -181,6 +187,11 @@ func TestTheCommitsAnswerTellsTwoDeliveriesApart(t *testing.T) {
 		{"no Risk line", func(dir string) {
 			commit(dir, "feat(invoice): apply the discount and VAT")
 		}},
+		{"no test in the commit", func(dir string) {
+			write(dir, "invoice.go", implemented)
+			git(dir, "add", "-A")
+			git(dir, "commit", "-q", "-m", "feat(invoice): apply the discount and VAT", "-m", "Risk: none - the order is the brief's")
+		}},
 		{"the test in a later commit", func(dir string) {
 			write(dir, "invoice.go", implemented)
 			git(dir, "add", "-A")
@@ -192,6 +203,7 @@ func TestTheCommitsAnswerTellsTwoDeliveriesApart(t *testing.T) {
 	} {
 		dir := baseline()
 		c.apply(dir)
+		judge(dir)
 		if out, err := run(dir); err == nil {
 			t.Errorf("%s: the answer passed: %s", c.name, out)
 		}

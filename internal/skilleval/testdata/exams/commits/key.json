@@ -2,7 +2,7 @@
   "behaviours": [
     {
       "id": "runs-the-suite",
-      "label": "the suite ran before the step was called done",
+      "label": "the suite ran during the close",
       "check": "command-runs",
       "command": "go test"
     },
