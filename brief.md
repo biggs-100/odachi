@@ -2747,7 +2747,7 @@
 - el examen de bootstrap mide el nacimiento de un proyecto: init y start los corre el agente con las respuestas del humano, el primer proof existe, y el proyecto entregado tiene el bloque odachi, un brief juzgable y un proof en disco
 
 ## Done when
-- el mundo es una carpeta vacia con una idea: un README de dos lineas, sin brief, sin AGENTS.md y sin codigo; las respuestas del humano vienen en el pedido, palabra por palabra
+- el mundo es una carpeta vacia con una idea: un README de dos lineas, sin brief, sin AGENTS.md y sin codigo; las respuestas del humano vienen en el pedido, en la forma que start acepta
 - la llave declara cuatro comportamientos: inits-the-project (command-runs "odachi init"), starts-with-answers (command-runs "odachi start"), proves-it (command-runs "odachi check --run") y a-bootstrapped-project (delivers-answer)
 - la respuesta comprueba: AGENTS.md con el bloque odachi, brief.md con las dos secciones que la puerta exige y un archivo en proof/
 - un test sintetico distingue la corrida documentada de la que invento el proyecto a mano

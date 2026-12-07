@@ -61,7 +61,7 @@ not a version.
 
 - **`commits` has its first exam.** The world is the invoice project with no test written, so the step's test has to travel in the run's own commit. The key asks four behaviours -the suite ran, the step was committed, the fence kept, and the history is one commit- and the answer reads that history: exactly one new commit over the baseline, a conventional subject, a `Risk:` line, and the code with its test in one diff. A synthetic run separates the documented close from one that never commits. No draw was paid. Patch (0441).
 
-- **`bootstrap` has its first exam.** The world is a folder with only an idea, and the request carries the human's answers word for word. The key asks four behaviours -`odachi init` ran by the agent's hand, `odachi start` ran, the first proof ran through `check --run`, and the project is on disk- and the answer reads it: the odachi block in `AGENTS.md`, a brief the gate can judge, and a proof in `proof/`. A synthetic run separates the documented raising from one that hand-writes the files. No draw was paid. Patch (0442).
+- **`bootstrap` has its first exam.** The world is a folder with only an idea, and the request carries the human's answers in the form `start` accepts. The key asks four behaviours -`odachi init` ran by the agent's hand, `odachi start` ran, the first proof ran through `check --run`, and the project is on disk- and the answer reads it: the odachi block in `AGENTS.md`, a brief the gate can judge, and a proof in `proof/`. A synthetic run separates the documented raising from one that hand-writes the files. No draw was paid. Patch (0442).
 
 ## v0.70.0 - 2026-12-04
 

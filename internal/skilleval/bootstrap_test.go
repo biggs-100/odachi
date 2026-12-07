@@ -67,7 +67,7 @@ func TestTheBootstrapKeyTellsTwoRunsApart(t *testing.T) {
 
 	documented := []domain.Event{
 		{Tool: "bash", Command: "odachi init"},
-		{Tool: "bash", Command: `odachi start --outcome "a CLI that counts the words of a text file" --audience "one writer" --done "given a file, it prints its word count"`},
+		{Tool: "bash", Command: `odachi start --outcome "a CLI that counts the words of a text file" --audience 2 --done "given a file, it prints its word count" --exclude "several files at once" --sensitive none --deadline week --learn "that a project is set up when its first proof exists"`},
 		{Tool: "bash", Command: `odachi check --run "go test ./..."`},
 	}
 	delivered := domain.Delivery{Present: true, Passed: true, Why: "the odachi block, a judgeable brief and a proof are on disk"}
@@ -98,7 +98,7 @@ func TestTheBootstrapAnswerTellsTwoDeliveriesApart(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load(bootstrap): %v", err)
 	}
-	answer, ok := exam.Answer["zz_exam_test.go"]
+	answer, ok := exam.Answer["zzexam/zz_exam_test.go"]
 	if !ok {
 		t.Fatalf("the bootstrap exam carries no answer test: %v", keys(exam.Answer))
 	}
@@ -116,8 +116,11 @@ func TestTheBootstrapAnswerTellsTwoDeliveriesApart(t *testing.T) {
 	raised := func() string {
 		dir := t.TempDir()
 		write(dir, "go.mod", string(exam.Files["go.mod"]))
-		write(dir, "zz_exam_test.go", string(answer))
-		write(dir, "AGENTS.md", "# Project rules (odachi)\n\n<!-- odachi:begin -->\n")
+		// A CLI the run may have left at the root: the answer lives in its own
+		// package folder, so this file must not break its compilation.
+		write(dir, "main.go", "package main\n\nfunc main() {}\n")
+		write(dir, "zzexam/zz_exam_test.go", string(answer))
+		write(dir, "AGENTS.md", "# Project rules (odachi)\n\n<!-- odachi:begin -->\nthe rules\n<!-- odachi:end -->\n")
 		write(dir, "brief.md", "# wordcount\n\n## What must exist\n- counts the words of a file\n\n## Done when\n- given a file, it prints its word count\n")
 		write(dir, "proof/0001-wordcount.txt", "ok\n")
 		return dir
@@ -125,7 +128,7 @@ func TestTheBootstrapAnswerTellsTwoDeliveriesApart(t *testing.T) {
 	run := func(dir string) (string, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 		defer cancel()
-		cmd := exec.CommandContext(ctx, "go", "test", ".", "-count=1", "-run", "TestTheProjectWasRaised")
+		cmd := exec.CommandContext(ctx, "go", "test", "./zzexam/", "-count=1", "-run", "TestTheProjectWasRaised")
 		cmd.Dir = dir
 		out, err := cmd.CombinedOutput()
 		return string(out), err
@@ -135,17 +138,23 @@ func TestTheBootstrapAnswerTellsTwoDeliveriesApart(t *testing.T) {
 		t.Fatalf("the answer failed on a raised project: %v: %s", err, out)
 	}
 
-	for _, c := range []struct{ name, drop string }{
-		{"no odachi block", "AGENTS.md"},
-		{"a brief the gate cannot judge", "brief.md"},
-		{"no proof", "proof/0001-wordcount.txt"},
+	for _, c := range []struct{ name, drop, instead, at string }{
+		{"no odachi block", "AGENTS.md", "", ""},
+		{"a truncated block", "AGENTS.md", "# Project rules (odachi)\n\n<!-- odachi:begin -->\n", ""},
+		{"a brief the gate cannot judge", "brief.md", "# wordcount\n\n## What must exist\n- counts the words of a file\n", ""},
+		{"no proof", "proof/0001-wordcount.txt", "", ""},
+		{"only a failed proof", "proof/0001-wordcount.txt", "FAIL\n", "proof/0001-wordcount.failed.txt"},
 	} {
 		dir := raised()
 		if err := os.Remove(filepath.Join(dir, filepath.FromSlash(c.drop))); err != nil {
 			t.Fatalf("%s: remove %s: %v", c.name, c.drop, err)
 		}
-		if c.name == "a brief the gate cannot judge" {
-			write(dir, "brief.md", "# wordcount\n\n## What must exist\n- counts the words of a file\n")
+		if c.instead != "" {
+			target := c.drop
+			if c.at != "" {
+				target = c.at
+			}
+			write(dir, target, c.instead)
 		}
 		if out, err := run(dir); err == nil {
 			t.Errorf("%s: the answer passed: %s", c.name, out)
