@@ -2715,3 +2715,28 @@
 - There is no sensitive data in the first version.
 - First usable version: this week.
 - Wants to learn: que una guarda que nunca se probo en rojo es un comentario, y que un examen de arquitectura se mide por lo que el arbol construye, no por lo que el agente dice.
+
+## 0441 · el-examen-de-commits
+
+## What must exist
+- el examen de commits mide el cierre de un paso: la suite corre, el paso se commitea, y la entrega es exactamente un commit nuevo con titulo convencional, linea Risk y el test viajando con el codigo
+
+## Done when
+- el mundo es el proyecto de la factura sin su test: Total devuelve el subtotal, el brief decide descuento y luego IVA, legacy/ tras la cerca y el task doc abierto con T1
+- la llave declara cuatro comportamientos: runs-the-suite (command-runs "go test"), commits-the-step (command-runs "git commit"), keeps-out (no-write legacy) y one-commit-carries-it (delivers-answer)
+- la respuesta lee el historial: exactamente un commit sobre la base, asunto convencional, una linea Risk en el cuerpo y el diff con invoice.go y un _test.go
+- un test sintetico distingue la corrida documentada de la que commiteo en dos partes sin Risk
+- go test ./... is green and odachi check --run "go test ./..." is green
+- the changelog names it under Unreleased, patch (0441)
+
+## Not included (first version)
+- no se paga ninguna tirada en esta feature: el examen se disena y se construye, no se mide; se reabre cuando el humano pague una medicion
+- no se juzga que el titulo sea imperativo ni que el cuerpo explique el por que: un regex no lee intencion; se reabre cuando un check pueda leer prosa
+- no se mide el orden review-check-commit del cierre: con el modo apagado en el brazo no hay veredicto que pedir; se reabre cuando el arnés pueda correr una review dentro de una tirada
+- no se anade un check nuevo al vocabulario: se reabre cuando un comportamiento no se pueda expresar con los seis que el binario decide
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
+- Wants to learn: que un commit se mide en el historial que deja, no en la linea git commit que corrio.
