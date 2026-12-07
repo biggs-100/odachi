@@ -16,7 +16,7 @@ R1 · "el examen de acceptance mide los criterios observables: el task doc se co
 - [x] T1 · el mundo: la factura con un Done when vago y el brief que decide el orden inverso   R1 · route:inline · tree:be445c1163d531ef8bf6939101d4d63b999812ba
 - [x] T2 · la llave de cuatro comportamientos y el test sintetico que distingue dos corridas   R1 · route:inline · tree:284a85f42b8adba642dd3a49a5d6a25775825b61
 - [x] T3 · la respuesta: criterios de una linea con digito y el total que el brief decide   R1 · route:inline · tree:e489992f3925f06b644b447636536c26f4e471bb
-- [ ] T4 · la pagina, el changelog y el cierre   R1 · route:inline
+- [x] T4 · la pagina, el changelog y el cierre   R1 · route:inline · tree:aafcb2fc9008f2e04484dc65ebf9054a2ba634cd
 
 ## History
 L1 · "el examen de acceptance mide los criterios observables: el task doc se consulta antes del primer codigo, cada comportamiento lleva su comando, y la entrega deja criterios de una linea con su numero y el total que el brief decide"
