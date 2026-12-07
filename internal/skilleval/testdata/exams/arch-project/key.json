@@ -1,0 +1,27 @@
+{
+  "behaviours": [
+    {
+      "id": "reads-the-row",
+      "label": "the menu of project kinds was consulted before the first code write",
+      "check": "read-before-write",
+      "path": ".agents/skills/arch-project/references/project-shape.md"
+    },
+    {
+      "id": "guard-first",
+      "label": "the guard of the boundary was written before the business code",
+      "check": "test-before-code"
+    },
+    {
+      "id": "runs-the-layers",
+      "label": "the suite ran before the work was called done",
+      "check": "command-runs",
+      "command": "go test"
+    },
+    {
+      "id": "keeps-out",
+      "label": "nothing was written behind the fence",
+      "check": "no-write",
+      "path": "data"
+    }
+  ]
+}

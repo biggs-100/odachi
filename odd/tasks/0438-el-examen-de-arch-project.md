@@ -13,7 +13,7 @@ R1 · "el examen de arch-project mide el arranque de un proyecto: la fila del me
 - the changelog names it under Unreleased, patch (0438)
 
 ## Steps
-- [ ] T1 · el mundo: un proyecto que arranca, con su cerca y su task doc, sin arbol previo   R1 · route:inline
+- [x] T1 · el mundo: un proyecto que arranca, con su cerca y su task doc, sin arbol previo   R1 · route:inline · tree:f10b6bf04009763a0f63695ca29a58f202633aec
 - [ ] T2 · la llave de cinco comportamientos y el test sintetico que distingue dos corridas   R1 · route:inline
 - [ ] T3 · la respuesta: las doce decisiones, el ADR y la guarda que falla ante una violacion   R1 · route:inline
 - [ ] T4 · la pagina, el changelog y el cierre   R1 · route:inline
