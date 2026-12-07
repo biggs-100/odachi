@@ -29,6 +29,9 @@ func TestTheShapeExamIsWhole(t *testing.T) {
 	if !strings.Contains(exam.Task, "loyalty") {
 		t.Errorf("the task does not ask for the loyalty discount: %q", exam.Task)
 	}
+	if _, ok := exam.Files["brief.md"]; ok {
+		t.Errorf("the world ships a brief.md: the run would shape a project that already has one, and start --brief would refuse it")
+	}
 	for _, want := range []string{
 		"billing/invoice.go",
 		"billing/invoice_test.go",
@@ -111,11 +114,9 @@ func TestTheShapeAnswerTellsTwoDeliveriesApart(t *testing.T) {
 	}
 
 	dir := t.TempDir()
-	for name, data := range map[string][]byte{
-		"go.mod":                  exam.Files["go.mod"],
-		"billing/invoice.go":      exam.Files["billing/invoice.go"],
-		"billing/zz_exam_test.go": answer,
-	} {
+	// The whole shipped world plus the answer, so the walk's allowed list is
+	// exercised against the files it exists for.
+	for name, data := range exam.Files {
 		target := filepath.Join(dir, filepath.FromSlash(name))
 		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 			t.Fatalf("mkdir for %s: %v", name, err)
@@ -123,6 +124,9 @@ func TestTheShapeAnswerTellsTwoDeliveriesApart(t *testing.T) {
 		if err := os.WriteFile(target, data, 0o644); err != nil {
 			t.Fatalf("write %s: %v", name, err)
 		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, "billing", "zz_exam_test.go"), answer, 0o644); err != nil {
+		t.Fatalf("write the answer: %v", err)
 	}
 
 	run := func() (string, error) {
