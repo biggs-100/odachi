@@ -463,22 +463,48 @@ func drawOnce(opts Options, files Files, shell Shell, arm string, n int) domain.
 		delivery = runAnswer(opts, files, shell, dir)
 	}
 	draw.Behaviours = domain.Decide(opts.Exam.Key, events, delivery)
-	for _, event := range events {
-		if draw.Loaded {
-			break
-		}
-		if event.Tool == "skill" && event.Name == opts.Exam.Skill {
-			draw.Loaded, draw.Load = true, "the skill tool"
-			continue
-		}
-		if path, ok := domain.SkillRead(event, opts.Exam.Skill); ok {
-			draw.Loaded, draw.Load = true, "the read of "+oneLine(path)
-		}
-	}
+	draw.Loaded, draw.Load = loadLine(events, opts.Exam.Skill)
 	if responderProblem != "" {
 		draw.Responder = responderProblem
 	}
 	return draw
+}
+
+// loadLine is the account of the run's skill calls: every call the stream named
+// -resolved, or refused with the client's reason- and the first read of the
+// skill's text. Loaded says whether any of them loaded the skill. A call that was
+// made is not a call that resolved, and the record keeps the difference so the
+// next measurement reads it instead of guessing (0449).
+func loadLine(events []domain.Event, skill string) (loaded bool, line string) {
+	var parts []string
+	for _, event := range events {
+		if event.Tool == "skill" && event.Name == skill {
+			if event.Refused() {
+				parts = append(parts, refusedLoad(event))
+				continue
+			}
+			loaded = true
+			parts = append(parts, "the skill tool")
+			continue
+		}
+		if loaded {
+			continue
+		}
+		if path, ok := domain.SkillRead(event, skill); ok {
+			loaded = true
+			parts = append(parts, "the read of "+oneLine(path))
+		}
+	}
+	return loaded, strings.Join(parts, "; ")
+}
+
+// refusedLoad names one skill call the client refused: the status makes it a
+// refusal, and the error is the reason when the client carried one.
+func refusedLoad(event domain.Event) string {
+	if strings.TrimSpace(event.Error) == "" {
+		return "the skill tool was refused"
+	}
+	return "the skill tool was refused: " + oneLine(event.Error)
 }
 
 // answerCommand is how the exam's own test runs in the arm after the client: the
@@ -601,9 +627,9 @@ func describe(draw domain.Draw) string {
 	loaded := "the skill did not load"
 	if draw.Loaded {
 		loaded = "the skill loaded"
-		if draw.Load != "" {
-			loaded += " (" + draw.Load + ")"
-		}
+	}
+	if draw.Load != "" {
+		loaded += " (" + draw.Load + ")"
 	}
 	if draw.Responder != "" {
 		loaded += " · " + oneLine(draw.Responder)

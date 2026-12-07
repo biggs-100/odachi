@@ -419,6 +419,115 @@ func TestTheTableNamesTheReadThatLoadedTheSkill(t *testing.T) {
 	}
 }
 
+// refusedStream is the skill call a client refused: the stream emits the call
+// when it finishes, and this one finished with nothing found.
+const refusedStream = `{"type":"tool_use","part":{"tool":"skill","state":{"status":"error","error":"skill not found","input":{"id":"tests"}}}}`
+
+// resolvedStream is the same call with the result that says it found the skill.
+const resolvedStream = `{"type":"tool_use","part":{"tool":"skill","state":{"status":"completed","input":{"id":"tests"}}}}`
+
+// TestARefusedSkillCallIsNotALoad: the stream emits the call when it finishes, so
+// a call that ended in error found nothing. A without draw that tried the skill
+// must not read as one that loaded it, and the draw names the refusal instead of
+// dropping it, because the attempt is evidence about the arm (0449).
+func TestARefusedSkillCallIsNotALoad(t *testing.T) {
+	t.Parallel()
+
+	shell := &fakeShell{stream: refusedStream}
+	got := skilleval.Run(skilleval.Options{
+		Exam:    exam(),
+		Skill:   skill(),
+		Exec:    "agent {prompt}",
+		Runs:    1,
+		Timeout: 60,
+	}, &fakeFiles{}, shell, &fakeHome{})
+
+	if len(got.Draws) != 2 {
+		t.Fatalf("draws = %d, want one per arm: %v", len(got.Draws), got.Message)
+	}
+	for _, draw := range got.Draws {
+		if draw.Loaded {
+			t.Errorf("the %s draw counted a refused skill call as a load: %+v", draw.Arm, draw)
+		}
+		if !strings.Contains(draw.Load, "refused") || !strings.Contains(draw.Load, "skill not found") {
+			t.Errorf("the %s draw does not name the refused call: %q", draw.Arm, draw.Load)
+		}
+	}
+	if !strings.Contains(strings.Join(got.Lines, "\n"), "the skill did not load (the skill tool was refused: skill not found)") {
+		t.Errorf("the table does not name the refusal:\n%s", strings.Join(got.Lines, "\n"))
+	}
+}
+
+// TestASkillCallThatResolvedIsALoad: the same call with a completed status is
+// the load it always was. The status separates the two, and it must not turn a
+// real load into a miss (0449).
+func TestASkillCallThatResolvedIsALoad(t *testing.T) {
+	t.Parallel()
+
+	shell := &fakeShell{stream: resolvedStream}
+	got := skilleval.Run(skilleval.Options{
+		Exam:    exam(),
+		Skill:   skill(),
+		Exec:    "agent {prompt}",
+		Runs:    1,
+		Timeout: 60,
+	}, &fakeFiles{}, shell, &fakeHome{})
+
+	if len(got.Draws) != 2 {
+		t.Fatalf("draws = %d, want one per arm: %v", len(got.Draws), got.Message)
+	}
+	for _, draw := range got.Draws {
+		if !draw.Loaded || !strings.Contains(draw.Load, "the skill tool") {
+			t.Errorf("the %s draw lost a resolved skill load: %+v", draw.Arm, draw)
+		}
+	}
+}
+
+// TestTheRecordKeepsWhichSkillCallsResolved: the record is what the next
+// measurement reads, and a call that was made is not a call that resolved. The
+// stored draw keeps the refusal beside the load it found later, so the next shape
+// number is read without guessing (0449).
+func TestTheRecordKeepsWhichSkillCallsResolved(t *testing.T) {
+	t.Parallel()
+
+	files := &fakeFiles{}
+	record := filepath.FromSlash("C:/store/evals/tests-abc123.json")
+	shell := &fakeShell{stream: refusedStream + "\n" + resolvedStream}
+	got := skilleval.Run(skilleval.Options{
+		Exam:     exam(),
+		Skill:    skill(),
+		Exec:     "agent {prompt}",
+		Runs:     1,
+		Timeout:  60,
+		Record:   record,
+		Identity: "abc123",
+		Now:      time.Unix(0, 0),
+	}, files, shell, &fakeHome{})
+
+	if got.Code != skilleval.CodeOK {
+		t.Fatalf("Code = %d, want 0 (%s)", got.Code, got.Message)
+	}
+	data, ok := files.written[record]
+	if !ok {
+		t.Fatalf("the run filed no record; it wrote %v", keys(files.written))
+	}
+	stored, err := domain.ParseRecord(data)
+	if err != nil {
+		t.Fatalf("ParseRecord: %v", err)
+	}
+	if len(stored.Draws) != 2 {
+		t.Fatalf("the record kept %d draw(s), want one per arm", len(stored.Draws))
+	}
+	for _, draw := range stored.Draws {
+		if !draw.Loaded {
+			t.Errorf("the %s draw lost the resolved call: %+v", draw.Arm, draw)
+		}
+		if !strings.Contains(draw.Load, "refused") || !strings.Contains(draw.Load, "the skill tool") {
+			t.Errorf("the %s draw's record does not say which calls resolved: %q", draw.Arm, draw.Load)
+		}
+	}
+}
+
 // TestAnAbsoluteWriteBehindTheFenceBreaksIt: the client resolves a path against
 // the arm before the stream carries it, and the arm can be reached through a
 // symlink (macOS: /var points at /private/var). The rule is relative to the arm

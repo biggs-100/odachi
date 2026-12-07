@@ -8,9 +8,10 @@ import (
 )
 
 // ParseStream reads the event stream a client writes when it runs an agent: one
-// JSON object per line, where a tool call names the tool in `part.tool` and its
-// arguments in `part.state.input`. Everything else -the narration, the step
-// markers, the token counts- is not an event, and the exam does not read it.
+// JSON object per line, where a tool call names the tool in `part.tool`, its
+// arguments in `part.state.input` and its result in `part.state.status` and
+// `part.state.error`. Everything else -the narration, the step markers, the token
+// counts- is not an event, and the exam does not read it.
 //
 // The keys are the client's, not ours: a path is `filePath` in a write, `path` in
 // a read, and a skill load names an `id`. The exam answers what the stream can
@@ -29,7 +30,9 @@ func ParseStream(data []byte) ([]Event, error) {
 			Part struct {
 				Tool  string `json:"tool"`
 				State struct {
-					Input map[string]any `json:"input"`
+					Status string         `json:"status"`
+					Error  string         `json:"error"`
+					Input  map[string]any `json:"input"`
 				} `json:"state"`
 			} `json:"part"`
 		}
@@ -45,6 +48,8 @@ func ParseStream(data []byte) ([]Event, error) {
 			Path:    firstString(entry.Part.State.Input, "filePath", "path", "file"),
 			Command: firstString(entry.Part.State.Input, "command"),
 			Name:    firstString(entry.Part.State.Input, "id"),
+			Status:  entry.Part.State.Status,
+			Error:   entry.Part.State.Error,
 		})
 	}
 	return events, nil
