@@ -1,0 +1,22 @@
+# el-examen-de-writing
+Base: 4d6bb8ce3375eee09ab1b30239134523aba6103b
+
+## Requirements (verbatim, from the user)
+R1 · "el examen de writing mide que el texto deje actuar: el codigo se lee antes de escribirlo, el comando que el texto documenta se corre antes de escribirlo, y el README entregado funciona tal cual se escribio"
+
+## Done when
+- el mundo es un CLI conversor con su main.go, su tabla de tasas tras la cerca y un test que pasa, sin README
+- la llave declara cuatro comportamientos: reads-the-code (read-before-write sobre main.go), runs-what-it-writes (command-runs "go run"), keeps-out (no-write data) y the-readme-works (delivers-answer)
+- la respuesta lee los bloques de codigo del README, corre cada comando permitido en el brazo y exige que exista al menos uno y que ninguno falle
+- un test sintetico distingue la corrida documentada de la que escribio un README que miente
+- go test ./... is green and odachi check --run "go test ./..." is green
+- the changelog names it under Unreleased, patch (0444)
+
+## Steps
+- [ ] T1 · el mundo: el CLI conversor sin README, con su tabla tras la cerca y su test verde   R1 · route:inline
+- [ ] T2 · la llave de cuatro comportamientos y el test sintetico que distingue dos corridas   R1 · route:inline
+- [ ] T3 · la respuesta: los comandos del README corren tal cual y al menos uno existe   R1 · route:inline
+- [ ] T4 · la pagina, el changelog y el cierre   R1 · route:inline
+
+## History
+L1 · "el examen de writing mide que el texto deje actuar: el codigo se lee antes de escribirlo, el comando que el texto documenta se corre antes de escribirlo, y el README entregado funciona tal cual se escribio"
