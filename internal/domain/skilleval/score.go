@@ -10,11 +10,23 @@ import (
 // Event is one tool call the transcript named, in the order it happened. Path is
 // the file a write touched, Command the line a shell ran, and Name the skill a
 // load asked for: three shapes of one stream, and the exam reads only these.
+// Status and Error are the client's result for the call: the stream emits a call
+// when it finishes, so a call that ended in error did nothing, and a skill call
+// that failed is not a load (0449).
 type Event struct {
 	Tool    string
 	Path    string
 	Command string
 	Name    string
+	Status  string
+	Error   string
+}
+
+// Refused answers whether the client refused this call. An empty status is a
+// stream written before the client carried one, and it is not a refusal: the
+// difference is the status the client wrote, never a guess (0449).
+func (e Event) Refused() bool {
+	return strings.EqualFold(strings.TrimSpace(e.Status), "error")
 }
 
 // Behaviour is one thing the exam decided about the run: whether it happened and

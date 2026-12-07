@@ -50,6 +50,47 @@ func TestTheStreamKeepsItsToolCallsInOrder(t *testing.T) {
 	}
 }
 
+// TestTheStreamKeepsTheCallsResult: a tool call is emitted when it finishes, and
+// its result is what tells a call that did something from one the client refused.
+// The parser keeps the status and the reason, or a refused skill call reads
+// exactly like a load (0449).
+func TestTheStreamKeepsTheCallsResult(t *testing.T) {
+	t.Parallel()
+
+	got, err := skilleval.ParseStream([]byte(
+		`{"type":"tool_use","part":{"tool":"skill","state":{"status":"error","error":"skill not found","input":{"id":"tests"}}}}` + "\n" +
+			`{"type":"tool_use","part":{"tool":"skill","state":{"status":"completed","input":{"id":"tests"}}}}`))
+	if err != nil {
+		t.Fatalf("ParseStream: %v", err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("ParseStream = %d events, want 2: %+v", len(got), got)
+	}
+	if got[0].Status != "error" || got[0].Error != "skill not found" {
+		t.Errorf("the refused call lost its result: %+v", got[0])
+	}
+	if got[1].Status != "completed" || got[1].Error != "" {
+		t.Errorf("the resolved call lost its status: %+v", got[1])
+	}
+}
+
+// TestACallIsRefusedWhenTheClientSaysError: the status is the whole difference
+// between a call that resolved and one the client refused. A call with no status
+// is not refused: every stream written before the status existed is still a
+// stream the exam reads (0449).
+func TestACallIsRefusedWhenTheClientSaysError(t *testing.T) {
+	t.Parallel()
+
+	if !(skilleval.Event{Status: "error"}).Refused() {
+		t.Error("a call with status error is not refused")
+	}
+	for _, status := range []string{"", "completed", "running"} {
+		if (skilleval.Event{Status: status}).Refused() {
+			t.Errorf("a call with status %q reads as refused", status)
+		}
+	}
+}
+
 // TestALineThatIsNotJSONIsRefused: a stream that cannot be read is a run whose
 // answer nobody can score, and the refusal names the line instead of scoring the
 // half it understood.
