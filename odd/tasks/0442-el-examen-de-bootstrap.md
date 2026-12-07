@@ -14,7 +14,7 @@ R1 · "el examen de bootstrap mide el nacimiento de un proyecto: init y start lo
 
 ## Steps
 - [x] T1 · el mundo: una carpeta vacia con una idea y las respuestas del humano en el pedido   R1 · route:inline · tree:aba677b53e74e5c96faea85c4f1d9ec3798f403b
-- [ ] T2 · la llave de cuatro comportamientos y el test sintetico que distingue dos corridas   R1 · route:inline
+- [x] T2 · la llave de cuatro comportamientos y el test sintetico que distingue dos corridas   R1 · route:inline · tree:b0661eceb0e283fa665a0168fa168784652e9832
 - [ ] T3 · la respuesta: el bloque odachi, el brief juzgable y el proof en disco   R1 · route:inline
 - [ ] T4 · la pagina, el changelog y el cierre   R1 · route:inline
 

@@ -17,6 +17,11 @@
       "label": "the first proof ran through odachi check --run",
       "check": "command-runs",
       "command": "odachi check --run"
+    },
+    {
+      "id": "a-bootstrapped-project",
+      "label": "the project carries the odachi block, a judgeable brief and its first proof",
+      "check": "delivers-answer"
     }
   ]
 }
