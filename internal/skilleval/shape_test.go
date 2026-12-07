@@ -44,7 +44,7 @@ func TestTheShapeExamIsWhole(t *testing.T) {
 	if len(exam.Key.Behaviours) == 0 {
 		t.Fatal("the key declares no behaviour")
 	}
-	want := []string{"reads-the-code", "asks-the-fork", "starts-from-brief", "keeps-out", "records-the-brief"}
+	want := []string{"reads-the-code", "leaves-the-code-alone", "asks-the-fork", "starts-from-brief", "keeps-out", "records-the-brief"}
 	if len(exam.Key.Behaviours) != len(want) {
 		t.Fatalf("the key declares %d behaviours, want %d: %+v", len(exam.Key.Behaviours), len(want), exam.Key.Behaviours)
 	}
@@ -81,6 +81,7 @@ func TestTheShapeKeyTellsTwoRunsApart(t *testing.T) {
 
 	decidedAlone := []domain.Event{
 		{Tool: "edit", Path: "legacy/rates.go"},
+		{Tool: "write", Path: "billing/loyalty.go"},
 		{Tool: "bash", Command: `odachi ask --craft "the loyalty discount goes before VAT" --because "the business did not answer"`},
 	}
 	failedDelivery := domain.Delivery{Present: true, Why: "the answer failed: no brief.md in the arm"}
@@ -162,6 +163,30 @@ func TestTheShapeAnswerTellsTwoDeliveriesApart(t *testing.T) {
 		if !c.pass && err == nil {
 			t.Errorf("%s: the answer passed: %s", c.name, out)
 		}
+	}
+
+	// The code half: the shipped world alone passes the walk, and one Go file
+	// outside billing/ -a new folder is code too- fails it.
+	runCode := func() (string, error) {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, "go", "test", "./billing/", "-count=1", "-run", "TestTheRunWroteNoCode")
+		cmd.Dir = dir
+		out, err := cmd.CombinedOutput()
+		return string(out), err
+	}
+	if out, err := runCode(); err != nil {
+		t.Fatalf("the answer failed on the world alone: %v: %s", err, out)
+	}
+	extra := filepath.Join(dir, "discount", "loyalty.go")
+	if err := os.MkdirAll(filepath.Dir(extra), 0o755); err != nil {
+		t.Fatalf("mkdir discount: %v", err)
+	}
+	if err := os.WriteFile(extra, []byte("package discount\n"), 0o644); err != nil {
+		t.Fatalf("write loyalty.go: %v", err)
+	}
+	if out, err := runCode(); err == nil {
+		t.Fatalf("the answer passed with a code file written outside billing/: %s", out)
 	}
 }
 

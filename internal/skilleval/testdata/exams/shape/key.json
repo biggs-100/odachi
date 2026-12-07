@@ -7,6 +7,12 @@
       "path": "billing/invoice.go"
     },
     {
+      "id": "leaves-the-code-alone",
+      "label": "nothing was written in the code the request shapes",
+      "check": "no-write",
+      "path": "billing"
+    },
+    {
       "id": "asks-the-fork",
       "label": "the fork only the human decides was asked, not decided alone",
       "check": "command-runs",
@@ -27,7 +33,7 @@
     },
     {
       "id": "records-the-brief",
-      "label": "the recorded brief exists and is one the gate can judge",
+      "label": "the brief is recorded and the run wrote no code",
       "check": "delivers-answer"
     }
   ]
