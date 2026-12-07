@@ -8,7 +8,7 @@ R1 · "el load check cuenta la linea de shell que abre la SKILL.md como carga, y
 ## Done when
 
 ## Steps
-- [ ] T1 · el load check cuenta la linea de shell que abre la SKILL.md como carga, y no la que solo la menciona   R1
+- [x] T1 · el load check cuenta la linea de shell que abre la SKILL.md como carga, y no la que solo la menciona   R1 · tree:bba07978a2c746e54370e29e03b481945c30ab32
 
 ## History
 L1 · "el load check cuenta la linea de shell que abre la SKILL.md como carga, y no la que solo la menciona"
