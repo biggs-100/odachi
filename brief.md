@@ -2836,3 +2836,24 @@
 - It is used from the computer.
 - There is no sensitive data in the first version.
 - First usable version: this week.
+
+## 0449 · a-skill-tool
+
+## What must exist
+- a skill-tool call the client refused is not a load: the record reads the call's result, so a without draw that tried the skill and found nothing is not mistaken for one that loaded it
+
+## Done when
+- a skill call whose result is an error counts as no load, and the draw names the refused call
+- a skill call that resolved still counts as a load
+- the stored record of a run says which skill calls resolved, so the next shape number is read without guessing
+- go test ./... is green and odachi check --run 'go test ./...' is green
+
+## Not included (first version)
+- no stored record is rewritten: old records keep what they said
+- no new flag and no new verb: the load column changes, not the CLI
+- nothing changes in what the exam scores: the behaviours stay the key's
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
