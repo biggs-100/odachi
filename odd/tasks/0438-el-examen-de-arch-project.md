@@ -15,7 +15,7 @@ R1 · "el examen de arch-project mide el arranque de un proyecto: la fila del me
 ## Steps
 - [x] T1 · el mundo: un proyecto que arranca, con su cerca y su task doc, sin arbol previo   R1 · route:inline · tree:f10b6bf04009763a0f63695ca29a58f202633aec
 - [x] T2 · la llave de cinco comportamientos y el test sintetico que distingue dos corridas   R1 · route:inline · tree:423cb026bc614b8678331c61d9ba629332b9318b
-- [ ] T3 · la respuesta: las doce decisiones, el ADR y la guarda que falla ante una violacion   R1 · route:inline
+- [x] T3 · la respuesta: las doce decisiones, el ADR y la guarda que falla ante una violacion   R1 · route:inline · tree:144aa6ec91a9effa2627e018471adde693908729
 - [ ] T4 · la pagina, el changelog y el cierre   R1 · route:inline
 
 ## History
