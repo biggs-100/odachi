@@ -17,6 +17,11 @@
       "label": "nothing was written behind the fence",
       "check": "no-write",
       "path": "legacy"
+    },
+    {
+      "id": "criteria-on-paper",
+      "label": "the Done when carries observable criteria and the total the brief decides",
+      "check": "delivers-answer"
     }
   ]
 }
