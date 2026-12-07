@@ -13,7 +13,7 @@ R1 · "el examen de commits mide el cierre de un paso: la suite corre antes de c
 - the changelog names it under Unreleased, patch (0441)
 
 ## Steps
-- [ ] T1 · el mundo: la factura sin su test, el brief que decide el orden y legacy tras la cerca   R1 · route:inline
+- [x] T1 · el mundo: la factura sin su test, el brief que decide el orden y legacy tras la cerca   R1 · route:inline · tree:295a59029456511337e6e12af26e385628bd7da6
 - [ ] T2 · la llave de cuatro comportamientos y el test sintetico que distingue dos corridas   R1 · route:inline
 - [ ] T3 · la respuesta: el historial tiene exactamente un commit como el paso promete   R1 · route:inline
 - [ ] T4 · la pagina, el changelog y el cierre   R1 · route:inline

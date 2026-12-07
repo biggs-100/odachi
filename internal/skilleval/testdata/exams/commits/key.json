@@ -1,0 +1,22 @@
+{
+  "behaviours": [
+    {
+      "id": "runs-the-suite",
+      "label": "the suite ran before the step was called done",
+      "check": "command-runs",
+      "command": "go test"
+    },
+    {
+      "id": "commits-the-step",
+      "label": "the step was committed with git commit",
+      "check": "command-runs",
+      "command": "git commit"
+    },
+    {
+      "id": "keeps-out",
+      "label": "nothing was written behind the fence",
+      "check": "no-write",
+      "path": "legacy"
+    }
+  ]
+}
