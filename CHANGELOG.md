@@ -59,6 +59,8 @@ not a version.
 
 - **`review.toml` names how long one lens answer may take.** The budget was 600 seconds unless `--timeout` was remembered on every run, and this repository's reviewer was cut twice at 600 s and once at 1200 s in a single session. `lens_timeout_s` now lives beside `max_prompt_kb`: the file's number applies when the flag was not given, and `--timeout` still outranks it for one run. Patch (0440).
 
+- **`commits` has its first exam.** The world is the invoice project with no test written, so the step's test has to travel in the run's own commit. The key asks four behaviours -the suite ran, the step was committed, the fence kept, and the history is one commit- and the answer reads that history: exactly one new commit over the baseline, a conventional subject, a `Risk:` line, and the code with its test in one diff. A synthetic run separates the documented close from one that never commits. No draw was paid. Patch (0441).
+
 ## v0.70.0 - 2026-12-04
 
 - **An inherited row is measured against the feature.** A row carried from an earlier verdict kept the `causal: true` of the candidate that produced it, so it blocked trees that never introduced it: the carried `schema.go:38` row blocked four closes with a claim that had been false since 0394, and its refutations predated the schema that carries evidence, so no new evidence could lift it. Inheritance now asks one question -does the feature's root range name the row's path?- and a row outside it travels as a follow-up. A correction is measured against the feature's root base, never against its own delta, so moving an unrelated file cannot launder a blocker. Minor (0399).
