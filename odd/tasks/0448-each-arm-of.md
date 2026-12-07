@@ -11,6 +11,9 @@ R1 · "each arm of a skill exam runs under its own temp root, so a run in one ar
 - go test ./... is green and odachi check --run 'go test ./...' is green
 
 ## Steps
+- [ ] T1 · Each draw gets its own temp root from the disk, removed after scoring; a test pins it   R1 · route:delegated/odachi-worker · skills:tests
 
 ## History
 L1 · "each arm of a skill exam runs under its own temp root, so a run in one arm can never read the other arm's SKILL.md, and the next shape measurement is an effect the arms cannot fake"
+L2 · OFICIO · "Files gains MkdirTemp and RemoveTree; drawOnce asks for one root per draw and removes it after scoring" (porque the shared parent is what lets one arm read the other; a root per draw has no sibling arm to reach)
+L3 · OFICIO · "Options.Scratch is deleted, and the cmd stops making a scratch" (porque the disk that builds the arm owns its root; the caller no longer owns the layout)

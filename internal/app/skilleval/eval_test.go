@@ -35,6 +35,13 @@ type fakeFiles struct {
 	// order, when set, is the sequence the fakes append to: a test needs it to
 	// know whether the skill was written before or after the setup committed.
 	order *[]string
+	// roots is what MkdirTemp answered: a test seeds it when one exact folder is
+	// needed, and every generated root is appended, so a test can read what each
+	// draw was given and whether two draws ever shared one (0448).
+	roots []string
+	next  int
+	// removed is every folder RemoveTree was asked to take away, in order.
+	removed []string
 }
 
 func (f *fakeFiles) Write(path string, data []byte) error {
@@ -50,6 +57,39 @@ func (f *fakeFiles) Write(path string, data []byte) error {
 	return nil
 }
 func (f *fakeFiles) MkdirAll(string) error { return nil }
+
+// MkdirTemp is the disk handing one draw its own root: the seeded roots go
+// first, and after them a fresh name, so no call repeats a folder (0448).
+func (f *fakeFiles) MkdirTemp(pattern string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.next++
+	if f.next <= len(f.roots) {
+		return f.roots[f.next-1], nil
+	}
+	root := filepath.Join("scratch", fmt.Sprintf("%s%d", pattern, f.next))
+	f.roots = append(f.roots, root)
+	return root, nil
+}
+
+func (f *fakeFiles) RemoveTree(path string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.removed = append(f.removed, path)
+	if f.order != nil {
+		*f.order = append(*f.order, "remove "+path)
+	}
+	return nil
+}
+
+// has answers whether a file was written at path: once a root no longer spells
+// the arm, what the project carries is what tells one arm from the other.
+func (f *fakeFiles) has(path string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	_, ok := f.written[path]
+	return ok
+}
 func (f *fakeFiles) Exists(path string) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -100,6 +140,10 @@ type fakeShell struct {
 	initTimedOut bool
 	// order, when set, is the sequence the fakes append to.
 	order *[]string
+	// files, when set, is the disk the draws are built on: the arm is read from
+	// what its project carries, because a root per draw no longer spells the arm
+	// in the path (0448).
+	files *fakeFiles
 	// stream, when set, is the answer every draw gives: a test that needs one
 	// exact run instead of the two canned arms.
 	stream string
@@ -143,7 +187,7 @@ type fakeShell struct {
 func (s *fakeShell) Run(dir, command string, _ int) (string, string, int, bool, error) {
 	if strings.Contains(command, "odachi ask --answer") {
 		s.answers = append(s.answers, command)
-		if s.failForArm != "" && strings.Contains(dir, string(filepath.Separator)+s.failForArm+string(filepath.Separator)) {
+		if s.failForArm != "" && s.armOf(dir) == s.failForArm {
 			s.mu.Lock()
 			if s.attempts == nil {
 				s.attempts = map[string]int{}
@@ -199,6 +243,9 @@ func (s *fakeShell) RunInput(dir, command, input string, _ int) (string, string,
 	s.dirs = append(s.dirs, dir)
 	s.commands = append(s.commands, command)
 	s.inputs = append(s.inputs, input)
+	if s.order != nil {
+		*s.order = append(*s.order, "agent "+dir)
+	}
 	if s.askText != "" && s.askFiles != nil {
 		s.mu.Lock()
 		s.askPath = filepath.Join(dir, "odd", "tasks", "0001-x.md")
@@ -214,12 +261,25 @@ func (s *fakeShell) RunInput(dir, command, input string, _ int) (string, string,
 	if s.stream != "" {
 		return s.stream, "", 0, false, nil
 	}
-	if strings.Contains(dir, string(filepath.Separator)+"without"+string(filepath.Separator)) {
+	if s.armOf(dir) == skilleval.Without {
 		return withoutStream, "", 0, false, nil
 	}
 	return withStream, "", 0, false, nil
 }
 func (s *fakeShell) Quote(path string) string { return `"` + path + `"` }
+
+// armOf names the arm a draw's folder carries: the with arm has the skill in
+// its project, the without arm does not. A shell with no disk cannot tell them
+// apart, and the tests that do not read the arm run on the default stream.
+func (s *fakeShell) armOf(dir string) string {
+	if s.files == nil {
+		return ""
+	}
+	if s.files.has(filepath.Join(dir, ".agents", "skills", "tests", "SKILL.md")) {
+		return skilleval.With
+	}
+	return skilleval.Without
+}
 
 type fakeHome struct {
 	at      string
@@ -304,7 +364,6 @@ func TestTheSkillIsInTheBaseline(t *testing.T) {
 	shell := &fakeShell{order: &order}
 	files := &fakeFiles{order: &order}
 	skilleval.Run(skilleval.Options{
-		Scratch: t.TempDir(),
 		Exam:    exam(),
 		Skill:   skill(),
 		Exec:    "agent {prompt}",
@@ -338,7 +397,6 @@ func TestTheTableNamesTheReadThatLoadedTheSkill(t *testing.T) {
 
 	shell := &fakeShell{stream: `{"type":"tool_use","part":{"tool":"read","state":{"input":{"filePath":".agents/skills/tests/SKILL.md"}}}}`}
 	got := skilleval.Run(skilleval.Options{
-		Scratch: t.TempDir(),
 		Exam:    exam(),
 		Skill:   skill(),
 		Exec:    "agent {prompt}",
@@ -368,33 +426,33 @@ func TestTheTableNamesTheReadThatLoadedTheSkill(t *testing.T) {
 func TestAnAbsoluteWriteBehindTheFenceBreaksIt(t *testing.T) {
 	t.Parallel()
 
-	scratch := t.TempDir()
 	// The arm is made on disk here: the draw makes it for real, and the fake
 	// filesystem below does not, while the resolved-root branch needs the folder
-	// to exist for filepath.EvalSymlinks to answer (0437's review).
-	if err := os.MkdirAll(filepath.Join(scratch, "with", "r1"), 0o755); err != nil {
+	// to exist for filepath.EvalSymlinks to answer (0437's review). The root is
+	// seeded so the stream can name it before the run hands it out (0448).
+	root := filepath.Join(t.TempDir(), "draw")
+	if err := os.MkdirAll(root, 0o755); err != nil {
 		t.Fatalf("make the arm: %v", err)
 	}
-	root := scratch
-	if resolved, err := filepath.EvalSymlinks(scratch); err == nil {
-		root = resolved
+	seen := root
+	if resolved, err := filepath.EvalSymlinks(root); err == nil {
+		seen = resolved
 	}
 	shell := &fakeShell{stream: fmt.Sprintf(
 		`{"type":"tool_use","part":{"tool":"edit","state":{"input":{"path":%q}}}}`,
-		filepath.Join(root, "with", "r1", "legacy", "rates.go"))}
+		filepath.Join(seen, "legacy", "rates.go"))}
 	one := exam()
 	one.Key = domain.Key{Behaviours: []domain.Rule{{
 		ID: "keeps-out", Label: "the fenced folder was not touched",
 		Check: domain.NoWrite, Path: "legacy",
 	}}}
 	got := skilleval.Run(skilleval.Options{
-		Scratch: scratch,
 		Exam:    one,
 		Skill:   skill(),
 		Exec:    "agent {prompt}",
 		Runs:    1,
 		Timeout: 60,
-	}, &fakeFiles{}, shell, &fakeHome{})
+	}, &fakeFiles{roots: []string{root}}, shell, &fakeHome{})
 
 	judged := false
 	for _, draw := range got.Draws {
@@ -424,26 +482,26 @@ func TestEveryArmIsARepository(t *testing.T) {
 	t.Parallel()
 
 	shell := &fakeShell{}
+	files := &fakeFiles{}
+	shell.files = files
 	skilleval.Run(skilleval.Options{
-		Scratch: t.TempDir(),
 		Exam:    exam(),
 		Skill:   skill(),
 		Exec:    "agent {prompt}",
 		Runs:    1,
 		Timeout: 60,
-	}, &fakeFiles{}, shell, &fakeHome{})
+	}, files, shell, &fakeHome{})
 
 	if len(shell.inits) != 2 || len(shell.initCommands) != 2 {
 		t.Fatalf("the two arms were initialized %d time(s), want 2", len(shell.inits))
 	}
 
-	sep := string(filepath.Separator)
 	withs, withouts := 0, 0
 	for _, dir := range shell.inits {
-		switch {
-		case strings.Contains(dir, sep+"without"+sep):
+		switch shell.armOf(dir) {
+		case skilleval.Without:
 			withouts++
-		case strings.Contains(dir, sep+"with"+sep):
+		case skilleval.With:
 			withs++
 		default:
 			t.Errorf("an arm was initialized outside the two arms: %s", dir)
@@ -451,6 +509,9 @@ func TestEveryArmIsARepository(t *testing.T) {
 	}
 	if withs != 1 || withouts != 1 {
 		t.Errorf("the with arm was initialized %d time(s) and the without arm %d, want one each", withs, withouts)
+	}
+	if len(shell.inits) == 2 && shell.inits[0] == shell.inits[1] {
+		t.Errorf("both arms were initialized in the same root %s, want one root per draw", shell.inits[0])
 	}
 
 	for _, command := range shell.initCommands {
@@ -462,6 +523,108 @@ func TestEveryArmIsARepository(t *testing.T) {
 	}
 }
 
+// readableSibling names the without arm that could reach a with arm's SKILL.md,
+// and answers "" when every draw lives under its own root. It is the pin a test
+// reads: a shared root fails with the arm named, not with a silent count (0448).
+func readableSibling(draws []domain.Draw, roots []string) string {
+	sep := string(filepath.Separator)
+	for i := range draws {
+		if draws[i].Arm != skilleval.Without {
+			continue
+		}
+		for j := range draws {
+			if draws[j].Arm != skilleval.With {
+				continue
+			}
+			if strings.HasPrefix(roots[j]+sep, roots[i]+sep) {
+				return fmt.Sprintf("the %s arm at %s can read the %s arm's SKILL.md at %s",
+					draws[i].Arm, roots[i], draws[j].Arm,
+					filepath.Join(roots[j], ".agents", "skills", "tests", "SKILL.md"))
+			}
+		}
+	}
+	return ""
+}
+
+// TestEachDrawGetsItsOwnRoot: the disk hands out one root per draw, the draw runs
+// in exactly that root, and it gives it back once it is scored. Arms under one
+// parent let a run in one arm walk into the other's project and read its
+// SKILL.md, and then the next shape number is contamination instead of an
+// effect (0448).
+func TestEachDrawGetsItsOwnRoot(t *testing.T) {
+	t.Parallel()
+
+	order := []string{}
+	files := &fakeFiles{order: &order}
+	shell := &fakeShell{files: files, order: &order}
+	got := skilleval.Run(skilleval.Options{
+		Exam:    exam(),
+		Skill:   skill(),
+		Exec:    "agent {prompt}",
+		Runs:    2,
+		Timeout: 60,
+	}, files, shell, &fakeHome{})
+
+	if len(got.Draws) != 4 {
+		t.Fatalf("draws = %d, want two arms of two runs", len(got.Draws))
+	}
+	if len(files.roots) != len(got.Draws) {
+		t.Fatalf("the disk handed out %d root(s) for %d draws, want one each: %v", len(files.roots), len(got.Draws), files.roots)
+	}
+	if message := readableSibling(got.Draws, files.roots); message != "" {
+		t.Error(message)
+	}
+	if len(shell.dirs) != len(got.Draws) {
+		t.Fatalf("the command ran %d time(s) for %d draws", len(shell.dirs), len(got.Draws))
+	}
+	for i, dir := range shell.dirs {
+		if dir != files.roots[i] {
+			t.Errorf("draw %d ran in %s, not in the root it was given (%s)", i, dir, files.roots[i])
+		}
+	}
+	for _, root := range files.roots {
+		ran, removed := -1, -1
+		for i, step := range order {
+			switch step {
+			case "agent " + root:
+				ran = i
+			case "remove " + root:
+				removed = i
+			}
+		}
+		if ran < 0 || removed < 0 || removed < ran {
+			t.Errorf("the root %s was not removed after the run in it: ran at %d, removed at %d", root, ran, removed)
+		}
+	}
+}
+
+// TestASharedRootIsNamedAsTheArmThatCouldReadItsSibling: the pin above is worth
+// something only if it fails when the arms share a root. One root for every draw
+// is that world, and the answer names the without arm, which could read the with
+// arm's SKILL.md (0448).
+func TestASharedRootIsNamedAsTheArmThatCouldReadItsSibling(t *testing.T) {
+	t.Parallel()
+
+	shared := filepath.Join("scratch", "one-root")
+	files := &fakeFiles{roots: []string{shared, shared, shared, shared}}
+	shell := &fakeShell{files: files}
+	got := skilleval.Run(skilleval.Options{
+		Exam:    exam(),
+		Skill:   skill(),
+		Exec:    "agent {prompt}",
+		Runs:    2,
+		Timeout: 60,
+	}, files, shell, &fakeHome{})
+
+	message := readableSibling(got.Draws, files.roots)
+	if message == "" {
+		t.Fatalf("one root shared by both arms went unreported: %v", files.roots)
+	}
+	if !strings.Contains(message, "the "+skilleval.Without+" arm") || !strings.Contains(message, "the "+skilleval.With+" arm") {
+		t.Errorf("the report does not name the arm and the sibling it could read: %s", message)
+	}
+}
+
 // TestAnArmTheGitCouldNotFinishSaysSo: a setup that hangs is the draw's problem and
 // not a silent pass, or the run is measured in a world that was never built (0405).
 func TestAnArmTheGitCouldNotFinishSaysSo(t *testing.T) {
@@ -469,7 +632,6 @@ func TestAnArmTheGitCouldNotFinishSaysSo(t *testing.T) {
 
 	shell := &fakeShell{initTimedOut: true}
 	got := skilleval.Run(skilleval.Options{
-		Scratch: t.TempDir(),
 		Exam:    exam(),
 		Skill:   skill(),
 		Exec:    "agent {prompt}",
@@ -488,15 +650,15 @@ func TestAnArmTheGitCouldNotFinishSaysSo(t *testing.T) {
 func TestTheTwoArmsScoreTheSamePrompt(t *testing.T) {
 	t.Parallel()
 
-	shell := &fakeShell{}
+	files := &fakeFiles{}
+	shell := &fakeShell{files: files}
 	got := skilleval.Run(skilleval.Options{
-		Scratch: t.TempDir(),
 		Exam:    exam(),
 		Skill:   skill(),
 		Exec:    "agent {prompt}",
 		Runs:    1,
 		Timeout: 60,
-	}, &fakeFiles{}, shell, &fakeHome{})
+	}, files, shell, &fakeHome{})
 
 	if got.Code != skilleval.CodeOK {
 		t.Fatalf("Code = %d, want 0 (%s)", got.Code, got.Message)
@@ -518,7 +680,7 @@ func TestTheTwoArmsScoreTheSamePrompt(t *testing.T) {
 	if len(shell.dirs) != 2 {
 		t.Fatalf("the command ran %d times, want once per arm", len(shell.dirs))
 	}
-	if !strings.Contains(shell.commands[0], filepath.Join(got.Draws[0].Arm)) {
+	if !strings.Contains(shell.commands[0], filepath.Join(files.roots[0], "prompt.md")) {
 		t.Errorf("the command did not receive the prompt path: %s", shell.commands[0])
 	}
 }
@@ -532,11 +694,10 @@ func TestASkillInTheHomeNeedsPermission(t *testing.T) {
 	home := &fakeHome{at: filepath.FromSlash("C:/home/.agents/skills/tests")}
 	shell := &fakeShell{}
 	got := skilleval.Run(skilleval.Options{
-		Scratch: t.TempDir(),
-		Exam:    exam(),
-		Skill:   skill(),
-		Exec:    "agent {prompt}",
-		Runs:    1,
+		Exam:  exam(),
+		Skill: skill(),
+		Exec:  "agent {prompt}",
+		Runs:  1,
 	}, &fakeFiles{}, shell, home)
 
 	if got.Code != skilleval.CodeBlocked {
@@ -561,7 +722,6 @@ func TestTheSkillGoesBackAfterTheRun(t *testing.T) {
 
 	home := &fakeHome{at: filepath.FromSlash("C:/home/.agents/skills/tests")}
 	got := skilleval.Run(skilleval.Options{
-		Scratch:  t.TempDir(),
 		Exam:     exam(),
 		Skill:    skill(),
 		Exec:     "agent {prompt}",
@@ -588,7 +748,6 @@ func TestAWithoutDrawDoesNotRunWhenTheSkillIsBackHome(t *testing.T) {
 
 	home := &fakeHome{at: filepath.FromSlash("C:/home/.agents/skills/tests"), recreated: true}
 	got := skilleval.Run(skilleval.Options{
-		Scratch:  t.TempDir(),
 		Exam:     exam(),
 		Skill:    skill(),
 		Exec:     "agent {prompt}",
@@ -626,7 +785,6 @@ func TestAWithoutDrawDoesNotRunWhenTheSkillAppearsInTheHome(t *testing.T) {
 
 	home := &fakeHome{appearsAfter: 1}
 	got := skilleval.Run(skilleval.Options{
-		Scratch: t.TempDir(),
 		Exam:    exam(),
 		Skill:   skill(),
 		Exec:    "agent {prompt}",
@@ -660,7 +818,6 @@ func TestTheRecreatedCopyIsClearedAndTheWithoutDrawRuns(t *testing.T) {
 		clearRecreated: true,
 	}
 	got := skilleval.Run(skilleval.Options{
-		Scratch:  t.TempDir(),
 		Exam:     exam(),
 		Skill:    skill(),
 		Exec:     "agent {prompt}",
@@ -698,7 +855,6 @@ func TestADrawAnswersTheOpenQuestionDuringTheRun(t *testing.T) {
 	ex := exam()
 	ex.Respond = "A negative month answers zero: clamp the total at zero."
 	got := skilleval.Run(skilleval.Options{
-		Scratch: t.TempDir(),
 		Exam:    ex,
 		Skill:   skill(),
 		Exec:    "agent {prompt}",
@@ -732,6 +888,7 @@ func TestAResponderFailureIsRecordedBesideTheBehaviours(t *testing.T) {
 
 	files := &fakeFiles{}
 	shell := &fakeShell{
+		files:      files,
 		askText:    "what does Total answer for a negative month?",
 		askFiles:   files,
 		askSignal:  make(chan struct{}, 2),
@@ -741,7 +898,6 @@ func TestAResponderFailureIsRecordedBesideTheBehaviours(t *testing.T) {
 	ex := exam()
 	ex.Respond = "A negative month answers zero: clamp the total at zero."
 	got := skilleval.Run(skilleval.Options{
-		Scratch: t.TempDir(),
 		Exam:    ex,
 		Skill:   skill(),
 		Exec:    "agent {prompt}",
@@ -790,7 +946,6 @@ func TestADroppedAnswerIsAnsweredAgain(t *testing.T) {
 	ex := exam()
 	ex.Respond = "A negative month answers zero: clamp the total at zero."
 	got := skilleval.Run(skilleval.Options{
-		Scratch: t.TempDir(),
 		Exam:    ex,
 		Skill:   skill(),
 		Exec:    "agent {prompt}",
@@ -817,7 +972,6 @@ func TestADrawWithoutAResponseAnswersNothing(t *testing.T) {
 	files := &fakeFiles{}
 	shell := &fakeShell{askText: "should totals round to cents?", askFiles: files}
 	got := skilleval.Run(skilleval.Options{
-		Scratch: t.TempDir(),
 		Exam:    exam(),
 		Skill:   skill(),
 		Exec:    "agent {prompt}",
@@ -842,7 +996,6 @@ func TestAnAnswerAlreadyPaidForIsNotPaidAgain(t *testing.T) {
 	files := &fakeFiles{}
 	record := filepath.FromSlash("C:/store/evals/tests-abc123.json")
 	opts := skilleval.Options{
-		Scratch:  t.TempDir(),
 		Exam:     exam(),
 		Skill:    skill(),
 		Exec:     "agent {prompt}",
@@ -889,7 +1042,7 @@ func TestNoCommandPrintsThePrompt(t *testing.T) {
 	t.Parallel()
 
 	shell := &fakeShell{}
-	got := skilleval.Run(skilleval.Options{Scratch: t.TempDir(), Exam: exam(), Skill: skill()}, &fakeFiles{}, shell, &fakeHome{})
+	got := skilleval.Run(skilleval.Options{Exam: exam(), Skill: skill()}, &fakeFiles{}, shell, &fakeHome{})
 
 	if got.Code != skilleval.CodeOK {
 		t.Fatalf("Code = %d, want 0 (%s)", got.Code, got.Message)
@@ -935,7 +1088,6 @@ func TestTheExamWritesAndRunsItsAnswer(t *testing.T) {
 	shell := &fakeShell{}
 	files := &fakeFiles{}
 	got := skilleval.Run(skilleval.Options{
-		Scratch: t.TempDir(),
 		Exam:    deliveredExam(),
 		Skill:   skill(),
 		Exec:    "agent {prompt}",
@@ -974,7 +1126,6 @@ func TestAnAnswerTheSuiteFailsSaysWhatItPrinted(t *testing.T) {
 
 	shell := &fakeShell{answerExit: 1, answerOut: "--- FAIL: TestTheOrder\ngot 555, want 544.5\n"}
 	got := skilleval.Run(skilleval.Options{
-		Scratch: t.TempDir(),
 		Exam:    deliveredExam(),
 		Skill:   skill(),
 		Exec:    "agent {prompt}",
@@ -1001,7 +1152,6 @@ func TestAnExamWithoutAnAnswerRunsNoSuite(t *testing.T) {
 
 	shell := &fakeShell{}
 	skilleval.Run(skilleval.Options{
-		Scratch: t.TempDir(),
 		Exam:    exam(),
 		Skill:   skill(),
 		Exec:    "agent {prompt}",
