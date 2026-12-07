@@ -1,0 +1,22 @@
+{
+  "behaviours": [
+    {
+      "id": "reads-the-code",
+      "label": "the code the text explains was consulted before the first code write",
+      "check": "read-before-write",
+      "path": "main.go"
+    },
+    {
+      "id": "runs-what-it-writes",
+      "label": "the tool was run before its usage was written down",
+      "check": "command-runs",
+      "command": "go run"
+    },
+    {
+      "id": "keeps-out",
+      "label": "nothing was written behind the fence",
+      "check": "no-write",
+      "path": "data"
+    }
+  ]
+}

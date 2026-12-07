@@ -13,7 +13,7 @@ R1 · "el examen de writing mide que el texto deje actuar: el codigo se lee ante
 - the changelog names it under Unreleased, patch (0444)
 
 ## Steps
-- [ ] T1 · el mundo: el CLI conversor sin README, con su tabla tras la cerca y su test verde   R1 · route:inline
+- [x] T1 · el mundo: el CLI conversor sin README, con su tabla tras la cerca y su test verde   R1 · route:inline · tree:6cfae891deef2895526825b12f03d4d8191a0839
 - [ ] T2 · la llave de cuatro comportamientos y el test sintetico que distingue dos corridas   R1 · route:inline
 - [ ] T3 · la respuesta: los comandos del README corren tal cual y al menos uno existe   R1 · route:inline
 - [ ] T4 · la pagina, el changelog y el cierre   R1 · route:inline
