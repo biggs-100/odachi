@@ -11,7 +11,7 @@ R1 · "a skill-tool call the client refused is not a load: the record reads the 
 - go test ./... is green and odachi check --run 'go test ./...' is green
 
 ## Steps
-- [ ] T1 · The load check reads the tool's status: an errored skill call is not a load, and the draw names it   R1 · route:delegated/odachi-worker · skills:tests
+- [x] T1 · The load check reads the tool's status: an errored skill call is not a load, and the draw names it   R1 · route:delegated/odachi-worker · skills:tests · tree:86546df3325cdb8fd16172bd42a1e321dc8c94cd
 
 ## History
 L1 · "a skill-tool call the client refused is not a load: the record reads the call's result, so a without draw that tried the skill and found nothing is not mistaken for one that loaded it"
