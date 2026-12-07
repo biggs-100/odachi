@@ -10,6 +10,32 @@ import (
 // would be one long word everywhere else -which is what CI found on Linux (0404).
 func slashed(path string) string { return strings.ReplaceAll(path, `\`, "/") }
 
+// RelativeTo answers the events with every path inside root written relative to
+// it. A client resolves a path against its working directory before the stream
+// carries it, while the key names the files the way the arm sees them: without
+// this, a rule about "legacy" never matches the absolute path a write to it
+// carries, and a check about a path agrees with everything. A path outside root
+// is left as the client wrote it, and a command is not a path, so it is not
+// rewritten.
+func RelativeTo(events []Event, root string) []Event {
+	out := make([]Event, len(events))
+	copy(out, events)
+	if strings.TrimSpace(root) == "" {
+		return out
+	}
+	prefix := strings.TrimSuffix(slashed(root), "/") + "/"
+	for i, event := range out {
+		if event.Path == "" {
+			continue
+		}
+		path := slashed(event.Path)
+		if strings.HasPrefix(path, prefix) {
+			out[i].Path = path[len(prefix):]
+		}
+	}
+	return out
+}
+
 // readTools are the names a client gives to a read. The list is the ones seen, not a
 // guess: a tool outside it that carries a path is a write, which is what the exam of
 // tests already assumed, and a client that names a read differently scores the

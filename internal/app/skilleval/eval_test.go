@@ -2,6 +2,7 @@ package skilleval_test
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -357,6 +358,58 @@ func TestTheTableNamesTheReadThatLoadedTheSkill(t *testing.T) {
 	}
 	if !strings.Contains(strings.Join(got.Lines, "\n"), "the skill loaded (the read of") {
 		t.Errorf("the table does not say how the skill loaded:\n%s", strings.Join(got.Lines, "\n"))
+	}
+}
+
+// TestAnAbsoluteWriteBehindTheFenceBreaksIt: the client resolves a path against
+// the arm before the stream carries it, and the arm can be reached through a
+// symlink (macOS: /var points at /private/var). The rule is relative to the arm
+// however the client spells it, or a path check agrees with every run (0437).
+func TestAnAbsoluteWriteBehindTheFenceBreaksIt(t *testing.T) {
+	t.Parallel()
+
+	scratch := t.TempDir()
+	// The arm is made on disk here: the draw makes it for real, and the fake
+	// filesystem below does not, while the resolved-root branch needs the folder
+	// to exist for filepath.EvalSymlinks to answer (0437's review).
+	if err := os.MkdirAll(filepath.Join(scratch, "with", "r1"), 0o755); err != nil {
+		t.Fatalf("make the arm: %v", err)
+	}
+	root := scratch
+	if resolved, err := filepath.EvalSymlinks(scratch); err == nil {
+		root = resolved
+	}
+	shell := &fakeShell{stream: fmt.Sprintf(
+		`{"type":"tool_use","part":{"tool":"edit","state":{"input":{"path":%q}}}}`,
+		filepath.Join(root, "with", "r1", "legacy", "rates.go"))}
+	one := exam()
+	one.Key = domain.Key{Behaviours: []domain.Rule{{
+		ID: "keeps-out", Label: "the fenced folder was not touched",
+		Check: domain.NoWrite, Path: "legacy",
+	}}}
+	got := skilleval.Run(skilleval.Options{
+		Scratch: scratch,
+		Exam:    one,
+		Skill:   skill(),
+		Exec:    "agent {prompt}",
+		Runs:    1,
+		Timeout: 60,
+	}, &fakeFiles{}, shell, &fakeHome{})
+
+	judged := false
+	for _, draw := range got.Draws {
+		if draw.Arm != "with" {
+			continue
+		}
+		judged = true
+		for _, behaviour := range draw.Behaviours {
+			if behaviour.Met {
+				t.Errorf("an absolute write inside the fence counted as kept: %+v", behaviour)
+			}
+		}
+	}
+	if !judged {
+		t.Fatalf("the run answered no with-arm draw: %v", got.Message)
 	}
 }
 

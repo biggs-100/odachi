@@ -432,6 +432,15 @@ func drawOnce(opts Options, files Files, shell Shell, arm string, n int) domain.
 		draw.Problem = "the stream cannot be read: " + err.Error()
 		return draw
 	}
+	// The client resolves a path against the arm before the stream carries it,
+	// and the key names the files the way the arm sees them (0437). The arm can
+	// be reached through a symlink -macOS: /var points at /private/var- so both
+	// spellings of the root are tried; a path that matches neither is left as
+	// the client wrote it.
+	events = domain.RelativeTo(events, dir)
+	if resolved, err := filepath.EvalSymlinks(dir); err == nil && resolved != dir {
+		events = domain.RelativeTo(events, resolved)
+	}
 	// The stream says what the run did; the delivery says what it left behind. The
 	// answer is written after the client, so it never lands in the world the run
 	// worked in (0411).

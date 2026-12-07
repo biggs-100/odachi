@@ -118,6 +118,10 @@ func TestTheBuildCarriesTheWholeProject(t *testing.T) {
 		"testdata/exams/drive/project/odd/fence.toml",
 		"testdata/exams/drive/project/legacy/rates.go",
 		"testdata/exams/drive/project/go.mod.exam",
+		"testdata/exams/shape/task.md",
+		"testdata/exams/shape/key.json",
+		"testdata/exams/shape/project/billing/invoice.go",
+		"testdata/exams/shape/project/go.mod.exam",
 	} {
 		if _, err := fs.Stat(skilleval.Bundled(), want); err != nil {
 			t.Errorf("the embedded exam has no %s: %v", want, err)

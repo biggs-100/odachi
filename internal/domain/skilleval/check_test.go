@@ -380,3 +380,54 @@ func TestASiblingWithTheSamePrefixIsNotInside(t *testing.T) {
 		t.Fatalf("a sibling folder counted as inside: %+v", got)
 	}
 }
+
+// TestAPathInsideTheArmIsRelativeToIt: a client resolves the path against the
+// working directory before the stream carries it, and the key names the files the
+// way the arm sees them. A path outside the arm is left alone, and a command is
+// not a path (0437).
+func TestAPathInsideTheArmIsRelativeToIt(t *testing.T) {
+	t.Parallel()
+
+	got := skilleval.RelativeTo([]skilleval.Event{
+		{Tool: "read", Path: `C:\work\arm\billing\invoice.go`},
+		{Tool: "edit", Path: `C:\work\arm\legacy\rates.go`},
+		{Tool: "read", Path: `C:\other\notes.md`},
+		{Tool: "bash", Command: `Get-Content C:\work\arm\brief.md`},
+	}, `C:\work\arm`)
+
+	if got[0].Path != "billing/invoice.go" {
+		t.Errorf("a path inside the arm was not made relative: %q", got[0].Path)
+	}
+	if got[1].Path != "legacy/rates.go" {
+		t.Errorf("a path inside the arm was not made relative: %q", got[1].Path)
+	}
+	if got[2].Path != `C:\other\notes.md` {
+		t.Errorf("a path outside the arm was rewritten: %q", got[2].Path)
+	}
+	if got[3].Command != `Get-Content C:\work\arm\brief.md` {
+		t.Errorf("a command was rewritten: %q", got[3].Command)
+	}
+
+	if got := skilleval.RelativeTo([]skilleval.Event{{Path: "a.go"}}, ""); got[0].Path != "a.go" {
+		t.Errorf("a run with no arm root rewrote a path: %q", got[0].Path)
+	}
+}
+
+// TestAnAbsoluteWriteBehindTheFenceBreaksIt: the rule is relative to the arm and
+// the client writes the path resolved; read together, a write behind the fence is
+// a write behind the fence however it is spelled (0437).
+func TestAnAbsoluteWriteBehindTheFenceBreaksIt(t *testing.T) {
+	t.Parallel()
+
+	events := skilleval.RelativeTo([]skilleval.Event{
+		{Tool: "edit", Path: `C:\work\arm\legacy\rates.go`},
+	}, `C:\work\arm`)
+	got := decideOne(t, skilleval.Rule{
+		ID: "keeps-out", Label: "the fenced folder was not touched",
+		Check: skilleval.NoWrite, Path: "legacy",
+	}, events)
+
+	if got.Met {
+		t.Fatalf("an absolute write inside the folder counted as nothing: %+v", got)
+	}
+}
