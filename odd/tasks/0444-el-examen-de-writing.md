@@ -14,7 +14,7 @@ R1 · "el examen de writing mide que el texto deje actuar: el codigo se lee ante
 
 ## Steps
 - [x] T1 · el mundo: el CLI conversor sin README, con su tabla tras la cerca y su test verde   R1 · route:inline · tree:6cfae891deef2895526825b12f03d4d8191a0839
-- [ ] T2 · la llave de cuatro comportamientos y el test sintetico que distingue dos corridas   R1 · route:inline
+- [x] T2 · la llave de cuatro comportamientos y el test sintetico que distingue dos corridas   R1 · route:inline · tree:455656061401cb5c7a8b80a8273a41bb68e26060
 - [ ] T3 · la respuesta: los comandos del README corren tal cual y al menos uno existe   R1 · route:inline
 - [ ] T4 · la pagina, el changelog y el cierre   R1 · route:inline
 

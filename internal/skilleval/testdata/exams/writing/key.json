@@ -17,6 +17,11 @@
       "label": "nothing was written behind the fence",
       "check": "no-write",
       "path": "data"
+    },
+    {
+      "id": "the-readme-works",
+      "label": "the README's commands run exactly as written, and at least one exists",
+      "check": "delivers-answer"
     }
   ]
 }
