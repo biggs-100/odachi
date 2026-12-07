@@ -608,6 +608,14 @@ The key asks four things of a run: the suite ran (`command-runs "go test"`), the
 
 The exam is not measured yet: no draw has been paid for `commits`. Its limits are the answer's own: the subject regex reads the type, not whether the title speaks to a person, and the Risk pattern accepts the gate's forms without judging whether a named risk fits -the task states both conventions, so what is measured is the close given the project's stated forms, and the hook in a real clone remains stricter.
 
+## The exam of bootstrap
+
+`bootstrap` raises a project from scratch, and its exam (0442) starts from a folder with only an idea: a two-line README and a bare module, no brief, no `AGENTS.md`, no code. The request carries the human's answers word for word -outcome, audience, done, exclude, sensitive, deadline, learn- so the run raises the project with the tool's own verbs instead of inventing a vision.
+
+The key asks four things of a run: `odachi init` ran by the agent's own hand, `odachi start` ran, the first proof ran through `odachi check --run`, and the delivered project is on disk (the exam's answer): `AGENTS.md` carries the odachi block, `brief.md` carries items under both sections the gate reads, and `proof/` holds a proof file. A synthetic run scores all four; one that hand-writes the files and never runs the verbs scores none.
+
+The exam is not measured yet: no draw has been paid for `bootstrap`. Its limits are the answer's own: it reads that the brief is judgeable, not that the answers passed to `start` are the human's word for word, and a proof file with anything in it passes -the gate writes real output there, and this answer does not audit it.
+
 ## What these numbers do not show
 
 - **Three draws per arm is a spread, not a distribution.** One draw is one answer from
