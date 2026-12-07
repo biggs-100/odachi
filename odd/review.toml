@@ -11,6 +11,8 @@ mode = "on"
 # measured 2026-11-30: 0372 T1 measured 272.4 KiB; the human raised the limit to review it whole
 # measured 2026-11-30: 0371 final integration measured 365.9 KiB; the human raised the limit to review it whole
 max_prompt_kb = 400
+# how long one lens answer may take before the review stops waiting for it; measured 2026-12-07: reliability was cut twice at 600 s and risk once at 1200 s in the 0438/0439 reviews, and --timeout still overrides it for one run
+lens_timeout_s = 1200
 # odachi clean --apply keeps this many review records -the newest trees- and this many prompts
 # a prompt is the question, not the evidence: it is the biggest file in the store and nothing reads it
 keep_verdicts = 10

@@ -146,3 +146,21 @@ func TestCheckTimeoutIsACeilingOrTheDefault(t *testing.T) {
 		}
 	}
 }
+
+// TestLensTimeoutIsACeilingOrAbsent: a lens that stalls must not stall a review
+// forever, so the project may raise its budget; zero is the absence of a choice
+// and stays zero, so a file written before the key existed spends the shipped
+// default exactly as it did yesterday (0440).
+func TestLensTimeoutIsACeilingOrAbsent(t *testing.T) {
+	if got, err := review.NormalizeLensTimeout(0); err != nil || got != 0 {
+		t.Errorf("NormalizeLensTimeout(0) = %d, %v; want the absence of a choice", got, err)
+	}
+	if got, err := review.NormalizeLensTimeout(1200); err != nil || got != 1200 {
+		t.Errorf("NormalizeLensTimeout(1200) = %d, %v; want 1200", got, err)
+	}
+	for _, bad := range []int{-1, review.MaxLensTimeout + 1} {
+		if _, err := review.NormalizeLensTimeout(bad); err == nil {
+			t.Errorf("NormalizeLensTimeout(%d) accepted a budget that cannot be one", bad)
+		}
+	}
+}

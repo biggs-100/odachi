@@ -57,6 +57,8 @@ not a version.
 
 - **A shell line that reads the skill's text counts as a load.** The load column counted the skill tool and a read of `SKILL.md`, so a run that opened it with `Get-Content` or `cat` recorded no load and the table undercounted in both directions. The line now counts when its first verb reads files, the same rule the brief's consultation follows; a commit message naming the file still does not. Patch (0439).
 
+- **`review.toml` names how long one lens answer may take.** The budget was 600 seconds unless `--timeout` was remembered on every run, and this repository's reviewer was cut twice at 600 s and once at 1200 s in a single session. `lens_timeout_s` now lives beside `max_prompt_kb`: the file's number applies when the flag was not given, and `--timeout` still outranks it for one run. Patch (0440).
+
 ## v0.70.0 - 2026-12-04
 
 - **An inherited row is measured against the feature.** A row carried from an earlier verdict kept the `causal: true` of the candidate that produced it, so it blocked trees that never introduced it: the carried `schema.go:38` row blocked four closes with a claim that had been false since 0394, and its refutations predated the schema that carries evidence, so no new evidence could lift it. Inheritance now asks one question -does the feature's root range name the row's path?- and a row outside it travels as a follow-up. A correction is measured against the feature's root base, never against its own delta, so moving an unrelated file cannot launder a blocker. Minor (0399).
