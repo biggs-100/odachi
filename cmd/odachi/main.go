@@ -830,6 +830,11 @@ func runReview(dir string, args []string, stdout, stderr io.Writer) int {
 	opts.KeepPrompts = config.KeepPrompts
 	opts.Checks = config.Checks
 	opts.CheckTimeout = config.CheckTimeout
+	// The file's lens budget applies only when --timeout was not given: a flag
+	// the caller typed this run outranks a number written months ago (0440).
+	if !flagSet(flags, "timeout") {
+		opts.Timeout = config.LensTimeout
+	}
 	// The dismissal records whose word it is; the operating system already knows
 	// who is at the keyboard, and a single-user CLI needs nothing more.
 	opts.By = firstOf(os.Getenv("USERNAME"), os.Getenv("USER"))

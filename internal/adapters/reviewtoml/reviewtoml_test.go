@@ -370,3 +370,43 @@ func TestTheSizeLimitRefusesANegative(t *testing.T) {
 		t.Fatal("a negative limit passed")
 	}
 }
+
+// TestTheLensTimeoutSurvivesARoundTrip: the budget is the human's measurement of
+// what their reviewer takes, and `review mode on|off` rewrites this file. A
+// writer that dropped the key would erase it the first time somebody flipped the
+// switch (0440).
+func TestTheLensTimeoutSurvivesARoundTrip(t *testing.T) {
+	data, err := reviewtoml.Render(review.ProjectConfig{Mode: review.ModeOn, LensTimeout: 1200})
+	if err != nil {
+		t.Fatalf("Render = %v", err)
+	}
+	if !strings.Contains(string(data), "lens_timeout_s = 1200") {
+		t.Errorf("Render = %q, want the budget written", data)
+	}
+
+	decoded, err := reviewtoml.Decode(data)
+	if err != nil {
+		t.Fatalf("Decode(Render) = %v", err)
+	}
+	if decoded.LensTimeout != 1200 {
+		t.Errorf("LensTimeout = %d, want 1200", decoded.LensTimeout)
+	}
+
+	// A file that never wrote the key is no budget, and Render writes no line
+	// for it: absence and zero are the same decision.
+	plain, err := reviewtoml.Render(review.ProjectConfig{Mode: review.ModeOn})
+	if err != nil {
+		t.Fatalf("Render(no budget) = %v", err)
+	}
+	if strings.Contains(string(plain), "lens_timeout_s") {
+		t.Errorf("Render = %q, want no budget line for zero", plain)
+	}
+}
+
+// TestTheLensTimeoutRefusesWhatCannotBeOne: a negative or unaffordable budget
+// is a typo, not a rule.
+func TestTheLensTimeoutRefusesWhatCannotBeOne(t *testing.T) {
+	if _, err := reviewtoml.Decode([]byte("mode = \"on\"\nlens_timeout_s = -3\n")); err == nil {
+		t.Fatal("a negative budget passed")
+	}
+}

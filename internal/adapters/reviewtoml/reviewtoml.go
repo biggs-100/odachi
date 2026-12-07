@@ -40,6 +40,9 @@ type file struct {
 	// existed.
 	CheckTimeout int     `toml:"check_timeout_s"`
 	Checks       []check `toml:"check"`
+	// LensTimeout is how long one lens answer may take, in seconds. Absent means
+	// the shipped default; a --timeout flag still overrides it for one run.
+	LensTimeout int `toml:"lens_timeout_s"`
 }
 
 // check is one declared tool as the file writes it. The domain decides what a
@@ -75,7 +78,7 @@ func Decode(data []byte) (review.ProjectConfig, error) {
 		for _, key := range unknown {
 			keys = append(keys, key.String())
 		}
-		return review.ProjectConfig{}, fmt.Errorf("review: unknown keys: %s; this file configures mode, the model of each lens and of the verifier, the biggest prompt you pay for, how many records and prompts you keep, and the deterministic tools the review runs", strings.Join(keys, ", "))
+		return review.ProjectConfig{}, fmt.Errorf("review: unknown keys: %s; this file configures mode, the model of each lens and of the verifier, the biggest prompt you pay for, how many records and prompts you keep, how long one lens answer and one declared tool may take, and the deterministic tools the review runs", strings.Join(keys, ", "))
 	}
 
 	mode, err := review.NormalizeMode(f.Mode)
@@ -110,6 +113,10 @@ func Decode(data []byte) (review.ProjectConfig, error) {
 	if err != nil {
 		return review.ProjectConfig{}, fmt.Errorf("review: %w", err)
 	}
+	lensTimeout, err := review.NormalizeLensTimeout(f.LensTimeout)
+	if err != nil {
+		return review.ProjectConfig{}, fmt.Errorf("review: %w", err)
+	}
 	return review.ProjectConfig{
 		Mode:         mode,
 		Verify:       verify,
@@ -119,6 +126,7 @@ func Decode(data []byte) (review.ProjectConfig, error) {
 		KeepPrompts:  prompts,
 		Checks:       checks,
 		CheckTimeout: timeout,
+		LensTimeout:  lensTimeout,
 	}, nil
 }
 
@@ -214,6 +222,14 @@ func Render(config review.ProjectConfig) ([]byte, error) {
 		}
 		out.WriteString("# how long one declared tool may run before the review stops waiting for it\n")
 		out.WriteString("check_timeout_s = " + strconv.Itoa(timeout) + "\n")
+	}
+	lensTimeout, err := review.NormalizeLensTimeout(config.LensTimeout)
+	if err != nil {
+		return nil, fmt.Errorf("review: %w", err)
+	}
+	if lensTimeout > 0 {
+		out.WriteString("# how long one lens answer may take before the review stops waiting for it; a --timeout flag still overrides it for one run\n")
+		out.WriteString("lens_timeout_s = " + strconv.Itoa(lensTimeout) + "\n")
 	}
 	if len(config.Lenses) > 0 {
 		out.WriteString("# odachi: the model that judges each lens; when a provider retires one, the run names the model and the lens it served, and this line is the fix\n")

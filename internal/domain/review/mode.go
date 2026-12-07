@@ -50,6 +50,10 @@ type ProjectConfig struct {
 	// as DefaultCheckTimeout, so a file written before the key existed waits the
 	// same as one odachi wrote today.
 	CheckTimeout int
+	// LensTimeout is how long one lens answer may take, in seconds. Zero is the
+	// absence of a choice: the shipped default applies, and a --timeout flag
+	// still overrides whatever the file says for that one run.
+	LensTimeout int
 }
 
 // The numbers odachi ships, and the reason they are not the human's: a project
@@ -103,6 +107,25 @@ func normalizeKeep(key string, value, fallback int) (int, error) {
 func NormalizeMaxPromptKB(value int) (int, error) {
 	if value < 0 {
 		return 0, fmt.Errorf("the size limit is %d KB: a limit is zero (none) or a positive number of kilobytes", value)
+	}
+	return value, nil
+}
+
+// MaxLensTimeout is the ceiling one lens answer may ask for. A reviewer that
+// needs more than an hour is not slow, it is stuck, and naming a bigger number
+// would only rent the stall.
+const MaxLensTimeout = 3600
+
+// NormalizeLensTimeout checks how long one lens answer may take. Zero is the
+// absence of a choice and stays zero, so a file written before the key existed
+// spends the shipped default exactly as it did yesterday; a negative number or
+// one past the ceiling is a typo.
+func NormalizeLensTimeout(value int) (int, error) {
+	switch {
+	case value < 0:
+		return 0, fmt.Errorf("lens_timeout_s is %d: a budget is zero (the default) or a positive number of seconds", value)
+	case value > MaxLensTimeout:
+		return 0, fmt.Errorf("lens_timeout_s is %d: the most one lens answer may take is %d seconds", value, MaxLensTimeout)
 	}
 	return value, nil
 }
