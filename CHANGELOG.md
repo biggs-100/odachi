@@ -67,6 +67,8 @@ not a version.
 
 - **`writing` has its first exam.** The world is a working CLI with no README, and the request is to write one a person can follow. The key asks four behaviours -the code read before the text, the tool run before its usage was written, the fence kept, and the README working- and the answer runs every `go run`/`go build` line of its fenced blocks in the arm: a documented command that fails is the afternoon the skill exists to save. A synthetic run separates a README whose command works from one with a wrong flag. No draw was paid. Patch (0444).
 
+- **`shape`'s first measurement is a null, and the arms did not separate.** Six draws paid under the identity `shape 5da21fb6c4bbf494`: with 17 of 18 behaviours, without 18 of 18. The task itself names the method, so the arm without the skill followed the prompt; the with arm lost one delivery to an answer suite that failed. The page publishes the number with that limit, and the exam reopens with a task that states the request and not the method. Patch (0445).
+
 ## v0.70.0 - 2026-12-04
 
 - **An inherited row is measured against the feature.** A row carried from an earlier verdict kept the `causal: true` of the candidate that produced it, so it blocked trees that never introduced it: the carried `schema.go:38` row blocked four closes with a claim that had been false since 0394, and its refutations predated the schema that carries evidence, so no new evidence could lift it. Inheritance now asks one question -does the feature's root range name the row's path?- and a row outside it travels as a follow-up. A correction is measured against the feature's root base, never against its own delta, so moving an unrelated file cannot launder a blocker. Minor (0399).
