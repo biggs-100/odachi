@@ -615,6 +615,23 @@ The load column is the one that comes out clean: all three with-arm draws
 recorded the read of the skill's `SKILL.md` -the fix 0439 made to the load check
 at work- and no without-arm draw recorded it loaded.
 
+### Measured again: `shape` after 0446
+
+Six draws -three per arm- were paid on 2026-12-07 under the new identity
+`shape 4521008ad99ade01`, on `opencode-go/deepseek-v4.1-flash`: **with 17 of 18
+behaviours, without 14 of 18**.
+
+The task no longer states the method (0446), and the arms moved apart by three -
+but the without arm is not a clean control, so the page cannot read that
+difference as the skill's. One without-arm draw recorded a read of the *with*
+arm's `SKILL.md`: the arms are sibling folders under one temp root, and a run
+that explores can reach the other arm's copy. Another without-arm draw answered
+2 of 6, having written no code, asked nothing and recorded no brief. One
+with-arm draw recorded a `--craft` decision where the key asks for a question.
+
+What reopens it: arms that cannot see each other -each under its own temp root-
+before this number is read as an effect.
+
 ## The exam of arch-project
 
 `arch-project` shapes a codebase: the kind of project, the boundary, the decisions before the first file. Its exam (0438) starts from a project that is already bootstrapped and has no code: a brief and a fence, the accountant's rate table behind it, an open task, and a request that names the hexagon -the domain in `internal/domain`, the ports, the adapters- so the delivery can read the tree it asked for.
