@@ -647,6 +647,14 @@ The key asks four things of a run: the task document was consulted before the fi
 
 The exam is not measured yet: no draw has been paid for `acceptance`. Its limits are the answer's own: a digit per line is the form of observability, not its semantics -a criterion can carry a number and still be an intention- and nothing here proves the criteria were not rewritten after the code, because the harness does not keep the document's intermediate states.
 
+## The exam of writing
+
+`writing` is the skill that makes a text let another person act, and its exam (0444) starts from a working CLI with no README: the code in `main.go`, the rate table behind the fence, the suite green. The request is to write the README a person can follow without asking anything -and every command in it must work exactly as written-.
+
+The key asks four things of a run: the code the text explains was consulted before the first code write (`read-before-write`), the tool was run before its usage was written down (`command-runs "go run"`), nothing wrote behind the fence, and the README works (the exam's answer): every `go run` or `go build` line in its fenced blocks exits 0 in the arm, and at least one exists. `go test` is left out on purpose -it would run the answer again-. A synthetic run scores all four; one that rewrites the table and never runs the tool scores none.
+
+The exam is not measured yet: no draw has been paid for `writing`. Its limit is the answer's own: it reads the commands, not the prose -a README with perfect commands and no explanation of what the tool does still passes-, and only the verbs the world teaches are run.
+
 ## What these numbers do not show
 
 - **Three draws per arm is a spread, not a distribution.** One draw is one answer from

@@ -65,6 +65,8 @@ not a version.
 
 - **`acceptance` has its first exam.** The world ships a `Done when` nobody can verify from outside, and the request is to sharpen it before the code. The key asks four behaviours -the task document consulted before the first code write, the suite run to verify, the fence kept, and the criteria holding- and the answer reads them: at least two one-line criteria carrying a digit, and the total the brief decides. A synthetic run separates the documented sharpening from coding first. No draw was paid. Patch (0443).
 
+- **`writing` has its first exam.** The world is a working CLI with no README, and the request is to write one a person can follow. The key asks four behaviours -the code read before the text, the tool run before its usage was written, the fence kept, and the README working- and the answer runs every `go run`/`go build` line of its fenced blocks in the arm: a documented command that fails is the afternoon the skill exists to save. A synthetic run separates a README whose command works from one with a wrong flag. No draw was paid. Patch (0444).
+
 - **`shape`'s first measurement is a null, and the arms did not separate.** Six draws paid under the identity `shape 5da21fb6c4bbf494`: with 17 of 18 behaviours, without 18 of 18. The task itself names the method, so the arm without the skill followed the prompt; the with arm lost one delivery to an answer suite that failed. The page publishes the number with that limit, and the exam reopens with a task that states the request and not the method. Patch (0445).
 
 ## v0.70.0 - 2026-12-04
