@@ -53,3 +53,38 @@ func TestAWriteOfTheSkillFileIsNotALoad(t *testing.T) {
 		t.Error("a write of the skill's file counted as a load")
 	}
 }
+
+// TestAShellLineThatReadsTheSkillIsALoad: a run can open the text from a command
+// line, and the stream names the line (0439).
+func TestAShellLineThatReadsTheSkillIsALoad(t *testing.T) {
+	t.Parallel()
+
+	for _, command := range []string{
+		`Get-Content .agents/skills/drive/SKILL.md`,
+		`cat ~/.agents/skills/drive/SKILL.md`,
+		`gc C:\work\.agents\skills\drive\SKILL.md`,
+	} {
+		read, ok := skilleval.SkillRead(skilleval.Event{Tool: "bash", Command: command}, "drive")
+		if !ok {
+			t.Errorf("the shell line %q did not count as a load", command)
+			continue
+		}
+		if read != command {
+			t.Errorf("the load names %q, want the line it ran %q", read, command)
+		}
+	}
+}
+
+// TestAMentionOfTheSkillIsNotALoad: the line must read the file, not name it.
+func TestAMentionOfTheSkillIsNotALoad(t *testing.T) {
+	t.Parallel()
+
+	for _, command := range []string{
+		`git commit -m "read .agents/skills/drive/SKILL.md first"`,
+		`echo .agents/skills/drive/SKILL.md`,
+	} {
+		if _, ok := skilleval.SkillRead(skilleval.Event{Tool: "bash", Command: command}, "drive"); ok {
+			t.Errorf("the line %q counted as a load", command)
+		}
+	}
+}

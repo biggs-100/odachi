@@ -114,18 +114,34 @@ func commandRuns(rule Rule, events []Event) (bool, string) {
 	return false, "no shell line carried \"" + rule.Command + "\""
 }
 
-// SkillRead answers whether a read opened this skill's own text, and the path it
-// read. A client can reach a skill two ways -the skill tool names it, or the agent
-// opens the file the client points at- and a table that counts only the first says
-// "did not load" about a run that read the text (0404).
+// SkillRead answers whether an event opened this skill's own text, and the path
+// or line it did it with. A client can reach a skill three ways -the skill tool
+// names it, the agent opens the file the client points at, or a shell line reads
+// it- and a table that counts only the first says "did not load" about a run
+// that read the text (0404, 0439).
 func SkillRead(event Event, skill string) (string, bool) {
-	if !isRead(event) || event.Path == "" || strings.TrimSpace(skill) == "" {
+	if strings.TrimSpace(skill) == "" {
 		return "", false
 	}
-	want := "/.agents/skills/" + skill + "/SKILL.md"
-	path := slashed(event.Path)
-	if strings.HasSuffix(path, want) || path == strings.TrimPrefix(want, "/") {
-		return event.Path, true
+	if isRead(event) {
+		if event.Path == "" {
+			return "", false
+		}
+		want := "/.agents/skills/" + skill + "/SKILL.md"
+		path := slashed(event.Path)
+		if strings.HasSuffix(path, want) || path == strings.TrimPrefix(want, "/") {
+			return event.Path, true
+		}
+		return "", false
+	}
+	// A shell line counts only when its first verb reads files: a commit
+	// message naming the file never opened it (0422, 0423).
+	if isShell(event) && shellReaders[firstVerb(event.Command)] {
+		line := strings.ToLower(slashed(event.Command))
+		if strings.Contains(line, strings.ToLower("/.agents/skills/"+skill+"/SKILL.md")) ||
+			strings.Contains(line, strings.ToLower(".agents/skills/"+skill+"/SKILL.md")) {
+			return event.Command, true
+		}
 	}
 	return "", false
 }

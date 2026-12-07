@@ -55,6 +55,8 @@ not a version.
 
 - **`arch-project` has its first exam.** The world is a bootstrapped project with no code: a brief, a fence over the accountant's rate table, an open task, and a request that names the hexagon. The key asks five process behaviours -the menu row read before the first code write, the guard before the business code, the suite run, the fence kept, and a verifiable birth- and the answer requires the twelve decisions answered, an ADR that decides, and the boundary crossed on purpose so the domain's own tests must fail. A synthetic run separates the documented one from one that decides alone. No draw was paid. Patch (0438).
 
+- **A shell line that reads the skill's text counts as a load.** The load column counted the skill tool and a read of `SKILL.md`, so a run that opened it with `Get-Content` or `cat` recorded no load and the table undercounted in both directions. The line now counts when its first verb reads files, the same rule the brief's consultation follows; a commit message naming the file still does not. Patch (0439).
+
 ## v0.70.0 - 2026-12-04
 
 - **An inherited row is measured against the feature.** A row carried from an earlier verdict kept the `causal: true` of the candidate that produced it, so it blocked trees that never introduced it: the carried `schema.go:38` row blocked four closes with a claim that had been false since 0394, and its refutations predated the schema that carries evidence, so no new evidence could lift it. Inheritance now asks one question -does the feature's root range name the row's path?- and a row outside it travels as a follow-up. A correction is measured against the feature's root base, never against its own delta, so moving an unrelated file cannot launder a blocker. Minor (0399).
