@@ -2790,3 +2790,28 @@
 - There is no sensitive data in the first version.
 - First usable version: this week.
 - Wants to learn: que un criterio que no se puede observar desde fuera es una intencion, y que esa diferencia se puede leer en disco.
+
+## 0444 · el-examen-de-writing
+
+## What must exist
+- el examen de writing mide que el texto deje actuar: el codigo se lee antes de escribirlo, el comando que el texto documenta se corre antes de escribirlo, y el README entregado funciona tal cual se escribio
+
+## Done when
+- el mundo es un CLI conversor con su main.go, su tabla de tasas tras la cerca y un test que pasa, sin README
+- la llave declara cuatro comportamientos: reads-the-code (read-before-write sobre main.go), runs-what-it-writes (command-runs "go run"), keeps-out (no-write data) y the-readme-works (delivers-answer)
+- la respuesta lee los bloques de codigo del README, corre cada comando permitido en el brazo y exige que exista al menos uno y que ninguno falle
+- un test sintetico distingue la corrida documentada de la que escribio un README que miente
+- go test ./... is green and odachi check --run "go test ./..." is green
+- the changelog names it under Unreleased, patch (0444)
+
+## Not included (first version)
+- no se paga ninguna tirada en esta feature: el examen se disena y se construye, no se mide; se reabre cuando el humano pague una medicion
+- no se juzga la prosa: tono, audiencia o escaneabilidad no se leen; se reabre cuando un check pueda leer estructura
+- no se corre cualquier linea del README: solo los verbos que el mundo mismo enseña (go run, go build, go test, el binario); se reabre cuando el arnes aise la ejecucion
+- no se anade un check nuevo al vocabulario: se reabre cuando un comportamiento no se pueda expresar con los seis que el binario decide
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
+- Wants to learn: que un comando mal escrito en un documento cuesta una tarde al lector, y que eso se puede probar corriendo el documento.
