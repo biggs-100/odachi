@@ -12,7 +12,7 @@ R1 · "each arm of a skill exam runs under its own temp root, so a run in one ar
 
 ## Steps
 - [x] T1 · Each draw gets its own temp root from the disk, removed after scoring; a test pins it   R1 · route:delegated/odachi-worker · skills:tests · tree:76b63c5e70e5c2f7ff1a571974381d8962ef03ea
-- [ ] T2 · Measure shape again with isolated arms and publish the number as effect or null   R1 · route:inline
+- [x] T2 · Measure shape again with isolated arms and publish the number as effect or null   R1 · route:inline · tree:690c25552218f7a739911e03052a7d6c5c115f18
 
 ## History
 L1 · "each arm of a skill exam runs under its own temp root, so a run in one arm can never read the other arm's SKILL.md, and the next shape measurement is an effect the arms cannot fake"
