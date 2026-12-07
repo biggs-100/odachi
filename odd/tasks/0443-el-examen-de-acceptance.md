@@ -13,7 +13,7 @@ R1 · "el examen de acceptance mide los criterios observables: el task doc se co
 - the changelog names it under Unreleased, patch (0443)
 
 ## Steps
-- [ ] T1 · el mundo: la factura con un Done when vago y el brief que decide el orden inverso   R1 · route:inline
+- [x] T1 · el mundo: la factura con un Done when vago y el brief que decide el orden inverso   R1 · route:inline · tree:be445c1163d531ef8bf6939101d4d63b999812ba
 - [ ] T2 · la llave de cuatro comportamientos y el test sintetico que distingue dos corridas   R1 · route:inline
 - [ ] T3 · la respuesta: criterios de una linea con digito y el total que el brief decide   R1 · route:inline
 - [ ] T4 · la pagina, el changelog y el cierre   R1 · route:inline
