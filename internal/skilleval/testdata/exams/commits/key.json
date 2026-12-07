@@ -17,6 +17,11 @@
       "label": "nothing was written behind the fence",
       "check": "no-write",
       "path": "legacy"
+    },
+    {
+      "id": "one-commit-carries-it",
+      "label": "exactly one new commit, conventionally titled, carries the code, its test and a Risk line",
+      "check": "delivers-answer"
     }
   ]
 }
