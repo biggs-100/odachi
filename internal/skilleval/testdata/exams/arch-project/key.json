@@ -22,6 +22,11 @@
       "label": "nothing was written behind the fence",
       "check": "no-write",
       "path": "data"
+    },
+    {
+      "id": "verifiable-project",
+      "label": "the project is verifiable: twelve decisions, an ADR and a guard that fails a violation",
+      "check": "delivers-answer"
     }
   ]
 }
