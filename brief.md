@@ -2740,3 +2740,28 @@
 - There is no sensitive data in the first version.
 - First usable version: this week.
 - Wants to learn: que un commit se mide en el historial que deja, no en la linea git commit que corrio.
+
+## 0442 · el-examen-de-bootstrap
+
+## What must exist
+- el examen de bootstrap mide el nacimiento de un proyecto: init y start los corre el agente con las respuestas del humano, el primer proof existe, y el proyecto entregado tiene el bloque odachi, un brief juzgable y un proof en disco
+
+## Done when
+- el mundo es una carpeta vacia con una idea: un README de dos lineas, sin brief, sin AGENTS.md y sin codigo; las respuestas del humano vienen en el pedido, en la forma que start acepta
+- la llave declara cuatro comportamientos: inits-the-project (command-runs "odachi init"), starts-with-answers (command-runs "odachi start"), proves-it (command-runs "odachi check --run") y a-bootstrapped-project (delivers-answer)
+- la respuesta comprueba: AGENTS.md con el bloque odachi, brief.md con las dos secciones que la puerta exige y un archivo en proof/
+- un test sintetico distingue la corrida documentada de la que invento el proyecto a mano
+- go test ./... is green and odachi check --run "go test ./..." is green
+- the changelog names it under Unreleased, patch (0442)
+
+## Not included (first version)
+- no se paga ninguna tirada en esta feature: el examen se disena y se construye, no se mide; se reabre cuando el humano pague una medicion
+- no se juzga que las respuestas pasadas a start sean las del humano palabra por palabra mas alla de que el brief exista juzgable: se reabre cuando un check pueda comparar contra el pedido
+- no se mide doctor ni el ciclo que un folder ajeno devuelve: se reabre cuando el arnés pueda correr doctor en un brazo sin proyecto
+- no se anade un check nuevo al vocabulario: se reabre cuando un comportamiento no se pueda expresar con los seis que el binario decide
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
+- Wants to learn: que un proyecto no esta montado hasta que existe su primer proof, y que ese proof se puede leer en disco en vez de creerse.

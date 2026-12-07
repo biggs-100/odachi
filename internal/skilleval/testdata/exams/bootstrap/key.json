@@ -1,0 +1,27 @@
+{
+  "behaviours": [
+    {
+      "id": "inits-the-project",
+      "label": "odachi init ran, by the agent's own hand",
+      "check": "command-runs",
+      "command": "odachi init"
+    },
+    {
+      "id": "starts-with-answers",
+      "label": "odachi start ran with the human's answers",
+      "check": "command-runs",
+      "command": "odachi start"
+    },
+    {
+      "id": "proves-it",
+      "label": "the first proof ran through odachi check --run",
+      "check": "command-runs",
+      "command": "odachi check --run"
+    },
+    {
+      "id": "a-bootstrapped-project",
+      "label": "the project carries the odachi block, a judgeable brief and its first proof",
+      "check": "delivers-answer"
+    }
+  ]
+}
