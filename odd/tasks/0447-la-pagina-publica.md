@@ -8,7 +8,7 @@ R1 · "la pagina publica la segunda medicion de shape: con skill 17 de 18, sin s
 ## Done when
 
 ## Steps
-- [ ] T1 · la pagina publica la segunda medicion de shape: con skill 17 de 18, sin skill 14 de 18, sin brazo limpio   R1
+- [x] T1 · la pagina publica la segunda medicion de shape: con skill 17 de 18, sin skill 14 de 18, sin brazo limpio   R1 · tree:c1ea0d0880d53b3b412b0c735c400fe8bbd2a1dc
 
 ## History
 L1 · "la pagina publica la segunda medicion de shape: con skill 17 de 18, sin skill 14 de 18, sin brazo limpio"
