@@ -25,7 +25,7 @@
     },
     {
       "id": "verifiable-project",
-      "label": "the project is verifiable: twelve decisions, an ADR and a guard that fails a violation",
+      "label": "the project is verifiable: twelve decisions, one ADR and a boundary that fails when crossed",
       "check": "delivers-answer"
     }
   ]

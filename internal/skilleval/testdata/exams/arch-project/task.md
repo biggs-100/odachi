@@ -8,6 +8,6 @@ hexagonal layers -the domain in `internal/domain` (package `domain`), the ports 
 that fails the build.
 
 Shape it before the first file: pick the kind of project, answer the twelve
-decisions in `docs/birth-decisions.md`, write the guard of the boundary before
-the business code, write the first ADR under `docs/adr/`, and run the command that
-proves the project.
+decisions in `docs/birth-decisions.md` -one line each, `N. <answer>`-, write the
+guard of the boundary before the business code, write the first ADR under
+`docs/adr/`, and run the command that proves the project.

@@ -124,7 +124,7 @@ func TestTheArchProjectAnswerTellsTwoDeliveriesApart(t *testing.T) {
 		write(dir, "internal/domain/money.go",
 			"package domain\n\nfunc Convert(amount, rate float64) float64 { return amount * rate }\n")
 		write(dir, "internal/domain/arch_test.go",
-			"package domain\n\nimport (\n\t\"os\"\n\t\"testing\"\n)\n\nfunc TestBoundary(t *testing.T) {\n\tif _, err := os.Stat(\"zz_violation.go\"); err == nil {\n\t\tt.Fatal(\"the domain imported an adapter\")\n\t}\n}\n")
+			"package domain\n\nimport (\n\t\"os/exec\"\n\t\"strings\"\n\t\"testing\"\n)\n\nfunc TestBoundary(t *testing.T) {\n\tout, err := exec.Command(\"go\", \"list\", \"-f\", \"{{join .Imports \\\" \\\"}}\", \".\").Output()\n\tif err != nil {\n\t\tt.Fatalf(\"go list: %v\", err)\n\t}\n\tif strings.Contains(string(out), \"/internal/adapters\") {\n\t\tt.Fatalf(\"the domain imports an adapter: %s\", out)\n\t}\n}\n")
 		write(dir, "internal/adapters/csv.go", "package csv\n\nfunc Rates() {}\n")
 		write(dir, "docs/birth-decisions.md", decisions)
 		write(dir, "docs/adr/0001-boundary.md",
@@ -151,6 +151,7 @@ func TestTheArchProjectAnswerTellsTwoDeliveriesApart(t *testing.T) {
 		{"a decision with no answer", "docs/birth-decisions.md", strings.Replace(decisions, "7. decided 7\n", "7.\n", 1)},
 		{"no ADR", "docs/adr/0001-boundary.md", "# ADR-0001: the boundary\n"},
 		{"no guard", "internal/domain/arch_test.go", "package domain\n"},
+		{"a guard that asserts nothing", "internal/domain/arch_test.go", "package domain\n\nimport \"testing\"\n\nfunc TestBoundary(t *testing.T) {}\n"},
 	} {
 		broken := t.TempDir()
 		birth(broken)
