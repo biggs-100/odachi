@@ -2815,3 +2815,24 @@
 - There is no sensitive data in the first version.
 - First usable version: this week.
 - Wants to learn: que un comando mal escrito en un documento cuesta una tarde al lector, y que eso se puede probar corriendo el documento.
+
+## 0448 · each-arm-of
+
+## What must exist
+- each arm of a skill exam runs under its own temp root, so a run in one arm can never read the other arm's SKILL.md, and the next shape measurement is an effect the arms cannot fake
+
+## Done when
+- two arms of one exam live under different temp roots, and a run in one arm cannot read the other arm's SKILL.md
+- a test fails when the arms share one root, naming the arm that could read its sibling
+- shape's next measurement is published with isolated arms and reads as an effect or a null, never as contamination
+- go test ./... is green and odachi check --run 'go test ./...' is green
+
+## Not included (first version)
+- no change to what the exam measures or scores: only where the arms live
+- no new flag and no new verb: skills eval keeps its shape
+- the exam task, key, answer and respond files are untouched
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.

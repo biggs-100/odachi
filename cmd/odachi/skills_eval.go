@@ -99,14 +99,6 @@ func runSkillsEval(dir string, args []string, stdout, stderr io.Writer) int {
 		opts.Record = domaineval.Path(root, name, opts.Identity)
 	}
 
-	scratch, err := os.MkdirTemp("", "odachi-eval-")
-	if err != nil {
-		_, _ = fmt.Fprintln(stderr, "odachi: could not make room for the arms: "+oneLine(err.Error()))
-		return start.CodeBlocked
-	}
-	defer func() { _ = os.RemoveAll(scratch) }()
-	opts.Scratch = scratch
-
 	result := skillevalapp.Run(opts, evalDisk{}, osShell{}, mover)
 	for _, line := range result.Lines {
 		_, _ = fmt.Fprintln(stdout, line)
@@ -138,8 +130,9 @@ func bundledSkill(name string) ([]corpus.File, error) {
 	return nil, fmt.Errorf("the skill %q does not ship with this binary: there is no text to measure", name)
 }
 
-// evalDisk is the disk one eval run writes on: the arms are folders this run made,
-// and it makes them itself.
+// evalDisk is the disk one eval run writes on: every draw gets its own folder
+// under the temp directory, and the run removes it when the draw is scored.
 type evalDisk struct{ osFiles }
 
-func (evalDisk) MkdirAll(path string) error { return os.MkdirAll(path, 0o755) }
+func (evalDisk) MkdirTemp(pattern string) (string, error) { return os.MkdirTemp("", pattern) }
+func (evalDisk) MkdirAll(path string) error               { return os.MkdirAll(path, 0o755) }

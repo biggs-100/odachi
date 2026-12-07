@@ -632,6 +632,33 @@ with-arm draw recorded a `--craft` decision where the key asks for a question.
 What reopens it: arms that cannot see each other -each under its own temp root-
 before this number is read as an effect.
 
+### Measured again: `shape` after 0448, with isolated arms
+
+Six draws -three per arm- were paid on 2026-12-07 under the same identity
+`shape 4521008ad99ade01`, on `opencode-go/deepseek-v4.1-flash`: **with 16 of 18
+behaviours, without 17 of 18**. Each draw ran under its own temp root, removed
+once scored (0448), and no without-arm draw read the other arm's `SKILL.md`: the
+leak named above is closed.
+
+The gap is -1, so the number is a null in direction. It is not quoted as a clean
+null: one without-arm draw called the skill tool for `shape`, and the record
+keeps the call, not whether it resolved. The skill was away from the home for the
+whole run (`--move-home`) and no other copy exists on the machine, so the page
+reads the call as one that found nothing -that is the page's reading, not the
+record's-. The criterion was written before the run: a without draw that records
+a load makes the run void, and a positive gap is an effect. Against it: no
+cross-arm read, one call the record cannot resolve, and no positive gap under
+any reading.
+
+The load column: all three with-arm draws read the with arm's `SKILL.md`; two
+without-arm draws loaded nothing; the third called the skill tool. The two
+with-arm draws that lost a behaviour lost `records-the-brief` to the answer's
+suite -whose last word is all the record keeps- and one lost `asks-the-fork`.
+
+What would reopen it: a load check that counts a resolved load instead of a call
+-or a without arm drawn with the skill unregistered from every place the client
+reads-.
+
 ## The exam of arch-project
 
 `arch-project` shapes a codebase: the kind of project, the boundary, the decisions before the first file. Its exam (0438) starts from a project that is already bootstrapped and has no code: a brief and a fence, the accountant's rate table behind it, an open task, and a request that names the hexagon -the domain in `internal/domain`, the ports, the adapters- so the delivery can read the tree it asked for.

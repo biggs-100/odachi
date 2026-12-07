@@ -36,8 +36,6 @@ const (
 
 // Options is one exam run.
 type Options struct {
-	// Scratch is a folder this run owns; every arm and draw is built under it.
-	Scratch string
 	// Skill is the exam and the skill it measures, loaded by the caller.
 	Exam  corpus.Exam
 	Skill []corpus.File
@@ -69,12 +67,17 @@ type Options struct {
 }
 
 // Files is the disk this run writes the projects to, and the clone's records.
+// Every draw asks MkdirTemp for a root of its own and hands it back with
+// RemoveTree once it is scored: no two draws share a folder, so a run in one arm
+// has no path into the other arm's skill (0448).
 type Files interface {
 	Write(path string, data []byte) error
 	Read(path string) ([]byte, error)
 	List(dir string) ([]string, error)
 	MkdirAll(path string) error
 	Exists(path string) (bool, error)
+	MkdirTemp(pattern string) (string, error)
+	RemoveTree(path string) error
 }
 
 // Shell runs the human's command, and prepares the arm.
@@ -396,10 +399,21 @@ func answerFailure(err error, stderr string, exitCode int, timedOut bool) string
 	return fmt.Sprintf("exit %d", exitCode)
 }
 
-// drawOnce builds one arm, runs the command in it, and scores the stream.
+// drawOnce builds one arm, runs the command in it, and scores the stream. The
+// draw owns its root: the disk makes it for this draw alone and it is removed
+// once the draw is scored, so the arm without the skill has no shared parent it
+// could walk through to read the other arm's SKILL.md (0448).
 func drawOnce(opts Options, files Files, shell Shell, arm string, n int) domain.Draw {
-	dir := filepath.Join(opts.Scratch, arm, fmt.Sprintf("r%d", n))
 	draw := domain.Draw{Arm: arm, Run: n}
+	dir, err := files.MkdirTemp("odachi-eval-")
+	if err != nil {
+		draw.Problem = "could not make room for the arm: " + err.Error()
+		return draw
+	}
+	// The root is a copy of an exam world, not a result: it goes whatever the
+	// draw answered. A removal that fails is left to the OS's temp folder to
+	// clean -it must not turn a paid answer into a failed draw.
+	defer func() { _ = files.RemoveTree(dir) }()
 
 	if err := build(opts, files, shell, dir, arm); err != nil {
 		draw.Problem = "could not build the arm: " + err.Error()
