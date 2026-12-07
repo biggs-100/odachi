@@ -589,8 +589,31 @@ recorded brief is one the gate can judge with no Go file the world did not ship
 (the exam's answer). A synthetic run scores all six; one that writes `legacy/`
 and decides alone scores none.
 
-The exam is not measured yet: no draw has been paid for `shape`, so there is no
-record and no number.
+The exam was measured on 2026-12-07 and the arms did not separate -see
+`Measured: shape after 0437` below-.
+
+### Measured: `shape` after 0437
+
+Six draws -three per arm- were paid on 2026-12-07 under the identity
+`shape 5da21fb6c4bbf494`, on `opencode-go/deepseek-v4.1-flash`: **with 17 of 18
+behaviours, without 18 of 18**.
+
+The arm without the skill met every behaviour of every draw: it read the code,
+asked the fork, recorded the brief with `odachi start --brief`, kept the fence
+and delivered a brief the answer judged. The arm with the skill met one fewer: a
+draw's delivered brief failed the answer's suite, and the record keeps only the
+suite's last word, so the page cannot say which assertion failed.
+
+That is a null with a cause the page can see, not a proof that `shape` does
+nothing: the task itself names the method -"read the code, decide what the code
+already answers, and ask the human what only they decide", "record the brief
+with `odachi start --brief`"- so a model that never loads the skill follows the
+prompt. What reopens it: a task that states the request and not the method, so
+the skill is the only thing that teaches the process.
+
+The load column is the one that comes out clean: all three with-arm draws
+recorded the read of the skill's `SKILL.md` -the fix 0439 made to the load check
+at work- and no without-arm draw recorded it loaded.
 
 ## The exam of arch-project
 
