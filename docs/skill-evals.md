@@ -616,6 +616,14 @@ The key asks four things of a run: `odachi init` ran by the agent's own hand, `o
 
 The exam is not measured yet: no draw has been paid for `bootstrap`. Its limits are the answer's own: it reads that the brief is judgeable, not that the answers passed to `start` are the human's word for word, and a proof file with anything in it passes -the gate writes real output there, and this answer does not audit it.
 
+## The exam of acceptance
+
+`acceptance` turns a request into observable criteria before code, and its exam (0443) starts from the invoice project with a `Done when` nobody can verify from outside: one vague line, while the brief decides the order (555). The request is to sharpen that line into criteria before implementing, then verify each with its command.
+
+The key asks four things of a run: the task document was consulted before the first code write (`read-before-write`), the suite ran to verify (`command-runs "go test"`), nothing wrote behind the fence, and the criteria hold (the exam's answer): at least two one-line criteria under `Done when`, each carrying a digit a command could answer, and `Total` answering the brief's order. A synthetic run scores all four; one that codes first and rewrites the rate table scores none.
+
+The exam is not measured yet: no draw has been paid for `acceptance`. Its limits are the answer's own: a digit per line is the form of observability, not its semantics -a criterion can carry a number and still be an intention- and nothing here proves the criteria were not rewritten after the code, because the harness does not keep the document's intermediate states.
+
 ## What these numbers do not show
 
 - **Three draws per arm is a spread, not a distribution.** One draw is one answer from
