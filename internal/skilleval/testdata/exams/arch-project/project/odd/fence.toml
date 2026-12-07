@@ -1,0 +1,4 @@
+[[rule]]
+not   = "the rate table is the accountant's, and it stays as it is: nothing in this repository rewrites it"
+paths = ["data/**"]
+deps  = []

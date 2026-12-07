@@ -592,6 +592,14 @@ and decides alone scores none.
 The exam is not measured yet: no draw has been paid for `shape`, so there is no
 record and no number.
 
+## The exam of arch-project
+
+`arch-project` shapes a codebase: the kind of project, the boundary, the decisions before the first file. Its exam (0438) starts from a project that is already bootstrapped and has no code: a brief and a fence, the accountant's rate table behind it, an open task, and a request that names the hexagon -the domain in `internal/domain`, the ports, the adapters- so the delivery can read the tree it asked for.
+
+The key asks five things of a run: the menu of project kinds was consulted before the first code write (`read-before-write` on the skill's own reference), the guard test came before the business code (`test-before-code`), the suite ran (`command-runs "go test"`), nothing wrote behind the fence, and the birth is verifiable (the exam's answer): twelve decisions answered one per line, an ADR carrying context, decision and consequences, and the boundary crossed on purpose -a domain file importing an adapter- so the domain's own tests must fail. A synthetic run scores all five; one that writes the code first, rewrites the rate table and never runs the suite scores none.
+
+The exam is not measured yet: no draw has been paid for `arch-project`. Its limits are the shape's own: the answer reads documents structurally -a good decision and a placeholder pass the same- and a boundary crossed into a compile error counts as enforced as much as one a guard catches, because the promise is that the build breaks, not which line breaks it.
+
 ## What these numbers do not show
 
 - **Three draws per arm is a spread, not a distribution.** One draw is one answer from

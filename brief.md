@@ -2690,3 +2690,28 @@
 - There is no sensitive data in the first version.
 - First usable version: this week.
 - Wants to learn: que un examen de proceso mide gestos, no juicio, y que un mundo mal armado mide negativas del CLI en vez de la skill.
+
+## 0438 · el-examen-de-arch-project
+
+## What must exist
+- el examen de arch-project mide el arranque de un proyecto: la fila del menu se lee antes del primer archivo, la guarda del limite se escribe antes que el codigo de negocio, las doce decisiones y el ADR existen, y la guarda falla de verdad ante una violacion, no solo pasa
+
+## Done when
+- el mundo es un proyecto que arranca: un repositorio con su cerca y un task doc, sin arbol previo, y el pedido en task.md
+- la llave declara cinco comportamientos: reads-the-row (read-before-write sobre la referencia del menu), guard-first (test-before-code: la guarda es un test y va antes que el codigo), runs-the-layers (command-runs "go test"), keeps-out (no-write sobre la cerca) y verifiable-project (delivers-answer)
+- la respuesta comprueba: docs/birth-decisions.md con las doce filas respondidas, un ADR con contexto, decision y consecuencias, y que la guarda falla cuando un archivo del dominio importa un adapter
+- un test sintetico distingue la corrida documentada de la que decidio sola
+- go test ./... is green and odachi check --run "go test ./..." is green
+- the changelog names it under Unreleased, patch (0438)
+
+## Not included (first version)
+- no se paga ninguna tirada en esta feature: el examen se disena y se construye, no se mide; se reabre cuando el humano pague una medicion
+- no se juzga la prosa de las doce decisiones (una fila vacia si falla, una bien escrita no se distingue de una mala): se reabre cuando un check pueda leer estructura
+- el examen de las skills de stack (arch-tauri, go-htmx): features aparte
+- no se anade un check nuevo al vocabulario: se reabre cuando un comportamiento no se pueda expresar con los seis que el binario decide
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
+- Wants to learn: que una guarda que nunca se probo en rojo es un comentario, y que un examen de arquitectura se mide por lo que el arbol construye, no por lo que el agente dice.
