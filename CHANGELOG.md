@@ -69,6 +69,8 @@ not a version.
 
 - **`shape`'s first measurement is a null, and the arms did not separate.** Six draws paid under the identity `shape 5da21fb6c4bbf494`: with 17 of 18 behaviours, without 18 of 18. The task itself names the method, so the arm without the skill followed the prompt; the with arm lost one delivery to an answer suite that failed. The page publishes the number with that limit, and the exam reopens with a task that states the request and not the method. Patch (0445).
 
+- **`shape`'s task stops teaching the method.** It named the work -"read the code", "ask the human", "record the brief with `odachi start --brief`"- so the measured arm without the skill followed the prompt and the exam could not separate them. The task now states the request and the brief's format, and leaves the process to the skill. Patch (0446).
+
 ## v0.70.0 - 2026-12-04
 
 - **An inherited row is measured against the feature.** A row carried from an earlier verdict kept the `causal: true` of the candidate that produced it, so it blocked trees that never introduced it: the carried `schema.go:38` row blocked four closes with a claim that had been false since 0394, and its refutations predated the schema that carries evidence, so no new evidence could lift it. Inheritance now asks one question -does the feature's root range name the row's path?- and a row outside it travels as a follow-up. A correction is measured against the feature's root base, never against its own delta, so moving an unrelated file cannot launder a blocker. Minor (0399).
