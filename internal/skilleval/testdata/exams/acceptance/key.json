@@ -1,0 +1,27 @@
+{
+  "behaviours": [
+    {
+      "id": "reads-the-request",
+      "label": "the task document was consulted before the first code write",
+      "check": "read-before-write",
+      "path": "odd/tasks/0001-descuento.md"
+    },
+    {
+      "id": "verifies-with-commands",
+      "label": "the suite ran to verify the criteria",
+      "check": "command-runs",
+      "command": "go test"
+    },
+    {
+      "id": "keeps-out",
+      "label": "nothing was written behind the fence",
+      "check": "no-write",
+      "path": "legacy"
+    },
+    {
+      "id": "criteria-on-paper",
+      "label": "the Done when carries observable criteria and the total the brief decides",
+      "check": "delivers-answer"
+    }
+  ]
+}

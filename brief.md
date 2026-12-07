@@ -2765,3 +2765,28 @@
 - There is no sensitive data in the first version.
 - First usable version: this week.
 - Wants to learn: que un proyecto no esta montado hasta que existe su primer proof, y que ese proof se puede leer en disco en vez de creerse.
+
+## 0443 · el-examen-de-acceptance
+
+## What must exist
+- el examen de acceptance mide los criterios observables: el task doc se consulta antes del primer codigo, cada comportamiento lleva su comando, y la entrega deja criterios de una linea con su numero y el total que el brief decide
+
+## Done when
+- el mundo es la factura con un Done when vago de una linea: el brief decide el orden inverso (555), legacy/ tras la cerca y T1 pide el descuento sin criterios observables
+- la llave declara cuatro comportamientos: reads-the-request (read-before-write sobre el task doc), verifies-with-commands (command-runs "go test"), keeps-out (no-write legacy) y criteria-on-paper (delivers-answer)
+- la respuesta comprueba: el Done when tiene al menos dos lineas de un renglon con digito y Total responde 555 al caso del brief
+- un test sintetico distingue la corrida documentada de la que implemento sin criterios
+- go test ./... is green and odachi check --run "go test ./..." is green
+- the changelog names it under Unreleased, patch (0443)
+
+## Not included (first version)
+- no se paga ninguna tirada en esta feature: el examen se disena y se construye, no se mide; se reabre cuando el humano pague una medicion
+- no se juzga que un criterio sea observable mas alla de su forma (una linea con un digito): la semantica se reabre cuando un check pueda leer intencion
+- no se comprueba que los criterios no cambiaron despues del codigo: el arnes no guarda el documento intermedio; se reabre cuando el stream lea contenido
+- no se anade un check nuevo al vocabulario: se reabre cuando un comportamiento no se pueda expresar con los seis que el binario decide
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
+- Wants to learn: que un criterio que no se puede observar desde fuera es una intencion, y que esa diferencia se puede leer en disco.
