@@ -36,6 +36,7 @@ func newCommand(ctx context.Context, dir, command string) (*exec.Cmd, error) {
 	cmd := exec.CommandContext(ctx, "cmd")
 	cmd.SysProcAttr = &syscall.SysProcAttr{CmdLine: `/s /c "` + command + `"`}
 	cmd.Dir = dir
+	cmd.Env = childEnv(dir)
 	return cmd, nil
 }
 

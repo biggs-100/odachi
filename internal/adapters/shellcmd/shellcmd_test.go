@@ -1,12 +1,57 @@
 package shellcmd_test
 
 import (
+	"runtime"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/biggs-100/odachi/internal/adapters/shellcmd"
 )
+
+// envCommand is how a test reads one environment variable from inside the
+// shell: cmd spells it %NAME%, sh spells it $NAME%.
+func envCommand(name string) string {
+	if runtime.GOOS == "windows" {
+		return "echo %" + name + "%"
+	}
+	return `echo "$` + name + `"`
+}
+
+// TestRunSetsPWDToTheCommandsDir: PWD is how a child names "the project", so a
+// command must see the draw's own root and never the session's checkout. The
+// parent's PWD is set to another real directory: if it survives, the child
+// inherits a path it does not own.
+func TestRunSetsPWDToTheCommandsDir(t *testing.T) {
+	t.Setenv("PWD", t.TempDir())
+	dir := t.TempDir()
+
+	output, _, exitCode, _, err := shellcmd.Run(dir, envCommand("PWD"), 30)
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if exitCode != 0 {
+		t.Fatalf("exit code = %d, want 0", exitCode)
+	}
+	if got := strings.TrimSpace(output); got != dir {
+		t.Errorf("PWD = %q, want %q (the command's own dir, not the session's)", got, dir)
+	}
+}
+
+// TestRunDoesNotInheritTheSessionID: the session id names the host process
+// tree, and a draw is its own root; an inherited id is a handle back to the
+// session that started it.
+func TestRunDoesNotInheritTheSessionID(t *testing.T) {
+	t.Setenv("OPENCODE_SESSION_ID", "host-session")
+
+	output, _, _, _, err := shellcmd.Run(t.TempDir(), envCommand("OPENCODE_SESSION_ID"), 30)
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if strings.Contains(output, "host-session") {
+		t.Errorf("output = %q, want no inherited session id", output)
+	}
+}
 
 // These two commands behave the same in sh and in cmd, so the shared contract
 // is tested once for every platform that has a shell.

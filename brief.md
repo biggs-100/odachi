@@ -2899,3 +2899,24 @@
 - It is used from the computer.
 - There is no sensitive data in the first version.
 - First usable version: this week.
+
+## 0452 · a-draw-runs
+
+## What must exist
+- a draw runs with no path to the parent project in its environment: PWD names the draw's own root, and no inherited session id points at the host
+
+## Done when
+- the command of a draw runs with PWD set to its own root, never the session's
+- the parent's OPENCODE_SESSION_ID does not reach the draw
+- a test pins the environment the arm runs with
+- go test ./... is green and odachi check --run 'go test ./...' is green
+
+## Not included (first version)
+- no change to what the exam measures or scores
+- no new flag and no new verb
+- the isolation of the roots that 0448 built is untouched
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.

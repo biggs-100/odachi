@@ -276,6 +276,36 @@ func run(dir, command, input string, timeoutSeconds int, mirror io.Writer, watch
 	return stdout, stderr, 0, StopNone, nil
 }
 
+// sessionEnv is the host's session identity: the variable a client exports to
+// the whole process tree it starts. It is a literal here, not a shared constant,
+// because the shell edge must not depend on the adapter that reads a model from it.
+const sessionEnv = "OPENCODE_SESSION_ID"
+
+// childEnv is the environment one command runs with: the parent's, minus the
+// session that started it, with PWD naming the directory the command runs in.
+//
+// Every subprocess used to inherit the session's PWD, and PWD is a path to the
+// checkout that started the session: that is how a draw -meant to be its own
+// root- could name the project it was drawn from. The fix lives here, in one
+// place, so both shells hand the child the same environment.
+//
+// Names are compared without case because Windows environment names are
+// case-insensitive; Abs keeps PWD a real path even when the caller passed "." or "".
+func childEnv(dir string) []string {
+	if abs, err := filepath.Abs(dir); err == nil {
+		dir = abs
+	}
+	env := make([]string, 0, len(os.Environ())+1)
+	for _, entry := range os.Environ() {
+		key, _, _ := strings.Cut(entry, "=")
+		if strings.EqualFold(key, "PWD") || strings.EqualFold(key, sessionEnv) {
+			continue
+		}
+		env = append(env, entry)
+	}
+	return append(env, "PWD="+dir)
+}
+
 // prepareInput writes the input to a temporary file and returns it opened as the
 // command's stdin, the command with every token replaced by its quoted path, and
 // the cleanup that removes the directory afterwards.
