@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"errors"
@@ -16,28 +16,28 @@ import (
 // client reads: the project's copy first, then the one the machine keeps.
 type craftResolver struct{ dir string }
 
-func (r craftResolver) Path(name string) (string, bool) { return craftPath(r.dir, name) }
-func (r craftResolver) Names() []string                 { return craftNames(r.dir) }
+func (r craftResolver) Path(name string) (string, bool) { return CraftPath(r.dir, name) }
+func (r craftResolver) Names() []string                 { return CraftNames(r.dir) }
 
-// delegateReasonHelp names the two reasons a writer delegation accepts. This verb
+// DelegateReasonHelp names the two reasons a writer delegation accepts. This verb
 // prepares a writer, so the explorer and per-action reasons its sibling roles take
 // can never apply, and a help that offered them would send a parent into a refusal.
 // The text is derived from the domain names so the two cannot drift apart.
-const delegateReasonHelp = "named delegation reason: " +
+const DelegateReasonHelp = "named delegation reason: " +
 	string(rundomain.ReasonIndependentParallelism) + "|" + string(rundomain.ReasonContextBackstop)
 
-// runDelegate composes the prompt a parent hands a delegated worker and the
+// RunDelegate composes the prompt a parent hands a delegated worker and the
 // mission the run records. The task doc and the step are the input; the skills
 // are the ones the plan recorded and the reason, trigger and return bound are
 // required, so the parent cannot hand over a mission it did not name.
-func runDelegate(dir string, args []string, stdout, stderr io.Writer) int {
+func RunDelegate(dir string, args []string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("odachi delegate", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 
 	var (
 		step        string
-		surfaces    stringList
-		commands    stringList
+		surfaces    StringList
+		commands    StringList
 		reason      string
 		trigger     string
 		returnBound int
@@ -46,7 +46,7 @@ func runDelegate(dir string, args []string, stdout, stderr io.Writer) int {
 	flags.StringVar(&step, "step", "", "T<n> of the delegated step to hand over")
 	flags.Var(&surfaces, "surface", "path the worker may edit (repeatable)")
 	flags.Var(&commands, "command", "verification command the worker runs (repeatable)")
-	flags.StringVar(&reason, "reason", "", delegateReasonHelp)
+	flags.StringVar(&reason, "reason", "", DelegateReasonHelp)
 	flags.StringVar(&trigger, "trigger", "", "the evidence that launched this delegation")
 	flags.IntVar(&returnBound, "return-bound", 0, "approximate tokens the worker may return (1..8192)")
 
@@ -60,10 +60,10 @@ func runDelegate(dir string, args []string, stdout, stderr io.Writer) int {
 
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			usage(stdout)
+			Usage(stdout)
 			return start.CodeOK
 		}
-		_, _ = fmt.Fprintln(stderr, "odachi: invalid flag: "+oneLine(err.Error())+"; run odachi delegate -h to see the flags")
+		_, _ = fmt.Fprintln(stderr, "odachi: invalid flag: "+OneLine(err.Error())+"; run odachi delegate -h to see the flags")
 		return start.CodeBlocked
 	}
 
@@ -91,7 +91,7 @@ func runDelegate(dir string, args []string, stdout, stderr io.Writer) int {
 		Trigger:     trigger,
 		ReturnBound: returnBound,
 		Resolver:    craftResolver{dir: dir},
-	}, disk(dir))
+	}, Disk(dir))
 
 	if result.Code != delegateapp.CodeOK {
 		_, _ = fmt.Fprintln(stderr, "odachi: "+result.Message)

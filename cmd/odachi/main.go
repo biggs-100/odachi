@@ -1921,18 +1921,6 @@ func streamTarget(w io.Writer) io.Writer {
 	return w
 }
 
-// stringList is a repeatable string flag: --done a --done b.
-type stringList []string
-
-func (l *stringList) String() string {
-	return strings.Join(*l, ", ")
-}
-
-func (l *stringList) Set(value string) error {
-	*l = append(*l, value)
-	return nil
-}
-
 // firstOf is the first non-empty value: two environment names for the same fact
 // (Windows and the rest), and joining them would invent a person.
 func firstOf(values ...string) string {

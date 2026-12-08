@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"bytes"
@@ -28,21 +28,21 @@ import (
 // the action, flags or identity are wrong; dispatch's detailed usage line names
 // the additional flags its fresh attempt requires.
 const runUsageLine = "usage: odachi run <status|next|events|dispatch> --run <id> [--json]"
-const runDispatchUsageLine = "usage: odachi run dispatch --run <id> --expected <n> --key <key> --role worker [--model <id>] [--json]"
+const RunDispatchUsageLine = "usage: odachi run dispatch --run <id> --expected <n> --key <key> --role worker [--model <id>] [--json]"
 
 const (
-	runActionStatus   = "status"
+	RunActionStatus   = "status"
 	runActionNext     = "next"
 	runActionEvents   = "events"
-	runActionDispatch = "dispatch"
+	RunActionDispatch = "dispatch"
 )
 
-// runFutureActions is the closed set of mutating actions `run` still refuses
+// RunFutureActions is the closed set of mutating actions `run` still refuses
 // before their coordinator step lands. Dispatch is implemented; every other
 // domain command and the recovery verb fails closed as a needs-decision. The
 // set is derived from rundomain.Allowed instead of repeated here, so a future
 // domain verb cannot drift from the dispatcher.
-var runFutureActions = runDomainActions()
+var RunFutureActions = runDomainActions()
 
 // runDomainActions unions the commands every state accepts. Status, next and
 // events are reads; dispatch is implemented separately and removed below.
@@ -63,10 +63,10 @@ func runDomainActions() map[string]struct{} {
 	return actions
 }
 
-// runRun dispatches the three read-only projections and managed worker dispatch.
+// RunRun dispatches the three read-only projections and managed worker dispatch.
 // Status, next and events never touch a model, spawn an actor or run a suggested
 // command; dispatch is the one explicit mutation this verb implements.
-func runRun(dir string, args []string, stdout, stderr io.Writer) int {
+func RunRun(dir string, args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		_, _ = fmt.Fprintln(stderr, "odachi: run needs an action; "+runUsageLine)
 		return start.CodeBlocked
@@ -76,13 +76,13 @@ func runRun(dir string, args []string, stdout, stderr io.Writer) int {
 		return start.CodeOK
 	}
 	action := args[0]
-	if action == runActionDispatch {
+	if action == RunActionDispatch {
 		return runDispatch(dir, args[1:], stdout, stderr)
 	}
 	switch action {
-	case runActionStatus, runActionNext, runActionEvents:
+	case RunActionStatus, runActionNext, runActionEvents:
 	default:
-		if _, future := runFutureActions[action]; future {
+		if _, future := RunFutureActions[action]; future {
 			// A verb `next` already prints is recognized before any flag is
 			// parsed: the read-only milestone never executes it, and calling it
 			// unknown would send the human into a dead end.
@@ -108,7 +108,7 @@ func runRun(dir string, args []string, stdout, stderr io.Writer) int {
 			_, _ = fmt.Fprintln(stdout, runUsageLine)
 			return start.CodeOK
 		}
-		_, _ = fmt.Fprintln(stderr, "odachi: invalid flag: "+oneLine(err.Error())+"; run odachi run -h to see the flags")
+		_, _ = fmt.Fprintln(stderr, "odachi: invalid flag: "+OneLine(err.Error())+"; run odachi run -h to see the flags")
 		return start.CodeBlocked
 	}
 	if flags.NArg() > 0 {
@@ -118,9 +118,9 @@ func runRun(dir string, args []string, stdout, stderr io.Writer) int {
 
 	// The store is resolved before the identity is checked so the refusal that
 	// names a missing --run can also name where the runs live.
-	root, err := store.Root(dir, gitRepo{})
+	root, err := store.Root(dir, Git{})
 	if err != nil {
-		_, _ = fmt.Fprintln(stderr, "odachi: "+oneLine(err.Error())+"; odachi run needs the clone's store, so run it inside a git repository")
+		_, _ = fmt.Fprintln(stderr, "odachi: "+OneLine(err.Error())+"; odachi run needs the clone's store, so run it inside a git repository")
 		return start.CodeBlocked
 	}
 	runsRoot := store.Path(root, store.Runs)
@@ -131,7 +131,7 @@ func runRun(dir string, args []string, stdout, stderr io.Writer) int {
 	}
 	id, err := rundomain.ParseRunID(runID)
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "odachi: --run %q is not a canonical run id: %s; the runs live under %s\n", runID, oneLine(err.Error()), runsRoot)
+		_, _ = fmt.Fprintf(stderr, "odachi: --run %q is not a canonical run id: %s; the runs live under %s\n", runID, OneLine(err.Error()), runsRoot)
 		return start.CodeBlocked
 	}
 
@@ -140,7 +140,7 @@ func runRun(dir string, args []string, stdout, stderr io.Writer) int {
 		return reportRunFailure(runview.Failure(id, err), asJSON, stdout, stderr)
 	}
 	switch action {
-	case runActionStatus:
+	case RunActionStatus:
 		return reportRunStatus(runview.Status(journal), asJSON, stdout, stderr)
 	case runActionNext:
 		return reportRunNext(runview.Next(journal), asJSON, stdout, stderr)
@@ -149,16 +149,16 @@ func runRun(dir string, args []string, stdout, stderr io.Writer) int {
 	}
 }
 
-// runGit is the production lease and fence edge. The embedded adapter already
+// RunGit is the production lease and fence edge. The embedded adapter already
 // owns repository resolution; these three methods add detached worktrees and
 // change enumeration without another filesystem or process implementation.
-type runGit struct{ gitRepo }
+type RunGit struct{ Git }
 
-func (runGit) AddDetachedWorktree(root, path, base string) error {
+func (RunGit) AddDetachedWorktree(root, path, base string) error {
 	return gitx.AddDetachedWorktree(root, path, base)
 }
-func (runGit) RemoveWorktree(root, path string) error { return gitx.RemoveWorktree(root, path) }
-func (runGit) Changes(ctx context.Context, dir, baseTree string) ([]domainlease.Change, error) {
+func (RunGit) RemoveWorktree(root, path string) error { return gitx.RemoveWorktree(root, path) }
+func (RunGit) Changes(ctx context.Context, dir, baseTree string) ([]domainlease.Change, error) {
 	return gitx.WorktreeChanges(ctx, dir, baseTree)
 }
 
@@ -168,15 +168,15 @@ func (creator runLeaseCreator) Create(request lease.Request) (lease.Lease, error
 	return lease.Create(request, creator.deps)
 }
 
-type runLeaseCloser struct {
-	dir       string
-	storeRoot string
-	deps      lease.Deps
+type RunLeaseCloser struct {
+	Dir       string
+	StoreRoot string
+	Deps      lease.Deps
 }
 
-func (closer runLeaseCloser) Close(ctx context.Context, request lease.CloseRequest) (lease.Outcome, error) {
-	return lease.Close(ctx, closer.dir, request, lease.Recovery{
-		Git: closer.deps.Git, Files: closer.deps.Files, Attempts: lease.NewJournal(closer.storeRoot),
+func (closer RunLeaseCloser) Close(ctx context.Context, request lease.CloseRequest) (lease.Outcome, error) {
+	return lease.Close(ctx, closer.Dir, request, lease.Recovery{
+		Git: closer.Deps.Git, Files: closer.Deps.Files, Attempts: lease.NewJournal(closer.StoreRoot),
 	})
 }
 
@@ -187,18 +187,18 @@ func (runtime runFreshRuntime) StartFresh(ctx context.Context, request delegate.
 	if err != nil {
 		return nil, err
 	}
-	return runFreshHandle{worker: worker}, nil
+	return RunFreshHandle{Worker: worker}, nil
 }
 
-type runFreshHandle struct{ worker *opencode.Worker }
+type RunFreshHandle struct{ Worker *opencode.Worker }
 
-func (handle runFreshHandle) Session() delegate.Session {
-	session := handle.worker.Session()
+func (handle RunFreshHandle) Session() delegate.Session {
+	session := handle.Worker.Session()
 	return delegate.Session{ID: session.ID, Model: session.Model.String()}
 }
 
-func (handle runFreshHandle) Execute(ctx context.Context, request delegate.WorkerExecutionRequest) (delegate.HandleResult, error) {
-	result, err := handle.worker.Execute(ctx, opencode.WorkerExecutionRequest{Prompt: request.Prompt})
+func (handle RunFreshHandle) Execute(ctx context.Context, request delegate.WorkerExecutionRequest) (delegate.HandleResult, error) {
+	result, err := handle.Worker.Execute(ctx, opencode.WorkerExecutionRequest{Prompt: request.Prompt})
 	if errors.Is(err, opencode.ErrExit) && !errors.Is(err, opencode.ErrTimeout) && !errors.Is(err, opencode.ErrCanceled) {
 		if exit, ok := errors.AsType[*opencode.ExitError](err); ok {
 			return delegate.HandleResult{ExitCode: exit.Code}, err
@@ -217,11 +217,11 @@ func runDispatch(dir string, args []string, stdout, stderr io.Writer) int {
 	return runDispatchWithWriters(dir, args, stdout, stderr,
 		runFreshRuntime{adapter: opencode.New(opencode.ExecRunner{})},
 		func(root string) delegate.LeaseCloser {
-			return runLeaseCloser{dir: dir, storeRoot: root, deps: lease.Deps{Git: runGit{}, Files: lease.Disk{}, Now: time.Now}}
+			return RunLeaseCloser{Dir: dir, StoreRoot: root, Deps: lease.Deps{Git: RunGit{}, Files: lease.Disk{}, Now: time.Now}}
 		})
 }
 
-func runDispatchWithBoundaries(dir string, args []string, runtime delegate.FreshRuntime, closer func(string) delegate.LeaseCloser) (int, string, string) {
+func RunDispatchWithBoundaries(dir string, args []string, runtime delegate.FreshRuntime, closer func(string) delegate.LeaseCloser) (int, string, string) {
 	var stdout, stderr bytes.Buffer
 	code := runDispatchWithWriters(dir, args, &stdout, &stderr, runtime, closer)
 	return code, stdout.String(), stderr.String()
@@ -246,56 +246,56 @@ func runDispatchWithWriters(dir string, args []string, stdout, stderr io.Writer,
 	flags.BoolVar(&asJSON, "json", false, "machine output")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			_, _ = fmt.Fprintln(stdout, runDispatchUsageLine)
+			_, _ = fmt.Fprintln(stdout, RunDispatchUsageLine)
 			return start.CodeOK
 		}
-		_, _ = fmt.Fprintln(stderr, "odachi: invalid flag: "+oneLine(err.Error())+"; "+runDispatchUsageLine)
+		_, _ = fmt.Fprintln(stderr, "odachi: invalid flag: "+OneLine(err.Error())+"; "+RunDispatchUsageLine)
 		return start.CodeBlocked
 	}
 	if flags.NArg() > 0 {
-		_, _ = fmt.Fprintf(stderr, "odachi: extra argument: %s; %s\n", flags.Arg(0), runDispatchUsageLine)
+		_, _ = fmt.Fprintf(stderr, "odachi: extra argument: %s; %s\n", flags.Arg(0), RunDispatchUsageLine)
 		return start.CodeBlocked
 	}
 	if strings.TrimSpace(runID) == "" || expected == 0 || strings.TrimSpace(key) == "" || strings.TrimSpace(role) == "" {
-		_, _ = fmt.Fprintf(stderr, "odachi: --run, --expected, --key and --role are required; %s\n", runDispatchUsageLine)
+		_, _ = fmt.Fprintf(stderr, "odachi: --run, --expected, --key and --role are required; %s\n", RunDispatchUsageLine)
 		return start.CodeBlocked
 	}
 	id, err := rundomain.ParseRunID(runID)
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "odachi: --run %q is not a canonical run id; %s\n", runID, runDispatchUsageLine)
+		_, _ = fmt.Fprintf(stderr, "odachi: --run %q is not a canonical run id; %s\n", runID, RunDispatchUsageLine)
 		return start.CodeBlocked
 	}
 	idempotencyKey, err := rundomain.ParseIdempotencyKey(key)
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "odachi: --key %q is not a canonical idempotency key; %s\n", key, runDispatchUsageLine)
+		_, _ = fmt.Fprintf(stderr, "odachi: --key %q is not a canonical idempotency key; %s\n", key, RunDispatchUsageLine)
 		return start.CodeBlocked
 	}
 	if role != string(rundomain.RoleWorker) {
-		_, _ = fmt.Fprintf(stderr, "odachi: --role %q is not supported; T1 dispatches workers only; %s\n", role, runDispatchUsageLine)
+		_, _ = fmt.Fprintf(stderr, "odachi: --role %q is not supported; T1 dispatches workers only; %s\n", role, RunDispatchUsageLine)
 		return start.CodeBlocked
 	}
-	root, err := store.Root(dir, gitRepo{})
+	root, err := store.Root(dir, Git{})
 	if err != nil {
-		_, _ = fmt.Fprintln(stderr, "odachi: "+oneLine(err.Error())+"; odachi run dispatch needs the clone's store")
+		_, _ = fmt.Fprintln(stderr, "odachi: "+OneLine(err.Error())+"; odachi run dispatch needs the clone's store")
 		return start.CodeBlocked
 	}
 	grantStore, err := grantapp.NewFileStore(root)
 	if err != nil {
-		_, _ = fmt.Fprintln(stderr, "odachi: could not open the grant store: "+oneLine(err.Error()))
+		_, _ = fmt.Fprintln(stderr, "odachi: could not open the grant store: "+OneLine(err.Error()))
 		return start.CodeBlocked
 	}
-	leaseDeps := lease.Deps{Git: runGit{}, Files: lease.Disk{}, Now: time.Now}
+	leaseDeps := lease.Deps{Git: RunGit{}, Files: lease.Disk{}, Now: time.Now}
 	result := delegate.Dispatch(context.Background(), delegate.DispatchOptions{
 		Dir: dir, StoreRoot: root, RunID: id, Expected: rundomain.Revision(expected),
 		Key: idempotencyKey, Role: rundomain.RoleWorker, Runtime: "opencode", Model: model,
 	}, delegate.DispatchDeps{
-		Files: disk(dir), Grants: grantapp.NewService(grantStore),
+		Files: Disk(dir), Grants: grantapp.NewService(grantStore),
 		Leases:  runLeaseCreator{deps: leaseDeps},
-		Trees:   runGit{},
+		Trees:   RunGit{},
 		Closer:  closer(root),
-		Runtime: runtime, Enforcer: lease.Enforcer{Worktrees: runGit{}},
+		Runtime: runtime, Enforcer: lease.Enforcer{Worktrees: RunGit{}},
 		Reconstruct: runstore.Reconstruct, Apply: runstore.Apply,
-		Now: time.Now, Lock: &osLock{},
+		Now: time.Now, Lock: &Lock{},
 	})
 	return reportRunDispatch(result, id, asJSON, stdout, stderr)
 }
@@ -470,7 +470,7 @@ func reportRunFailure(view runview.FailureView, asJSON bool, stdout, stderr io.W
 		}
 		return writeRunJSON(report, view.Exit, stdout, stderr)
 	}
-	_, _ = fmt.Fprintln(stderr, "odachi: "+oneLine(view.Detail))
+	_, _ = fmt.Fprintln(stderr, "odachi: "+OneLine(view.Detail))
 	return view.Exit
 }
 
@@ -527,7 +527,7 @@ func runEventsLines(view runview.EventsView) []string {
 func writeRunJSON(payload any, code int, stdout, stderr io.Writer) int {
 	data, err := json.MarshalIndent(payload, "", "  ")
 	if err != nil {
-		_, _ = fmt.Fprintln(stderr, "odachi: could not build the JSON output: "+oneLine(err.Error()))
+		_, _ = fmt.Fprintln(stderr, "odachi: could not build the JSON output: "+OneLine(err.Error()))
 		return start.CodeBlocked
 	}
 	_, _ = fmt.Fprintln(stdout, string(data))
