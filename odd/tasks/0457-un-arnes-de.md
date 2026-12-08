@@ -22,3 +22,4 @@ R1 · "un arnés de journeys corre el binario construido sobre repos git tempora
 
 ## History
 L1 · "un arnés de journeys corre el binario construido sobre repos git temporales y afirma los flujos completos hasta cerrar — artefactos, rechazos y prueba — dentro de go test ./... y sin red ni modelos"
+L2 · OFICIO · "journeys live in a test-only package that builds the binary once and copies it extensionless beside the .exe" (porque the commit-msg hook init writes resolves odachi by exact name through git shell without PATHEXT, so the built binary would otherwise be invisible to its own hook on Windows)
