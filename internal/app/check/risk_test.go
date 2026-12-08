@@ -2,6 +2,7 @@ package check_test
 
 import (
 	"errors"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -230,6 +231,32 @@ func TestStrictRiskDeclarationRefusesUnreadableMessages(t *testing.T) {
 	}
 	if !strings.Contains(got.Message, "could not read commit messages") {
 		t.Errorf("message %q does not name the unreadable messages", got.Message)
+	}
+}
+
+// TestABrandNewProjectIsNotRefusedForARiskItCouldNotWrite pins 0451 R1: a
+// repository with no commit holds no commit message, so there is no Risk: line
+// to declare and no commit to amend. The risk question waits, and the close
+// moves on to the verdict it owes.
+func TestABrandNewProjectIsNotRefusedForARiskItCouldNotWrite(t *testing.T) {
+	files := newFakeFiles(riskFiles())
+	// The document a brand-new project writes: there is no commit to record.
+	files.files[filepath.Join(dir, "odd", "tasks", "0007-turnos.md")] = []byte(reviewableDoc("", true))
+	git := &fakeGit{
+		tree:    currentTree,
+		changed: []string{focusedPath},
+		// Nothing was ever committed, so the range carries no message.
+		messages: []string{},
+	}
+
+	got := run(t, files, git, check.Options{ReviewMode: true})
+
+	if got.Reason == gate.ReasonRiskDeclaration {
+		t.Fatalf("a project with no commit was refused for a Risk: line it could not have written: %s", got.Message)
+	}
+	if got.Reason != check.ReasonReviewMissing {
+		t.Fatalf("Reason = %q, want %q: the close must move past the risk question to the verdict it owes (%s)",
+			got.Reason, check.ReasonReviewMissing, got.Message)
 	}
 }
 

@@ -11,6 +11,8 @@ R1 · "a brand-new project with no commit is not refused for a Risk line it coul
 - go test ./... is green and odachi check --run 'go test ./...' is green
 
 ## Steps
+- [ ] T1 · The risk question waits for a commit: an empty range returns no problem, and a test pins it   R1 · route:delegated/odachi-worker · skills:tests
 
 ## History
 L1 · "a brand-new project with no commit is not refused for a Risk line it could not have written: the risk question waits until a commit exists"
+L2 · OFICIO · "riskProblem returns no problem when the range holds no commit message" (porque there is no commit to declare a risk, and amending one that does not exist is a next that cannot run)
