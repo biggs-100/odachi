@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/biggs-100/odachi/internal/cli"
 	"github.com/biggs-100/odachi/internal/domain/agent"
 )
 
@@ -16,9 +17,9 @@ import (
 // never reads or writes the real home of whoever runs the suite.
 func withHome(t *testing.T, dir string) {
 	t.Helper()
-	previous := homeDir
-	homeDir = func() (string, error) { return dir, nil }
-	t.Cleanup(func() { homeDir = previous })
+	previous := cli.HomeDir
+	cli.HomeDir = func() (string, error) { return dir, nil }
+	t.Cleanup(func() { cli.HomeDir = previous })
 }
 
 // repoSkill is the exact bytes of a bundled skill in this repository: the embed

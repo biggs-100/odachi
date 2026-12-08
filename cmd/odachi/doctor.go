@@ -14,6 +14,7 @@ import (
 	initapp "github.com/biggs-100/odachi/internal/app/init"
 	"github.com/biggs-100/odachi/internal/app/start"
 	assetsdesign "github.com/biggs-100/odachi/internal/assets/design"
+	"github.com/biggs-100/odachi/internal/cli"
 	domaindoctor "github.com/biggs-100/odachi/internal/domain/doctor"
 )
 
@@ -39,7 +40,7 @@ func runDoctor(dir string, args []string, stdout, stderr io.Writer) int {
 		return start.CodeBlocked
 	}
 
-	home, _ := homeDir()
+	home, _ := cli.HomeDir()
 	result := doctorapp.Run(doctorapp.Options{
 		Dir:     dir,
 		Version: version,

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/biggs-100/odachi/internal/cli"
 	"github.com/biggs-100/odachi/internal/domain/layout"
 )
 
@@ -73,9 +74,9 @@ func TestRoleRendersFromTheSourceEndToEnd(t *testing.T) {
 
 	// The role's agent lives in the project, because a role is a file this project
 	// asked for; its skill is the craft, and the craft lives in the machine.
-	home, err := homeDir()
+	home, err := cli.HomeDir()
 	if err != nil {
-		t.Fatalf("homeDir: %v", err)
+		t.Fatalf("cli.HomeDir: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(home, filepath.FromSlash(".agents/skills/marketing/SKILL.md"))); err != nil {
 		t.Errorf("the role's skill was not rendered in the home: %v", err)

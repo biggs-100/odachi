@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"bufio"
@@ -9,19 +9,24 @@ import (
 	"github.com/biggs-100/odachi/internal/app/start"
 )
 
-// terminalInterview is the Interview adapter: it prints one question block (the
+// TerminalInterview is the Interview adapter: it prints one question block (the
 // question, its why in two or three lines, and the options) and reads one answer
 // line.
-type terminalInterview struct {
+type TerminalInterview struct {
 	in  *bufio.Reader
 	out io.Writer
+}
+
+// NewTerminalInterview wraps the reader and writer the command already holds.
+func NewTerminalInterview(in io.Reader, out io.Writer) *TerminalInterview {
+	return &TerminalInterview{in: bufio.NewReader(in), out: out}
 }
 
 // Ask shows the block and returns the raw line. The question and its why are
 // never split into two messages: the why is the teaching, not a follow-up. The
 // lines after the first are indented under "why: " so the block still reads as
 // one piece.
-func (t *terminalInterview) Ask(q start.Question) (string, error) {
+func (t *TerminalInterview) Ask(q start.Question) (string, error) {
 	_, _ = fmt.Fprintf(t.out, "\n? %s\n", q.Text)
 	if q.Why != "" {
 		why := strings.Split(q.Why, "\n")
@@ -43,7 +48,7 @@ func (t *terminalInterview) Ask(q start.Question) (string, error) {
 }
 
 // Say shows one line: a retry, a warning, or the batched answers block.
-func (t *terminalInterview) Say(line string) error {
+func (t *TerminalInterview) Say(line string) error {
 	_, err := fmt.Fprintln(t.out, line)
 	return err
 }

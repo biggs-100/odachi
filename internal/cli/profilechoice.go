@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"errors"
@@ -22,7 +22,7 @@ import (
 const globalProfileRel = ".odachi/profile.toml"
 
 func globalProfilePath() (string, error) {
-	home, err := homeDir()
+	home, err := HomeDir()
 	if err != nil || strings.TrimSpace(home) == "" {
 		return "", fmt.Errorf("could not find the home folder for %s: check the environment and run the command again", globalProfileRel)
 	}
@@ -30,7 +30,7 @@ func globalProfilePath() (string, error) {
 }
 
 // loadGlobalProfile answers the name the human chose for this machine, if any.
-func loadGlobalProfile() (string, bool, error) {
+func LoadGlobalProfile() (string, bool, error) {
 	path, err := globalProfilePath()
 	if err != nil {
 		return "", false, err
@@ -53,7 +53,7 @@ func loadGlobalProfile() (string, bool, error) {
 }
 
 // saveGlobalProfile writes the machine's default. It touches no repository.
-func saveGlobalProfile(name string) error {
+func SaveGlobalProfile(name string) error {
 	if _, ok := profile.Builtin()[name]; !ok {
 		return fmt.Errorf("%q is not a profile this binary ships", name)
 	}
@@ -74,11 +74,11 @@ func saveGlobalProfile(name string) error {
 
 // voiceScopeFor is where the TUI starts: a project that already chose keeps its
 // scope, and a machine with a default but no project file starts on machine.
-func voiceScopeFor(dir string) string {
-	if loaded, code, _ := loadProfile(dir, "odachi tui"); code == start.CodeOK && loaded != nil {
+func VoiceScopeFor(dir string) string {
+	if loaded, code, _ := LoadProfile(dir, "odachi tui"); code == start.CodeOK && loaded != nil {
 		return appconfigure.VoiceProject
 	}
-	if _, found, _ := loadGlobalProfile(); found {
+	if _, found, _ := LoadGlobalProfile(); found {
 		return appconfigure.VoiceMachine
 	}
 	return appconfigure.VoiceProject
@@ -101,8 +101,8 @@ func profileNameForVoice(text string) string {
 // Order: the project's file, then a voice already published in AGENTS.md, then
 // the machine's default, then the old inference. The bool says whether the
 // project itself chose; doctor uses it to decide whether to compare the block.
-func resolveProfile(dir, verb string, machine bool) (*profile.Profile, bool, error) {
-	loaded, code, message := loadProfile(dir, verb)
+func ResolveProfile(dir, verb string, machine bool) (*profile.Profile, bool, error) {
+	loaded, code, message := LoadProfile(dir, verb)
 	if code != start.CodeOK {
 		return nil, false, errors.New(message)
 	}
@@ -119,7 +119,7 @@ func resolveProfile(dir, verb string, machine bool) (*profile.Profile, bool, err
 		}
 	}
 
-	if name, found, err := loadGlobalProfile(); err != nil {
+	if name, found, err := LoadGlobalProfile(); err != nil {
 		return nil, false, err
 	} else if found {
 		resolved, err := profile.Resolve(profile.Builtin(), name)

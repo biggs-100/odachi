@@ -26,3 +26,5 @@ R1 · "cmd/odachi deja de ser un package main de 107 archivos: el dispatch y los
 
 ## History
 L1 · "cmd/odachi deja de ser un package main de 107 archivos: el dispatch y los handlers de los verbos viven en un paquete interno propio, usage tiene su archivo, la TUI su paquete, y un archtest congela el tamaño de cada archivo Go"
+L2 · OFICIO · "the CLI foundation moves to internal/cli first, with a temporary cli_bridge.go keeping the names the rest of cmd/odachi uses" (porque every handler that leaves package main must import its adapters from an internal package, and a bridge per step keeps each commit reviewable instead of one 26k-line move)
+L3 · OFICIO · "detach_unix.go and detach_windows.go travel with design.go, not with the runtime harness" (porque detached() is the canvas child's process attribute at design.go:365, and the runtime proof never calls it; the map grouped them by folder, not by owner)

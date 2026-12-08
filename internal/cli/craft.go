@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"os"
@@ -11,8 +11,8 @@ import (
 // client resolves it: the project's copy first, then the one the machine keeps.
 // A skill the project carries is the live one; the home copy is what a project
 // with no copy of its own reads.
-func craftPath(dir, name string) (string, bool) {
-	for _, path := range craftPaths(dir, name) {
+func CraftPath(dir, name string) (string, bool) {
+	for _, path := range CraftPaths(dir, name) {
 		st, err := os.Stat(path)
 		if err == nil && !st.IsDir() {
 			return path, true
@@ -22,7 +22,7 @@ func craftPath(dir, name string) (string, bool) {
 }
 
 // craftPaths lists where a name may live, in resolution order.
-func craftPaths(dir, name string) []string {
+func CraftPaths(dir, name string) []string {
 	paths := []string{filepath.Join(dir, ".agents", "skills", name, "SKILL.md")}
 	if home, err := os.UserHomeDir(); err == nil {
 		paths = append(paths, filepath.Join(home, ".agents", "skills", name, "SKILL.md"))
@@ -32,7 +32,7 @@ func craftPaths(dir, name string) []string {
 
 // craftNames lists the installed skill names, deduplicated by the same order:
 // the project's copy wins and keeps its place in the sorted list.
-func craftNames(dir string) []string {
+func CraftNames(dir string) []string {
 	seen := map[string]bool{}
 	names := make([]string, 0, 32)
 	scan := func(root string) {
@@ -59,7 +59,7 @@ func craftNames(dir string) []string {
 
 // craftList renders the names for an error that tells the reader what exists,
 // so the next run is one line instead of a file listing.
-func craftList(names []string) string {
+func CraftList(names []string) string {
 	if len(names) == 0 {
 		return "there are no skills installed; run odachi init or odachi pack"
 	}

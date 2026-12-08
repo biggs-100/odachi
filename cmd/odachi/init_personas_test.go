@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/biggs-100/odachi/internal/cli"
 	"github.com/biggs-100/odachi/internal/domain/persona"
 	"github.com/biggs-100/odachi/internal/domain/rules"
 )
@@ -151,9 +152,9 @@ func TestInitRerunWritesNothing(t *testing.T) {
 	if code, _, errOut := runDir(t, dir, []string{"init"}, ""); code != 0 {
 		t.Fatalf("first run code = %d (stderr %q)", code, errOut)
 	}
-	home, err := homeDir()
+	home, err := cli.HomeDir()
 	if err != nil {
-		t.Fatalf("homeDir: %v", err)
+		t.Fatalf("cli.HomeDir: %v", err)
 	}
 	before := tree(t, dir)
 	beforeHome := homeTree(t, home)

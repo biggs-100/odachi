@@ -12,6 +12,7 @@ import (
 	skillsapp "github.com/biggs-100/odachi/internal/app/skills"
 	"github.com/biggs-100/odachi/internal/app/start"
 	"github.com/biggs-100/odachi/internal/app/tasks"
+	"github.com/biggs-100/odachi/internal/cli"
 	"github.com/biggs-100/odachi/internal/domain/persona"
 	"github.com/biggs-100/odachi/internal/domain/taskdoc"
 )
@@ -224,7 +225,7 @@ func runSkill(dir string, args []string, stdout, stderr io.Writer) int {
 	// cannot be found is refused before the skill is written.
 	home := ""
 	if scope == persona.SkillsHome {
-		resolved, err := homeDir()
+		resolved, err := cli.HomeDir()
 		if err != nil || strings.TrimSpace(resolved) == "" {
 			reason := "the system reported no home"
 			if err != nil {

@@ -37,7 +37,7 @@ func TestTheSelectionAdapterNamesAGitFailure(t *testing.T) {
 	t.Parallel()
 
 	failure := errors.New("fatal: detected dubious ownership in repository")
-	_, err := (agentSelection{git: failingGit{err: failure}}).Written(t.TempDir())
+	_, err := (agentSelection{Git: failingGit{err: failure}}).Written(t.TempDir())
 
 	if !errors.Is(err, failure) {
 		t.Fatalf("Written = error %v, want the git failure", err)

@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"fmt"
@@ -15,7 +15,7 @@ import (
 // it as an int would disagree with its neighbour about what 0374 names, and the
 // disagreement is silent -it lands in the wrong document- until someone opens
 // the file the other verb wrote (0374, 0375).
-func featureNumber(text string) (int, error) {
+func FeatureNumber(text string) (int, error) {
 	trimmed := strings.TrimSpace(text)
 	if trimmed == "" {
 		return 0, nil

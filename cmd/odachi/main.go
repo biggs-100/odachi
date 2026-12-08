@@ -3,7 +3,6 @@
 package main
 
 import (
-	"bufio"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -29,8 +28,8 @@ import (
 	"github.com/biggs-100/odachi/internal/app/storemove"
 	"github.com/biggs-100/odachi/internal/app/summary"
 	"github.com/biggs-100/odachi/internal/app/undo"
+	"github.com/biggs-100/odachi/internal/cli"
 	"github.com/biggs-100/odachi/internal/domain/agent"
-	"github.com/biggs-100/odachi/internal/domain/oneline"
 	"github.com/biggs-100/odachi/internal/domain/persona"
 	domainreview "github.com/biggs-100/odachi/internal/domain/review"
 	"github.com/biggs-100/odachi/internal/domain/store"
@@ -277,7 +276,7 @@ func runStart(dir string, args []string, stdin io.Reader, stdout, stderr io.Writ
 
 	var interview start.Interview
 	if !opts.Machine {
-		interview = &terminalInterview{in: bufio.NewReader(stdin), out: stdout}
+		interview = cli.NewTerminalInterview(stdin, stdout)
 	}
 
 	return report(start.Run(opts, interview, disk(dir), &osLock{}), voice, asJSON, stdout, stderr)
@@ -649,7 +648,7 @@ func runCheck(dir string, args []string, stdout, stderr io.Writer) int {
 	if !opts.RequireReview && !noReview {
 		var modeFiles reviewapp.ModeFiles = osFiles{}
 		if opts.Message != "" {
-			modeFiles = stagedModeFiles{root: dir}
+			modeFiles = stagedModeFiles{Root: dir}
 		}
 		enabled, err := reviewapp.Enabled(dir, modeFiles, reviewModeCodec{})
 		if err != nil {
@@ -663,7 +662,7 @@ func runCheck(dir string, args []string, stdout, stderr io.Writer) int {
 	opts.Store = storeRoot(dir)
 	// A close names the store's growth, and the verb that owns the policy answers
 	// it: the retention is read once, and only the closing tree asks.
-	opts.Growth = storeGrowth{dir: dir}
+	opts.Growth = storeGrowth{Dir: dir}
 	// Only a run records who ran it. Resolving the model costs a process, so a
 	// check that judges an existing proof (the hook, CI) pays nothing.
 	if opts.Run != "" {
@@ -1980,7 +1979,7 @@ usage:
 	// One table owns the list; the bare-invocation line above is a description,
 	// not a verb, and stays outside it (0360).
 	for _, v := range verbCatalog {
-		for _, line := range v.usage {
+		for _, line := range v.Usage {
 			_, _ = fmt.Fprintln(out, line)
 		}
 	}
@@ -2352,11 +2351,6 @@ func (l *stringList) String() string {
 func (l *stringList) Set(value string) error {
 	*l = append(*l, value)
 	return nil
-}
-
-// oneLine keeps a CLI message on one line whatever an adapter said.
-func oneLine(message string) string {
-	return oneline.Line(message)
 }
 
 // firstOf is the first non-empty value: two environment names for the same fact

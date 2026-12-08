@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bufio"
 	"bytes"
 	"encoding/json"
 	"io/fs"
@@ -13,6 +12,7 @@ import (
 	"github.com/biggs-100/odachi/internal/adapters/profiletoml"
 	reviewapp "github.com/biggs-100/odachi/internal/app/review"
 	"github.com/biggs-100/odachi/internal/app/start"
+	"github.com/biggs-100/odachi/internal/cli"
 	"github.com/biggs-100/odachi/internal/domain/layout"
 )
 
@@ -342,10 +342,7 @@ func TestInvalidFlagIsBlockedInJSON(t *testing.T) {
 func TestInterviewPrintsTheWhyInTheSameBlock(t *testing.T) {
 	t.Parallel()
 	var out bytes.Buffer
-	interview := &terminalInterview{
-		in:  bufio.NewReader(strings.NewReader("1\n")),
-		out: &out,
-	}
+	interview := cli.NewTerminalInterview(strings.NewReader("1\n"), &out)
 
 	answer, err := interview.Ask(start.Question{
 		Text: "Who uses it, and from where? (1 phone · 2 computer · 3 both)",

@@ -16,6 +16,7 @@ import (
 
 	"github.com/biggs-100/odachi/internal/adapters/agentstoml"
 	"github.com/biggs-100/odachi/internal/adapters/reviewtoml"
+	"github.com/biggs-100/odachi/internal/cli"
 	"github.com/biggs-100/odachi/internal/domain/persona"
 	"github.com/biggs-100/odachi/internal/domain/profile"
 	"github.com/biggs-100/odachi/internal/domain/review"
@@ -1053,9 +1054,9 @@ func TestTheExplicitEditsSurviveTheVoice(t *testing.T) {
 func withTempHome(t *testing.T) string {
 	t.Helper()
 	home := t.TempDir()
-	previous := homeDir
-	homeDir = func() (string, error) { return home, nil }
-	t.Cleanup(func() { homeDir = previous })
+	previous := cli.HomeDir
+	cli.HomeDir = func() (string, error) { return home, nil }
+	t.Cleanup(func() { cli.HomeDir = previous })
 	return home
 }
 

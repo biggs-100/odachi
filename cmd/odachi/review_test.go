@@ -659,7 +659,7 @@ func TestCommitMessageReadsTheStagedReviewMode(t *testing.T) {
 func TestStagedModeFilesRefusesWritesAndBackups(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	files := stagedModeFiles{root: dir}
+	files := stagedModeFiles{Root: dir}
 	path := filepath.Join(dir, filepath.FromSlash(layout.Review))
 
 	if err := files.Write(path, []byte("mode = \"off\"\n")); err == nil {

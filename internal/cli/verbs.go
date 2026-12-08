@@ -1,4 +1,4 @@
-package main
+package cli
 
 import "strings"
 
@@ -7,27 +7,27 @@ import "strings"
 // is the short form the unknown-command error prints. Both are kept beside the
 // name so the help and the error are two renderings of one list (0360).
 type verb struct {
-	name    string
-	usage   []string
+	Name    string
+	Usage   []string
 	example string
 }
 
-// verbCatalog is the one list of commands. Its order is the order of the usage
+// VerbCatalog is the one list of commands. Its order is the order of the usage
 // block, and both the help and the unknown-command error read from it. The line
 // `odachi   the same as odachi start` describes the bare invocation, not a
 // command, and stays in usage() outside this table (0360).
-var verbCatalog = []verb{
+var VerbCatalog = []verb{
 	{
-		name: "start",
-		usage: []string{
+		Name: "start",
+		Usage: []string{
 			`  odachi start [flags]`,
 			`  odachi start --light "<requirement>"`,
 		},
 		example: "odachi start",
 	},
 	{
-		name: "ask",
-		usage: []string{
+		Name: "ask",
+		Usage: []string{
 			`  odachi ask "<question>"`,
 			`  odachi ask --answer "<answer>" [--for P1]`,
 			`  odachi ask --craft "<decision>" --because "<reason>"`,
@@ -36,93 +36,93 @@ var verbCatalog = []verb{
 		example: `odachi ask "<question>"`,
 	},
 	{
-		name: "plan",
-		usage: []string{
+		Name: "plan",
+		Usage: []string{
 			`  odachi plan "<text>" [--req R1] [--route inline | delegated --agent <name> --skill <name>]`,
 			`  odachi plan --done T2 [--commit abc1234]`,
 		},
 		example: `odachi plan "<text>" | odachi plan --done T2`,
 	},
 	{
-		name: "delegate",
-		usage: []string{
+		Name: "delegate",
+		Usage: []string{
 			`  odachi delegate <taskdoc> --step T1 --reason <reason> --trigger "<evidence>" --return-bound <tokens> --surface <path> --command "<command>"`,
 		},
 		example: "odachi delegate <taskdoc> --step T1 --reason independent-parallelism --trigger \"two independent units\" --return-bound 2000 --surface internal/app/run --command \"go test ./...\"",
 	},
 	{
-		name: "run",
-		usage: []string{
+		Name: "run",
+		Usage: []string{
 			`  odachi run <status|next|events|dispatch> --run <id> [--json]`,
 		},
 		example: "odachi run status --run <id>",
 	},
 	{
-		name: "level",
-		usage: []string{
+		Name: "level",
+		Usage: []string{
 			`  odachi level [--to <profile>]`,
 		},
 		example: "odachi level",
 	},
 	{
-		name: "summary",
-		usage: []string{
+		Name: "summary",
+		Usage: []string{
 			`  odachi summary`,
 		},
 		example: "odachi summary",
 	},
 	{
-		name: "design",
-		usage: []string{
+		Name: "design",
+		Usage: []string{
 			`  odachi design <list|comments|open|stop|handoff|sync>`,
 		},
 		example: "odachi design list | odachi design comments <slug>",
 	},
 	{
-		name: "progress",
-		usage: []string{
+		Name: "progress",
+		Usage: []string{
 			`  odachi progress`,
 		},
 		example: "odachi progress",
 	},
 	{
-		name: "undo",
-		usage: []string{
+		Name: "undo",
+		Usage: []string{
 			`  odachi undo [--list | --collect] [--file brief] [--artifact <path>]`,
 		},
 		example: "odachi undo",
 	},
 	{
-		name: "clean",
-		usage: []string{
+		Name: "clean",
+		Usage: []string{
 			`  odachi clean [--apply] [--legacy] [--json]`,
 		},
 		example: "odachi clean",
 	},
 	{
-		name: "store",
-		usage: []string{
+		Name: "store",
+		Usage: []string{
 			`  odachi store move [--dry-run]`,
 		},
 		example: "odachi store move",
 	},
 	{
-		name: "evidence",
-		usage: []string{
+		Name: "evidence",
+		Usage: []string{
 			`  odachi evidence export <tree> --out <path>`,
 		},
 		example: "odachi evidence export",
 	},
 	{
-		name: "check",
-		usage: []string{
+		Name: "check",
+		Usage: []string{
 			`  odachi check [flags]`,
 		},
 		example: "odachi check",
 	},
 	{
-		name: "review",
-		usage: []string{
+		Name: "review",
+		Usage: []string{
 			`  odachi review [--exec "<command>" | --attach <file> | --show | --refute <verdict>]`,
 			`  odachi review [--lens <lens>]`,
 			`  odachi review mode [status|on|off]`,
@@ -133,80 +133,80 @@ var verbCatalog = []verb{
 		example: "odachi review",
 	},
 	{
-		name: "verify",
-		usage: []string{
+		Name: "verify",
+		Usage: []string{
 			`  odachi verify [--exec "<command>"] [--model <id>]`,
 		},
 		example: `odachi verify [--exec "<command>"] [--model <id>]`,
 	},
 	{
-		name: "doctor",
-		usage: []string{
+		Name: "doctor",
+		Usage: []string{
 			`  odachi doctor [--json]`,
 		},
 		example: "odachi doctor",
 	},
 	{
-		name: "bench",
-		usage: []string{
+		Name: "bench",
+		Usage: []string{
 			`  odachi bench [--journeys <names>] [--binary <path>] [--json]`,
 		},
 		example: "odachi bench",
 	},
 	{
-		name: "init",
-		usage: []string{
+		Name: "init",
+		Usage: []string{
 			`  odachi init [--skills home|project] [--agents opencode|claude|both] [--model <client>=<model>] [--json]`,
 		},
 		example: "odachi init",
 	},
 	{
-		name: "setup",
-		usage: []string{
+		Name: "setup",
+		Usage: []string{
 			`  odachi setup [--agents opencode|claude|both] [--model <client>=<model>] [--dry-run] [--json]`,
 		},
 		example: "odachi setup",
 	},
 	{
-		name: "tui",
-		usage: []string{
+		Name: "tui",
+		Usage: []string{
 			`  odachi tui`,
 		},
 		example: "odachi tui",
 	},
 	{
-		name: "skills",
-		usage: []string{
+		Name: "skills",
+		Usage: []string{
 			`  odachi skills [--check | --write | --resolve <step>]`,
 			`  odachi skills eval <skill> [--exec "<command>"] [--runs N] [--timeout N] [--move-home] [--recover]`,
 		},
 		example: "odachi skills",
 	},
 	{
-		name: "role",
-		usage: []string{
+		Name: "role",
+		Usage: []string{
 			`  odachi role new <slug>`,
 			`  odachi role [<slug>]`,
 		},
 		example: "odachi role new <slug>",
 	},
 	{
-		name: "skill",
-		usage: []string{
+		Name: "skill",
+		Usage: []string{
 			`  odachi skill new <slug> --scope project|home`,
 		},
 		example: "odachi skill new <slug> --scope project|home",
 	},
 	{
-		name: "pack",
-		usage: []string{
+		Name: "pack",
+		Usage: []string{
 			`  odachi pack [--agents claude,codex|standard] [--scope project|home] [--dest <folder>] [--dry-run]`,
 		},
 		example: "odachi pack",
 	},
 	{
-		name: "version",
-		usage: []string{
+		Name: "version",
+		Usage: []string{
 			`  odachi --version`,
 			`  odachi version`,
 		},
@@ -216,10 +216,10 @@ var verbCatalog = []verb{
 
 // availableCommands renders the unknown-command error's list from the catalog:
 // one "name (example)" entry per dispatched verb, in catalog order (0360).
-func availableCommands() string {
-	entries := make([]string, 0, len(verbCatalog))
-	for _, v := range verbCatalog {
-		entries = append(entries, v.name+" ("+v.example+")")
+func AvailableCommands() string {
+	entries := make([]string, 0, len(VerbCatalog))
+	for _, v := range VerbCatalog {
+		entries = append(entries, v.Name+" ("+v.example+")")
 	}
 	return strings.Join(entries, ", ")
 }
