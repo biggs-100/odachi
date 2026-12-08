@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"bytes"
@@ -20,7 +20,7 @@ import (
 // runBench parses the flags and wires the two adapters. The verb runs in temp
 // directories, so the current project is not read: `dir` is accepted for the
 // dispatcher and nothing else.
-func runBench(_ string, args []string, stdout, stderr io.Writer) int {
+func RunBench(_ string, args []string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("odachi bench", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 
@@ -36,10 +36,10 @@ func runBench(_ string, args []string, stdout, stderr io.Writer) int {
 
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			usage(stdout)
+			Usage(stdout)
 			return start.CodeOK
 		}
-		_, _ = fmt.Fprintln(stderr, "odachi: invalid flag: "+oneLine(err.Error())+"; run odachi bench -h to see the flags")
+		_, _ = fmt.Fprintln(stderr, "odachi: invalid flag: "+OneLine(err.Error())+"; run odachi bench -h to see the flags")
 		return start.CodeBlocked
 	}
 	if flags.NArg() > 0 {
@@ -59,7 +59,7 @@ func runBench(_ string, args []string, stdout, stderr io.Writer) int {
 		Env:    os.Environ(),
 	}, osSandbox{}, osExec{})
 
-	return reportBench(result, asJSON, stdout, stderr)
+	return ReportBench(result, asJSON, stdout, stderr)
 }
 
 // list splits a comma-separated flag value. An empty value means "no filter".
@@ -73,10 +73,10 @@ func list(value string) []string {
 	return items
 }
 
-// reportBench prints the report. The counts and the dead ends are the deliverable,
+// ReportBench prints the report. The counts and the dead ends are the deliverable,
 // so a bench that found a dead end prints on stderr and a clean one on stdout,
 // the same way the other verbs separate "ready" from "blocked".
-func reportBench(result benchapp.Result, asJSON bool, stdout, stderr io.Writer) int {
+func ReportBench(result benchapp.Result, asJSON bool, stdout, stderr io.Writer) int {
 	if asJSON {
 		journeys := make([]jsonJourney, 0, len(result.Journeys))
 		for _, journey := range result.Journeys {
@@ -125,7 +125,7 @@ func reportBench(result benchapp.Result, asJSON bool, stdout, stderr io.Writer) 
 
 		data, err := json.MarshalIndent(payload, "", "  ")
 		if err != nil {
-			_, _ = fmt.Fprintln(stderr, "odachi: could not build the JSON output: "+oneLine(err.Error()))
+			_, _ = fmt.Fprintln(stderr, "odachi: could not build the JSON output: "+OneLine(err.Error()))
 			return start.CodeBlocked
 		}
 		_, _ = fmt.Fprintln(stdout, string(data))

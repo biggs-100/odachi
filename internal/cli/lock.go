@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"bytes"
@@ -11,7 +11,7 @@ import (
 	"github.com/biggs-100/odachi/internal/app/lock"
 )
 
-// osLock is the Lock adapter: the `lock` file inside the clone's store, created
+// Lock is the Lock adapter: the `lock` file inside the clone's store, created
 // with O_EXCL so two runs
 // cannot both believe they created it, dated by the filesystem so a lock left by
 // a run that died can be told apart from a live one, and removed by the run that
@@ -20,7 +20,7 @@ import (
 // Nothing here decides policy. Age is measured here because only the disk knows
 // it; whether ten minutes is "abandoned", and what the human reads, belongs to
 // internal/app/lock.
-type osLock struct {
+type Lock struct {
 	// path and mine are what this run wrote. Release compares before removing:
 	// a run longer than the staleness window can have its lock taken over by a
 	// newer one, and deleting that would break the rule that a live lock is
@@ -39,14 +39,14 @@ type osLock struct {
 
 // take records the lock this run wrote and starts restating its date, so a verb
 // whose own budget outlives lock.StaleAfter does not read as abandoned halfway.
-func (l *osLock) take(path string, line []byte) {
+func (l *Lock) take(path string, line []byte) {
 	l.path, l.mine, l.held = path, line, true
 	l.startRefresher()
 }
 
 // startRefresher keeps the lock young while this run works. One ticker
 // goroutine, stopped once and waited for by Release.
-func (l *osLock) startRefresher() {
+func (l *Lock) startRefresher() {
 	l.stop = make(chan struct{})
 	l.done = make(chan struct{})
 	go func() {
@@ -58,7 +58,7 @@ func (l *osLock) startRefresher() {
 			case <-l.stop:
 				return
 			case <-ticker.C:
-				l.refresh()
+				l.Refresh()
 			}
 		}
 	}()
@@ -68,7 +68,7 @@ func (l *osLock) startRefresher() {
 // still holds the bytes this run wrote. A missing file was released; a changed
 // one was taken over. Either way this run stops dating a file that is no longer
 // its own.
-func (l *osLock) refresh() {
+func (l *Lock) Refresh() {
 	current, err := os.ReadFile(l.path)
 	switch {
 	case errors.Is(err, os.ErrNotExist):
@@ -87,7 +87,7 @@ func (l *osLock) refresh() {
 
 // stopRefresher closes the stop channel exactly once: Release and a takeover
 // both ask for it, and a double close would panic.
-func (l *osLock) stopRefresher() {
+func (l *Lock) stopRefresher() {
 	l.stopOnce.Do(func() {
 		if l.stop != nil {
 			close(l.stop)
@@ -96,7 +96,7 @@ func (l *osLock) stopRefresher() {
 }
 
 // Acquire takes the lock at path, or reports the one that is already there.
-func (l *osLock) Acquire(path, owner string) (bool, string, error) {
+func (l *Lock) Acquire(path, owner string) (bool, string, error) {
 	line := []byte(lock.NewLine(owner, os.Getpid(), time.Now()))
 
 	// Two passes at most: the second one exists for the race where the other run
@@ -157,7 +157,11 @@ func (l *osLock) Acquire(path, owner string) (bool, string, error) {
 }
 
 // Release removes the lock, and only if it is still the one this run wrote.
-func (l *osLock) Release() error {
+// Stopped reports the channel the refresher closes when it goes quiet: on
+// Release, or when another run has taken the lock over.
+func (l *Lock) Stopped() <-chan struct{} { return l.stop }
+
+func (l *Lock) Release() error {
 	if !l.held {
 		return nil
 	}

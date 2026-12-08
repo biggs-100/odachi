@@ -18,11 +18,12 @@ type (
 	storeGrowth     = cli.StoreGrowth
 	writtenProfile  = cli.WrittenProfile
 	reviewDefault   = cli.ReviewDefault
+	outcome         = cli.Outcome
+	osLock          = cli.Lock
 )
 
 var (
-	verbCatalog = cli.VerbCatalog
-
+	verbCatalog       = cli.VerbCatalog
 	storeRoot         = cli.StoreRoot
 	disk              = cli.Disk
 	ensureHistory     = cli.EnsureHistory
@@ -45,4 +46,23 @@ var (
 	availableCommands = cli.AvailableCommands
 	featureNumber     = cli.FeatureNumber
 	oneLine           = cli.OneLine
+	usage             = cli.Usage
+	reportOutcome     = cli.ReportOutcome
+	voiceLines        = cli.VoiceLines
+	voiceLine         = cli.VoiceLine
+	officeLine        = cli.OfficeLine
+	officeCheckLine   = cli.OfficeCheckLine
+	officeCheckLines  = cli.OfficeCheckLines
+	officeLines       = cli.OfficeLines
+	runDesign         = cli.RunDesign
+	runDoctor         = cli.RunDoctor
+	runBench          = cli.RunBench
+	runEvidence       = cli.RunEvidence
+	designSources     = cli.DesignSources
+	reportBench       = cli.ReportBench
 )
+
+// version lives in main because goreleaser injects it there; the CLI package
+// reads it through this one assignment instead of keeping a second copy that
+// ldflags would never reach.
+func init() { cli.Version = version }

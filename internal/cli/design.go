@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"encoding/json"
@@ -25,9 +25,9 @@ import (
 // runDesign prints the designs a project keeps and the comments a person left on
 // them. It writes one file -the comments it resolves- and nothing else: the folder
 // is the protocol, and every client reads it the same way.
-func runDesign(dir string, args []string, stdout, stderr io.Writer) int {
+func RunDesign(dir string, args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" {
-		usage(stdout)
+		Usage(stdout)
 		return start.CodeOK
 	}
 
@@ -62,10 +62,10 @@ func runDesign(dir string, args []string, stdout, stderr io.Writer) int {
 
 	if err := flags.Parse(rest); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			usage(stdout)
+			Usage(stdout)
 			return start.CodeOK
 		}
-		_, _ = fmt.Fprintln(stderr, "odachi: invalid flag: "+oneLine(err.Error())+"; run odachi design -h to see the actions")
+		_, _ = fmt.Fprintln(stderr, "odachi: invalid flag: "+OneLine(err.Error())+"; run odachi design -h to see the actions")
 		return start.CodeBlocked
 	}
 
@@ -113,9 +113,9 @@ func runDesign(dir string, args []string, stdout, stderr io.Writer) int {
 		At:      time.Now().UTC().Format("2006-01-02T15:04:05.000Z"),
 	}
 	if action == appdesign.ActionList {
-		sources, err := designSources(dir)
+		sources, err := DesignSources(dir)
 		if err != nil {
-			_, _ = fmt.Fprintln(stderr, "odachi: could not read the project's stylesheets: "+oneLine(err.Error()))
+			_, _ = fmt.Fprintln(stderr, "odachi: could not read the project's stylesheets: "+OneLine(err.Error()))
 			return start.CodeBlocked
 		}
 		opts.Sources = sources
@@ -125,7 +125,7 @@ func runDesign(dir string, args []string, stdout, stderr io.Writer) int {
 		}
 	}
 
-	result := appdesign.Run(opts, osFiles{})
+	result := appdesign.Run(opts, Files{})
 
 	return reportDesign(result, asJSON, stdout, stderr)
 }
@@ -134,7 +134,7 @@ func runDesign(dir string, args []string, stdout, stderr io.Writer) int {
 // with the designs and their comments.
 func reportDesign(result appdesign.Result, asJSON bool, stdout, stderr io.Writer) int {
 	if !asJSON {
-		return reportOutcome(outcome{
+		return ReportOutcome(Outcome{
 			Code:    result.Code,
 			Message: result.Message,
 			Lines:   result.Lines,
@@ -162,7 +162,7 @@ func reportDesign(result appdesign.Result, asJSON bool, stdout, stderr io.Writer
 
 	out, err := json.MarshalIndent(payload, "", "  ")
 	if err != nil {
-		_, _ = fmt.Fprintln(stderr, "odachi: could not encode the report: "+oneLine(err.Error()))
+		_, _ = fmt.Fprintln(stderr, "odachi: could not encode the report: "+OneLine(err.Error()))
 		return start.CodeBlocked
 	}
 	_, _ = fmt.Fprintln(stdout, string(out))
@@ -212,10 +212,10 @@ func runCanvas(action, dir string, args []string, stdout, stderr io.Writer) int 
 
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			usage(stdout)
+			Usage(stdout)
 			return start.CodeOK
 		}
-		_, _ = fmt.Fprintln(stderr, "odachi: invalid flag: "+oneLine(err.Error()))
+		_, _ = fmt.Fprintln(stderr, "odachi: invalid flag: "+OneLine(err.Error()))
 		return start.CodeBlocked
 	}
 
@@ -233,13 +233,13 @@ func runCanvas(action, dir string, args []string, stdout, stderr io.Writer) int 
 			// fail forever.
 			if !appdesign.Running(nil, canvas) {
 				if err := appdesign.ForgetCanvas(path); err != nil {
-					_, _ = fmt.Fprintln(stderr, "odachi: the canvas at "+canvas.Addr+" is not running, and its address could not be forgotten: "+oneLine(err.Error()))
+					_, _ = fmt.Fprintln(stderr, "odachi: the canvas at "+canvas.Addr+" is not running, and its address could not be forgotten: "+OneLine(err.Error()))
 					return start.CodeBlocked
 				}
 				_, _ = fmt.Fprintln(stdout, "no canvas is running at "+canvas.Addr+": the address is forgotten")
 				return start.CodeOK
 			}
-			_, _ = fmt.Fprintln(stderr, "odachi: "+oneLine(err.Error()))
+			_, _ = fmt.Fprintln(stderr, "odachi: "+OneLine(err.Error()))
 			return start.CodeBlocked
 		}
 		_, _ = fmt.Fprintln(stdout, "canvas stopped")
@@ -260,7 +260,7 @@ func runCanvas(action, dir string, args []string, stdout, stderr io.Writer) int 
 	// because the page it would open is already there.
 	if running, ok := appdesign.ReadCanvas(path); ok && appdesign.Running(nil, running) {
 		if err := appdesign.Show(nil, running, slug); err != nil {
-			_, _ = fmt.Fprintln(stderr, "odachi: "+oneLine(err.Error()))
+			_, _ = fmt.Fprintln(stderr, "odachi: "+OneLine(err.Error()))
 			return start.CodeBlocked
 		}
 		_, _ = fmt.Fprintln(stdout, "canvas at "+running.URL)
@@ -270,7 +270,7 @@ func runCanvas(action, dir string, args []string, stdout, stderr io.Writer) int 
 	// A detached child owns the canvas: the command returns, the page stays, and
 	// the agent can keep working with the canvas open.
 	if err := spawnCanvas(dir, slug, port); err != nil {
-		_, _ = fmt.Fprintln(stderr, "odachi: could not open the canvas: "+oneLine(err.Error()))
+		_, _ = fmt.Fprintln(stderr, "odachi: could not open the canvas: "+OneLine(err.Error()))
 		return start.CodeBlocked
 	}
 	running, ok := waitCanvas(path, 5*time.Second)
@@ -302,7 +302,7 @@ func runDesignServe(dir string, args []string, stdout, stderr io.Writer) int {
 	flags.StringVar(&slug, "slug", "", "design the page opens first")
 	flags.IntVar(&port, "port", 0, "loopback port; 0 lets the kernel choose")
 	if err := flags.Parse(args); err != nil {
-		_, _ = fmt.Fprintln(stderr, "odachi: invalid flag: "+oneLine(err.Error()))
+		_, _ = fmt.Fprintln(stderr, "odachi: invalid flag: "+OneLine(err.Error()))
 		return start.CodeBlocked
 	}
 
@@ -310,7 +310,7 @@ func runDesignServe(dir string, args []string, stdout, stderr io.Writer) int {
 	server := designserver.New(designserver.Options{Dir: dir, Slug: slug, Canvas: assetsdesign.Canvas()})
 	addr, url, err := server.Listen(port)
 	if err != nil {
-		_, _ = fmt.Fprintln(stderr, "odachi: could not open the canvas: "+oneLine(err.Error()))
+		_, _ = fmt.Fprintln(stderr, "odachi: could not open the canvas: "+OneLine(err.Error()))
 		return start.CodeBlocked
 	}
 	if err := appdesign.WriteCanvas(path, appdesign.Canvas{
@@ -322,7 +322,7 @@ func runDesignServe(dir string, args []string, stdout, stderr io.Writer) int {
 		StartedAt: time.Now().UTC().Format(time.RFC3339),
 	}); err != nil {
 		_ = server.Close()
-		_, _ = fmt.Fprintln(stderr, "odachi: the canvas started but its address could not be recorded in "+path+": "+oneLine(err.Error()))
+		_, _ = fmt.Fprintln(stderr, "odachi: the canvas started but its address could not be recorded in "+path+": "+OneLine(err.Error()))
 		return start.CodeBlocked
 	}
 
@@ -415,20 +415,20 @@ func openBrowser(url string) {
 // follows. It reads every .css under the project -skipping the tool's own folders-
 // and never writes to one: a sync that edits its sources is a sync nobody trusts.
 func runDesignSync(dir string, stdout, stderr io.Writer) int {
-	sources, err := designSources(dir)
+	sources, err := DesignSources(dir)
 	if err != nil {
-		_, _ = fmt.Fprintln(stderr, "odachi: could not read the project's stylesheets: "+oneLine(err.Error()))
+		_, _ = fmt.Fprintln(stderr, "odachi: could not read the project's stylesheets: "+OneLine(err.Error()))
 		return start.CodeBlocked
 	}
 
-	return reportDesign(appdesign.Sync(sources, osFiles{}, dir), false, stdout, stderr)
+	return reportDesign(appdesign.Sync(sources, Files{}, dir), false, stdout, stderr)
 }
 
-// designSources reads every .css under the project -skipping the tool's own
+// DesignSources reads every .css under the project -skipping the tool's own
 // folders- with its modification time. It is the one walk both `design sync` and
 // `design list` use: the report of what is stale cannot see a different set of
 // sources than the sync that captured them.
-func designSources(dir string) ([]appdesign.Source, error) {
+func DesignSources(dir string) ([]appdesign.Source, error) {
 	sources := []appdesign.Source{}
 
 	err := filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {

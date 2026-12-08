@@ -1,12 +1,12 @@
-package main
+package cli
 
 import "strings"
 
-// officeCheckLine renders one gate line for the office-peru profile. It is a
+// OfficeCheckLine renders one gate line for the office-peru profile. It is a
 // boundary translation: the domain keeps its typed reasons, the JSON keeps its
 // keys, and only the human lines change. A line with no known form passes
 // through unchanged, because a future note must never disappear (0355).
-func officeCheckLine(line string) string {
+func OfficeCheckLine(line string) string {
 	switch {
 	case strings.HasPrefix(line, "ready: "):
 		rest := strings.TrimPrefix(line, "ready: ")
@@ -52,17 +52,17 @@ func officeCheckLine(line string) string {
 	}
 }
 
-// officeCheckLines applies the translation to every line the gate prints.
-func officeCheckLines(lines []string) []string {
+// OfficeCheckLines applies the translation to every line the gate prints.
+func OfficeCheckLines(lines []string) []string {
 	out := make([]string, 0, len(lines))
 	for _, line := range lines {
-		out = append(out, officeCheckLine(line))
+		out = append(out, OfficeCheckLine(line))
 	}
 	return out
 }
 
 // officeVerbLine applies the init/start/level rules to one line. It runs after
-// officeCheckLine, so a note shared with the gate keeps the gate's form. Only
+// OfficeCheckLine, so a note shared with the gate keeps the gate's form. Only
 // prose changes: commands, flags, paths and numbers are left as they came in
 // (0359). A line with no known form passes through unchanged.
 func officeVerbLine(line string) string {
@@ -141,34 +141,34 @@ func officeVerbLine(line string) string {
 	return line
 }
 
-// officeLine is the one binding for an init/start/level line under office-peru:
+// OfficeLine is the one binding for an init/start/level line under office-peru:
 // the gate rules are applied first, then the verb rules.
-func officeLine(line string) string {
-	return officeVerbLine(officeCheckLine(line))
+func OfficeLine(line string) string {
+	return officeVerbLine(OfficeCheckLine(line))
 }
 
-// officeLines applies the verb translation to a whole human block.
-func officeLines(lines []string) []string {
+// OfficeLines applies the verb translation to a whole human block.
+func OfficeLines(lines []string) []string {
 	out := make([]string, 0, len(lines))
 	for _, line := range lines {
-		out = append(out, officeLine(line))
+		out = append(out, OfficeLine(line))
 	}
 	return out
 }
 
-// voiceLines is the printing gate. Only office-peru is translated; every other
+// VoiceLines is the printing gate. Only office-peru is translated; every other
 // profile keeps the exact bytes the domain wrote, including an empty voice.
-func voiceLines(profileName string, lines []string) []string {
+func VoiceLines(profileName string, lines []string) []string {
 	if profileName != "office-peru" {
 		return lines
 	}
-	return officeLines(lines)
+	return OfficeLines(lines)
 }
 
-// voiceLine is voiceLines for the single blocked message a verb prints.
-func voiceLine(profileName, line string) string {
+// VoiceLine is VoiceLines for the single blocked message a verb prints.
+func VoiceLine(profileName, line string) string {
 	if profileName != "office-peru" {
 		return line
 	}
-	return officeLine(line)
+	return OfficeLine(line)
 }

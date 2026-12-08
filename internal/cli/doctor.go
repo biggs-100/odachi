@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"encoding/json"
@@ -14,13 +14,12 @@ import (
 	initapp "github.com/biggs-100/odachi/internal/app/init"
 	"github.com/biggs-100/odachi/internal/app/start"
 	assetsdesign "github.com/biggs-100/odachi/internal/assets/design"
-	"github.com/biggs-100/odachi/internal/cli"
 	domaindoctor "github.com/biggs-100/odachi/internal/domain/doctor"
 )
 
 // runDoctor parses the flags and wires the three adapters. The command takes no
 // positional arguments and writes nothing, so there is nothing else to check.
-func runDoctor(dir string, args []string, stdout, stderr io.Writer) int {
+func RunDoctor(dir string, args []string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("odachi doctor", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 
@@ -29,10 +28,10 @@ func runDoctor(dir string, args []string, stdout, stderr io.Writer) int {
 
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			usage(stdout)
+			Usage(stdout)
 			return start.CodeOK
 		}
-		_, _ = fmt.Fprintln(stderr, "odachi: invalid flag: "+oneLine(err.Error())+"; run odachi doctor -h to see the flags")
+		_, _ = fmt.Fprintln(stderr, "odachi: invalid flag: "+OneLine(err.Error())+"; run odachi doctor -h to see the flags")
 		return start.CodeBlocked
 	}
 	if flags.NArg() > 0 {
@@ -40,10 +39,10 @@ func runDoctor(dir string, args []string, stdout, stderr io.Writer) int {
 		return start.CodeBlocked
 	}
 
-	home, _ := cli.HomeDir()
+	home, _ := HomeDir()
 	result := doctorapp.Run(doctorapp.Options{
 		Dir:     dir,
-		Version: version,
+		Version: Version,
 		Exe:     selfExe(),
 		Home:    home,
 		// What a command this run starts would inherit, and whether the platform
@@ -51,13 +50,13 @@ func runDoctor(dir string, args []string, stdout, stderr io.Writer) int {
 		// reason (0210).
 		Path:   os.Getenv("PATH"),
 		GOOS:   runtime.GOOS,
-		Agents: agentSelection{},
+		Agents: AgentSelection{},
 		// The adoption's one repository fact: doctor reads it and writes nothing.
-		Git: gitRepo{},
+		Git: Git{},
 		// The third home copy the binary installs: the doctor compares it with the
 		// same bytes init writes, through the owner of the path.
 		Plugin: &doctorapp.Plugin{RelPath: initapp.DesignPluginRel, Content: assetsdesign.Plugin()},
-	}, osFiles{}, osLookup{}, osProfiles{})
+	}, Files{}, osLookup{}, osProfiles{})
 
 	return reportDoctor(result, asJSON, stdout, stderr)
 }
@@ -87,7 +86,7 @@ func reportDoctor(result doctorapp.Result, asJSON bool, stdout, stderr io.Writer
 		}
 		data, err := json.MarshalIndent(payload, "", "  ")
 		if err != nil {
-			_, _ = fmt.Fprintln(stderr, "odachi: could not build the JSON output: "+oneLine(err.Error()))
+			_, _ = fmt.Fprintln(stderr, "odachi: could not build the JSON output: "+OneLine(err.Error()))
 			return start.CodeBlocked
 		}
 		_, _ = fmt.Fprintln(stdout, string(data))
@@ -146,13 +145,13 @@ type osProfiles struct{}
 func (osProfiles) Resolve(dir string) (string, bool, error) {
 	// One owner for the decision. Answering this twice is how the two answers
 	// drift apart, and doctor exists to report what the verbs would do (0357).
-	loaded, _, err := resolveProfile(dir, "odachi doctor", false)
+	loaded, _, err := ResolveProfile(dir, "odachi doctor", false)
 	if err != nil {
 		return "", false, err
 	}
 	// The name comes from the one resolver; this only answers the question
 	// check 11 asks: does odd/profile.toml exist to compare the block against?
-	project, code, _ := loadProfile(dir, "odachi doctor")
+	project, code, _ := LoadProfile(dir, "odachi doctor")
 	return loaded.Name, code == start.CodeOK && project == nil, nil
 }
 
