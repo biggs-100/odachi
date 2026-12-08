@@ -1,4 +1,4 @@
-// Package doctor owns the rules of `odachi doctor`: the fourteen health checks in
+// Package doctor owns the rules of `odachi doctor`: the health checks in
 // order, how the commit-msg hook and the AGENTS.md block written by
 // `odachi init` are read back, and the exact phrase that repairs each problem.
 //

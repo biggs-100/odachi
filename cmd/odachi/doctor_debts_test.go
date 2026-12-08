@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/biggs-100/odachi/internal/domain/doctor"
 	"github.com/biggs-100/odachi/internal/domain/layout"
 	"github.com/biggs-100/odachi/internal/domain/persona"
 	"github.com/biggs-100/odachi/internal/domain/rules"
@@ -246,18 +247,18 @@ func readProfileName(t *testing.T, dir string) string {
 	return ""
 }
 
-// The closing line says how many checks ran: with a new one there are nineteen,
-// and the verb's usage cannot keep saying eighteen.
-func TestDoctorUsageAndSummaryCountNineteenChecks(t *testing.T) {
+// The closing line says how many checks ran, counted by the code that ran
+// them; the usage states no number for a person to keep in step.
+func TestDoctorSummaryCountsAndUsageDoesNot(t *testing.T) {
 	dir := configuredProject(t)
 
 	out, _ := output(t, dir, []string{"doctor"})
-	if !strings.Contains(out, "all clear: 19 checks") {
-		t.Fatalf("the summary counts nineteen checks:\n%s", out)
+	if want := fmt.Sprintf("all clear: %d checks", doctor.CheckCount); !strings.Contains(out, want) {
+		t.Fatalf("the summary does not count the checks doctor declares (%s):\n%s", want, out)
 	}
 
 	usageOut, _ := output(t, dir, []string{"doctor", "-h"})
-	if !strings.Contains(usageOut, "nineteen health checks") {
-		t.Fatalf("the usage cannot keep saying eighteen:\n%s", usageOut)
+	if !strings.Contains(usageOut, "health checks, read-only") {
+		t.Fatalf("the usage does not name the health checks:\n%s", usageOut)
 	}
 }
