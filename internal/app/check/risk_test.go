@@ -2,6 +2,7 @@ package check_test
 
 import (
 	"errors"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -230,6 +231,58 @@ func TestStrictRiskDeclarationRefusesUnreadableMessages(t *testing.T) {
 	}
 	if !strings.Contains(got.Message, "could not read commit messages") {
 		t.Errorf("message %q does not name the unreadable messages", got.Message)
+	}
+}
+
+// TestABrandNewProjectIsNotRefusedForARiskItCouldNotWrite pins 0451 R1: a
+// project whose document records no base -the state `odachi start` leaves even
+// after the first commit- holds no commit message in its range, so there is no
+// Risk: line to declare and no commit to amend. The risk question waits, and the
+// close moves on to the verdict it owes.
+func TestABrandNewProjectIsNotRefusedForARiskItCouldNotWrite(t *testing.T) {
+	files := newFakeFiles(riskFiles())
+	// The document a brand-new project writes: there is no commit to record.
+	files.files[filepath.Join(dir, "odd", "tasks", "0007-turnos.md")] = []byte(reviewableDoc("", true))
+	git := &fakeGit{
+		tree:    currentTree,
+		changed: []string{focusedPath},
+		// HEAD already exists, and the range still carries no message: the gate
+		// must not send the person to amend a commit it never reads.
+		messages: []string{},
+	}
+
+	got := run(t, files, git, check.Options{ReviewMode: true})
+
+	if got.Reason == gate.ReasonRiskDeclaration {
+		t.Fatalf("an empty range was refused for a Risk: line it could not have written: %s; next %q", got.Message, got.Next)
+	}
+	if got.Reason != check.ReasonReviewMissing {
+		t.Fatalf("Reason = %q, want %q: the close must move past the risk question to the verdict it owes (%s)",
+			got.Reason, check.ReasonReviewMissing, got.Message)
+	}
+}
+
+// TestAnEmptyRangeOverACommittedRepositoryNeverRefusesTheRiskQuestion pins the
+// dead end the correction review found: with a base recorded and no commit since
+// it, the gate refused with `git commit --amend`, a next that could not clear
+// the block because it reads no commits without a base. An empty range never
+// refuses; the hook enforces the line on the commit that carries it (0451).
+func TestAnEmptyRangeOverACommittedRepositoryNeverRefusesTheRiskQuestion(t *testing.T) {
+	git := &fakeGit{
+		tree:    currentTree,
+		between: []string{fullPath},
+		// The range since the recorded base holds no message.
+		messages: []string{},
+	}
+
+	got := run(t, newFakeFiles(riskFiles()), git, check.Options{ReviewMode: true})
+
+	if got.Reason == gate.ReasonRiskDeclaration {
+		t.Fatalf("an empty range was refused for a Risk: line it could not have written: %s; next %q", got.Message, got.Next)
+	}
+	if got.Reason != check.ReasonReviewMissing {
+		t.Fatalf("Reason = %q, want %q: the close must move past the risk question (%s)",
+			got.Reason, check.ReasonReviewMissing, got.Message)
 	}
 }
 

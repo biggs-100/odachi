@@ -143,10 +143,11 @@ func TestCheckWithoutProofIsBlocked(t *testing.T) {
 	}
 }
 
-// TestCheckRequireReviewRefusesMissingRiskDeclaration: strict mode repairs an
-// invalid declaration before it asks for a verdict, and the JSON continuation
-// names the command that asks the gate again after the commit is amended.
-func TestCheckRequireReviewRefusesMissingRiskDeclaration(t *testing.T) {
+// TestCheckRequireReviewDoesNotAmendACommitThatDoesNotExist: in a repository
+// with no commit the risk question waits -there is no commit to declare or to
+// amend- and the close names the proof it owes instead (0451). The committed
+// case keeps the amend door: TestTheAmendContinuationClearsTheBlock.
+func TestCheckRequireReviewDoesNotAmendACommitThatDoesNotExist(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	initRepo(t, dir)
@@ -168,13 +169,11 @@ func TestCheckRequireReviewRefusesMissingRiskDeclaration(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &payload); err != nil {
 		t.Fatalf("stdout is not JSON: %v\n%s", err, out)
 	}
-	if payload.Reason != "risk_declaration_invalid" || payload.Next != "git commit --amend" {
-		t.Errorf("JSON reason/next = %q/%q, want risk_declaration_invalid/git commit --amend", payload.Reason, payload.Next)
+	if payload.Reason != "proof_missing" || payload.Next != "odachi check --proof <file>" {
+		t.Errorf("JSON reason/next = %q/%q, want proof_missing/odachi check --proof <file>", payload.Reason, payload.Next)
 	}
-	for _, want := range []string{"no commit declares a Risk: line", "amend the commit", "Risk: none - <reason>"} {
-		if !strings.Contains(payload.Message, want) {
-			t.Errorf("message %q does not say %q", payload.Message, want)
-		}
+	if strings.Contains(payload.Message, "Risk:") {
+		t.Errorf("message %q still asks for a Risk line no commit could declare", payload.Message)
 	}
 }
 

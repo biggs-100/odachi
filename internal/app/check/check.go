@@ -2336,6 +2336,9 @@ func (r *runner) declaredRisks(base string) []string {
 // riskProblem refuses every invalid declaration on a strict, closed,
 // non-passive feature. A passive feature asks no risk question; without a feature
 // base the current candidate is the unit, the same fallback per-tree review uses.
+// An empty range has no commit to declare a risk and none to amend, so the
+// question waits instead of refusing a project that could not have written the
+// line yet (0451).
 func (r *runner) riskProblem(feature *tasks.Document) []string {
 	if feature == nil || !r.strictReview() || !documentClosed(feature) {
 		return nil
@@ -2351,6 +2354,12 @@ func (r *runner) riskProblem(feature *tasks.Document) []string {
 
 	base := strings.TrimSpace(feature.Doc.Base)
 	messages, readErr := r.riskMessages(base)
+	// An empty range never refuses: amending a commit that is not in it would
+	// clear nothing, because the gate reads no commits without a base. The
+	// commit-msg hook enforces the line on the commit that carries it (0451).
+	if len(messages) == 0 && readErr == nil {
+		return nil
+	}
 	risk, parseErr := change.ParseRisk(messages)
 	if readErr != nil && (parseErr != nil || !risk.Declared) {
 		return []string{oneLine(readErr.Error())}
