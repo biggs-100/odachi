@@ -21,7 +21,7 @@ R1 · "cmd/odachi deja de ser un package main de 107 archivos: el dispatch y los
 - [x] T5 · pack, skills, skills_eval, role, verify y reviewlenses se mudan a sus paquetes de internal/app   R1 · route:inline · tree:4680d2aa331eb7a87141bb218159bc0e0dbfbfe9
 - [x] T6 · run y delegate se mudan a internal/app/runcli con sus bridges y el journal que sus tests siembran   R1 · route:inline · tree:9df4a6e1303f59682dddcdba384d8384c62d477f
 - [x] T7 · los handlers restantes y usage se mudan a internal/cli y main.go queda como entrypoint y dispatch   R1 · route:inline · tree:d61f564f7c4356046e59a4738ea8f7034f26c93d
-- [ ] T8 · la TUI y sus tests se mudan a internal/app/tui y newTUIRunner recibe los cuatro handlers como parámetros   R1 · route:inline
+- [x] T8 · la TUI y sus tests se mudan a internal/app/tui y newTUIRunner recibe los cuatro handlers como parámetros   R1 · route:inline · tree:3b58a857934443aacd0593ca5aa18f6772c031ac
 - [ ] T9 · los tres gigantes salen del baseline, review_test queda pinneado, ## Unreleased lo nombra y check cierra   R1 · route:inline
 
 ## History
