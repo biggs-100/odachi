@@ -79,6 +79,8 @@ not a version.
 
 - **Journeys run the built binary.** A test-only harness builds the tree's binary once and runs full lifecycles in throwaway git repositories with a controlled HOME: adopting a live repository, closing a light feature through its own commit hook, and the three refusals a new project meets first (no brief, a touched fence, a stale proof at close). Bench keeps classifying blocked messages; the journeys assert the artifacts. Patch (0457).
 
+- **The review format is a published contract.** `contracts/review/v13` carries the verdict and refutation JSON Schemas, derived property-for-property from the domain structs, with fixtures the real strict parsers must accept or refuse (a newer schema, an unknown field) and the versioning policy in writing: every bump freezes a new version directory, stored files are never rewritten, and an old binary refuses a newer file by number instead of calling it broken. An archtest keeps schema, structs and fixtures equal. Patch (0458).
+
 ## v0.70.0 - 2026-12-04
 
 - **An inherited row is measured against the feature.** A row carried from an earlier verdict kept the `causal: true` of the candidate that produced it, so it blocked trees that never introduced it: the carried `schema.go:38` row blocked four closes with a claim that had been false since 0394, and its refutations predated the schema that carries evidence, so no new evidence could lift it. Inheritance now asks one question -does the feature's root range name the row's path?- and a row outside it travels as a follow-up. A correction is measured against the feature's root base, never against its own delta, so moving an unrelated file cannot launder a blocker. Minor (0399).

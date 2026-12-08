@@ -14,10 +14,10 @@ R1 · "el formato del veredicto y la refutación queda publicado como contrato v
 - ## Unreleased names it, patch
 
 ## Steps
-- [ ] T1 · los schemas v13 del veredicto y la refutación nacen de los structs y el directorio lleva la versión vigente   R1 · route:inline
-- [ ] T2 · fixtures válidos decodifican con el parser real y sus claves igualan las properties en cada nivel   R1 · route:inline
-- [ ] T3 · fixtures inválidos fijan esquema futuro y campo desconocido   R1 · route:inline
-- [ ] T4 · la política de versionado queda escrita junto al contrato   R1 · route:inline
+- [x] T1 · los schemas v13 del veredicto y la refutación nacen de los structs y el directorio lleva la versión vigente   R1 · route:inline · tree:154f1ae7fbca6289f48501076bbb729812ada382
+- [x] T2 · fixtures válidos decodifican con el parser real y sus claves igualan las properties en cada nivel   R1 · route:inline · tree:154f1ae7fbca6289f48501076bbb729812ada382
+- [x] T3 · fixtures inválidos fijan esquema futuro y campo desconocido   R1 · route:inline · tree:154f1ae7fbca6289f48501076bbb729812ada382
+- [x] T4 · la política de versionado queda escrita junto al contrato   R1 · route:inline · tree:154f1ae7fbca6289f48501076bbb729812ada382
 - [ ] T5 · ## Unreleased lo nombra y check --run cierra verde   R1 · route:inline
 
 ## History
