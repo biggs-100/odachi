@@ -2920,3 +2920,23 @@
 - It is used from the computer.
 - There is no sensitive data in the first version.
 - First usable version: this week.
+
+## 0453 · a-close-with
+
+## What must exist
+- a close with no first commit says what is missing -the commit the undo row reads- and the next it names creates it, instead of sending the person back to check --run
+
+## Done when
+- in a repository with no HEAD, the close refuses naming the missing first commit, and its next is not check --run
+- the same close over a repository with one commit prepares the row as today
+- go test ./... is green and odachi check --run 'go test ./...' is green
+
+## Not included (first version)
+- the row's judgment of a real change is untouched
+- no new flag and no new verb
+- the review the first close also owes is a separate question
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
