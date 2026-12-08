@@ -1,16 +1,16 @@
-// Package doctor implements `odachi doctor`: eleven read-only health checks,
+// Package doctor implements `odachi doctor`: read-only health checks,
 // each with one English line and, when something is wrong, the phrase that
 // repairs it.
 //
 // It answers the question a person has after installing the tool — "is
-// everything installed right?" — without them reading the repository. The most valuable of
-// the eleven is whether `odachi` resolves from a shell: in a real OpenCode
+// everything installed right?" - without them reading the repository. The most
+// valuable of them is whether `odachi` resolves from a shell: in a real OpenCode
 // session where it did not, the agent could not execute a single rule and spent
 // its budget searching for the binary instead.
 //
 // A folder that is not a project yet gets one situation and one step instead of
-// the eleven checks: `odachi init` leaves the rules the agent reads, and `odachi
-// start` is the interview. Eleven checks name three different commands, and none
+// the checks: `odachi init` leaves the rules the agent reads, and `odachi
+// start` is the interview. The checks name three different commands, and none
 // of them is the sentence a beginner needs.
 //
 // The package is pure orchestration over three ports: Files (the disk), Lookup
@@ -151,7 +151,7 @@ type Profiles interface {
 	Resolve(dir string) (name string, inferred bool, err error)
 }
 
-// Result is what the CLI prints and exits with. Checks carries the eleven lines
+// Result is what the CLI prints and exits with. Checks carries the lines
 // in order so --json prints the same content as the human block, without printing
 // twice. A folder that is not a project yet has no checks: Lines and Message are
 // the situation and the one step, and they are what --json carries.

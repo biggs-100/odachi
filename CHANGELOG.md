@@ -75,6 +75,8 @@ not a version.
 
 - **cmd/odachi is a package among packages.** The dispatch, the verb handlers, the usage text and the TUI moved to internal/cli and internal/cli/tui, and main.go went from 2366 lines to 147. An archtest now pins every Go file's line count: a new file over 800 lines fails, and so does a pinned one that grows, or one that shrinks without lowering its pin. Patch (0454).
 
+- **Prose no longer counts what the tree answers.** The README said nineteen skills over a payload of 27, and its table listed 19 rows; usage said nineteen health checks while doctor's own packages said fourteen and eleven. The numbers left the prose, the table now enumerates the payload, and an archtest measures both counts from the tree and refuses a numeric claim in the README, the usage text or the doctor comments. Patch (0455).
+
 ## v0.70.0 - 2026-12-04
 
 - **An inherited row is measured against the feature.** A row carried from an earlier verdict kept the `causal: true` of the candidate that produced it, so it blocked trees that never introduced it: the carried `schema.go:38` row blocked four closes with a claim that had been false since 0394, and its refutations predated the schema that carries evidence, so no new evidence could lift it. Inheritance now asks one question -does the feature's root range name the row's path?- and a row outside it travels as a follow-up. A correction is measured against the feature's root base, never against its own delta, so moving an unrelated file cannot launder a blocker. Minor (0399).

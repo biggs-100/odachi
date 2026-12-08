@@ -204,20 +204,27 @@ first file: deleting on a partial view is how a tool loses evidence.
 
 ## The skills, in your agent
 
-There are nineteen skills, and `odachi init` already leaves eighteen in the
-project and one in your home. `odachi pack` copies the nineteen to where your
-agent looks for them, for everything `init` does not do: another client, another
-folder, another scope. Each one is triggered by a situation, not by a command:
+There are bundled skills for the situations a project meets, and `odachi init`
+already leaves them where your agent looks for them. `odachi pack` copies them
+to another client, another folder or another scope, for everything `init` does
+not do. Each one is triggered by a situation, not by a command:
 
 | Skill | When it triggers |
 | --- | --- |
 | `acceptance` | deciding whether something is done |
+| `arch-project` | giving a codebase its shape: the kind of project, the decisions before the first file, the boundary the build enforces |
+| `arch-tauri` | a Tauri v2 desktop project, new or restructured: Rust core, thin commands, generated contract, verified UI |
 | `bootstrap` | starting a project from scratch, or explaining what odachi is |
 | `commits` | what goes into a commit, how to split it, what the message says |
+| `container-craft` | a Dockerfile, a compose file, `docker run`, an image tag or registry, a container that died at 3 a.m. |
 | `data` | saving, migrating, reading or deleting data: owner, lifetime and backup |
+| `db-craft` | a schema, a migration, a query or a transaction on a SQL database: Postgres first |
 | `design` | designing a screen, iterating artboards, syncing the design system |
 | `drive` | working inside an odachi project: which verb at each moment and how to close a feature |
 | `go-tests` | Go tests, golden files or Bubbletea flows |
+| `measure` | when a number is about to be taken, or when a document claims one: write the criterion before the run |
+| `motion-graphics` | a title card, a stat, a chart, a logo sting, kinetic type, or a short video where the movement carries the message |
+| `office-peru` | when a public servant in Peru writes a document, research or report with AI and needs the rule, the evidence and the version history to hold |
 | `pull-request` | a change goes to a PR or the diff passes 400 lines |
 | `role-craft` | a new professional: interview, sources and a probe |
 | `security` | input, permissions, a secret, a dependency, a log or a failure |
@@ -228,21 +235,21 @@ folder, another scope. Each one is triggered by a situation, not by a command:
 | `slices` | splitting a large request, or when the code no longer fits in one read |
 | `tests` | what a change tests: the failing test first, the code after |
 | `triage` | several bugs, a backlog or a report that repeats |
+| `tui-design` | a terminal interface, a panel, a rail, a status bar, a prompt; a TUI that looks busy, flat or generic |
 | `ui-craft` | a screen, landing page, dashboard or component's craft and numbers |
 | `writing` | a message, a PR, a comment or documentation someone will read |
 
 `bootstrap` is the entry point, and it is the only one that lives in
 `~/.agents/skills` and not in the project: it teaches how to start in an empty
-folder, and in an empty folder there is no project to put it in yet. The other
-eighteen are the craft a project carries, and `init` copies them to
-`./.agents/skills`. That folder is the convention the Agent Skills standard asks
+folder, and in an empty folder there is no project to put it in yet. The rest are
+the craft a project carries, and `init` copies them to `./.agents/skills`. That folder is the convention the Agent Skills standard asks
 for, so clients odachi does not know can find it; it also travels with the
 repository, and that is why the content of somebody else's repo is untrusted
 input. `bootstrap` teaches the first cycle -`init` creates the repository,
 `start` asks the human, `drive` plans a step and `check --run` closes with the
 first proof- and it only explains it: the agent runs the commands.
 
-`odachi init --skills home` leaves the nineteen in `~/.agents/skills` and writes
+`odachi init --skills home` leaves them all in `~/.agents/skills` and writes
 no copy in the project; it is for one copy per machine. The flag is a decision and
 not a one-time order: it is kept in the clone's store, and a later plain `init`
 answers the same way. The default, for a project that never chose, is still
