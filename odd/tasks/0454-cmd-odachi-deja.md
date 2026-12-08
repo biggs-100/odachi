@@ -19,7 +19,7 @@ R1 · "cmd/odachi deja de ser un package main de 107 archivos: el dispatch y los
 - [x] T3 · files, profilechoice, craft, verbs, feature e interview se mudan a internal/cli con HomeDir exportado   R1 · route:inline · tree:e28be5651de61e5e4b49906ac9e8cbdce335da26
 - [x] T4 · design (con detach unix/windows), doctor, bench, evidence y lock se mudan a sus paquetes de internal/app   R1 · route:inline · tree:831600a2999ee28710c02a517621ce2e2a1d8534
 - [x] T5 · pack, skills, skills_eval, role, verify y reviewlenses se mudan a sus paquetes de internal/app   R1 · route:inline · tree:4680d2aa331eb7a87141bb218159bc0e0dbfbfe9
-- [ ] T6 · run y delegate se mudan a internal/app/runcli con sus bridges y el journal que sus tests siembran   R1 · route:inline
+- [x] T6 · run y delegate se mudan a internal/app/runcli con sus bridges y el journal que sus tests siembran   R1 · route:inline · tree:9df4a6e1303f59682dddcdba384d8384c62d477f
 - [ ] T7 · los handlers restantes y usage se mudan a internal/cli y main.go queda como entrypoint y dispatch   R1 · route:inline
 - [ ] T8 · la TUI y sus tests se mudan a internal/app/tui y newTUIRunner recibe los cuatro handlers como parámetros   R1 · route:inline
 - [ ] T9 · los tres gigantes salen del baseline, review_test queda pinneado, ## Unreleased lo nombra y check cierra   R1 · route:inline
