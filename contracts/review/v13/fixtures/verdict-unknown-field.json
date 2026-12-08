@@ -1,0 +1,10 @@
+{
+  "schema": 13,
+  "tree": "1111111111111111111111111111111111111111",
+  "base": "2222222222222222222222222222222222222222",
+  "reviewer": "odachi-reviewer",
+  "at": "2026-12-08T12:00:00Z",
+  "findings": [],
+  "verdict": "approved",
+  "sorpresa": true
+}

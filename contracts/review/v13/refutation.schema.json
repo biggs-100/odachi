@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "contracts/review/v13/refutation.schema.json",
+  "title": "Odachi review refutation",
+  "description": "The shape of a stored refutation (.git/odachi/reviews/<tree>.refuted.json), the refuter's answer about one verdict. The Go structs in internal/domain/review and their strict parser are the source of truth; this schema is kept equal to them by TestTheReviewContractMatchesTheCode in internal/archtest. The reader rules are the verdict's: a newer schema is refused as an upgrade, an absent one reads as 1.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "tree", "at", "refutations"],
+  "properties": {
+    "schema": { "type": "integer", "minimum": 1, "description": "Stamped by the tool, never by the refuter." },
+    "tree": { "type": "string", "minLength": 1, "description": "The tree whose verdict this answers." },
+    "refuter": { "type": "string", "description": "The account that answered. The quorum counts accounts, so two answers from one name are one opinion." },
+    "at": { "type": "string", "format": "date-time", "description": "When the tool sealed the file, from the clone's clock." },
+    "declared_at": { "type": "string", "format": "date-time", "description": "The time the refuter wrote, kept only when it parses and disagrees with at." },
+    "evidence": { "type": "string", "description": "The candidate diff this answer was judged against, carried so a later candidate can re-read the citation." },
+    "refutations": { "type": "array", "items": { "$ref": "#/$defs/judgment" } }
+  },
+  "$defs": {
+    "judgment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "verdict", "why"],
+      "properties": {
+        "id": { "type": "string", "description": "The finding's stable name inside the verdict: F1 is the first finding filed." },
+        "verdict": { "type": "string", "enum": ["stands", "refuted"], "description": "Stands means the finding survives; refuted means it does not, and the why cites the evidence." },
+        "why": { "type": "string" }
+      }
+    }
+  }
+}
