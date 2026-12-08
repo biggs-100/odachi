@@ -18,7 +18,7 @@ R1 · "el formato del veredicto y la refutación queda publicado como contrato v
 - [x] T2 · fixtures válidos decodifican con el parser real y sus claves igualan las properties en cada nivel   R1 · route:inline · tree:154f1ae7fbca6289f48501076bbb729812ada382
 - [x] T3 · fixtures inválidos fijan esquema futuro y campo desconocido   R1 · route:inline · tree:154f1ae7fbca6289f48501076bbb729812ada382
 - [x] T4 · la política de versionado queda escrita junto al contrato   R1 · route:inline · tree:154f1ae7fbca6289f48501076bbb729812ada382
-- [ ] T5 · ## Unreleased lo nombra y check --run cierra verde   R1 · route:inline
+- [x] T5 · ## Unreleased lo nombra y check --run cierra verde   R1 · route:inline · tree:31480b9e61650fc83dc93c4906974a8948dc1281
 
 ## History
 L1 · "el formato del veredicto y la refutación queda publicado como contrato versionado con schemas y fixtures que la suite verifica contra el parser real"
