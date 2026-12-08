@@ -14,10 +14,10 @@ R1 · "un arnés de journeys corre el binario construido sobre repos git tempora
 - ## Unreleased names it, patch
 
 ## Steps
-- [ ] T1 · el arnés compila el binario una vez y corre cada journey en un sandbox git con HOME controlada   R1 · route:inline
-- [ ] T2 · el journey de adopción afirma bloque AGENTS.md, hook ejecutable y task doc con el requisito literal   R1 · route:inline
-- [ ] T3 · el journey de ciclo completo cierra con check --run, commit con hook y plan --done   R1 · route:inline
-- [ ] T4 · los journeys de rechazo fijan sin brief, cerca y proof stale con su mensaje   R1 · route:inline
+- [x] T1 · el arnés compila el binario una vez y corre cada journey en un sandbox git con HOME controlada   R1 · route:inline · tree:c7b296c710f55542a2088923e937f9b28e6777dd
+- [x] T2 · el journey de adopción afirma bloque AGENTS.md, hook ejecutable y task doc con el requisito literal   R1 · route:inline · tree:c7b296c710f55542a2088923e937f9b28e6777dd
+- [x] T3 · el journey de ciclo completo cierra con check --run, commit con hook y plan --done   R1 · route:inline · tree:c7b296c710f55542a2088923e937f9b28e6777dd
+- [x] T4 · los journeys de rechazo fijan sin brief, cerca y proof stale con su mensaje   R1 · route:inline · tree:c7b296c710f55542a2088923e937f9b28e6777dd
 - [ ] T5 · ## Unreleased lo nombra y check --run cierra verde   R1 · route:inline
 
 ## History
