@@ -1,6 +1,7 @@
 package check_test
 
 import (
+	"errors"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -256,5 +257,87 @@ func TestACloseWhoseCopyDoesNotBuildForAnotherReasonStaysUnknown(t *testing.T) {
 		if !strings.Contains(stored, want) {
 			t.Fatalf("the evidence does not carry %q:\n%s", want, stored)
 		}
+	}
+}
+
+// noFirstCommit is a repository git just initialized: reading HEAD fails the
+// way an unborn branch does, and reading the empty tree works. The worktree
+// already falls back to the empty tree for the same HEAD, and the undo row
+// reads the same one.
+func noFirstCommit(tree string) *fakeGit {
+	return &fakeGit{
+		tree:       tree,
+		changedErr: errors.New("git diff --cached --name-only HEAD: exit status 128: fatal: ambiguous argument 'HEAD': unknown revision or path not in the working tree"),
+	}
+}
+
+// noFirstCommitClose is the closing feature of that repository, with its proof
+// already written and no row stored: the state a close without --run sees.
+func noFirstCommitClose(t *testing.T) *fakeFiles {
+	t.Helper()
+	files := newFakeFiles(readyFiles())
+	files.files[filepath.Join(dir, "odd", "tasks", "0007-turnos.md")] = []byte(reviewableDoc("", true))
+	delete(files.files, filepath.Join(dir, "proof", "0007-turnos.undone.txt"))
+	return files
+}
+
+// assertMissingCommitBlock names the contract of 0453 R1: the close says the
+// first commit is what is missing, and the next creates it instead of rerunning
+// the check that reads it.
+func assertMissingCommitBlock(t *testing.T, got check.Result) {
+	t.Helper()
+	if got.Code != int(gate.NeedsWork) || got.Reason != gate.ReasonUndoMissing {
+		t.Fatalf("a close with no first commit = %d %s %q, want needs work and %s",
+			got.Code, got.Reason, got.Message, gate.ReasonUndoMissing)
+	}
+	if !strings.Contains(got.Message, "first commit") {
+		t.Errorf("the block does not name the missing first commit: %q", got.Message)
+	}
+	if strings.Contains(got.Next, "check --run") {
+		t.Errorf("the next %q reruns the check that reads the commit, so it cannot clear the block", got.Next)
+	}
+	if !strings.Contains(got.Next, "commit") {
+		t.Errorf("the next %q does not create the commit the block names", got.Next)
+	}
+}
+
+// TestACloseWithoutAFirstCommitNamesTheMissingCommit pins the plain close: the
+// stored proof stands, no row exists, and the repository has no HEAD to read
+// the change from. Sending the person back to check --run would fail the same
+// way (0453).
+func TestACloseWithoutAFirstCommitNamesTheMissingCommit(t *testing.T) {
+	got := check.Run(check.Options{Dir: dir, Store: store, Base: "HEAD"},
+		noFirstCommitClose(t), noFirstCommit(currentTree), &fakeShell{})
+
+	assertMissingCommitBlock(t, got)
+}
+
+// TestARunWithoutAFirstCommitCarriesTheCauseToTheGate: the proof just passed and
+// the row's preparation failed on the same missing HEAD. The cause is the
+// gate's, not a note on a ready tree: the close refuses naming the commit, with
+// the next that creates it (0453).
+func TestARunWithoutAFirstCommitCarriesTheCauseToTheGate(t *testing.T) {
+	got := check.Run(check.Options{Dir: dir, Store: store, Run: "go test ./...", Base: "HEAD", TimeoutSeconds: 45},
+		noFirstCommitClose(t), noFirstCommit(currentTree), &fakeShell{runs: []fakeRun{{output: "ok\n"}}})
+
+	assertMissingCommitBlock(t, got)
+}
+
+// TestACloseWithACommitKeepsTheGenericRowBlock: the same missing row over a
+// repository that has HEAD is answered as today -the row is owed, and the next
+// reruns the proof-, so the no-first-commit cause never widens.
+func TestACloseWithACommitKeepsTheGenericRowBlock(t *testing.T) {
+	got := check.Run(check.Options{Dir: dir, Store: store, Base: "HEAD"},
+		noFirstCommitClose(t), &fakeGit{tree: currentTree}, &fakeShell{})
+
+	if got.Code != int(gate.NeedsWork) || got.Reason != gate.ReasonUndoMissing {
+		t.Fatalf("a close owing its row = %d %s %q, want needs work and %s",
+			got.Code, got.Reason, got.Message, gate.ReasonUndoMissing)
+	}
+	if strings.Contains(got.Message, "first commit") {
+		t.Errorf("a repository with HEAD was told it has no first commit: %q", got.Message)
+	}
+	if got.Next != `odachi check --run "go test ./..."` {
+		t.Errorf("next = %q, want the proof rerun that takes the row", got.Next)
 	}
 }

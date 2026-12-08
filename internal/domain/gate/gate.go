@@ -167,6 +167,12 @@ type State struct {
 	// way it owes the proof, and a stored proof without it is the skip that turns
 	// the row into a coincidence of one invocation (0052).
 	UndoMissing bool
+	// UndoNoCommit says the row could not be taken because the repository has no
+	// first commit: the row reads the change from HEAD, and an unborn HEAD has
+	// nothing to read. The row is still missing; the cause only changes what the
+	// block says and which command it names, because rerunning the check would
+	// read the same missing commit (0453).
+	UndoNoCommit bool
 
 	OpenQuestions int
 	// Unplanned names the requirements the feature declares and no step names. It
@@ -376,6 +382,13 @@ func evaluate(s State) Result {
 		return Result{Code: NeedsWork, Reason: ReasonProofFailed, Message: "the proof did not finish in " + strconv.Itoa(s.ProofTimeoutSeconds) + "s", Next: nextRunWithTimeout(s.ProofCommand, s.ProofTimeoutSeconds)}
 	case s.ProofFailed:
 		return Result{Code: NeedsWork, Reason: ReasonProofFailed, Message: "the proof failed: " + proofLastLine(s.ProofLastLine), Next: nextRun(s.ProofCommand)}
+	// The row reads the change from the first commit, and there is none to
+	// read: a next that reruns the check would fail exactly the same way, so
+	// the block names the commit and the command that creates it (0453).
+	case s.UndoMissing && s.UndoNoCommit:
+		return Result{Code: NeedsWork, Reason: ReasonUndoMissing,
+			Message: "the row that reverts the change reads the first commit, and this repository has none: commit this tree and take the row again",
+			Next:    `git add -A && git commit -m "<message>"`}
 	// An undo that could not be judged is not a miss and not a pass: it is the
 	// caller's note, and it never blocks. Blocking on it would stop every change
 	// that adds a symbol its tests call, which is most of them (0052).
