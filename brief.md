@@ -2965,3 +2965,27 @@
 - It is used from the computer.
 - There is no sensitive data in the first version.
 - First usable version: this week.
+
+## 0455 · ningun-conteo-en
+
+## What must exist
+- ningún conteo en prosa afirma lo que el árbol desmiente: el README deja de decir cuántas skills hay, la línea de doctor en usage deja de decir cuántos checks son, y un archtest falla cuando una afirmación numérica sobre esos conteos vuelve a discrepar del árbol
+
+## Done when
+- un archtest cuenta los SKILL.md bajo skills/ y los checks que doctor declara, y falla nombrando el archivo cuando una afirmación numérica sobre esos conteos aparece en README.md, usage.go o los comentarios de doctor
+- el README ya no afirma cuántas skills hay ni cómo se reparten entre proyecto y home
+- la línea de doctor en usage y los comentarios de internal/domain/doctor e internal/app/doctor ya no afirman un conteo de checks
+- el resumen que doctor imprime en runtime sigue contando y su prueba sigue fijándolo
+- go test ./... is green and odachi check --run "go test ./..." is green
+- ## Unreleased names it, patch
+
+## Not included (first version)
+- ningún cambio en la conducta de doctor: el conteo en runtime y su salida no cambian
+- el índice SKILLS.md no se toca: skills --check ya lo valida contra el payload
+- la cobertura de verbos de 0273 no se rehace: el usage sigue saliendo del catálogo
+- no hay verbo ni flag nuevos
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
