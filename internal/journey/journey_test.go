@@ -97,9 +97,9 @@ type sandbox struct {
 	env  []string
 }
 
-// newSandbox creates the world and a repository with one commit, because the
-// close reads HEAD: undo's row, the fence's base and the proof's tree all
-// assume a first commit exists.
+// newSandbox creates the world and initializes an empty repository. Each
+// journey commits its fixture first, because the close reads HEAD: undo's
+// row, the fence's base and the proof's tree all assume a first commit exists.
 func newSandbox(t *testing.T) *sandbox {
 	t.Helper()
 	binary(t)

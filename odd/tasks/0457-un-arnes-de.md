@@ -18,7 +18,7 @@ R1 · "un arnés de journeys corre el binario construido sobre repos git tempora
 - [x] T2 · el journey de adopción afirma bloque AGENTS.md, hook ejecutable y task doc con el requisito literal   R1 · route:inline · tree:c7b296c710f55542a2088923e937f9b28e6777dd
 - [x] T3 · el journey de ciclo completo cierra con check --run, commit con hook y plan --done   R1 · route:inline · tree:c7b296c710f55542a2088923e937f9b28e6777dd
 - [x] T4 · los journeys de rechazo fijan sin brief, cerca y proof stale con su mensaje   R1 · route:inline · tree:c7b296c710f55542a2088923e937f9b28e6777dd
-- [ ] T5 · ## Unreleased lo nombra y check --run cierra verde   R1 · route:inline
+- [x] T5 · ## Unreleased lo nombra y check --run cierra verde   R1 · route:inline · tree:e62949ae42dc3ebc26426353a9af2906f2c317de
 
 ## History
 L1 · "un arnés de journeys corre el binario construido sobre repos git temporales y afirma los flujos completos hasta cerrar — artefactos, rechazos y prueba — dentro de go test ./... y sin red ni modelos"
