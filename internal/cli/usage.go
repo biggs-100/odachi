@@ -344,5 +344,5 @@ exit codes: 0 artifacts written · 1 blocked · 2 a human answer is missing
 `)
 }
 
-// isTerminal reports whether the input is a terminal. Anything else (a pipe, a
+// IsTerminal reports whether the input is a terminal. Anything else (a pipe, a
 // file, a test) means no human is there to answer.

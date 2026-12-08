@@ -26,13 +26,13 @@ func RunVerify(dir string, args []string, stdout, stderr io.Writer) int {
 
 	var (
 		execFlag    string
-		modelFlag   string
+		ModelFlag   string
 		featureFlag string
 		timeout     int
 	)
 
 	flags.StringVar(&execFlag, "exec", "", "run this command with the prompt on stdin (and {prompt} as a path to it) and store the record it answers")
-	flags.StringVar(&modelFlag, "model", "", "model that replaces {model} in --exec (default: the verify key in odd/review.toml, or the session's)")
+	flags.StringVar(&ModelFlag, "model", "", "model that replaces {model} in --exec (default: the verify key in odd/review.toml, or the session's)")
 	flags.IntVar(&timeout, "timeout", verifyapp.DefaultTimeout, "seconds the verifier may take")
 	// The newest document is the default, as it always was; the flag exists for
 	// the close that lands after a newer feature opened, where the words that have
@@ -74,7 +74,7 @@ func RunVerify(dir string, args []string, stdout, stderr io.Writer) int {
 	// The verifier's model is resolved here, where every other choice an option
 	// carries is read: the flag, then the project's file, then the session. The
 	// verb receives one identity and never asks which of the three answered.
-	model, err := verifyModel(dir, execFlag, modelFlag)
+	model, err := verifyModel(dir, execFlag, ModelFlag)
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "odachi: "+OneLine(err.Error()))
 		return start.CodeBlocked

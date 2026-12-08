@@ -26,6 +26,12 @@ type (
 	reviewLenses    = cli.ReviewLenses
 	stringList      = cli.StringList
 	osLock          = cli.Lock
+	dryRunFiles     = cli.DryRunFiles
+	initPersonaDest = cli.InitPersonaDest
+	initSkillDest   = cli.InitSkillDest
+	initSkills      = cli.InitSkills
+	modelFlag       = cli.ModelFlag
+	scopedResult    = cli.ScopedResult
 	runGit          = cli.RunGit
 	runFreshHandle  = cli.RunFreshHandle
 	runLeaseCloser  = cli.RunLeaseCloser
@@ -89,3 +95,37 @@ var (
 // reads it through this one assignment instead of keeping a second copy that
 // ldflags would never reach.
 func init() { cli.Version = version }
+
+// The names the TUI still reads while it stays in cmd/odachi (T8 moves it).
+var (
+	reportInit    = cli.ReportInit
+	flagSet       = cli.FlagSet
+	isTerminal    = cli.IsTerminal
+	streamTarget  = cli.StreamTarget
+	runInit       = cli.RunInit
+	runSetup      = cli.RunSetup
+	runLevel      = cli.RunLevel
+	runReviewMode = cli.RunReviewMode
+)
+
+// The reporters and helpers the remaining cmd/odachi files and tests still read.
+var (
+	blockedSkills       = cli.BlockedSkills
+	firstOf             = cli.FirstOf
+	hasFlag             = cli.HasFlag
+	report              = cli.Report
+	reportAsk           = cli.ReportAsk
+	reportCheck         = cli.ReportCheck
+	reportClean         = cli.ReportClean
+	reportLevel         = cli.ReportLevel
+	reportPlan          = cli.ReportPlan
+	reportProgressJSON  = cli.ReportProgressJSON
+	reportReview        = cli.ReportReview
+	reportStoreMoveJSON = cli.ReportStoreMoveJSON
+	reportSummary       = cli.ReportSummary
+	reportUndo          = cli.ReportUndo
+	selectedChangeBase  = cli.SelectedChangeBase
+	setupFiles          = cli.SetupFiles
+	voiceProfileName    = cli.VoiceProfileName
+	withoutEmptyLens    = cli.WithoutEmptyLens
+)
