@@ -8,7 +8,7 @@ R1 · "macOS advisory: la gate corre y reporta en macOS, pero ya no es check req
 ## Done when
 
 ## Steps
-- [ ] T1 · macOS advisory: la gate corre y reporta en macOS, pero ya no es check requerido y no bloquea merges   R1
+- [x] T1 · macOS advisory: la gate corre y reporta en macOS, pero ya no es check requerido y no bloquea merges   R1 · tree:964e22210c2a107cada4039356643c65d66f92b8
 
 ## History
 L1 · "macOS advisory: la gate corre y reporta en macOS, pero ya no es check requerido y no bloquea merges"
