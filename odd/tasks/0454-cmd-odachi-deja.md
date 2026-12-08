@@ -20,7 +20,7 @@ R1 · "cmd/odachi deja de ser un package main de 107 archivos: el dispatch y los
 - [x] T4 · design (con detach unix/windows), doctor, bench, evidence y lock se mudan a sus paquetes de internal/app   R1 · route:inline · tree:831600a2999ee28710c02a517621ce2e2a1d8534
 - [x] T5 · pack, skills, skills_eval, role, verify y reviewlenses se mudan a sus paquetes de internal/app   R1 · route:inline · tree:4680d2aa331eb7a87141bb218159bc0e0dbfbfe9
 - [x] T6 · run y delegate se mudan a internal/app/runcli con sus bridges y el journal que sus tests siembran   R1 · route:inline · tree:9df4a6e1303f59682dddcdba384d8384c62d477f
-- [ ] T7 · los handlers restantes y usage se mudan a internal/cli y main.go queda como entrypoint y dispatch   R1 · route:inline
+- [x] T7 · los handlers restantes y usage se mudan a internal/cli y main.go queda como entrypoint y dispatch   R1 · route:inline · tree:d61f564f7c4356046e59a4738ea8f7034f26c93d
 - [ ] T8 · la TUI y sus tests se mudan a internal/app/tui y newTUIRunner recibe los cuatro handlers como parámetros   R1 · route:inline
 - [ ] T9 · los tres gigantes salen del baseline, review_test queda pinneado, ## Unreleased lo nombra y check cierra   R1 · route:inline
 
@@ -30,3 +30,4 @@ L2 · OFICIO · "the CLI foundation moves to internal/cli first, with a temporar
 L3 · OFICIO · "detach_unix.go and detach_windows.go travel with design.go, not with the runtime harness" (porque detached() is the canvas child's process attribute at design.go:365, and the runtime proof never calls it; the map grouped them by folder, not by owner)
 L4 · OFICIO · "the output layer moves with the verbs that read it: usage, the outcome printer and the voice translation are CLI text, not main's" (porque design, doctor, bench and evidence cannot leave package main while they call helpers only main defines, and every one of those helpers is a rendering concern of the CLI)
 L5 · OFICIO · "Lock's heartbeat is part of its contract: Refresh restates the date and Stopped reports the refresher's channel" (porque lock_test observes both and stays in cmd/odachi, where the shared test helpers live; splitting the test or duplicating the helpers would cost more than two named methods)
+L6 · OFICIO · "T8 starts by handing the four TUI actions to NewTUIRunner as parameters, then moves the TUI and its tests to internal/app/tui, duplicating withTempHome for the tests that stay in cmd/odachi" (porque the TUI is 5000 lines and its tests reach unexported model state; exporting the model instead would turn a private wizard into a public API)
