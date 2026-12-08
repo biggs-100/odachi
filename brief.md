@@ -2878,3 +2878,24 @@
 - It is used from the computer.
 - There is no sensitive data in the first version.
 - First usable version: this week.
+
+## 0451 · a-brand-new
+
+## What must exist
+- a brand-new project with no commit is not refused for a Risk line it could not have written: the risk question waits until a commit exists
+
+## Done when
+- a repo with no commit, a closed step and review on returns no risk problem, and check moves on to what else the close owes
+- a repo with one commit that lacks a Risk line still refuses with today's message and next
+- bench's proyecto-nuevo-hasta-proof no longer reports a risk surprise
+- go test ./... is green and odachi check --run 'go test ./...' is green
+
+## Not included (first version)
+- the undo row at the first close is a separate finding with its own feature
+- no new flag and no new verb: the gate stops judging what is not there
+- the risk table and the lens mapping do not change
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
