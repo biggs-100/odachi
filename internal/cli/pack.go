@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"encoding/json"
@@ -15,13 +15,13 @@ import (
 	bundledskills "github.com/biggs-100/odachi/skills"
 )
 
-// runPack parses the flags and wires the three pieces: the skills embedded in
+// RunPack parses the flags and wires the three pieces: the skills embedded in
 // the binary, the Files adapter and the Home adapter. `pack` takes the project
 // directory because a project-scoped agent — opencode — reads its skills from
 // inside the project, because a relative --dest is resolved against it, and
 // because a home-scoped agent still resolves against the home; the project's
 // `skills/` and `SKILLS.md` are never touched (those belong to `odachi skills`).
-func runPack(dir string, args []string, stdout, stderr io.Writer) int {
+func RunPack(dir string, args []string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("odachi pack", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 
@@ -41,10 +41,10 @@ func runPack(dir string, args []string, stdout, stderr io.Writer) int {
 
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			usage(stdout)
+			Usage(stdout)
 			return start.CodeOK
 		}
-		_, _ = fmt.Fprintln(stderr, "odachi: invalid flag: "+oneLine(err.Error())+"; run odachi pack -h to see the flags")
+		_, _ = fmt.Fprintln(stderr, "odachi: invalid flag: "+OneLine(err.Error())+"; run odachi pack -h to see the flags")
 		return start.CodeBlocked
 	}
 	if flags.NArg() > 0 {
@@ -54,17 +54,17 @@ func runPack(dir string, args []string, stdout, stderr io.Writer) int {
 
 	embedded, err := bundledskills.All()
 	if err != nil {
-		_, _ = fmt.Fprintln(stderr, "odachi: "+oneLine(err.Error())+"; download odachi again")
+		_, _ = fmt.Fprintln(stderr, "odachi: "+OneLine(err.Error())+"; download odachi again")
 		return start.CodeBlocked
 	}
 
-	bundled := payload(embedded)
+	bundled := Payload(embedded)
 
 	// The project's own catalog: a skill created with `odachi skill new` lives
 	// in ./skills and the agent reads .agents/skills, so this is the join. A
 	// project without skills/ contributes nothing, and a broken catalog is
 	// refused by name: installing half a skill is worse than not installing it.
-	own := skillsapp.Run(skillsapp.Options{Dir: dir}, disk(dir))
+	own := skillsapp.Run(skillsapp.Options{Dir: dir}, Disk(dir))
 	if own.Code != start.CodeOK {
 		// A catalog that cannot be read is not an empty catalog: installing only
 		// the bundled set would hide the project's own skills without saying so.
@@ -79,13 +79,13 @@ func runPack(dir string, args []string, stdout, stderr io.Writer) int {
 		return start.CodeBlocked
 	}
 	project := make([]pack.Skill, 0, len(own.Skills))
-	files := disk(dir)
+	files := Disk(dir)
 	for _, s := range own.Skills {
 		entry := pack.Skill{Name: s.Name, Files: []pack.File{{Path: pack.SkillFile, Content: s.Raw}}}
 		for _, reference := range s.References {
 			data, err := files.Read(filepath.Join(dir, skillsapp.Dir, s.Name, filepath.FromSlash(reference)))
 			if err != nil {
-				_, _ = fmt.Fprintln(stderr, "odachi: could not read skills/"+s.Name+"/"+reference+": "+oneLine(err.Error())+"; fix the file and run odachi pack again")
+				_, _ = fmt.Fprintln(stderr, "odachi: could not read skills/"+s.Name+"/"+reference+": "+OneLine(err.Error())+"; fix the file and run odachi pack again")
 				return start.CodeBlocked
 			}
 			entry.Files = append(entry.Files, pack.File{Path: reference, Content: data})
@@ -93,7 +93,7 @@ func runPack(dir string, args []string, stdout, stderr io.Writer) int {
 		for _, asset := range s.Assets {
 			data, err := files.Read(filepath.Join(dir, skillsapp.Dir, s.Name, filepath.FromSlash(asset)))
 			if err != nil {
-				_, _ = fmt.Fprintln(stderr, "odachi: could not read skills/"+s.Name+"/"+asset+": "+oneLine(err.Error())+"; fix the file and run odachi pack again")
+				_, _ = fmt.Fprintln(stderr, "odachi: could not read skills/"+s.Name+"/"+asset+": "+OneLine(err.Error())+"; fix the file and run odachi pack again")
 				return start.CodeBlocked
 			}
 			entry.Files = append(entry.Files, pack.File{Path: asset, Content: data})
@@ -101,7 +101,7 @@ func runPack(dir string, args []string, stdout, stderr io.Writer) int {
 		project = append(project, entry)
 	}
 
-	return reportPack(pack.Run(pack.Options{Agents: agents, Scope: scope, Dest: dest, DryRun: dryRun, Dir: dir, Skills: bundled, Project: project}, disk(dir), osHome{}), asJSON, stdout, stderr)
+	return reportPack(pack.Run(pack.Options{Agents: agents, Scope: scope, Dest: dest, DryRun: dryRun, Dir: dir, Skills: bundled, Project: project}, Disk(dir), Home{}), asJSON, stdout, stderr)
 }
 
 // packDest is one row of the machine report: the same numbers the summary line a
@@ -170,7 +170,7 @@ func reportPack(result pack.Result, asJSON bool, stdout, stderr io.Writer) int {
 		}
 		data, err := json.MarshalIndent(payload, "", "  ")
 		if err != nil {
-			_, _ = fmt.Fprintln(stderr, "odachi: could not build the JSON output: "+oneLine(err.Error()))
+			_, _ = fmt.Fprintln(stderr, "odachi: could not build the JSON output: "+OneLine(err.Error()))
 			return start.CodeBlocked
 		}
 		_, _ = fmt.Fprintln(stdout, string(data))

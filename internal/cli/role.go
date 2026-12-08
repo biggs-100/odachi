@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"encoding/json"
@@ -18,14 +18,14 @@ import (
 	"github.com/biggs-100/odachi/internal/domain/rules"
 )
 
-// runRole parses `odachi role`: `new <slug>` writes the source, `<slug>`
+// RunRole parses `odachi role`: `new <slug>` writes the source, `<slug>`
 // renders the agent and the skill from it, and no slug lists every role.
 //
 // The two flags are read by hand instead of by flag.FlagSet because the slug is
 // positional and `role marketing --json` has to mean the same as
 // `role --json marketing`: the standard parser stops at the first positional and
 // would call --json an extra argument.
-func runRole(dir string, args []string, stdout, stderr io.Writer) int {
+func RunRole(dir string, args []string, stdout, stderr io.Writer) int {
 	var asJSON bool
 	kept := make([]string, 0, len(args))
 	for _, arg := range args {
@@ -33,7 +33,7 @@ func runRole(dir string, args []string, stdout, stderr io.Writer) int {
 		case "--json":
 			asJSON = true
 		case "-h", "--help":
-			usage(stdout)
+			Usage(stdout)
 			return start.CodeOK
 		default:
 			kept = append(kept, arg)
@@ -56,7 +56,7 @@ func runRole(dir string, args []string, stdout, stderr io.Writer) int {
 			_, _ = fmt.Fprintf(stderr, "odachi: extra argument: %s; odachi role new takes a single slug\n", args[1])
 			return start.CodeBlocked
 		}
-		return reportRole(roleapp.New(dir, args[0], disk(dir)), asJSON, stdout, stderr)
+		return reportRole(roleapp.New(dir, args[0], Disk(dir)), asJSON, stdout, stderr)
 	}
 
 	inputs, code, message := roleContext(dir)
@@ -65,13 +65,13 @@ func runRole(dir string, args []string, stdout, stderr io.Writer) int {
 		return code
 	}
 	if sub == "" {
-		return reportRole(roleapp.List(dir, inputs.block, inputs.clients, inputs.dest, disk(dir)), asJSON, stdout, stderr)
+		return reportRole(roleapp.List(dir, inputs.block, inputs.clients, inputs.dest, Disk(dir)), asJSON, stdout, stderr)
 	}
 	if len(args) > 0 {
 		_, _ = fmt.Fprintf(stderr, "odachi: extra argument: %s; odachi role takes a single slug\n", args[0])
 		return start.CodeBlocked
 	}
-	return reportRole(roleapp.Render(dir, sub, inputs.block, inputs.clients, inputs.dest, disk(dir)), asJSON, stdout, stderr)
+	return reportRole(roleapp.Render(dir, sub, inputs.block, inputs.clients, inputs.dest, Disk(dir)), asJSON, stdout, stderr)
 }
 
 // roleInputs is what a render and a listing both need, resolved once: the block
@@ -88,7 +88,7 @@ type roleInputs struct {
 // of a role's skill, from the scope the project has.
 func roleContext(dir string) (roleInputs, int, string) {
 	name := "novato"
-	if loaded, code, message := loadProfile(dir, "odachi role"); code != start.CodeOK {
+	if loaded, code, message := LoadProfile(dir, "odachi role"); code != start.CodeOK {
 		return roleInputs{}, code, message
 	} else if loaded != nil {
 		name = loaded.Name
@@ -96,23 +96,23 @@ func roleContext(dir string) (roleInputs, int, string) {
 
 	voice, err := persona.VoiceName(name)
 	if err != nil {
-		return roleInputs{}, start.CodeBlocked, oneLine(err.Error()) + "; run odachi role again"
+		return roleInputs{}, start.CodeBlocked, OneLine(err.Error()) + "; run odachi role again"
 	}
 	// The role mirrors the block the project already carries: the same words an
 	// agent reads in AGENTS.md, because two texts about where the craft lives are
 	// one text too many. A project with no block gets the block for its voice.
 	block, err := projectBlock(dir, voice)
 	if err != nil {
-		return roleInputs{}, start.CodeBlocked, "could not build the rules block: " + oneLine(err.Error()) + "; run odachi role again"
+		return roleInputs{}, start.CodeBlocked, "could not build the rules block: " + OneLine(err.Error()) + "; run odachi role again"
 	}
 
-	stored, err := agentSelection{}.Written(dir)
+	stored, err := AgentSelection{}.Written(dir)
 	if err != nil {
-		return roleInputs{}, start.CodeBlocked, "could not read " + persona.SelectionPath + ": " + oneLine(err.Error()) + "; fix the file or run odachi init --agents both, and run odachi role again"
+		return roleInputs{}, start.CodeBlocked, "could not read " + persona.SelectionPath + ": " + OneLine(err.Error()) + "; fix the file or run odachi init --agents both, and run odachi role again"
 	}
 	_, resolved, err := persona.ResolveSelection(stored.Agents)
 	if err != nil {
-		return roleInputs{}, start.CodeBlocked, oneLine(err.Error()) + "; fix the client selection in the clone's store and run odachi role again"
+		return roleInputs{}, start.CodeBlocked, OneLine(err.Error()) + "; fix the client selection in the clone's store and run odachi role again"
 	}
 	clients := make([]string, 0, len(resolved))
 	for _, client := range resolved {
@@ -141,18 +141,18 @@ func roleSkillDest(dir, stored string) (roleapp.SkillDest, int, string) {
 
 	row, err := agent.Resolve(agent.Standard)
 	if err != nil {
-		return roleapp.SkillDest{}, start.CodeBlocked, "could not resolve the folder every client reads: " + oneLine(err.Error()) + "; download odachi again"
+		return roleapp.SkillDest{}, start.CodeBlocked, "could not resolve the folder every client reads: " + OneLine(err.Error()) + "; download odachi again"
 	}
 	if scope != persona.SkillsHome {
 		in := row.In(agent.ScopeProject)
 		return roleapp.SkillDest{Root: dir, Base: in.Dest, Label: in.Display()}, start.CodeOK, ""
 	}
 
-	home, err := osHome{}.Home()
+	home, err := Home{}.Home()
 	if err != nil || strings.TrimSpace(home) == "" {
 		reason := "the system reported no home"
 		if err != nil {
-			reason = oneLine(err.Error())
+			reason = OneLine(err.Error())
 		}
 		return roleapp.SkillDest{}, start.CodeBlocked, "could not find your home, and this project keeps its craft there: " + reason + "; run odachi role again"
 	}
@@ -171,16 +171,16 @@ func roleFacts(dir, stored string) (adoption.Facts, int, string) {
 				if os.IsNotExist(err) {
 					return false, nil
 				}
-				return false, fmt.Errorf("could not check .git: %s", oneLine(err.Error()))
+				return false, fmt.Errorf("could not check .git: %s", OneLine(err.Error()))
 			}
-			return repositoryLives(dir, false)
+			return RepositoryLives(dir, false)
 		},
 		CraftHere: func() (bool, error) {
 			if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(".agents/skills"))); err != nil {
 				if os.IsNotExist(err) {
 					return false, nil
 				}
-				return false, fmt.Errorf("could not check .agents/skills: %s", oneLine(err.Error()))
+				return false, fmt.Errorf("could not check .agents/skills: %s", OneLine(err.Error()))
 			}
 			return true, nil
 		},
@@ -189,7 +189,7 @@ func roleFacts(dir, stored string) (adoption.Facts, int, string) {
 		},
 	})
 	if err != nil {
-		return adoption.Facts{}, start.CodeBlocked, oneLine(err.Error()) + "; check the permissions and run odachi role again"
+		return adoption.Facts{}, start.CodeBlocked, OneLine(err.Error()) + "; check the permissions and run odachi role again"
 	}
 	return facts, start.CodeOK, ""
 }
@@ -210,7 +210,7 @@ func reportRole(result roleapp.Result, asJSON bool, stdout, stderr io.Writer) in
 
 		data, err := json.MarshalIndent(payload, "", "  ")
 		if err != nil {
-			_, _ = fmt.Fprintln(stderr, "odachi: could not build the JSON output: "+oneLine(err.Error()))
+			_, _ = fmt.Fprintln(stderr, "odachi: could not build the JSON output: "+OneLine(err.Error()))
 			return start.CodeBlocked
 		}
 		_, _ = fmt.Fprintln(stdout, string(data))
@@ -245,7 +245,7 @@ func projectBlock(dir, voice string) (string, error) {
 		if errors.Is(err, fs.ErrNotExist) {
 			return rules.Body(voice)
 		}
-		return "", fmt.Errorf("could not read AGENTS.md: %s", oneLine(err.Error()))
+		return "", fmt.Errorf("could not read AGENTS.md: %s", OneLine(err.Error()))
 	}
 	if body, ok := rules.BodyIn(string(data)); ok {
 		return body, nil

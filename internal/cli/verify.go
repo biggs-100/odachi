@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"errors"
@@ -16,11 +16,11 @@ import (
 	"github.com/biggs-100/odachi/internal/domain/taskdoc"
 )
 
-// runVerify runs the independent verifier of the current tree and stores the
+// RunVerify runs the independent verifier of the current tree and stores the
 // record it answers. It composes the question from what the project already
 // wrote -the requirement, the promises, the risk the commits declared- so the
 // verifier reads the human's words and not a summary of them.
-func runVerify(dir string, args []string, stdout, stderr io.Writer) int {
+func RunVerify(dir string, args []string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("odachi verify", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 
@@ -43,25 +43,25 @@ func runVerify(dir string, args []string, stdout, stderr io.Writer) int {
 
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			usage(stdout)
+			Usage(stdout)
 			return start.CodeOK
 		}
-		_, _ = fmt.Fprintln(stderr, "odachi: invalid flag: "+oneLine(err.Error())+"; run odachi verify -h to see the flags")
+		_, _ = fmt.Fprintln(stderr, "odachi: invalid flag: "+OneLine(err.Error())+"; run odachi verify -h to see the flags")
 		return start.CodeBlocked
 	}
 	if flags.NArg() > 0 {
 		_, _ = fmt.Fprintf(stderr, "odachi: extra argument: %s; odachi verify takes flags only (run odachi verify -h)\n", flags.Arg(0))
 		return start.CodeBlocked
 	}
-	feature, err := featureNumber(featureFlag)
+	feature, err := FeatureNumber(featureFlag)
 	if err != nil {
-		_, _ = fmt.Fprintln(stderr, "odachi: "+oneLine(err.Error()))
+		_, _ = fmt.Fprintln(stderr, "odachi: "+OneLine(err.Error()))
 		return start.CodeBlocked
 	}
 
 	opts := verifyapp.Options{
 		Dir:            dir,
-		Store:          storeRoot(dir),
+		Store:          StoreRoot(dir),
 		Exec:           execFlag,
 		TimeoutSeconds: timeout,
 		// The silence budgets are the adapter's own numbers, read from the
@@ -76,16 +76,16 @@ func runVerify(dir string, args []string, stdout, stderr io.Writer) int {
 	// verb receives one identity and never asks which of the three answered.
 	model, err := verifyModel(dir, execFlag, modelFlag)
 	if err != nil {
-		_, _ = fmt.Fprintln(stderr, "odachi: "+oneLine(err.Error()))
+		_, _ = fmt.Fprintln(stderr, "odachi: "+OneLine(err.Error()))
 		return start.CodeBlocked
 	}
 	opts.Model = model
 
 	// The feature's own words. A project with no task document has nothing to
 	// verify, and the verb says so instead of composing a prompt about nothing.
-	current, err := tasks.Feature(osFiles{}, dir, feature)
+	current, err := tasks.Feature(Files{}, dir, feature)
 	if err != nil {
-		_, _ = fmt.Fprintln(stderr, "odachi: "+oneLine(err.Error()))
+		_, _ = fmt.Fprintln(stderr, "odachi: "+OneLine(err.Error()))
 		return start.CodeBlocked
 	}
 	opts.Document = current.Rel
@@ -93,13 +93,13 @@ func runVerify(dir string, args []string, stdout, stderr io.Writer) int {
 	opts.DoneWhen = current.Doc.DoneWhen
 	opts.Risks = declaredRisks(dir, current.Doc.Base)
 
-	result := verifyapp.Run(opts, osFiles{}, gitRepo{}, osShell{})
+	result := verifyapp.Run(opts, Files{}, Git{}, Shell{})
 
 	for _, line := range result.Lines {
 		_, _ = fmt.Fprintln(stdout, line)
 	}
 	if result.Code != verifyapp.CodeOK {
-		_, _ = fmt.Fprintln(stderr, "odachi: "+oneLine(result.Message))
+		_, _ = fmt.Fprintln(stderr, "odachi: "+OneLine(result.Message))
 	}
 	return result.Code
 }
@@ -119,14 +119,14 @@ func verifyModel(dir, execFlag, name string) (string, error) {
 		return model, nil
 	}
 	if model == "" {
-		config, err := reviewapp.Config(dir, osFiles{}, reviewModeCodec{})
+		config, err := reviewapp.Config(dir, Files{}, ReviewModeCodec{})
 		if err != nil {
 			return "", err
 		}
 		model = strings.TrimSpace(config.Verify)
 	}
 	if model == "" {
-		model = hostModel{}.Model(dir)
+		model = HostModel{}.Model(dir)
 	}
 	return model, nil
 }
@@ -170,7 +170,7 @@ func declaredRisks(dir, base string) []string {
 	if strings.TrimSpace(base) == "" {
 		return nil
 	}
-	messages, err := gitRepo{}.Messages(dir, base)
+	messages, err := Git{}.Messages(dir, base)
 	if err != nil {
 		return nil
 	}

@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"encoding/json"
@@ -12,14 +12,13 @@ import (
 	skillsapp "github.com/biggs-100/odachi/internal/app/skills"
 	"github.com/biggs-100/odachi/internal/app/start"
 	"github.com/biggs-100/odachi/internal/app/tasks"
-	"github.com/biggs-100/odachi/internal/cli"
 	"github.com/biggs-100/odachi/internal/domain/persona"
 	"github.com/biggs-100/odachi/internal/domain/taskdoc"
 )
 
-// runSkills parses the flags and wires the Files adapter: listing, --check and
+// RunSkills parses the flags and wires the Files adapter: listing, --check and
 // --write are three intents of one command.
-func runSkills(dir string, args []string, stdout, stderr io.Writer) int {
+func RunSkills(dir string, args []string, stdout, stderr io.Writer) int {
 	if len(args) > 0 && args[0] == "eval" {
 		return runSkillsEval(dir, args[1:], stdout, stderr)
 	}
@@ -41,10 +40,10 @@ func runSkills(dir string, args []string, stdout, stderr io.Writer) int {
 
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			usage(stdout)
+			Usage(stdout)
 			return start.CodeOK
 		}
-		_, _ = fmt.Fprintln(stderr, "odachi: invalid flag: "+oneLine(err.Error())+"; run odachi skills -h to see the flags")
+		_, _ = fmt.Fprintln(stderr, "odachi: invalid flag: "+OneLine(err.Error())+"; run odachi skills -h to see the flags")
 		return start.CodeBlocked
 	}
 	if flags.NArg() > 0 {
@@ -85,16 +84,16 @@ func runSkills(dir string, args []string, stdout, stderr io.Writer) int {
 		return resolveSkills(dir, resolve, stdout, stderr)
 	}
 
-	return reportSkills(skillsapp.Run(skillsapp.Options{Dir: dir, Check: check, Write: write}, disk(dir)), asJSON, stdout, stderr)
+	return ReportSkills(skillsapp.Run(skillsapp.Options{Dir: dir, Check: check, Write: write}, Disk(dir)), asJSON, stdout, stderr)
 }
 
 // resolveSkills answers what a step of the current feature would receive: the
 // exact SKILL.md each name resolves to and the scope it came from. It is the
 // read-only twin of `delegate`, and it writes nothing.
 func resolveSkills(dir, stepID string, stdout, stderr io.Writer) int {
-	current, err := tasks.Current(disk(dir), dir)
+	current, err := tasks.Current(Disk(dir), dir)
 	if err != nil {
-		_, _ = fmt.Fprintln(stderr, "odachi: "+oneLine(err.Error()))
+		_, _ = fmt.Fprintln(stderr, "odachi: "+OneLine(err.Error()))
 		return start.CodeBlocked
 	}
 
@@ -128,9 +127,9 @@ func resolveSkills(dir, stepID string, stdout, stderr io.Writer) int {
 
 	blocked := false
 	for _, name := range step.Skills {
-		found, ok := craftPath(dir, name)
+		found, ok := CraftPath(dir, name)
 		if !ok {
-			looked := craftPaths(dir, name)
+			looked := CraftPaths(dir, name)
 			places := make([]string, 0, len(looked))
 			for _, path := range looked {
 				places = append(places, filepath.ToSlash(path))
@@ -151,9 +150,9 @@ func resolveSkills(dir, stepID string, stdout, stderr io.Writer) int {
 	return start.CodeOK
 }
 
-// runSkill parses `odachi skill new <slug> --scope project|home`. `skill` has one
+// RunSkill parses `odachi skill new <slug> --scope project|home`. `skill` has one
 // subcommand on purpose: creating one skill and touching nothing else.
-func runSkill(dir string, args []string, stdout, stderr io.Writer) int {
+func RunSkill(dir string, args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		_, _ = fmt.Fprintln(stderr, "odachi: missing the subcommand: the only one is odachi skill new <slug> --scope project|home")
 		return start.CodeBlocked
@@ -198,10 +197,10 @@ func runSkill(dir string, args []string, stdout, stderr io.Writer) int {
 
 	if err := flags.Parse(flagArgs); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			usage(stdout)
+			Usage(stdout)
 			return start.CodeOK
 		}
-		_, _ = fmt.Fprintln(stderr, "odachi: invalid flag: "+oneLine(err.Error())+"; run odachi skill new -h to see the flags")
+		_, _ = fmt.Fprintln(stderr, "odachi: invalid flag: "+OneLine(err.Error())+"; run odachi skill new -h to see the flags")
 		return start.CodeBlocked
 	}
 	if len(positionals) == 0 {
@@ -225,11 +224,11 @@ func runSkill(dir string, args []string, stdout, stderr io.Writer) int {
 	// cannot be found is refused before the skill is written.
 	home := ""
 	if scope == persona.SkillsHome {
-		resolved, err := cli.HomeDir()
+		resolved, err := HomeDir()
 		if err != nil || strings.TrimSpace(resolved) == "" {
 			reason := "the system reported no home"
 			if err != nil {
-				reason = oneLine(err.Error())
+				reason = OneLine(err.Error())
 			}
 			_, _ = fmt.Fprintln(stderr, "odachi: could not find your home to write ~/.agents/skills/<slug>: "+reason+"; run odachi skill new <slug> --scope project, or set a home and run it again")
 			return start.CodeBlocked
@@ -237,7 +236,7 @@ func runSkill(dir string, args []string, stdout, stderr io.Writer) int {
 		home = resolved
 	}
 
-	return reportSkills(skillsapp.New(skillsapp.Options{Dir: dir, Slug: slug, Scope: scope, Home: home}, disk(dir)), asJSON, stdout, stderr)
+	return ReportSkills(skillsapp.New(skillsapp.Options{Dir: dir, Slug: slug, Scope: scope, Home: home}, Disk(dir)), asJSON, stdout, stderr)
 }
 
 // skillEntry is one row of the machine listing.
@@ -247,10 +246,10 @@ type skillEntry struct {
 	Path    string `json:"path"`
 }
 
-// reportSkills prints the skills result. Unlike the other verbs it prints every
+// ReportSkills prints the skills result. Unlike the other verbs it prints every
 // line on a failed check, because each line is a different file a human has to
 // fix; a machine gets the same list under "lines".
-func reportSkills(result skillsapp.Result, asJSON bool, stdout, stderr io.Writer) int {
+func ReportSkills(result skillsapp.Result, asJSON bool, stdout, stderr io.Writer) int {
 	if asJSON {
 		entries := make([]skillEntry, 0, len(result.Skills))
 		for _, s := range result.Skills {
@@ -280,7 +279,7 @@ func reportSkills(result skillsapp.Result, asJSON bool, stdout, stderr io.Writer
 		}
 		data, err := json.MarshalIndent(payload, "", "  ")
 		if err != nil {
-			_, _ = fmt.Fprintln(stderr, "odachi: could not build the JSON output: "+oneLine(err.Error()))
+			_, _ = fmt.Fprintln(stderr, "odachi: could not build the JSON output: "+OneLine(err.Error()))
 			return start.CodeBlocked
 		}
 		_, _ = fmt.Fprintln(stdout, string(data))

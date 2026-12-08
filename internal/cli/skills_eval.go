@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"errors"
@@ -51,7 +51,7 @@ func runSkillsEval(dir string, args []string, stdout, stderr io.Writer) int {
 			_, _ = fmt.Fprintln(stdout, skillsEvalUsage)
 			return start.CodeOK
 		}
-		_, _ = fmt.Fprintf(stderr, "odachi: invalid flag: %s; %s\n", oneLine(err.Error()), skillsEvalUsage)
+		_, _ = fmt.Fprintf(stderr, "odachi: invalid flag: %s; %s\n", OneLine(err.Error()), skillsEvalUsage)
 		return start.CodeBlocked
 	}
 	if flags.NArg() != 0 {
@@ -65,13 +65,13 @@ func runSkillsEval(dir string, args []string, stdout, stderr io.Writer) int {
 
 	exam, err := corpus.Load(name)
 	if err != nil {
-		_, _ = fmt.Fprintln(stderr, "odachi: "+oneLine(err.Error()))
+		_, _ = fmt.Fprintln(stderr, "odachi: "+OneLine(err.Error()))
 		return start.CodeBlocked
 	}
 	opts.Exam = exam
 	opts.Skill, err = bundledSkill(name)
 	if err != nil {
-		_, _ = fmt.Fprintln(stderr, "odachi: "+oneLine(err.Error()))
+		_, _ = fmt.Fprintln(stderr, "odachi: "+OneLine(err.Error()))
 		return start.CodeBlocked
 	}
 	text := map[string][]byte{}
@@ -83,23 +83,23 @@ func runSkillsEval(dir string, args []string, stdout, stderr io.Writer) int {
 
 	home, err := os.UserHomeDir()
 	if err != nil {
-		_, _ = fmt.Fprintln(stderr, "odachi: I cannot tell where the home is: "+oneLine(err.Error()))
+		_, _ = fmt.Fprintln(stderr, "odachi: I cannot tell where the home is: "+OneLine(err.Error()))
 		return start.CodeBlocked
 	}
 	mover := skillhome.Mover{Skills: filepath.Join(home, ".agents", "skills")}
 	// The journal lives in the clone's store, and a run that only prints the
 	// prompt never writes one: a clone is not owed a file for a question.
 	if opts.Exec != "" || opts.Recover {
-		root, err := store.Root(dir, gitRepo{})
+		root, err := store.Root(dir, Git{})
 		if err != nil {
-			_, _ = fmt.Fprintln(stderr, "odachi: the exam keeps its journal in the clone's store, and this folder has none: "+oneLine(err.Error()))
+			_, _ = fmt.Fprintln(stderr, "odachi: the exam keeps its journal in the clone's store, and this folder has none: "+OneLine(err.Error()))
 			return start.CodeBlocked
 		}
 		mover.Journal = filepath.Join(root, store.Evals, store.EvalsJournal)
 		opts.Record = domaineval.Path(root, name, opts.Identity)
 	}
 
-	result := skillevalapp.Run(opts, evalDisk{}, osShell{}, mover)
+	result := skillevalapp.Run(opts, evalDisk{}, Shell{}, mover)
 	for _, line := range result.Lines {
 		_, _ = fmt.Fprintln(stdout, line)
 	}
@@ -132,7 +132,7 @@ func bundledSkill(name string) ([]corpus.File, error) {
 
 // evalDisk is the disk one eval run writes on: every draw gets its own folder
 // under the temp directory, and the run removes it when the draw is scored.
-type evalDisk struct{ osFiles }
+type evalDisk struct{ Files }
 
 func (evalDisk) MkdirTemp(pattern string) (string, error) { return os.MkdirTemp("", pattern) }
 func (evalDisk) MkdirAll(path string) error               { return os.MkdirAll(path, 0o755) }

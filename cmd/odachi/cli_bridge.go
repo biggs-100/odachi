@@ -19,6 +19,7 @@ type (
 	writtenProfile  = cli.WrittenProfile
 	reviewDefault   = cli.ReviewDefault
 	outcome         = cli.Outcome
+	reviewLenses    = cli.ReviewLenses
 	osLock          = cli.Lock
 )
 
@@ -59,6 +60,13 @@ var (
 	runBench          = cli.RunBench
 	runEvidence       = cli.RunEvidence
 	designSources     = cli.DesignSources
+	payload           = cli.Payload
+	runSkills         = cli.RunSkills
+	runSkill          = cli.RunSkill
+	runRole           = cli.RunRole
+	runPack           = cli.RunPack
+	runVerify         = cli.RunVerify
+	reportSkills      = cli.ReportSkills
 	reportBench       = cli.ReportBench
 )
 
