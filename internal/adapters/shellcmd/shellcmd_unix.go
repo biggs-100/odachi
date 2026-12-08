@@ -17,6 +17,7 @@ func newCommand(ctx context.Context, dir, command string) (*exec.Cmd, error) {
 	// everything it started instead of the shell alone.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Dir = dir
+	cmd.Env = childEnv(dir)
 	return cmd, nil
 }
 
