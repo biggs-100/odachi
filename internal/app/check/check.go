@@ -746,6 +746,11 @@ type worktree struct {
 	base  string
 	paths []string
 	diff  string
+	// noHead says HEAD could not be read and the empty tree could: the
+	// repository has no first commit. The undo row reads the change from HEAD,
+	// so this is the cause it carries to the gate instead of a next that reruns
+	// the same failing read (0453).
+	noHead bool
 }
 
 // candidate reads one snapshot for every gate question. A commit-msg hook judges
@@ -784,17 +789,19 @@ func (r *runner) worktree() (*worktree, *Result) {
 
 	base := baseRef(r.opts.Base)
 	tree, paths, diff, err := r.candidate(r.opts.Dir, base)
+	noHead := false
 	if err != nil && base == head {
 		if retryTree, retryPaths, retryDiff, retryErr := r.candidate(r.opts.Dir, EmptyTree); retryErr == nil {
 			tree, paths, diff, err = retryTree, retryPaths, retryDiff, nil
 			base = EmptyTree
+			noHead = true
 		}
 	}
 	if err != nil {
 		return nil, r.candidateReadProblem(base, err)
 	}
 
-	r.work = &worktree{tree: tree, base: base, paths: paths, diff: diff}
+	r.work = &worktree{tree: tree, base: base, paths: paths, diff: diff, noHead: noHead}
 	return r.work, nil
 }
 
@@ -3087,15 +3094,29 @@ func (r *runner) undoRow(state *gate.State, feature *tasks.Document, proofPath s
 		return
 	}
 
-	if r.opts.Run == "" {
-		state.UndoMissing = true
-		return
-	}
-
+	// The row reads the change from HEAD, and a repository with no first commit
+	// has none: the worktree already proved it by falling back to the empty tree
+	// for that same HEAD. The cause belongs to the gate, because a next that
+	// reruns the check would read the same missing commit (0453).
 	base := strings.TrimSpace(feature.Doc.Base)
 	if base == "" {
 		base = strings.TrimSpace(r.opts.Base)
 	}
+	noFirstCommit := base == head && r.work != nil && r.work.noHead
+
+	if r.opts.Run == "" {
+		state.UndoMissing = true
+		state.UndoNoCommit = noFirstCommit
+		return
+	}
+
+	if noFirstCommit {
+		state.UndoMissing = true
+		state.UndoNoCommit = true
+		r.undoNote = "could not be prepared: the repository has no first commit to read the change from"
+		return
+	}
+
 	if base == "" {
 		r.undoNote = "not attempted: the feature names no base"
 		return

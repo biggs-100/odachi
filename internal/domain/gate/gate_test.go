@@ -127,6 +127,14 @@ func buildEvaluationCases() []evaluationCase {
 	undoMissing.UndoMissing = true
 	undoMissing.ProofCommand = "go test ./..."
 
+	// The undo row reads the change from the first commit, and the repository
+	// has none: the block has to name that commit and the next has to create it,
+	// because rerunning the check reads the same missing commit (0453).
+	undoNoCommit := ready()
+	undoNoCommit.UndoMissing = true
+	undoNoCommit.UndoNoCommit = true
+	undoNoCommit.ProofCommand = "go test ./..."
+
 	// The mutation row names the question it asked, so the continuation can ask it
 	// again instead of sending the human to a generic command (0297).
 	mutationFailed := ready()
@@ -273,6 +281,15 @@ func buildEvaluationCases() []evaluationCase {
 			reason:  gate.ReasonUndoMissing,
 			message: "the row that reverts the change was not taken for this tree, and the close owes it",
 			next:    `odachi check --run "go test ./..."`,
+		},
+		{
+			name:    "the row reads a first commit the repository does not have",
+			kind:    gate.TransitionExecute,
+			state:   undoNoCommit,
+			code:    gate.NeedsWork,
+			reason:  gate.ReasonUndoMissing,
+			message: "the row that reverts the change reads the first commit, and this repository has none: commit this tree and take the row again",
+			next:    `git add -A && git commit -m "<message>"`,
 		},
 		{
 			name:    "the mutation row failed",
