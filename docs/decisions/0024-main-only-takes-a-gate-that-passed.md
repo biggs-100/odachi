@@ -92,6 +92,33 @@ assigned and passing; the ruleset is reapplied after that proof, not before. If 
 is assigned, this amendment is void, 0192 stands, and the change is reverted without
 touching main.
 
+## Amendment - the macOS gate becomes advisory (0456, 2026-12-08)
+
+The 0192 failure recurred. In the forty gate runs before this amendment the
+macOS job passed 36 times in under four minutes; the four cancellations - two
+on main on 2026-12-07, one on 0455's base branch, and the repeated attempts on
+pull requests 841 and 842 - carry one annotation: the job was not acquired by
+a hosted runner after multiple attempts, cancelled at fifteen minutes with no
+runner assigned and no step executed, while the same suite passed on the other
+three jobs every time. The same signature was reported across GitHub from
+November 2026: the hosted macOS arm64 pool was short, and no workflow setting
+acquires a runner the pool does not have. A required check that never starts
+blocked two merges for hours without a single test executing - the 0192
+reason, returned on the image 0347 chose.
+
+The human decided macOS becomes advisory. `gate (macos-latest)` keeps running
+on every pull request and push and keeps reporting: a real macOS failure stays
+visible on the pull request and, after the merge, on main's own run, where it
+is a defect to fix rather than a queue to wait in. It leaves
+`required_status_checks` in `.github/main-ruleset.json`, so a merge waits for
+ubuntu, windows and the linux checks. The rest of this decision stands: main
+only takes a gate that passed, and three of its four jobs still prove that
+before the merge. The workflow file does not change - the job name and the
+matrix stay, so nothing that reports today stops reporting, and the rename
+rule above has nothing to rename. The ruleset is reapplied from
+`.github/main-ruleset.json` after this amendment merges, and the receipt is
+the applied ruleset read back showing three required checks.
+
 ## Sources
 
 - Feature 0026 and ADR 0023: the single workflow, the base ref and the four jobs.
