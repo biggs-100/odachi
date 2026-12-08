@@ -1,4 +1,4 @@
-package main
+package tui
 
 import (
 	"errors"
@@ -16,6 +16,7 @@ import (
 	"github.com/biggs-100/odachi/internal/app/configure"
 	initapp "github.com/biggs-100/odachi/internal/app/init"
 	"github.com/biggs-100/odachi/internal/app/start"
+	"github.com/biggs-100/odachi/internal/cli"
 	"github.com/biggs-100/odachi/internal/domain/persona"
 	"github.com/biggs-100/odachi/internal/domain/profile"
 	"github.com/biggs-100/odachi/internal/domain/review"
@@ -60,28 +61,28 @@ type tuiState struct {
 	Checks []review.Check
 }
 
-// runTUI opens the installation and configuration wizard. It refuses before the
+// Run opens the installation and configuration wizard. It refuses before the
 // first screen when there is no terminal: a wizard that writes escape codes into a
 // pipe is a script's problem disguised as a screen.
-func runTUI(dir string, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+func Run(dir string, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 
 	if len(args) > 0 {
 		if len(args) == 1 && (args[0] == "-h" || args[0] == "--help") {
-			usage(stdout)
+			cli.Usage(stdout)
 			return start.CodeOK
 		}
 		_, _ = fmt.Fprintln(stderr, "odachi: tui takes no flags: odachi tui")
 		return start.CodeBlocked
 	}
 
-	if !isTerminal(stdin) || streamTarget(stdout) == nil {
+	if !cli.IsTerminal(stdin) || cli.StreamTarget(stdout) == nil {
 		_, _ = fmt.Fprintln(stderr, "odachi: la tui necesita una terminal; configura con odachi setup (o odachi init) y sus flags")
 		return start.CodeBlocked
 	}
 
 	state, err := detectTUIState(dir)
 	if err != nil {
-		_, _ = fmt.Fprintln(stderr, "odachi: "+oneLine(err.Error()))
+		_, _ = fmt.Fprintln(stderr, "odachi: "+cli.OneLine(err.Error()))
 		return start.CodeBlocked
 	}
 
@@ -89,7 +90,7 @@ func runTUI(dir string, args []string, stdin io.Reader, stdout, stderr io.Writer
 	model.dir = dir
 	model.run = newTUIRunner(dir)
 	if _, err := tea.NewProgram(model, tea.WithInput(stdin), tea.WithOutput(stdout)).Run(); err != nil {
-		_, _ = fmt.Fprintln(stderr, "odachi: la tui se cerró con un error: "+oneLine(err.Error()))
+		_, _ = fmt.Fprintln(stderr, "odachi: la tui se cerró con un error: "+cli.OneLine(err.Error()))
 		return start.CodeBlocked
 	}
 	return start.CodeOK
@@ -98,7 +99,7 @@ func runTUI(dir string, args []string, stdin io.Reader, stdout, stderr io.Writer
 // detectTUIState reads the facts the wizard shows first. Every read is a read: no
 // file is written and no state is changed.
 func detectTUIState(dir string) (tuiState, error) {
-	state := tuiState{Version: version, Review: "off"}
+	state := tuiState{Version: cli.Version, Review: "off"}
 
 	content, err := os.ReadFile(filepath.Join(dir, "AGENTS.md"))
 	switch {
@@ -108,7 +109,7 @@ func detectTUIState(dir string) (tuiState, error) {
 		return tuiState{}, fmt.Errorf("could not read AGENTS.md: %w", err)
 	}
 
-	stored, err := agentSelection{}.Written(dir)
+	stored, err := cli.AgentSelection{}.Written(dir)
 	if err != nil {
 		return tuiState{}, fmt.Errorf("could not read %s: %w", persona.SelectionPath, err)
 	}
@@ -121,7 +122,7 @@ func detectTUIState(dir string) (tuiState, error) {
 		state.Skills = persona.SkillsHome
 	}
 
-	voice, code, message := currentProfile(dir, "odachi tui", false)
+	voice, code, message := cli.CurrentProfile(dir, "odachi tui", false)
 	if code != start.CodeOK {
 		return tuiState{}, errors.New(message)
 	}
@@ -129,9 +130,9 @@ func detectTUIState(dir string) (tuiState, error) {
 		state.Voice = voice.Name
 		state.Axes = profile.Axes(*voice)
 	}
-	state.VoiceScope = voiceScopeFor(dir)
+	state.VoiceScope = cli.VoiceScopeFor(dir)
 
-	config, _, problem := cleanLimits(dir)
+	config, _, problem := cli.CleanLimits(dir)
 	if problem != "" {
 		return tuiState{}, errors.New(problem)
 	}
@@ -152,11 +153,11 @@ func detectTUIState(dir string) (tuiState, error) {
 	// The clients' models live in each client's own file, so the section reads
 	// them where the verbs write them: one reader beside the writers, never a
 	// second copy of the choice (0337).
-	home, err := osHome{}.Home()
+	home, err := cli.Home{}.Home()
 	if err != nil {
 		return tuiState{}, fmt.Errorf("could not find the home to read the clients' models: %w", err)
 	}
-	clientModels, unreadable, err := initapp.ReadClientModels(home, disk(dir))
+	clientModels, unreadable, err := initapp.ReadClientModels(home, cli.Disk(dir))
 	if err != nil {
 		return tuiState{}, err
 	}
@@ -1335,7 +1336,7 @@ func (m tuiModel) keepCheckField() tuiModel {
 		Remedy:   edit.Remedy,
 	}
 	if _, err := review.NormalizeChecks([]review.Check{candidate}); err != nil {
-		m.editErr = oneLine(err.Error())
+		m.editErr = cli.OneLine(err.Error())
 		return m
 	}
 	if m.checksPending == nil {
@@ -1923,7 +1924,7 @@ func modelsLine(models map[string]string) string {
 	return strings.Join(parts, ", ")
 }
 
-// header is the line every screen starts with: the name, the version and the
+// header is the line every screen starts with: the name, the cli.Version and the
 // section, then the folder it configures when the wizard knows it. The layout
 // convention is title, blank line, body, blank line, keys (0338).
 func (m tuiModel) header(title string) string {

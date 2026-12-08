@@ -1,4 +1,4 @@
-package main
+package tui
 
 import (
 	"fmt"
@@ -77,7 +77,7 @@ var tuiLook = tuiStyle{
 	help:        lipgloss.NewStyle().Foreground(tuiPalette.muted),
 }
 
-// titleLine is the first line of every screen: the name, the version and the
+// titleLine is the first line of every screen: the name, the cli.Version and the
 // section, in the accent colour.
 func (s tuiStyle) titleLine(title string) string {
 	return s.title.Render(title)

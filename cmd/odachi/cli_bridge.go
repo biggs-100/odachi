@@ -4,7 +4,10 @@ package main
 // moves into internal/cli one group at a time (0454). An entry disappears when
 // its last caller moves, and the file goes with it.
 
-import "github.com/biggs-100/odachi/internal/cli"
+import (
+	"github.com/biggs-100/odachi/internal/cli"
+	"github.com/biggs-100/odachi/internal/cli/tui"
+)
 
 const (
 	runActionStatus = cli.RunActionStatus
@@ -106,6 +109,7 @@ var (
 	runSetup      = cli.RunSetup
 	runLevel      = cli.RunLevel
 	runReviewMode = cli.RunReviewMode
+	runTUI        = tui.Run
 )
 
 // The reporters and helpers the remaining cmd/odachi files and tests still read.

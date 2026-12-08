@@ -1,4 +1,4 @@
-package main
+package tui
 
 import (
 	"fmt"
@@ -736,7 +736,7 @@ func TestTUIDetectsTheState(t *testing.T) {
 	}
 
 	want := tuiState{
-		Version:      version,
+		Version:      cli.Version,
 		Project:      true,
 		Clients:      persona.SelectionOpenCode,
 		Skills:       persona.SkillsProject,
@@ -851,7 +851,7 @@ func TestTUIDetectionWritesNothing(t *testing.T) {
 	if _, err := detectTUIState(dir); err != nil {
 		t.Fatalf("detectTUIState: %v", err)
 	}
-	newTUIModel(tuiState{Version: version}).View()
+	newTUIModel(tuiState{Version: cli.Version}).View()
 
 	if after := manifest(t, dir); after != before {
 		t.Errorf("the tree moved while detecting:\nbefore:\n%s\nafter:\n%s", before, after)
@@ -861,12 +861,13 @@ func TestTUIDetectionWritesNothing(t *testing.T) {
 // TestTUIRefusesWithoutATerminal: a pipe is not a screen, and the refusal names
 // the command that configures without one.
 func TestTUIRefusesWithoutATerminal(t *testing.T) {
-	code, out, errOut := runDir(t, t.TempDir(), []string{"tui"}, "")
+	var out, errOut strings.Builder
+	code := Run(t.TempDir(), nil, strings.NewReader(""), &out, &errOut)
 
 	if code == 0 {
-		t.Fatalf("code = 0, want blocked (stdout %q)", out)
+		t.Fatalf("code = 0, want blocked (stdout %q)", out.String())
 	}
-	message := out + errOut
+	message := out.String() + errOut.String()
 	for _, want := range []string{"terminal", "odachi setup"} {
 		if !strings.Contains(message, want) {
 			t.Errorf("the refusal does not name %q:\n%s", want, message)
@@ -877,13 +878,14 @@ func TestTUIRefusesWithoutATerminal(t *testing.T) {
 // TestTUIWithAFlagIsRefused: the wizard has no flags; the flags belong to the
 // verbs it applies.
 func TestTUIWithAFlagIsRefused(t *testing.T) {
-	code, _, errOut := runDir(t, t.TempDir(), []string{"tui", "--json"}, "")
+	var errOut strings.Builder
+	code := Run(t.TempDir(), []string{"--json"}, strings.NewReader(""), io.Discard, &errOut)
 
 	if code == 0 {
 		t.Fatal("code = 0, want blocked")
 	}
-	if !strings.Contains(errOut, "takes no flags") {
-		t.Errorf("the refusal does not say the verb takes no flags:\n%s", errOut)
+	if !strings.Contains(errOut.String(), "takes no flags") {
+		t.Errorf("the refusal does not say the verb takes no flags:\n%s", errOut.String())
 	}
 }
 

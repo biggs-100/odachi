@@ -1,4 +1,4 @@
-package main
+package tui
 
 import (
 	"bytes"
@@ -11,6 +11,7 @@ import (
 	"github.com/biggs-100/odachi/internal/app/level"
 	appreview "github.com/biggs-100/odachi/internal/app/review"
 	"github.com/biggs-100/odachi/internal/app/start"
+	"github.com/biggs-100/odachi/internal/cli"
 	"github.com/biggs-100/odachi/internal/domain/profile"
 )
 
@@ -30,10 +31,10 @@ type tuiRunner struct {
 func newTUIRunner(dir string) tuiRunner {
 	return tuiRunner{
 		dir:       dir,
-		initFn:    runInit,
-		setupFn:   runSetup,
-		levelFn:   runLevel,
-		modeFn:    runReviewMode,
+		initFn:    cli.RunInit,
+		setupFn:   cli.RunSetup,
+		levelFn:   cli.RunLevel,
+		modeFn:    cli.RunReviewMode,
 		catalogFn: hostmodel.Models,
 	}
 }
@@ -86,7 +87,7 @@ func (r tuiRunner) Voice(profile string) error {
 // GlobalVoice writes the machine's default. It is the TUI's caller of the one
 // store outside every repository, and it never touches odd/profile.toml (0357).
 func (r tuiRunner) GlobalVoice(profile string) error {
-	return saveGlobalProfile(profile)
+	return cli.SaveGlobalProfile(profile)
 }
 
 // Review flips the switch through `odachi review mode`.
@@ -99,7 +100,7 @@ func (r tuiRunner) Review(mode string) error {
 // Models writes the lens table through the review app, which preserves the
 // prompt limit and the retention the wizard does not touch.
 func (r tuiRunner) Models(models map[string]string) error {
-	result := appreview.SetConfig(appreview.ConfigOptions{Dir: r.dir, Models: models}, disk(r.dir), reviewModeCodec{})
+	result := appreview.SetConfig(appreview.ConfigOptions{Dir: r.dir, Models: models}, cli.Disk(r.dir), cli.ReviewModeCodec{})
 	if result.Code != 0 {
 		return errors.New(result.Message)
 	}
@@ -110,7 +111,7 @@ func (r tuiRunner) Models(models map[string]string) error {
 // reads the file, changes the one key and renders the rest, so the lens table and
 // the numbers the section does not touch survive (0337).
 func (r tuiRunner) Verify(model string) error {
-	result := appreview.SetConfig(appreview.ConfigOptions{Dir: r.dir, Verify: &model}, disk(r.dir), reviewModeCodec{})
+	result := appreview.SetConfig(appreview.ConfigOptions{Dir: r.dir, Verify: &model}, cli.Disk(r.dir), cli.ReviewModeCodec{})
 	if result.Code != 0 {
 		return errors.New(result.Message)
 	}
@@ -128,7 +129,7 @@ func (r tuiRunner) Limits(choice limitChoice) error {
 		KeepVerdicts: choice.KeepVerdicts,
 		KeepPrompts:  choice.KeepPrompts,
 		CheckTimeout: choice.CheckTimeout,
-	}, disk(r.dir), reviewModeCodec{})
+	}, cli.Disk(r.dir), cli.ReviewModeCodec{})
 	if result.Code != 0 {
 		return errors.New(result.Message)
 	}
@@ -154,7 +155,7 @@ func (r tuiRunner) Checks(edits []checkChoice) error {
 	result := appreview.SetConfig(appreview.ConfigOptions{
 		Dir:    r.dir,
 		Checks: checks,
-	}, disk(r.dir), reviewModeCodec{})
+	}, cli.Disk(r.dir), cli.ReviewModeCodec{})
 	if result.Code != 0 {
 		return errors.New(result.Message)
 	}
@@ -165,14 +166,14 @@ func (r tuiRunner) Checks(edits []checkChoice) error {
 // same way Models writes the lens table: the wizard is a caller of the use case,
 // never a second writer (0336).
 func (r tuiRunner) Field(field, value string) error {
-	current, code, message := currentProfile(r.dir, "odachi tui", false)
+	current, code, message := cli.CurrentProfile(r.dir, "odachi tui", false)
 	if code != start.CodeOK {
 		return errors.New(message)
 	}
 	if current == nil {
 		return errors.New("no hay perfil que cambiar: run odachi start")
 	}
-	result := level.Set(level.SetOptions{Dir: r.dir, Current: *current, Field: field, Value: value}, disk(r.dir))
+	result := level.Set(level.SetOptions{Dir: r.dir, Current: *current, Field: field, Value: value}, cli.Disk(r.dir))
 	if result.Code != 0 {
 		return errors.New(result.Message)
 	}
@@ -183,7 +184,7 @@ func (r tuiRunner) Field(field, value string) error {
 // the editor lives in another, so the rows have to describe the file that stands
 // now, not the one the wizard read when it opened (0336).
 func (r tuiRunner) Axes() ([]profile.Axis, error) {
-	current, code, message := currentProfile(r.dir, "odachi tui", false)
+	current, code, message := cli.CurrentProfile(r.dir, "odachi tui", false)
 	if code != start.CodeOK {
 		return nil, errors.New(message)
 	}
