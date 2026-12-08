@@ -2940,3 +2940,28 @@
 - It is used from the computer.
 - There is no sensitive data in the first version.
 - First usable version: this week.
+
+## 0454 · cmd-odachi-deja
+
+## What must exist
+- cmd/odachi deja de ser un package main de 107 archivos: el dispatch y los handlers de los verbos viven en un paquete interno propio, usage tiene su archivo, la TUI su paquete, y un archtest congela el tamaño de cada archivo Go
+
+## Done when
+- cmd/odachi/main.go queda como entrypoint corto: main y el dispatch, sin handlers de verbos ni el texto de usage
+- el dispatch, los handlers de los verbos, el catálogo y usage viven en un paquete interno propio, y la TUI en el suyo
+- los tres archivos gigantes de cmd/odachi (main.go, tui.go, tui_test.go) bajan del techo de 800 líneas; review_test.go queda pinneado en el baseline como excepción
+- el archtest falla cuando un archivo del baseline crece una línea, cuando uno nuevo supera el techo, y cuando uno del baseline se achica sin bajar el pin
+- la conducta no cambia: la suite existente pasa sin tocar sus aserciones
+- go test ./... is green and odachi check --run "go test ./..." is green
+- ## Unreleased names it, patch
+
+## Not included (first version)
+- no cambia ningún texto que el humano lee ni un exit code: el split es de archivos y paquetes, no de conducta
+- no se parten review.go ni check.go: el baseline los congela hoy y su split es otra feature
+- no se rediseña la TUI: se mueve, no se rehace
+- no hay verbo ni flag nuevos
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.

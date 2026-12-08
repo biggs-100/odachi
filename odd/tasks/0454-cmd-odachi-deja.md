@@ -1,0 +1,28 @@
+# cmd-odachi-deja
+Base: f08568c0518b30bc9afecfcebf138408f0e25168
+
+## Requirements (verbatim, from the user)
+R1 · "cmd/odachi deja de ser un package main de 107 archivos: el dispatch y los handlers de los verbos viven en un paquete interno propio, usage tiene su archivo, la TUI su paquete, y un archtest congela el tamaño de cada archivo Go"
+
+## Done when
+- cmd/odachi/main.go queda como entrypoint corto: main y el dispatch, sin handlers de verbos ni el texto de usage
+- el dispatch, los handlers de los verbos, el catálogo y usage viven en un paquete interno propio, y la TUI en el suyo
+- los tres archivos gigantes de cmd/odachi (main.go, tui.go, tui_test.go) bajan del techo de 800 líneas; review_test.go queda pinneado en el baseline como excepción
+- el archtest falla cuando un archivo del baseline crece una línea, cuando uno nuevo supera el techo, y cuando uno del baseline se achica sin bajar el pin
+- la conducta no cambia: la suite existente pasa sin tocar sus aserciones
+- go test ./... is green and odachi check --run "go test ./..." is green
+- ## Unreleased names it, patch
+
+## Steps
+- [ ] T1 · un archtest pinea cada archivo Go: falla si crece, si uno nuevo pasa de 800 o si uno pinneado se achica   R1 · route:inline
+- [ ] T2 · runtime.go y los dos detach se mudan con su test a internal/runtimeproof, sin cambiar conducta   R1 · route:inline
+- [ ] T3 · files, profilechoice, craft, verbs, feature e interview se mudan a internal/cli con HomeDir exportado   R1 · route:inline
+- [ ] T4 · design, doctor, bench, evidence y lock se mudan a sus paquetes de internal/app, con bridges mínimos   R1 · route:inline
+- [ ] T5 · pack, skills, skills_eval, role, verify y reviewlenses se mudan a sus paquetes de internal/app   R1 · route:inline
+- [ ] T6 · run y delegate se mudan a internal/app/runcli con sus bridges y el journal que sus tests siembran   R1 · route:inline
+- [ ] T7 · los handlers restantes y usage se mudan a internal/cli y main.go queda como entrypoint y dispatch   R1 · route:inline
+- [ ] T8 · la TUI y sus tests se mudan a internal/app/tui y newTUIRunner recibe los cuatro handlers como parámetros   R1 · route:inline
+- [ ] T9 · los tres gigantes salen del baseline, review_test queda pinneado, ## Unreleased lo nombra y check cierra   R1 · route:inline
+
+## History
+L1 · "cmd/odachi deja de ser un package main de 107 archivos: el dispatch y los handlers de los verbos viven en un paquete interno propio, usage tiene su archivo, la TUI su paquete, y un archtest congela el tamaño de cada archivo Go"
