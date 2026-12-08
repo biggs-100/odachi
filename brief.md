@@ -3014,3 +3014,28 @@
 - It is used from the computer.
 - There is no sensitive data in the first version.
 - First usable version: this week.
+
+## 0458 · el-formato-del
+
+## What must exist
+- el formato del veredicto y la refutación queda publicado como contrato versionado con schemas y fixtures que la suite verifica contra el parser real
+
+## Done when
+- contracts/review/v13 publica los schemas del veredicto y la refutación derivados de los structs del dominio, con la versión del directorio igual a schema.Current
+- fixtures válidos decodifican con el parser real y sus claves coinciden con las properties de cada schema, en el documento y en findings, passes, inspection y refutaciones
+- fixtures inválidos fijan los dos rechazos del contrato: esquema más nuevo que el binario y campo desconocido
+- la política de versionado queda escrita en contracts/review: qué es aditivo, qué rompe y qué hace un binario viejo
+- ningún verbo ni la conducta del review cambian: el contrato describe el formato que ya se escribe
+- go test ./... is green and odachi check --run "go test ./..." is green
+- ## Unreleased names it, patch
+
+## Not included (first version)
+- el registro de verificación no entra: este contrato es el del review y su refutación
+- sin transporte de proveedor ni comandos de captura nuevos: el formato se publica, no se mueve
+- los veredictos ya guardados no se reescriben ni migran de esquema
+- no hay verbo ni flag nuevos
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
