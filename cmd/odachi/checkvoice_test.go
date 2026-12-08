@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	initapp "github.com/biggs-100/odachi/internal/app/init"
+	"github.com/biggs-100/odachi/internal/cli"
 )
 
 // TestOfficeCheckLinesTranslateTheObservedGate: these are the lines the walkthrough
@@ -51,8 +52,8 @@ func TestOfficeCheckLinesTranslateTheObservedGate(t *testing.T) {
 		},
 	}
 	for _, c := range cases {
-		if got := officeCheckLine(c.in); got != c.want {
-			t.Errorf("officeCheckLine(%q) = %q, want %q", c.in, got, c.want)
+		if got := cli.OfficeCheckLine(c.in); got != c.want {
+			t.Errorf("cli.OfficeCheckLine(%q) = %q, want %q", c.in, got, c.want)
 		}
 	}
 }
@@ -62,7 +63,7 @@ func TestOfficeCheckLinesTranslateTheObservedGate(t *testing.T) {
 func TestOfficeCheckLinesLeaveUnknownLinesAlone(t *testing.T) {
 	in := []string{"a note this feature never saw", "next: git status --short"}
 	want := []string{"a note this feature never saw", "siguiente: git status --short"}
-	if got := officeCheckLines(in); !reflect.DeepEqual(got, want) {
+	if got := cli.OfficeCheckLines(in); !reflect.DeepEqual(got, want) {
 		t.Fatalf("officeCheckLines = %q, want %q", got, want)
 	}
 }
@@ -98,8 +99,8 @@ func TestOfficeLineTranslatesInit(t *testing.T) {
 		},
 	}
 	for _, c := range cases {
-		if got := officeLine(c.in); got != c.want {
-			t.Errorf("officeLine(%q) = %q, want %q", c.in, got, c.want)
+		if got := cli.OfficeLine(c.in); got != c.want {
+			t.Errorf("cli.OfficeLine(%q) = %q, want %q", c.in, got, c.want)
 		}
 	}
 }
@@ -138,8 +139,8 @@ func TestOfficeLineTranslatesStart(t *testing.T) {
 		},
 	}
 	for _, c := range cases {
-		if got := officeLine(c.in); got != c.want {
-			t.Errorf("officeLine(%q) = %q, want %q", c.in, got, c.want)
+		if got := cli.OfficeLine(c.in); got != c.want {
+			t.Errorf("cli.OfficeLine(%q) = %q, want %q", c.in, got, c.want)
 		}
 	}
 }
@@ -182,8 +183,8 @@ func TestOfficeLineTranslatesLevel(t *testing.T) {
 		},
 	}
 	for _, c := range cases {
-		if got := officeLine(c.in); got != c.want {
-			t.Errorf("officeLine(%q) = %q, want %q", c.in, got, c.want)
+		if got := cli.OfficeLine(c.in); got != c.want {
+			t.Errorf("cli.OfficeLine(%q) = %q, want %q", c.in, got, c.want)
 		}
 	}
 }
@@ -191,7 +192,7 @@ func TestOfficeLineTranslatesLevel(t *testing.T) {
 // TestOfficeLineAppliesCheckRulesFirst: the verb entry point reuses the gate's
 // mapper, so a shared note such as next: keeps one Spanish form for every verb.
 func TestOfficeLineAppliesCheckRulesFirst(t *testing.T) {
-	if got, want := officeLine("next: odachi review"), "siguiente: odachi review"; got != want {
+	if got, want := cli.OfficeLine("next: odachi review"), "siguiente: odachi review"; got != want {
 		t.Fatalf("officeLine = %q, want %q", got, want)
 	}
 }
@@ -201,7 +202,7 @@ func TestOfficeLineAppliesCheckRulesFirst(t *testing.T) {
 func TestOfficeLinePassesUnknownThrough(t *testing.T) {
 	in := []string{"a verb note this feature never saw", "a future sentence about a thing not yet named"}
 	want := []string{"a verb note this feature never saw", "a future sentence about a thing not yet named"}
-	if got := officeLines(in); !reflect.DeepEqual(got, want) {
+	if got := cli.OfficeLines(in); !reflect.DeepEqual(got, want) {
 		t.Fatalf("officeLines = %q, want %q", got, want)
 	}
 }
@@ -215,9 +216,9 @@ func TestOfficeVoiceLinesLeaveOtherProfilesByteIdentical(t *testing.T) {
 		"profile: novato · features with steps: 12 · answered questions: 30",
 	}
 	for _, profileName := range []string{"novato", "senior", "ci", ""} {
-		got := voiceLines(profileName, in)
+		got := cli.VoiceLines(profileName, in)
 		if !reflect.DeepEqual(got, in) {
-			t.Errorf("voiceLines(%q) = %q, want the untouched %q", profileName, got, in)
+			t.Errorf("cli.VoiceLines(%q) = %q, want the untouched %q", profileName, got, in)
 		}
 	}
 }
@@ -226,9 +227,9 @@ func TestOfficeVoiceLinesLeaveOtherProfilesByteIdentical(t *testing.T) {
 // mapper the three report functions use.
 func TestOfficeVoiceLinesTranslateOfficePeru(t *testing.T) {
 	in := []string{"done: wrote odd/tasks/foo.md; commit what start wrote (the plan) before you build"}
-	want := officeLines(in)
-	if got := voiceLines("office-peru", in); !reflect.DeepEqual(got, want) {
-		t.Fatalf("voiceLines(office-peru) = %q, want %q", got, want)
+	want := cli.OfficeLines(in)
+	if got := cli.VoiceLines("office-peru", in); !reflect.DeepEqual(got, want) {
+		t.Fatalf("cli.VoiceLines(office-peru) = %q, want %q", got, want)
 	}
 }
 

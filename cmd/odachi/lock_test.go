@@ -293,7 +293,7 @@ func TestTheLockRefresherRestatesItsAge(t *testing.T) {
 		t.Fatalf("back-date %s: %v", lockRel, err)
 	}
 
-	guard.refresh()
+	guard.Refresh()
 
 	info, err := os.Stat(lockPath(dir))
 	if err != nil {
@@ -325,7 +325,7 @@ func TestTheLockRefresherStopsWhenTheLockIsTakenOver(t *testing.T) {
 		t.Fatalf("back-date %s: %v", lockRel, err)
 	}
 
-	guard.refresh()
+	guard.Refresh()
 
 	info, err := os.Stat(lockPath(dir))
 	if err != nil {
@@ -335,7 +335,7 @@ func TestTheLockRefresherStopsWhenTheLockIsTakenOver(t *testing.T) {
 		t.Errorf("the refresher re-dated another run's lock: age = %s, want it untouched", age)
 	}
 	select {
-	case <-guard.stop:
+	case <-guard.Stopped():
 		// stopped, as it must after the takeover
 	default:
 		t.Error("the refresher kept running after its lock was taken over")

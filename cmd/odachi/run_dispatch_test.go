@@ -190,7 +190,7 @@ func dispatchGitOutput(t *testing.T, dir string, args ...string) string {
 }
 
 func realDispatchCloser(dir, root string) delegate.LeaseCloser {
-	return runLeaseCloser{dir: dir, storeRoot: root, deps: lease.Deps{Git: runGit{}, Files: lease.Disk{}, Now: time.Now}}
+	return runLeaseCloser{Dir: dir, StoreRoot: root, Deps: lease.Deps{Git: runGit{}, Files: lease.Disk{}, Now: time.Now}}
 }
 
 func TestRunDispatchCapturesOutputSettlesVerifyingAndClosesTheLease(t *testing.T) {
@@ -340,7 +340,7 @@ func TestRunFreshHandlePreservesJoinedExitAndInterruptErrors(t *testing.T) {
 		t.Fatalf("StartFresh() error = %v", err)
 	}
 
-	result, err := (runFreshHandle{worker: worker}).Execute(t.Context(), delegate.WorkerExecutionRequest{Prompt: "dispatch once"})
+	result, err := (runFreshHandle{Worker: worker}).Execute(t.Context(), delegate.WorkerExecutionRequest{Prompt: "dispatch once"})
 	if result.ExitCode != 9 {
 		t.Fatalf("Execute() exit = %d, want 9", result.ExitCode)
 	}

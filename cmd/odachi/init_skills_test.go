@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/biggs-100/odachi/internal/app/start"
+	"github.com/biggs-100/odachi/internal/cli"
 	"github.com/biggs-100/odachi/internal/domain/persona"
 	bundledskills "github.com/biggs-100/odachi/skills"
 )
@@ -50,8 +51,8 @@ func TestMain(m *testing.M) {
 		fmt.Fprintln(os.Stderr, "could not create a test home: "+err.Error())
 		os.Exit(1)
 	}
-	previous := homeDir
-	homeDir = func() (string, error) { return home, nil }
+	previous := cli.HomeDir
+	cli.HomeDir = func() (string, error) { return home, nil }
 
 	template, err := os.MkdirTemp("", "odachi-git-template-")
 	if err != nil {
@@ -66,7 +67,7 @@ func TestMain(m *testing.M) {
 
 	code := m.Run()
 
-	homeDir = previous
+	cli.HomeDir = previous
 	_ = os.RemoveAll(home)
 	_ = os.RemoveAll(template)
 	os.Exit(code)

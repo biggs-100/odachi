@@ -118,7 +118,7 @@ func TestTheVerbCatalogNamesExactlyTheDispatchedVerbs(t *testing.T) {
 
 	catalog := make([]string, 0, len(verbCatalog))
 	for _, entry := range verbCatalog {
-		catalog = append(catalog, entry.name)
+		catalog = append(catalog, entry.Name)
 	}
 
 	for _, verb := range dispatched {

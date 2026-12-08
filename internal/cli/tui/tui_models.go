@@ -1,0 +1,497 @@
+package tui
+
+import (
+	"fmt"
+	"github.com/biggs-100/odachi/internal/domain/persona"
+	"github.com/biggs-100/odachi/internal/domain/review"
+	tea "github.com/charmbracelet/bubbletea"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+func (m tuiModel) openModelRow() (tea.Model, tea.Cmd) {
+	if list, _ := m.modelList(m.pickerRow()); len(list) > 0 {
+		value := m.pickedValue()
+		m.pickingModel = true
+		m.modelPickCursor = indexOf(m.modelChoices(value), value)
+		m.editErr = ""
+		return m, nil
+	}
+	return m.openModelEditor(), nil
+}
+
+// openModelEditor is the door that stays: the buffer the screen has always had,
+// opened on the value in force, checked on enter by the rule of the row (0337).
+func (m tuiModel) openModelEditor() tuiModel {
+	m.editing = true
+	m.buffer = m.pickedValue()
+	m.editErr = ""
+	return m
+}
+
+// modelCatalog is the host's list when there is one to pick from. An empty or
+// failed probe is no list: the picker is not offered and the row keeps the line
+// editor as its only door (0338).
+func (m tuiModel) modelCatalog() []string {
+	if m.probe != catalogReady || len(m.catalog) == 0 {
+		return nil
+	}
+	return m.catalog
+}
+
+// pickerRow is the row the picker or the editor was opened on. The models section
+// names it by the cursor; the review screen's rows are lenses, which always show
+// the host's list, so the empty row says exactly that (0338).
+func (m tuiModel) pickerRow() string {
+	if m.step == stepModels {
+		return m.modelRows()[m.modelsIndex()]
+	}
+	return ""
+}
+
+// modelList answers which list a row shows: the host's catalogue for the verifier,
+// the review lenses and the OpenCode client -the host the probe asks is the one
+// that serves them-, and Claude Code's declared aliases for a Claude client, which
+// the host does not serve. The rule lives here and nowhere else, so a screen never
+// branches on which client a row belongs to (0338).
+//
+// The second answer is the sentence that explains a list that is not the host's; a
+// host list has none, and the picker's count line says how long it is.
+func (m tuiModel) modelList(row string) ([]string, string) {
+	if row == persona.SelectionClaude {
+		return claudeModelAliases, claudeAliasNote
+	}
+	return m.modelCatalog(), ""
+}
+
+// catalogNotice is what a model screen says about the probe under its rows: the
+// one process still running, the host that could not be asked, or the answer that
+// named nothing. A list with entries explains itself in the picker's count, so
+// there is nothing to say (0338).
+func (m tuiModel) catalogNotice() string {
+	switch m.probe {
+	case catalogAsking:
+		return tuiLook.mutedLine(detectingCatalog)
+	case catalogFailed:
+		return tuiLook.warningLine(catalogFailedNote)
+	case catalogReady:
+		if len(m.catalog) == 0 {
+			return tuiLook.warningLine(catalogEmptyNote)
+		}
+	}
+	return ""
+}
+
+// modelChoices is what the picker shows for the value in force: the row's entries,
+// the value first when the list does not carry it -a project may name a model that
+// was renamed or retired, and hiding it would invite a change nobody asked for-,
+// and the manual door last (0338).
+func (m tuiModel) modelChoices(value string) []string {
+	list, _ := m.modelList(m.pickerRow())
+	choices := make([]string, 0, len(list)+2)
+	if !slices.Contains(list, value) {
+		choices = append(choices, value)
+	}
+	choices = append(choices, list...)
+	return append(choices, manualModelRow)
+}
+
+// pickedValue is the value in force of the row the picker was opened on. The two
+// screens share one picker, so the screen says which row it is and the picker only
+// reads it (0337, 0338).
+func (m tuiModel) pickedValue() string {
+	if m.step == stepModels {
+		return m.modelValue(m.modelRows()[m.modelsIndex()])
+	}
+	return m.state.Models[tuiLenses[m.reviewCursor-1]]
+}
+
+// modelPickKey drives the host's list: the cursor, enter keeping the entry, and
+// esc dropping the whole thing -nothing is written before the apply (0338).
+func (m tuiModel) modelPickKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	if msg.String() == "q" {
+		return m, tea.Quit
+	}
+	choices := m.modelChoices(m.pickedValue())
+	switch msg.String() {
+	case "esc":
+		m.pickingModel = false
+	case "up", "k":
+		m.modelPickCursor = clamp(m.modelPickCursor-1, len(choices))
+	case "down", "j":
+		m.modelPickCursor = clamp(m.modelPickCursor+1, len(choices))
+	case "enter":
+		choice := choices[clamp(m.modelPickCursor, len(choices))]
+		if choice == manualModelRow {
+			m.pickingModel = false
+			return m.openModelEditor(), nil
+		}
+		m = m.keepPickedModel(choice)
+		// A refused choice -a client's row kept empty- leaves the list open with
+		// the sentence on the screen, so the refusal is not swallowed (0338).
+		if m.editErr == "" {
+			m.pickingModel = false
+		}
+	}
+	return m, nil
+}
+
+// keepPickedModel records a value chosen from the host's list. The models
+// section ends in the rule its editor already applied; the review screen writes
+// the lens table directly, which is what the editor did before there was a list
+// (0337, 0338).
+func (m tuiModel) keepPickedModel(value string) tuiModel {
+	if m.step == stepModels {
+		return m.keepModelValue(m.modelRows()[m.modelsIndex()], value)
+	}
+	return m.keepLens(value)
+}
+
+// modelCount says how many entries the host answered, so a person knows the list
+// is the agent's and not the screen's invention (0338).
+func modelCount(n int) string {
+	if n == 1 {
+		return "1 modelo"
+	}
+	return fmt.Sprintf("%d modelos", n)
+}
+
+// modelPicker renders the list under the row that opened it: the window every
+// other list uses, the entries in the nested row shape, and the line that explains
+// the list. A host list carries its count in the muted voice; a list that is not
+// the host's carries the sentence that says what it is. Either line is furniture,
+// not a row: it is not selectable (0338).
+func (m tuiModel) modelPicker(value string) string {
+	list, note := m.modelList(m.pickerRow())
+	choices := m.modelChoices(value)
+	var out strings.Builder
+	out.WriteString(tuiLook.windowLines(windowFor(m.modelPickCursor, len(choices), modelPickRows), func(i int) string {
+		return tuiLook.subRow(i == m.modelPickCursor, shownModel(choices[i]))
+	}))
+	if note != "" {
+		out.WriteString(tuiLook.mutedLine(note))
+	} else {
+		out.WriteString(tuiLook.mutedLine(modelCount(len(list))))
+	}
+	return out.String()
+}
+
+// editKey edits the row the editor was opened on. The buffer keys are one for
+// both editors; what the value means belongs to the screen, so enter hands it to
+// the keeper of that screen (0336, 0337).
+func (m tuiModel) editKey(msg tea.KeyMsg) tuiModel {
+	switch msg.Type {
+	case tea.KeyEsc:
+		m.editing = false
+		m.buffer = ""
+		m.editErr = ""
+	case tea.KeyEnter:
+		if m.step == stepModels {
+			return m.keepModel()
+		}
+		if m.step == stepLimits {
+			return m.keepLimit()
+		}
+		if m.step == stepChecks {
+			return m.keepCheckField()
+		}
+		return m.keepLens(m.buffer)
+	case tea.KeyBackspace:
+		runes := []rune(m.buffer)
+		if len(runes) > 0 {
+			m.buffer = string(runes[:len(runes)-1])
+		}
+	case tea.KeySpace:
+		m.buffer += " "
+	case tea.KeyRunes:
+		m.buffer += string(msg.Runes)
+	}
+	return m
+}
+
+// keepModel records the value of the models row the editor was opened on. It is
+// the lens screen's rule, checked by the same function and refused with the same
+// sentence; an empty value is the verifier's row meaning "no model", which the
+// plan reads as a line to remove.
+//
+// A client's row is not the verifier's: no verb removes that key, and a screen
+// that showed the row empty while the file kept its model would be lying about
+// what the run wrote. It refuses the empty value and names where the line lives.
+func (m tuiModel) keepModel() tuiModel {
+	return m.keepModelValue(m.modelRows()[m.modelsIndex()], strings.TrimSpace(m.buffer))
+}
+
+// keepModelValue is the one place a models row's choice is accepted: the editor
+// and the picker both end here, so a value typed by hand and a value chosen from
+// the host's list cannot disagree about what a row may keep (0338).
+func (m tuiModel) keepModelValue(row, value string) tuiModel {
+	value = strings.TrimSpace(value)
+	// Only a row whose file carries a model is refusing to lose it: a row that
+	// already has none has nothing to lie about, and keeping it empty is a no-op
+	// (0337).
+	if value == "" && row != modelVerifier && m.state.ClientModels[row] != "" {
+		m.editErr = clientModelRefusal
+		return m
+	}
+	if value != "" {
+		checked, err := review.NormalizeModel(value)
+		if err != nil {
+			m.editErr = modelRefusal
+			return m
+		}
+		value = checked
+	}
+	if m.modelPending == nil {
+		m.modelPending = map[string]string{}
+	}
+	m.modelPending[row] = value
+	m.editing = false
+	m.buffer = ""
+	m.editErr = ""
+	return m
+}
+
+// keepLens records the review screen's model for the lens the editor or the
+// picker was opened on. An empty value removes the line, which is the only way a
+// lens goes back to the session's own model (0337).
+func (m tuiModel) keepLens(value string) tuiModel {
+	lens := tuiLenses[m.reviewCursor-1]
+	value = strings.TrimSpace(value)
+	if value == "" {
+		delete(m.state.Models, lens)
+		m.editing = false
+		m.buffer = ""
+		m.editErr = ""
+		return m
+	}
+	checked, err := review.NormalizeModel(value)
+	if err != nil {
+		m.editErr = modelRefusal
+		return m
+	}
+	m.state.Models[lens] = checked
+	m.editing = false
+	m.buffer = ""
+	m.editErr = ""
+	return m
+}
+
+// modelRows is the section's rows: the verifier and each client the hub already
+// detected, in the client table's order. The rows are the detection, never a
+// second copy of which clients this machine runs (0337).
+func (m tuiModel) modelRows() []string {
+	rows := []string{modelVerifier}
+	_, clients, err := persona.ResolveSelection(m.state.Clients)
+	if err != nil {
+		return rows
+	}
+	for _, client := range clients {
+		rows = append(rows, client.Agent)
+	}
+	return rows
+}
+
+// modelsIndex is the row the cursor is on, clamped to the rows the section shows
+// now: the client choice lives in another section, and a row that is gone must
+// not be the one the next enter edits (0337).
+func (m tuiModel) modelsIndex() int {
+	return clamp(m.modelsCursor, len(m.modelRows()))
+}
+
+// modelValue is what a row shows: the value chosen in this run, or the one the
+// file carries today.
+func (m tuiModel) modelValue(row string) string {
+	if chosen, ok := m.modelPending[row]; ok {
+		return chosen
+	}
+	if row == modelVerifier {
+		return m.state.Verify
+	}
+	return m.state.ClientModels[row]
+}
+
+// shownModel names an empty row the way the file means it: no model at all.
+func shownModel(value string) string {
+	if value == "" {
+		return "(ninguno)"
+	}
+	return value
+}
+
+// modelUnreadable is the reason a client's file could not be read, when the row
+// was not edited in this run. The row says it cannot vouch for the value instead
+// of showing an empty one, and the reason sits under the list (0337).
+func (m tuiModel) modelUnreadable(row string) string {
+	reason, bad := m.state.ClientModelErrs[row]
+	if !bad {
+		return ""
+	}
+	if _, edited := m.modelPending[row]; edited {
+		return ""
+	}
+	return reason
+}
+
+// modelLabel is the name a human reads for a row.
+func modelLabel(row string) string {
+	switch row {
+	case modelVerifier:
+		return "verificador"
+	case persona.SelectionOpenCode:
+		return "OpenCode"
+	case persona.SelectionClaude:
+		return "Claude"
+	}
+	return row
+}
+
+// viewModels renders the models section: who answers, and who answers each
+// client. The values are the file's, and a row that was edited shows the choice
+// until it is applied (0337).
+func (m tuiModel) viewModels() string {
+	var out strings.Builder
+	out.WriteString(m.header("modelos"))
+	rows := m.modelRows()
+	cursor := clamp(m.modelsCursor, len(rows))
+	out.WriteString(tuiLook.windowLines(windowFor(cursor, len(rows), modelsRows), func(i int) string {
+		row := rows[i]
+		value := shownModel(m.modelValue(row))
+		notice := value == "(ninguno)"
+		if m.modelUnreadable(row) != "" {
+			value = "(ilegible)"
+			notice = true
+		}
+		if m.editing && i == cursor {
+			value = m.buffer + "_"
+			notice = false
+		}
+		var line strings.Builder
+		// One cursor at a time: while the picker is open under this row, the
+		// nested list is what the keys move, so the row itself drops its glyph
+		// (the profile editor already drew it this way) (0338).
+		nested := m.pickingModel && i == cursor
+		selected := i == cursor && !nested
+		if notice {
+			line.WriteString(tuiLook.rowNotice(selected, modelLabel(row), value))
+		} else {
+			line.WriteString(tuiLook.rowValues(selected, modelLabel(row), value))
+		}
+		if nested {
+			line.WriteString(m.modelPicker(m.pickedValue()))
+		}
+		return line.String()
+	}))
+	out.WriteString(m.catalogNotice())
+	if m.editErr != "" {
+		out.WriteString("\n")
+		out.WriteString(tuiLook.failureLine(m.editErr))
+	}
+	if reason := m.modelUnreadable(rows[cursor]); reason != "" {
+		out.WriteString("\n")
+		out.WriteString(tuiLook.warningLine(reason))
+	}
+	out.WriteString(tuiLook.helpLine(m.helpKeys("enter cambiar · esc volver · se aplican en el resumen")))
+	return out.String()
+}
+
+// modelsKey drives the section: the rows, the picker or the editor they open, and
+// nothing that touches the disk. What is chosen here is written only by the apply,
+// and only when it differs from the file (0337, 0338).
+func (m tuiModel) modelsKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	if msg.String() == "q" {
+		return m, tea.Quit
+	}
+	switch msg.String() {
+	case "esc":
+		m.step = m.backStep()
+	case "up", "k":
+		m.modelsCursor = clamp(m.modelsCursor-1, len(m.modelRows()))
+	case "down", "j":
+		m.modelsCursor = clamp(m.modelsCursor+1, len(m.modelRows()))
+	case "enter":
+		return m.openModelRow()
+	}
+	return m, nil
+}
+
+// limitRows is the section's rows, in the order the file writes them: the prompt
+// budget, the two retention lifetimes and the check ceiling. The [[check]] array
+// is not among them -it fixes the gate's severity and belongs to the file (0342).
+func limitRows() []string {
+	return []string{limitMaxPromptKB, limitKeepVerdicts, limitKeepPrompts, limitCheckTimeout}
+}
+
+// limitLabel is the name a human reads for a row. It carries the unit so a value
+// is never an unlabelled number, and it fits the twelve-cell label column the
+// other sections use (0342).
+func limitLabel(row string) string {
+	switch row {
+	case limitMaxPromptKB:
+		return "prompt KB"
+	case limitKeepVerdicts:
+		return "veredictos"
+	case limitKeepPrompts:
+		return "prompts"
+	case limitCheckTimeout:
+		return "timeout s"
+	}
+	return row
+}
+
+// limitDetected is the value the file carried when the wizard read it.
+func (m tuiModel) limitDetected(row string) int {
+	switch row {
+	case limitMaxPromptKB:
+		return m.state.MaxPromptKB
+	case limitKeepVerdicts:
+		return m.state.KeepVerdicts
+	case limitKeepPrompts:
+		return m.state.KeepPrompts
+	case limitCheckTimeout:
+		return m.state.CheckTimeout
+	}
+	return 0
+}
+
+// limitValue is what a row shows: the value chosen in this run, or the one the
+// file carries today.
+func (m tuiModel) limitValue(row string) int {
+	if chosen, ok := m.limitsPending[row]; ok {
+		return chosen
+	}
+	return m.limitDetected(row)
+}
+
+// limitsIndex is the row the cursor is on, clamped to the four the section shows.
+func (m tuiModel) limitsIndex() int {
+	return clamp(m.limitsCursor, len(limitRows()))
+}
+
+// viewLimits renders the four scalars in the same dense, label-aligned shape as
+// the models section. The values are the file's until a row is edited, and a
+// refused value keeps its sentence on the screen (0342).
+func (m tuiModel) viewLimits() string {
+	var out strings.Builder
+	out.WriteString(m.header("límites"))
+	rows := limitRows()
+	cursor := clamp(m.limitsCursor, len(rows))
+	out.WriteString(tuiLook.windowLines(windowFor(cursor, len(rows), limitsRows), func(i int) string {
+		row := rows[i]
+		value := strconv.Itoa(m.limitValue(row))
+		if m.editing && i == cursor {
+			value = m.buffer + "_"
+		}
+		return tuiLook.rowValues(i == cursor, limitLabel(row), value)
+	}))
+	if m.editErr != "" {
+		out.WriteString("\n")
+		out.WriteString(tuiLook.failureLine(m.editErr))
+	}
+	out.WriteString(tuiLook.helpLine(m.helpKeys("enter cambiar · esc volver · se aplican en el resumen")))
+	return out.String()
+}
+
+// limitsKey drives the section: the four rows and the number editor they open.
+// Esc leaves with the file untouched; what is typed here is written only by the
+// apply (0342).

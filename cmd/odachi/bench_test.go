@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	benchapp "github.com/biggs-100/odachi/internal/app/bench"
+	"github.com/biggs-100/odachi/internal/cli"
 )
 
 // sandboxes lists the bench's temporary directories on this machine. It is how a
@@ -118,7 +119,7 @@ func TestBenchJSONSaysTheSameThing(t *testing.T) {
 // disappear from the machine-readable report just because it is not assigned.
 func TestBenchJSONReportsTheInteractiveCount(t *testing.T) {
 	var stdout, stderr bytes.Buffer
-	if code := reportBench(benchapp.Result{Interactive: 3}, true, &stdout, &stderr); code != 0 {
+	if code := cli.ReportBench(benchapp.Result{Interactive: 3}, true, &stdout, &stderr); code != 0 {
 		t.Fatalf("exit %d, want 0: %s", code, stderr.String())
 	}
 	var payload struct {

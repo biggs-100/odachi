@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/biggs-100/odachi/internal/cli"
 	"os"
 	"path/filepath"
 	"strings"
@@ -21,7 +22,7 @@ func TestFilesBackupUsesTheProjectStore(t *testing.T) {
 		t.Fatalf("seed: %v", err)
 	}
 
-	backup, err := (osFiles{project: root, store: store}).Backup(path)
+	backup, err := (cli.NewFiles(root, store)).Backup(path)
 	if err != nil {
 		t.Fatalf("Backup: %v", err)
 	}
@@ -49,7 +50,7 @@ func TestFilesBackupLeavesOutsideFilesBesideThem(t *testing.T) {
 		t.Fatalf("mkdir .odachi: %v", err)
 	}
 
-	backup, err := (osFiles{project: root, store: filepath.Join(root, ".git", "odachi")}).Backup(path)
+	backup, err := (cli.NewFiles(root, filepath.Join(root, ".git", "odachi"))).Backup(path)
 	if err != nil {
 		t.Fatalf("Backup: %v", err)
 	}

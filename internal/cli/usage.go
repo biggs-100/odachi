@@ -1,0 +1,348 @@
+package cli
+
+import (
+	"fmt"
+	"io"
+)
+
+// usage is the help a human reads with `odachi start -h`.
+func Usage(out io.Writer) {
+	_, _ = fmt.Fprint(out, `odachi · two hands: you decide, the agent builds
+
+usage:
+  odachi                      the same as odachi start
+`)
+	// One table owns the list; the bare-invocation line above is a description,
+	// not a verb, and stays outside it (0360).
+	for _, v := range VerbCatalog {
+		for _, line := range v.Usage {
+			_, _ = fmt.Fprintln(out, line)
+		}
+	}
+	_, _ = fmt.Fprint(out, `
+the version:
+  --version       prints "odachi <version>" and exits 0 (a build without ldflags says dev)
+
+check flags:
+  --run s         run the command and write this tree's proof
+  --proof path    use a proof that is already written (agents and CI)
+  --message path  the message file a commit-msg hook was handed: judge the change
+                  before it is a commit, and defer the proof to the tree it carries
+  --base ref      what to compare the fence against (default HEAD; empty: against nothing)
+  --fence-from ref  read the fence from this git ref instead of the worktree (CI: the base branch)
+  --ci            judge the tree the way CI does: the fence and the base come from the
+                  remote's default branch, so a policy that lands before the feature is
+                  verified before a push; it takes no --base or --fence-from beside it
+  --timeout n     seconds --run may take (default 900)
+  --quiet         prints nothing when ready except the reminder the hook must read
+  --require-review  requires a valid verdict and, for a named Risk, independent
+                  verification at a non-passive close (default: the project mode)
+  --no-review     bypasses the review and verification gate for this one run
+                 (CI: no clone store and no model calls)
+  --json          machine output
+
+review flags:
+  --exec s        run this command with the prompt on stdin (and {prompt} as the path to that
+                  same file) and save the verdict it answers; a command that names
+                  {verdict} writes its answer in that file and stdout is diagnosis
+  --model s       model that replaces {model} in --exec (default: the session's, or
+                  ODACHI_MODEL)
+  --attach path   save a verdict or a refutation that is already written (agent or human)
+  --show          which verdict exists for this tree, or that there is none
+  --all           every verdict the clone's store holds, newest first: the tree a
+                  correction is named after comes from here
+  --since tree    correct the verdict for that tree: the prompt is only what moved since
+                  those bytes, and the stored verdict carries its rows
+  --lens s        explicit lens: risk | readability | reliability | resilience | all
+  --runs n        how many draws each lens answers: n calls per lens filed as one
+                  verdict, 1 to 10 (default 1); a later run pays only the draws missing
+  --timeout n     seconds one reviewer answer may take (default 600): name it for a diff
+                  larger than the default
+  --refute path   print the refuter's prompt for that verdict
+  --base ref      what to compare the candidate against (default HEAD; empty: against nothing)
+  --json          machine output
+
+review mode:
+  odachi review mode status   whether the project requires review at a non-passive close
+  odachi review mode on       a non-passive close requires a valid verdict; a named Risk requires independent verification
+  odachi review mode off      review and verification are optional, even when the hook runs check
+  the mode lives in odd/review.toml; --require-review forces it and --no-review bypasses one run
+
+review checks:
+  odachi review checks           what odd/review.toml declares, and whether this clone agreed
+  odachi review checks approve   this clone agrees to run those exact commands: the record
+                                 lives in the store, so a cloned repository runs nothing
+                                 until the person who cloned it says so
+
+verify flags:
+  --exec s        run this command with the prompt on stdin (and {prompt} as a path to it)
+                  and store the record it answers under the tree this worktree is; without
+                  it the verb prints the prompt and runs nobody
+  --model id      the model that replaces {model} in --exec (default: the verify key in
+                  odd/review.toml, then the model of the session odachi runs in)
+  --feature N     the feature number whose words the verifier reads (default: the newest),
+                  for the close that lands after a newer feature opened
+  --timeout n     seconds the verifier may take (default 1800)
+
+plan flags:
+  --req R<n>      requirement the new step is tied to
+  --route s       who runs the new step: inline (the parent) | delegated (another
+                  agent); a step with no route is not declared, never assumed inline
+  --agent s       agent that runs a delegated step; an inline step has none
+  --skill s       skill a delegated step owes (repeatable); the plan records it
+                  and odachi delegate resolves it to the exact path
+  --done T<n>     step that is marked done
+  --commit sha    commit that closed the step (goes with --done; its tree is recorded when git can read it)
+  --json          machine output
+
+undo flags:
+  --list          what can be undone, with its date
+  --collect       move old backups into the clone's store; it deletes no version
+  --file s        only that artifact: brief | profile | fence | task
+  --artifact s    the one document to restore: the path --list prints, or its
+                  file name; it is the way out of a project with several tasks
+  --json          machine output
+
+clean flags:
+  (no flags)      what this clone accumulated, who owns each class and what it
+                  would do; it reads and removes nothing
+  --apply         remove what the report names, keeping the declared lifetimes:
+                  the newest 10 review records, the newest 5 versions of each
+                  file, and it empties the scratch folder
+  --legacy        with --apply, also remove the notes an older agent left in .git/
+  --json          machine output, with the same map as data
+
+skills flags:
+  --check         validate each skill and SKILLS.md; exits 1 when something does not comply
+  --write         regenerate SKILLS.md from the frontmatter
+  --resolve s     the skills a step of the current feature would receive, with their
+                  exact path and whether they come from the project or the home
+  --json          machine output
+
+pack flags:
+  --agents s      only these agents, comma-separated (default: the detected ones);
+                  standard is the folder every client reads (.agents/skills)
+  --scope s       project | home: the same agent, in the other root (default: the one in the table)
+  --dest path     install everything in this folder: absolute, or relative to the project
+  --dry-run       what it would do, without writing anything
+  --json          machine output
+
+bench flags:
+  --journeys s    only these journeys, comma-separated
+  --binary path   the binary each journey runs (default: the one that is running)
+  --json          machine output
+
+init flags:
+  --skills s      project | home: the project carries the craft skills; home leaves all of
+                  them in ~/.agents/skills and writes no copy in the project. Without the
+                  flag a plain init keeps the choice the store recorded, and a project that
+                  never chose keeps project
+  --agents s      opencode | claude | both (default both): which clients receive the native
+                  agent and the home door; the choice stays in the clone's store
+                  and does not delete the files another client already has
+  --model s       <client>=<model>, repeatable: opencode and claude are the clients.
+                  The value goes where that client reads it -the root "model" of
+                  ~/.config/opencode/opencode.json (or an existing .jsonc) and
+                  ~/.claude/settings.json- which is the file the tui writes too.
+                  A different value is replaced in place; every other byte stays.
+  --global        install the home door: the agent that shows up in any folder,
+                  not only in this project, and make it OpenCode's default agent.
+                  It is opt-in: without the flag nothing is written
+                  to your home, because the selector of any folder is yours.
+                  A global install leaves the project's agent files alone -the
+                  door and its subagents in the home are the ones that run, and the
+                  project keeps only the rules and the plan, the choice stored in
+                  agents.toml. A plain init is the run that writes a project's own
+  --json          machine output, with the destinations of the skills and of the agent
+
+adopting odachi in a repository that already lives: a project with a commit and no copy of the
+craft at .agents/skills gets the minimal footprint -AGENTS.md, .gitignore and the hook here, the
+craft refreshed in the machine (~/.agents/skills) and no project agent, and the run says so.
+--skills project and --agents put the copies back in the project and are stored; a plain init
+afterwards honours them, and naming a client does not decide where the craft goes. A project that
+already carries that copy keeps it (a bare .agents/ is not it: that folder belongs to other tools
+too), and a folder with no history still gets the full install.
+
+role: a role's skill goes to the folder every client reads, in the scope the project has:
+  ./.agents/skills in a project that carries its craft, ~/.agents/skills in one that keeps it in
+  the machine. The role never decides the scope -the store and the adoption do, and a project
+  that never ran init keeps the project copy- so a role cannot hand the next init a folder it
+  wrote itself.
+
+setup flags:
+  odachi setup    the global half only, from any folder: the bootstrap skill in
+                  ~/.agents/skills, the door for the clients found in the home,
+                  and OpenCode's default agent. It writes nothing here. The
+                  installer runs it, so the user only installs odachi and talks.
+                  After an upgrade it is the one command that refreshes the
+                  machine: run it twice and the second run changes nothing.
+  --agents s      opencode | claude | both (default: the clients installed in the home)
+  --model s       <client>=<model>, repeatable: opencode and claude are the clients.
+                  The value goes where that client reads it -the root "model" of
+                  ~/.config/opencode/opencode.json (or an existing .jsonc) and
+                  ~/.claude/settings.json, which is created when missing.
+  --dry-run       report every file this run would write, and write none: the
+                  rehearsal names each destination, says "would write", and leaves
+                  the bytes exactly as they were
+  --json          machine output
+
+what init leaves written, in one command (~/.agents/skills is the default; --skills project puts the craft here):
+  AGENTS.md              the rules block the agent reads, with the voice at the end
+  .gitignore             /proof/, /.odachi/reviews/ and *.bak-* do not dirty the tree
+  .git/hooks/commit-msg  no commit without odachi check --message green
+  .agents/skills         with --skills project: this project's own copy of the craft
+  ~/.agents/skills       the default: one copy of the craft per machine
+
+no command writes an agent file in the project: the agent is the door in the home.
+
+the home door -the agent that shows up in any folder- is opt-in: an init without
+--global does not write it. With --global it goes to ~/.config/opencode/agents and
+~/.claude/output-styles, one per chosen client, with the subagents it invokes
+next to it, and OpenCode gets default_agent
+in ~/.config/opencode/opencode.json (or the .jsonc that already exists) unless a
+default you picked is already there.
+
+with --agents opencode nothing is written to .claude, and with --agents claude nothing is
+written to .opencode; the files of a client that is already installed are not deleted. The choice
+is kept in the clone's store and a later init preserves it; without the file, the default
+is still both.
+
+with --skills home, all the skills go to ~/.agents/skills and the project gets no copy;
+if it already had .agents/skills from an earlier init, it is not deleted: it is reported.
+The flag is a decision and not a one-time order: it is kept in the clone's store, and a
+later plain init answers the same way until --skills names the other value.
+
+the odachi-worker and odachi-verify subagents are invoked by the agent, they are not chosen with
+a key. The parent hands them the task doc, the step, the surfaces, the commands and
+the skill paths; they come back with evidence and ≤2k tokens, and they do not commit.
+
+the voice —how the agent talks to you— is the last section of the block, and the binary
+writes it: novato when there is no odd/profile.toml yet, otherwise the one of the profile
+it names. The native agent has two copies per chosen client: the project
+mirror, with the same rules and the same voice, and the home door, which shows up
+in any folder and reads the project block when it exists; when it does not exist, it guides you to start with
+odachi init and odachi start. odachi level --to <profile> changes the profile, that
+section and the project mirror, and touches nothing else in the block.
+
+flags:
+  --outcome s     answer 1: what has to exist when we finish
+  --audience s    answer 2: phone | cpu | both
+  --done s        answer 3 (repeatable): how you will know it worked
+  --exclude s     answer 4 (repeatable): no-goal by key or free text
+  --sensitive s   answer 5: none | names | health | money
+  --deadline s    answer 6: today | week | relaxed
+  --learn s       answer 7 (repeatable): what you want to learn
+  --brief path    read the brief this path carries instead of asking, and record it as brief.md
+  --force         rewrite an existing brief.md (it is backed up first)
+  --waive-review  record that this feature lands without a review verdict (the proof and the fence still apply)
+  --waive-undo    record that this feature lands without the row that reverts the change;
+                  --because "<why>" is its reason, and without it the run is refused
+  --light         open a feature that fits one line: no brief, one step with the same words,
+                  and the fence and the voice untouched; the line is the requirement
+  --json          machine output
+
+delegate:
+  odachi delegate <taskdoc> --step T1 --reason <reason> --trigger <evidence> --return-bound <tokens>
+      --surface <path> --command <command>
+      validates and prints the prompt a parent hands a delegated worker: the task,
+      requirement, role, reason, trigger, surfaces, commands, resolved skills and
+      return bound. The surfaces and the commands are required and come from the
+      invocation; the skills are the ones the plan recorded. An incomplete mission
+      is refused before any prompt is printed.
+
+delegate flags:
+  --reason s        why this step leaves the parent: independent-parallelism | context-backstop
+                    only; a writer hand-off never takes an explorer or per-action reason
+  --trigger s       required: the evidence that launched this delegation
+  --return-bound n  required: approximate tokens the worker may return, 1..8192
+  --surface path    required: exact repository-relative path the worker may edit (repeatable)
+  --command s       required: verification command the worker runs (repeatable) and reports
+                    as <command>: <observed result>
+
+run:
+  odachi run <status|next|events|dispatch> --run <id> [--json]
+      reads one local run from the clone's journal: status is the full picture,
+      next is the one command that follows, and events is the proven log in order.
+      dispatch runs one Planned worker under one lease, one fresh grant and one
+      fresh session. The pending attempt is durable before its only prompt; a
+      successful actor still awaits T2 output capture, so dispatch never fabricates
+      an output tree or settles success. Other future mutating actions and recover
+      still fail closed until their coordinator step lands.
+
+run flags:
+  --run id        required: the canonical run identity the journal was started with
+  --expected n    dispatch only: required expected journal revision (CAS guard)
+  --key s         dispatch only: required idempotency key for this intent
+  --role worker   dispatch only: T1 accepts a worker mission only
+  --model id      dispatch only: optional planned provider/model identity
+  --json          machine output: the view, dispatch evidence or refusal as one object
+
+after start:
+  odachi ask "<question>"                       record an open question
+  odachi ask --answer "<answer>" [--for P1]     record your answer
+  odachi ask --craft "<decision>" --because "<reason>"  record a decision the agent took
+  odachi ask --change "<words>" --req R1        record the requirement the human changed; its steps reopen
+  odachi plan "<text>" [--req R1] [--route inline | delegated --agent <name> --skill <name>]   add the next step to the task doc
+  odachi plan --done T2 [--commit abc1234]      mark a step done; the tree of its commit is recorded
+  odachi level                                  see your facts; it proposes senior when earned
+  odachi level --to <profile>                   apply a profile and its voice (both are backed up)
+  odachi summary                                what is done in each feature
+  odachi design list [slug]                     the designs a project keeps, their artboards and open comments
+  odachi design comments <slug> [--resolve ids]  what a person asked on the artboards, or mark it resolved
+  odachi design open [slug] [--port n] [--no-browser]  the canvas: every artboard, click to comment
+  odachi design stop                           close the canvas this clone opened
+  odachi design handoff <slug>/<artboard>      the chosen artboard, ready to implement
+  odachi design sync                           write design/system.md from the project's stylesheets
+  odachi undo                                   restore the last thing odachi wrote (the current one is backed up)
+  odachi undo --list                            what can be undone, with its date
+  odachi undo --file brief                      only that one: brief | profile | fence | task
+  odachi clean                                  what this clone accumulated, who owns it, and
+                                                 what each class would do
+  odachi evidence export <tree> --out <path>    the verdict, verification and proof of that tree
+                                                  as one portable bundle, keyed by the tree
+  odachi check                                  is it ready? brief, fence, questions, planned requirements and proof
+  odachi check --run "<command>"                run the proof and save it with its tree
+  odachi review                                 the review prompt for this candidate, also saved
+                                                 in the clone's store and named on stderr
+  odachi review --exec "<command>"              run the reviewer with the prompt on stdin and save its verdict
+  odachi review --exec "agent {prompt}"         the same, but the reviewer receives the prompt path
+  odachi review --exec "agent --write {verdict}"  the answer comes from that file, and stdout is diagnosis
+  odachi review --attach <file>                 save a verdict or a refutation that is already written
+  odachi review --since <tree>                  correct that verdict: the prompt is only what moved,
+                                                 and the stored verdict keeps its rows
+  odachi review --show                          which verdict exists for this tree
+  odachi review --all                           every verdict the clone's store holds, newest first
+  odachi review --lens risk                     add a lens to the ones the evidence asks for
+  odachi review --lens --show                   which lenses this tree asks for and which are missing
+  odachi review --refute <verdict>              the refuter's prompt for that verdict
+  odachi check --require-review                 requires a valid verdict and named-risk verification for this tree
+  odachi verify --exec "<command>"              run the independent verifier and store this tree's record
+  odachi doctor                                 nineteen health checks, read-only
+  odachi bench                                  measures how a person gets stuck (in-band / dead-end)
+  odachi init                                   AGENTS.md (with the profile voice) + the hook
+                                                 + the agent door in the home, the one that runs in
+                                                 every folder, + the craft in ~/.agents/skills
+                                                 (odachi init --skills project keeps a copy here)
+  odachi setup                                  the home half alone: the door, the subagents and the
+                                                 craft; writes nothing in the current folder
+  odachi tui                                    the wizard: detects the state, chooses clients, skills,
+                                                 voice and review, and applies each with the verbs above
+  odachi skills                                 the project's skills and their trigger
+  odachi skills --check                         validate (CI runs it); exit 1 when something does not comply
+  odachi skills --write                         regenerate SKILLS.md from the frontmatter
+  odachi skills --resolve T1                    what T1 would receive: path and scope of each skill
+  odachi skill new <slug> --scope project           create .agents/skills/<slug>/SKILL.md and its SKILLS.md
+  odachi skill new <slug> --scope home              the same, once per machine in ~/.agents/skills
+  odachi pack --agents claude,codex             install the bundled skills into each agent
+  odachi pack --agents standard                 in ./.agents/skills, the folder every client reads
+  odachi pack --agents standard --scope home    in ~/.agents/skills: one copy for every project
+  odachi pack --agents opencode --scope home    the project agent, installed in your home
+  odachi pack --agents my-client --dest ./skills-x  a client with its own path
+  odachi pack --dry-run                         what it would copy, without writing anything
+
+exit codes: 0 artifacts written · 1 blocked · 2 a human answer is missing
+`)
+}
+
+// IsTerminal reports whether the input is a terminal. Anything else (a pipe, a
+// file, a test) means no human is there to answer.
