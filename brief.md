@@ -2857,3 +2857,24 @@
 - It is used from the computer.
 - There is no sensitive data in the first version.
 - First usable version: this week.
+
+## 0450 · shape-is-measured
+
+## What must exist
+- shape is measured again now that the arms are isolated and a refused skill call is not a load, and the number is published as an effect or a null with every call accounted
+
+## Done when
+- the run's load column accounts every skill call: a refused call is named, and a resolved call is a load
+- the criterion is written before the run and the page quotes it
+- the page publishes the arm history and says what this number does and does not show
+- go test ./... is green and odachi check --run 'go test ./...' is green
+
+## Not included (first version)
+- no code changes: the instruments are fixed already by 0448 and 0449
+- the stored records are not rewritten: the third number keeps its caveat
+- no new exam and no new key: the same shape text is measured
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
