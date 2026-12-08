@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"github.com/biggs-100/odachi/internal/cli"
 	"io"
 	"os"
 	"strings"
@@ -59,25 +60,25 @@ func TestCheckRunFinishesWhenStderrIsNotDrained(t *testing.T) {
 // writer and a regular file lose nothing, because the proof is what keeps the
 // bytes; only a character device receives the live copy.
 func TestTheGateStreamsOnlyToATerminal(t *testing.T) {
-	if got := streamTarget(&bytes.Buffer{}); got != nil {
-		t.Fatalf("streamTarget(buffer) = %T, want nil: a buffer is not a terminal", got)
+	if got := cli.StreamTarget(&bytes.Buffer{}); got != nil {
+		t.Fatalf("cli.StreamTarget(buffer) = %T, want nil: a buffer is not a terminal", got)
 	}
-	if got := streamTarget(io.Discard); got != nil {
-		t.Fatalf("streamTarget(io.Discard) = %T, want nil", got)
+	if got := cli.StreamTarget(io.Discard); got != nil {
+		t.Fatalf("cli.StreamTarget(io.Discard) = %T, want nil", got)
 	}
 	file, err := os.CreateTemp(t.TempDir(), "stream")
 	if err != nil {
 		t.Fatalf("temp file: %v", err)
 	}
 	defer func() { _ = file.Close() }()
-	if got := streamTarget(file); got != nil {
-		t.Fatalf("streamTarget(regular file) = %T, want nil: only a character device is a terminal", got)
+	if got := cli.StreamTarget(file); got != nil {
+		t.Fatalf("cli.StreamTarget(regular file) = %T, want nil: only a character device is a terminal", got)
 	}
 
 	if devNull, err := os.OpenFile(os.DevNull, os.O_RDWR, 0); err == nil {
 		defer func() { _ = devNull.Close() }()
-		if got := streamTarget(devNull); got == nil {
-			t.Fatalf("streamTarget(character device) = nil, want the writer: a terminal receives the live copy")
+		if got := cli.StreamTarget(devNull); got == nil {
+			t.Fatalf("cli.StreamTarget(character device) = nil, want the writer: a terminal receives the live copy")
 		}
 	}
 }

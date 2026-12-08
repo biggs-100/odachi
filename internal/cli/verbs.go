@@ -214,7 +214,7 @@ var VerbCatalog = []verb{
 	},
 }
 
-// availableCommands renders the unknown-command error's list from the catalog:
+// AvailableCommands renders the unknown-command error's list from the catalog:
 // one "name (example)" entry per dispatched verb, in catalog order (0360).
 func AvailableCommands() string {
 	entries := make([]string, 0, len(VerbCatalog))

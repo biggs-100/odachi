@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-// craftPath is the exact SKILL.md an agent reads for a name, in the order every
+// CraftPath is the exact SKILL.md an agent reads for a name, in the order every
 // client resolves it: the project's copy first, then the one the machine keeps.
 // A skill the project carries is the live one; the home copy is what a project
 // with no copy of its own reads.
@@ -21,7 +21,7 @@ func CraftPath(dir, name string) (string, bool) {
 	return "", false
 }
 
-// craftPaths lists where a name may live, in resolution order.
+// CraftPaths lists where a name may live, in resolution order.
 func CraftPaths(dir, name string) []string {
 	paths := []string{filepath.Join(dir, ".agents", "skills", name, "SKILL.md")}
 	if home, err := os.UserHomeDir(); err == nil {
@@ -30,7 +30,7 @@ func CraftPaths(dir, name string) []string {
 	return paths
 }
 
-// craftNames lists the installed skill names, deduplicated by the same order:
+// CraftNames lists the installed skill names, deduplicated by the same order:
 // the project's copy wins and keeps its place in the sorted list.
 func CraftNames(dir string) []string {
 	seen := map[string]bool{}
@@ -57,7 +57,7 @@ func CraftNames(dir string) []string {
 	return names
 }
 
-// craftList renders the names for an error that tells the reader what exists,
+// CraftList renders the names for an error that tells the reader what exists,
 // so the next run is one line instead of a file listing.
 func CraftList(names []string) string {
 	if len(names) == 0 {

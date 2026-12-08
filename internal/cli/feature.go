@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// featureNumber reads the number a human copies from a task document. The
+// FeatureNumber reads the number a human copies from a task document. The
 // documents are named 0374-slug, and an int flag reads that leading zero as
 // octal: 0374 becomes 252, which silently selects another feature. The padding
 // is stripped, so both spellings name the same feature.

@@ -11,6 +11,7 @@ import (
 	skillsapp "github.com/biggs-100/odachi/internal/app/skills"
 	"github.com/biggs-100/odachi/internal/app/start"
 	"github.com/biggs-100/odachi/internal/cli"
+	"github.com/biggs-100/odachi/internal/cli/tui"
 )
 
 // version is the release identifier this binary reports. A plain `go build`
@@ -18,6 +19,10 @@ import (
 // so the number a human reads always comes from the release, never from a hand
 // edit of a source file.
 var version = "dev"
+
+// The CLI package reports this version; it lives in main because goreleaser
+// injects it here with -ldflags -X main.version=<tag>.
+func init() { cli.Version = version }
 
 // versionLine is the only shape the two surfaces print. It takes the identifier
 // as a parameter instead of reading the global, so a test can pin what ldflags
@@ -40,7 +45,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 
 	dir, err := os.Getwd()
 	if err != nil {
-		_, _ = fmt.Fprintln(stderr, "odachi: could not read the current directory: "+oneLine(err.Error()))
+		_, _ = fmt.Fprintln(stderr, "odachi: could not read the current directory: "+cli.OneLine(err.Error()))
 		return start.CodeBlocked
 	}
 	return runIn(dir, args, stdin, stdout, stderr)
@@ -68,15 +73,15 @@ func runIn(dir string, args []string, stdin io.Reader, stdout, stderr io.Writer)
 	case "plan":
 		return cli.RunPlan(dir, args[1:], stdout, stderr)
 	case "delegate":
-		return runDelegate(dir, args[1:], stdout, stderr)
+		return cli.RunDelegate(dir, args[1:], stdout, stderr)
 	case "run":
-		return runRun(dir, args[1:], stdout, stderr)
+		return cli.RunRun(dir, args[1:], stdout, stderr)
 	case "level":
 		return cli.RunLevel(dir, args[1:], stdin, stdout, stderr)
 	case "summary":
 		return cli.RunSummary(dir, args[1:], stdout, stderr)
 	case "design":
-		return runDesign(dir, args[1:], stdout, stderr)
+		return cli.RunDesign(dir, args[1:], stdout, stderr)
 	case "progress":
 		return cli.RunProgress(dir, args[1:], stdout, stderr)
 	case "undo":
@@ -84,7 +89,7 @@ func runIn(dir string, args []string, stdin io.Reader, stdout, stderr io.Writer)
 	case "store":
 		return cli.RunStore(dir, args[1:], stdout, stderr)
 	case "evidence":
-		return runEvidence(dir, args[1:], stdout, stderr)
+		return cli.RunEvidence(dir, args[1:], stdout, stderr)
 	case "clean":
 		return cli.RunClean(dir, args[1:], stdout, stderr)
 	case "check":
@@ -94,26 +99,26 @@ func runIn(dir string, args []string, stdin io.Reader, stdout, stderr io.Writer)
 	case "setup":
 		return cli.RunSetup(args[1:], stdout, stderr)
 	case "tui":
-		return runTUI(dir, args[1:], stdin, stdout, stderr)
+		return tui.Run(dir, args[1:], stdin, stdout, stderr)
 	case "skills":
 		if isSkillsDigest(args[1:]) {
-			return reportSkills(skillsapp.Run(skillsapp.Options{Digest: true}, disk(dir)), false, stdout, stderr)
+			return cli.ReportSkills(skillsapp.Run(skillsapp.Options{Digest: true}, cli.Disk(dir)), false, stdout, stderr)
 		}
-		return runSkills(dir, args[1:], stdout, stderr)
+		return cli.RunSkills(dir, args[1:], stdout, stderr)
 	case "skill":
-		return runSkill(dir, args[1:], stdout, stderr)
+		return cli.RunSkill(dir, args[1:], stdout, stderr)
 	case "role":
-		return runRole(dir, args[1:], stdout, stderr)
+		return cli.RunRole(dir, args[1:], stdout, stderr)
 	case "pack":
-		return runPack(dir, args[1:], stdout, stderr)
+		return cli.RunPack(dir, args[1:], stdout, stderr)
 	case "review":
 		return cli.RunReview(dir, args[1:], stdout, stderr)
 	case "verify":
-		return runVerify(dir, args[1:], stdout, stderr)
+		return cli.RunVerify(dir, args[1:], stdout, stderr)
 	case "doctor":
-		return runDoctor(dir, args[1:], stdout, stderr)
+		return cli.RunDoctor(dir, args[1:], stdout, stderr)
 	case "bench":
-		return runBench(dir, args[1:], stdout, stderr)
+		return cli.RunBench(dir, args[1:], stdout, stderr)
 	case "version":
 		// Reached only with arguments: `odachi version` alone was answered above.
 		_, _ = fmt.Fprintf(stderr, "odachi: extra argument: %s; odachi version takes no arguments\n", args[1])
@@ -121,7 +126,7 @@ func runIn(dir string, args []string, stdin io.Reader, stdout, stderr io.Writer)
 	default:
 		// The list comes from the catalog the help is built from, so a verb the
 		// switch answers can never be absent from the error (0360).
-		_, _ = fmt.Fprintf(stderr, "odachi: unknown command: %s; available commands: %s\n", args[0], availableCommands())
+		_, _ = fmt.Fprintf(stderr, "odachi: unknown command: %s; available commands: %s\n", args[0], cli.AvailableCommands())
 		return start.CodeBlocked
 	}
 }
@@ -136,7 +141,7 @@ func isVersionAsk(args []string) bool {
 	return args[0] == "--version" || args[0] == "version"
 }
 
-// isSkillsDigest catches the one skills ask that must not reach runSkills:
+// isSkillsDigest catches the one skills ask that must not reach cli.RunSkills:
 // listing reads skills/ from the current directory, so a binary installed where
 // there is no checkout would fail instead of reporting its own payload. Only
 // the exact form is caught; every other flag stays with the skills command.

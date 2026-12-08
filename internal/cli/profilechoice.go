@@ -97,7 +97,7 @@ func profileNameForVoice(text string) string {
 	return ""
 }
 
-// resolveProfile is the one owner of the answer "which profile is in force".
+// ResolveProfile is the one owner of the answer "which profile is in force".
 // Order: the project's file, then a voice already published in AGENTS.md, then
 // the machine's default, then the old inference. The bool says whether the
 // project itself chose; doctor uses it to decide whether to compare the block.

@@ -38,7 +38,7 @@ type Files struct {
 	store   string
 }
 
-// storeRoot resolves the root of the clone's state, or the empty string when the
+// StoreRoot resolves the root of the clone's state, or the empty string when the
 // folder is not a git repository. The verbs that only read evidence treat an
 // empty root as "nothing on file"; the ones that write it refuse before writing.
 func StoreRoot(dir string) string {
@@ -48,7 +48,7 @@ func StoreRoot(dir string) string {
 	return ""
 }
 
-// disk is the Files adapter for a verb that writes: the project root, and the
+// Disk is the Files adapter for a verb that writes: the project root, and the
 // clone's store when the folder is a git repository. A folder with no repository
 // has no store, and a backup there stays beside the artifact - the one case
 // where the old shape survives, because there is nowhere else to put it.
@@ -483,7 +483,7 @@ func (ReviewDefault) Default() ([]byte, error) {
 	return reviewtoml.Render(review.ProjectConfig{Mode: review.ModeOn})
 }
 
-// loadProfile reads odd/profile.toml when it exists. The human owns that
+// LoadProfile reads odd/profile.toml when it exists. The human owns that
 // file: it wins over inference, and a malformed one blocks with a sentence
 // instead of being silently replaced. The verb is the command the human has to
 // run again, so the message never sends them to the wrong one.
@@ -547,7 +547,7 @@ func (WrittenProfile) Written(dir string) (string, error) {
 	}
 }
 
-// currentProfile is the profile in force for a verb that does not ask anything:
+// CurrentProfile is the profile in force for a verb that does not ask anything:
 // the human's file when there is one, otherwise what `odachi start` would have
 // inferred from what the tool can see.
 func CurrentProfile(dir, verb string, machine bool) (*profile.Profile, int, string) {
@@ -772,7 +772,7 @@ func (Shell) RunInputStopped(dir, command, input string, timeoutSeconds int, fir
 	return stdout, stderr, exitCode, RunInputStop(stop), err
 }
 
-// runInputStop is the one place the adapter's cause and the verb's word meet.
+// RunInputStop is the one place the adapter's cause and the verb's word meet.
 // It maps by name: the two packages own their vocabularies, and the order of
 // either constant block is not a promise the other one can lean on.
 func RunInputStop(stop shellcmd.Stop) verifyapp.Stop {
