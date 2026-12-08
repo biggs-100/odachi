@@ -1,4 +1,4 @@
-package main
+package runtimeproof
 
 // This file is the deterministic, opt-in OpenCode runtime-control harness. It is
 // never wired to a verb: the ordinary CLI does not call it, and the test gate

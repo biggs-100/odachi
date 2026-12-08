@@ -15,9 +15,9 @@ R1 · "cmd/odachi deja de ser un package main de 107 archivos: el dispatch y los
 
 ## Steps
 - [ ] T1 · un archtest pinea cada archivo Go: falla si crece, si uno nuevo pasa de 800 o si uno pinneado se achica   R1 · route:inline
-- [ ] T2 · runtime.go y los dos detach se mudan con su test a internal/runtimeproof, sin cambiar conducta   R1 · route:inline
+- [ ] T2 · runtime.go y runtime_test.go se mudan a internal/runtimeproof, sin cambiar conducta   R1 · route:inline
 - [ ] T3 · files, profilechoice, craft, verbs, feature e interview se mudan a internal/cli con HomeDir exportado   R1 · route:inline
-- [ ] T4 · design, doctor, bench, evidence y lock se mudan a sus paquetes de internal/app, con bridges mínimos   R1 · route:inline
+- [ ] T4 · design (con detach unix/windows), doctor, bench, evidence y lock se mudan a sus paquetes de internal/app   R1 · route:inline
 - [ ] T5 · pack, skills, skills_eval, role, verify y reviewlenses se mudan a sus paquetes de internal/app   R1 · route:inline
 - [ ] T6 · run y delegate se mudan a internal/app/runcli con sus bridges y el journal que sus tests siembran   R1 · route:inline
 - [ ] T7 · los handlers restantes y usage se mudan a internal/cli y main.go queda como entrypoint y dispatch   R1 · route:inline
