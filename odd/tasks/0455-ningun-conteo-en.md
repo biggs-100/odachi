@@ -17,7 +17,7 @@ R1 · "ningún conteo en prosa afirma lo que el árbol desmiente: el README deja
 - [x] T2 · el README y la línea de doctor en usage dejan de afirmar conteos   R1 · route:inline · tree:5edf5e08f46a488740da4c2b3b4993f0bb79c027
 - [x] T3 · los comentarios de los paquetes doctor dejan de afirmar un conteo   R1 · route:inline · tree:5edf5e08f46a488740da4c2b3b4993f0bb79c027
 - [x] T4 · los tests fijan la forma sin número y el resumen en runtime sigue contando   R1 · route:inline · tree:5edf5e08f46a488740da4c2b3b4993f0bb79c027
-- [ ] T5 · ## Unreleased lo nombra y check --run cierra verde   R1 · route:inline
+- [x] T5 · ## Unreleased lo nombra y check --run cierra verde   R1 · route:inline · tree:0cd68298e9ee52a890c9bc8e938115a4b7579ee3
 
 ## History
 L1 · "ningún conteo en prosa afirma lo que el árbol desmiente: el README deja de decir cuántas skills hay, la línea de doctor en usage deja de decir cuántos checks son, y un archtest falla cuando una afirmación numérica sobre esos conteos vuelve a discrepar del árbol"
