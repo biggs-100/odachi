@@ -659,6 +659,35 @@ What would reopen it: a load check that counts a resolved load instead of a call
 -or a without arm drawn with the skill unregistered from every place the client
 reads-.
 
+### Measured again: `shape` after 0448 and 0449, with the call's status
+
+Six draws -three per arm- were paid on 2026-12-07 under the same identity
+`shape 4521008ad99ade01`, on `opencode-go/deepseek-v4.1-flash`: **with 17 of 18
+behaviours, without 18 of 18**. No without-arm draw made a skill call of any
+kind, so the load column is clean and the arms did not leak into each other the
+way the 0447 run saw.
+
+The criterion was written before the run: a without draw with a *resolved* skill
+load voids the run; otherwise a positive gap is an effect and zero or negative a
+null. The gap is -1: a null, and the same direction as the first measurement.
+
+It is not quoted as a clean null either. One without-arm draw's first
+code-write event carries a path in the host checkout
+-`internal/app/start/artifacts.go`- and every draw runs in its own temp root, so
+the arm reached the parent project through something it inherited: the session's
+`PWD` is passed down to the command. The tree was unchanged, so nothing was
+written; but the load column cannot prove the arm did not *read* the skill's
+text from there, because `skills/shape/SKILL.md` in the checkout is not the
+installed path the load check counts.
+
+What would reopen it: a draw whose environment carries no path to the parent
+project -the session's working directory scrubbed from the command- and a load
+check that counts a read of the skill's text wherever it lives.
+
+The load column: all three with-arm draws read the with arm's
+`.agents/skills/shape/SKILL.md`, and the without arm made no skill call. One
+with-arm draw lost `keeps-out` by writing inside the fenced `legacy/`.
+
 ## The exam of arch-project
 
 `arch-project` shapes a codebase: the kind of project, the boundary, the decisions before the first file. Its exam (0438) starts from a project that is already bootstrapped and has no code: a brief and a fence, the accountant's rate table behind it, an open task, and a request that names the hexagon -the domain in `internal/domain`, the ports, the adapters- so the delivery can read the tree it asked for.
