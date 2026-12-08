@@ -11,6 +11,7 @@ R1 · "shape is measured again now that the arms are isolated and a refused skil
 - go test ./... is green and odachi check --run 'go test ./...' is green
 
 ## Steps
+- [x] T1 · Publish shape's fourth number as a null, naming the host path one without draw reached   R1 · route:inline · tree:884deebfaa2f35b409564ba6ff8799fde8a5cba6
 
 ## History
 L1 · "shape is measured again now that the arms are isolated and a refused skill call is not a load, and the number is published as an effect or a null with every call accounted"
