@@ -73,6 +73,8 @@ not a version.
 
 - **The redesigned `shape` task moved the arms apart by three, with no clean control.** Six draws paid under `shape 4521008ad99ade01`: with 17 of 18 behaviours, without 14 of 18. The without arm is not clean -one draw read the sibling with-arm's `SKILL.md`, because the arms share one temp root and a run that explores reaches the other copy, and one draw did nothing at all (2 of 6)- so the page publishes the number without reading it as an effect. The next exam change is isolating the arms before measuring again. Patch (0447).
 
+- **cmd/odachi is a package among packages.** The dispatch, the verb handlers, the usage text and the TUI moved to internal/cli and internal/cli/tui, and main.go went from 2366 lines to 147. An archtest now pins every Go file's line count: a new file over 800 lines fails, and so does a pinned one that grows, or one that shrinks without lowering its pin. Patch (0454).
+
 ## v0.70.0 - 2026-12-04
 
 - **An inherited row is measured against the feature.** A row carried from an earlier verdict kept the `causal: true` of the candidate that produced it, so it blocked trees that never introduced it: the carried `schema.go:38` row blocked four closes with a claim that had been false since 0394, and its refutations predated the schema that carries evidence, so no new evidence could lift it. Inheritance now asks one question -does the feature's root range name the row's path?- and a row outside it travels as a follow-up. A correction is measured against the feature's root base, never against its own delta, so moving an unrelated file cannot launder a blocker. Minor (0399).

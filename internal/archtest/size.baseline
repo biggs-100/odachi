@@ -24,8 +24,6 @@ internal/app/review/vision_test.go 813
 internal/app/skilleval/eval_test.go 1274
 internal/app/start/start_test.go 1610
 internal/app/verify/managed_test.go 884
-internal/cli/tui/tui_test.go 2773
-internal/cli/tui/tui.go 2034
 internal/domain/gate/gate_test.go 827
 internal/domain/review/refute_test.go 837
 internal/domain/review/refute.go 948

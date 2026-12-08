@@ -1,0 +1,575 @@
+package tui
+
+import (
+	"fmt"
+	"github.com/biggs-100/odachi/internal/app/configure"
+	"github.com/biggs-100/odachi/internal/domain/persona"
+	"github.com/biggs-100/odachi/internal/domain/profile"
+	tea "github.com/charmbracelet/bubbletea"
+	"sort"
+	"strings"
+)
+
+func (m tuiModel) move(delta int) tuiModel {
+	switch m.step {
+	case stepState:
+		m.menu = clamp(m.menu+delta, len(tuiMenu))
+	case stepScope:
+		m.scope = clamp(m.scope+delta, len(tuiScopes))
+	case stepClients:
+		m.client = clamp(m.client+delta, len(tuiClients))
+	case stepSkills:
+		m.skills = clamp(m.skills+delta, len(tuiSkills))
+	case stepVoice:
+		m.voice = clamp(m.voice+delta, len(tuiVoices))
+	case stepReview:
+		m.reviewCursor = clamp(m.reviewCursor+delta, 1+len(tuiLenses))
+	}
+	return m
+}
+
+// helpKeys is the one decision that names the keys in the footer. While a picker
+// or an editor owns the keyboard, its keys replace the section's: arrows move the
+// nested list, typing fills the buffer, enter keeps the value and esc closes the
+// control. With no control open, the section keeps its own keys. The open control
+// is state of the machine, not of the screen, so profile, models and limits share
+// this one helper instead of each repeating the conditional (0343).
+func (m tuiModel) helpKeys(section string) string {
+	switch {
+	case m.picking || m.pickingModel:
+		return "↑↓ elegir · enter cambiar · esc volver"
+	case m.editing:
+		return "escribir · enter cambiar · esc volver"
+	case m.checkOpen:
+		return "↑↓ campo · enter editar · esc cerrar"
+	default:
+		return section
+	}
+}
+
+// View renders the screen the wizard is on. The copy is Spanish because the human
+// reads it; the identifiers and the code stay English.
+func (m tuiModel) View() string {
+	switch m.step {
+	case stepScope:
+		return m.viewChoices("Qué configurar", scopeLabels(), m.scope)
+	case stepClients:
+		return m.viewChoices("Clientes", clientLabels(), m.client)
+	case stepSkills:
+		return m.viewChoices("Skills", tuiSkills, m.skills)
+	case stepVoice:
+		return m.viewChoices("Voz · "+voiceScopeLabels[m.voiceScope], tuiVoices, m.voice)
+	case stepReview:
+		return m.viewReview()
+	case stepSummary:
+		return m.viewSummary()
+	case stepApply:
+		return m.viewApply()
+	case stepProfile:
+		return m.viewProfile()
+	case stepModels:
+		return m.viewModels()
+	case stepLimits:
+		return m.viewLimits()
+	case stepChecks:
+		return m.viewChecks()
+	default:
+		return m.viewState()
+	}
+}
+
+// viewState is the hub: where the project is, and the sections a person can
+// open. It is the screen the wizard comes back to, which is what makes a change of
+// mind possible at all (0336).
+func (m tuiModel) viewState() string {
+	var out strings.Builder
+	out.WriteString(m.header("instalación y configuración"))
+	out.WriteString(m.facts())
+	out.WriteString("\n")
+	out.WriteString(tuiLook.windowLines(windowFor(m.menu, len(tuiMenu), hubRows), func(i int) string {
+		return tuiLook.row(i == m.menu, tuiMenu[i].label)
+	}))
+	out.WriteString(tuiLook.helpLine("↑↓ elegir · enter abrir · q salir"))
+	return out.String()
+}
+
+// viewProfile renders the six axes of the profile in force: what each one says
+// today, the values it may take, and the row that writes them. The section is a
+// map of the file, never a second copy: an empty value means the profile inherits
+// it, and a value chosen here is a choice until it is applied (0336).
+func (m tuiModel) viewProfile() string {
+	var out strings.Builder
+	out.WriteString(m.header("perfil " + m.state.Voice))
+	axes := len(m.state.Axes)
+	out.WriteString(tuiLook.windowLines(windowFor(m.profileCursor, axes+1, profileRows), func(i int) string {
+		if i == axes {
+			return tuiLook.row(m.profileCursor == axes, "aplicar los cambios")
+		}
+		var row strings.Builder
+		axis := m.state.Axes[i]
+		row.WriteString(tuiLook.rowValues(i == m.profileCursor && !m.picking, axis.Name,
+			fmt.Sprintf("%-12s", shownAxis(m.value(axis))), strings.Join(axis.Allowed, " ")))
+		if m.picking && i == m.profileCursor {
+			row.WriteString(tuiLook.windowLines(windowFor(m.pickCursor, len(axis.Allowed), valueRows), func(j int) string {
+				return tuiLook.subRow(j == m.pickCursor, axis.Allowed[j])
+			}))
+		}
+		return row.String()
+	}))
+	if m.fieldMsg != "" {
+		out.WriteString("\n")
+		switch {
+		case strings.HasPrefix(m.fieldMsg, "falló"):
+			out.WriteString(tuiLook.failureLine(m.fieldMsg))
+		case strings.HasPrefix(m.fieldMsg, "aplicado:"):
+			out.WriteString(tuiLook.successLine(m.fieldMsg))
+		default:
+			out.WriteString(tuiLook.warningLine(m.fieldMsg))
+		}
+	}
+	out.WriteString(tuiLook.helpLine(m.helpKeys("↑↓ elegir · enter cambiar · esc volver · q salir")))
+	return out.String()
+}
+
+// profileKey drives the editor: the rows, the value picker they open, and the row
+// that writes what the human chose. Esc leaves the section and the file alone, so
+// nothing reaches the disk before that last row (0336).
+func (m tuiModel) profileKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	if msg.String() == "q" {
+		return m, tea.Quit
+	}
+	if m.picking {
+		switch msg.String() {
+		case "esc":
+			m.picking = false
+		case "up", "k":
+			m.pickCursor = clamp(m.pickCursor-1, len(m.state.Axes[m.profileCursor].Allowed))
+		case "down", "j":
+			m.pickCursor = clamp(m.pickCursor+1, len(m.state.Axes[m.profileCursor].Allowed))
+		case "enter":
+			axis := m.state.Axes[m.profileCursor]
+			m.pending[axis.Name] = axis.Allowed[m.pickCursor]
+			m.picking = false
+		}
+		return m, nil
+	}
+
+	switch msg.String() {
+	case "esc":
+		m.step = m.backStep()
+	case "up", "k":
+		m.profileCursor = clamp(m.profileCursor-1, len(m.state.Axes)+1)
+	case "down", "j":
+		m.profileCursor = clamp(m.profileCursor+1, len(m.state.Axes)+1)
+	case "enter":
+		if m.profileCursor == len(m.state.Axes) {
+			return m.applyProfile()
+		}
+		m.picking = true
+		m.pickCursor = indexOf(m.state.Axes[m.profileCursor].Allowed, m.value(m.state.Axes[m.profileCursor]))
+	}
+	return m, nil
+}
+
+// value is what a row shows: the value chosen in this run, or what the file says.
+func (m tuiModel) value(axis profile.Axis) string {
+	if chosen, ok := m.pending[axis.Name]; ok {
+		return chosen
+	}
+	return axis.Value
+}
+
+// applyProfile writes the axes the human changed, one at a time, and stops at the
+// first failure: a half-written profile is reported, never hidden (0336).
+func (m tuiModel) applyProfile() (tea.Model, tea.Cmd) {
+	if len(m.pending) == 0 {
+		m.fieldMsg = "no hay cambios que aplicar"
+		return m, nil
+	}
+	if m.run == nil {
+		return m, nil
+	}
+
+	written := make([]string, 0, len(m.pending))
+	for _, axis := range m.state.Axes {
+		value, ok := m.pending[axis.Name]
+		if !ok {
+			continue
+		}
+		if err := m.run.Field(axis.Name, value); err != nil {
+			m.fieldMsg = "falló " + axis.Name + ": " + err.Error()
+			return m, nil
+		}
+		written = append(written, axis.Name+"="+value)
+		m.state.Axes = withAxisValue(m.state.Axes, axis.Name, value)
+		// Recorded per write, not after the loop: an axis that landed before a
+		// later failure is still on disk and has to be defended (0336).
+		m.edited[axis.Name] = value
+	}
+	m.pending = map[string]string{}
+	m.fieldMsg = "aplicado: " + strings.Join(written, ", ")
+	return m, nil
+}
+
+// withAxisValue records what was written, so the screen shows the file it just
+// produced instead of the one it read at the start.
+func withAxisValue(axes []profile.Axis, name, value string) []profile.Axis {
+	for i := range axes {
+		if axes[i].Name == name {
+			axes[i].Value = value
+		}
+	}
+	return axes
+}
+
+// shownAxis names an empty value the way the file means it: inherited.
+func shownAxis(value string) string {
+	if value == "" {
+		return "(hereda)"
+	}
+	return value
+}
+
+// viewSummary is the last screen before the apply: the choices as they will be.
+func (m tuiModel) viewSummary() string {
+	return m.header("resumen") + m.facts() + tuiLook.helpLine("enter aplicar · q salir")
+}
+
+// viewApply renders the outcome of every planned operation.
+func (m tuiModel) viewApply() string {
+	var out strings.Builder
+	out.WriteString(m.header("aplicar"))
+	for _, step := range m.result.Steps {
+		mark := "·"
+		switch step.Status {
+		case configure.Done:
+			mark = "✓"
+		case configure.Failed:
+			mark = "✗"
+		}
+		line := mark + " " + step.Label
+		if step.Err != nil {
+			line += ": " + step.Err.Error()
+		}
+		switch step.Status {
+		case configure.Done:
+			out.WriteString(tuiLook.successLine(line))
+		case configure.Failed:
+			out.WriteString(tuiLook.failureLine(line))
+		default:
+			out.WriteString("  " + tuiLook.subtitle.Render(line) + "\n")
+		}
+	}
+	if m.applied {
+		out.WriteString("\n")
+		if m.result.Code == configure.CodeBlocked {
+			out.WriteString(tuiLook.failureLine(m.result.Message))
+		} else {
+			out.WriteString(tuiLook.successLine(m.result.Message))
+		}
+	}
+	if m.checkNotice != "" {
+		out.WriteString(tuiLook.warningLine(m.checkNotice))
+	}
+	out.WriteString(tuiLook.helpLine("q salir"))
+	return out.String()
+}
+
+// viewChoices renders one single-choice screen with its cursor.
+func (m tuiModel) viewChoices(title string, options []string, cursor int) string {
+	var out strings.Builder
+	out.WriteString(m.header(title))
+	out.WriteString(tuiLook.windowLines(windowFor(cursor, len(options), choiceRows), func(i int) string {
+		return tuiLook.row(i == cursor, options[i])
+	}))
+	out.WriteString(tuiLook.helpLine("↑↓ elegir · enter seguir · esc volver · q salir"))
+	return out.String()
+}
+
+// apply runs the chosen configuration through the runner and shows every
+// operation with its outcome. Nothing runs until the human presses enter on the
+// summary: q before it leaves the tree alone.
+func (m tuiModel) apply() (tea.Model, tea.Cmd) {
+	if m.run == nil {
+		return m, nil
+	}
+	m.result = configure.Apply(configure.State{
+		Clients:      m.state.Clients,
+		Skills:       m.state.Skills,
+		Voice:        m.state.Voice,
+		VoiceScope:   m.state.VoiceScope,
+		ReviewMode:   m.state.Review,
+		LensModels:   m.state.Models,
+		Verify:       m.verifyChoice(),
+		ClientModels: m.clientModelChoices(),
+		Project:      m.init,
+	}, m.run)
+	// The voice op recomputes every field from the builtin, whatever order the run
+	// took, so the axes the human wrote here are re-applied after it: an explicit
+	// edit is the last word, and a write that landed before a failure is defended
+	// too (0336).
+	for _, axis := range m.state.Axes {
+		value, ok := m.edited[axis.Name]
+		if !ok {
+			continue
+		}
+		err := m.run.Field(axis.Name, value)
+		step := configure.Step{
+			Operation: configure.Operation{ID: "field:" + axis.Name, Label: "reafirmar " + axis.Name + "=" + value},
+			Status:    configure.Done,
+			Err:       err,
+		}
+		if err != nil {
+			step.Status = configure.Failed
+			m.result.Code = configure.CodeBlocked
+			m.result.Message = step.Label + ": " + err.Error()
+		}
+		m.result.Steps = append(m.result.Steps, step)
+	}
+	// The limits section writes through the same review app the models section
+	// uses: SetConfig changes only the named scalars and renders the rest, so the
+	// [[check]] array keeps the gate severity the project declared. A section
+	// opened and left alone sends no choice, so nothing is written; a plan that
+	// already failed writes nothing either (0342).
+	if m.result.Code == configure.CodeOK {
+		if choice := m.limitsChoice(); choice != nil {
+			err := m.run.Limits(*choice)
+			step := configure.Step{
+				Operation: configure.Operation{ID: "limits", Label: "fijar los límites de la revisión"},
+				Status:    configure.Done,
+				Err:       err,
+			}
+			if err != nil {
+				step.Status = configure.Failed
+				m.result.Code = configure.CodeBlocked
+				m.result.Message = step.Label + ": " + err.Error()
+			}
+			m.result.Steps = append(m.result.Steps, step)
+		}
+	}
+	// The checks section writes through the same review app the other sections
+	// use: SetConfig changes only the named entries and keeps each severity the
+	// file declared. A name or command is part of the approval fingerprint, so the
+	// apply says the clone must approve the list again; a remedy-only edit stays
+	// quiet (0346).
+	if m.result.Code == configure.CodeOK {
+		edits := m.checksChoice()
+		if len(edits) > 0 {
+			err := m.run.Checks(edits)
+			step := configure.Step{
+				Operation: configure.Operation{ID: "checks", Label: "editar los checks de la revisión"},
+				Status:    configure.Done,
+				Err:       err,
+			}
+			if err != nil {
+				step.Status = configure.Failed
+				m.result.Code = configure.CodeBlocked
+				m.result.Message = step.Label + ": " + err.Error()
+			} else if m.checksNeedApproval(edits) {
+				m.checkNotice = "nombre o comando cambiados: vuelve a ejecutar odachi review checks approve"
+			}
+			m.result.Steps = append(m.result.Steps, step)
+		}
+	}
+	m.applied = true
+	m.step = stepApply
+	return m, nil
+}
+
+// verifyChoice is the verifier's row as the plan reads it: the value the human
+// chose and the one the file carried. nil means the row was never edited, and the
+// file keeps its line (0337).
+func (m tuiModel) verifyChoice() *configure.ModelChoice {
+	chosen, ok := m.modelPending[modelVerifier]
+	if !ok {
+		return nil
+	}
+	return &configure.ModelChoice{Chosen: chosen, Detected: m.state.Verify}
+}
+
+// clientModelChoices is the client rows the human edited, with the value each
+// file carried. A row that was not edited is not here at all (0337).
+func (m tuiModel) clientModelChoices() map[string]configure.ModelChoice {
+	choices := map[string]configure.ModelChoice{}
+	for _, row := range m.modelRows() {
+		if row == modelVerifier {
+			continue
+		}
+		chosen, ok := m.modelPending[row]
+		if !ok {
+			continue
+		}
+		choices[row] = configure.ModelChoice{Chosen: chosen, Detected: m.state.ClientModels[row]}
+	}
+	if len(choices) == 0 {
+		return nil
+	}
+	return choices
+}
+
+// viewReview renders the switch and the four lens models. A model row opens the
+// host's picker or the editor, and either one shows its state in place: the
+// buffer with a cursor, the list with the entry the cursor is on. The error stays
+// on the screen until it is fixed (0337, 0338).
+func (m tuiModel) viewReview() string {
+	var out strings.Builder
+	out.WriteString(m.header("Review"))
+	labels := append([]string{"modo"}, tuiLenses...)
+	out.WriteString(tuiLook.windowLines(windowFor(m.reviewCursor, len(labels), reviewRows), func(i int) string {
+		value := m.state.Review
+		if i > 0 {
+			lens := tuiLenses[i-1]
+			value = m.state.Models[lens]
+			// An unset lens is not a blank: it runs with the session's model, and
+			// the row says so instead of leaving a column empty (0338).
+			if value == "" {
+				value = "(la sesión)"
+			}
+			if m.editing && i == m.reviewCursor {
+				value = m.buffer + "_"
+			}
+		}
+		var row strings.Builder
+		// One cursor at a time, as in the models section: the picker under the row
+		// owns the keys while it is open (0338).
+		nested := m.pickingModel && i > 0 && i == m.reviewCursor
+		row.WriteString(tuiLook.rowValues(i == m.reviewCursor && !nested, labels[i], value))
+		if nested {
+			row.WriteString(m.modelPicker(m.pickedValue()))
+		}
+		return row.String()
+	}))
+	out.WriteString(m.catalogNotice())
+	if m.editErr != "" {
+		out.WriteString("\n")
+		out.WriteString(tuiLook.failureLine(m.editErr))
+	}
+	out.WriteString(tuiLook.helpLine("enter elegir · tab seguir · esc volver · q salir"))
+	return out.String()
+}
+
+// modelsLine renders the lens table for the summary.
+func modelsLine(models map[string]string) string {
+	if len(models) == 0 {
+		return "ninguno: usa el modelo de la sesión"
+	}
+	names := make([]string, 0, len(models))
+	for lens := range models {
+		names = append(names, lens)
+	}
+	sort.Strings(names)
+	parts := make([]string, 0, len(names))
+	for _, lens := range names {
+		parts = append(parts, lens+"="+models[lens])
+	}
+	return strings.Join(parts, ", ")
+}
+
+// header is the line every screen starts with: the name, the cli.Version and the
+// section, then the folder it configures when the wizard knows it. The layout
+// convention is title, blank line, body, blank line, keys (0338).
+func (m tuiModel) header(title string) string {
+	line := tuiLook.titleLine("odachi " + m.state.Version + " · " + title)
+	if m.dir != "" {
+		line += "\n" + tuiLook.subtitleLine(m.dir)
+	}
+	return line + "\n\n"
+}
+
+// factWidth is the label column of the hub's facts. It fits the longest label, so
+// the values never start a column late (0338).
+const factWidth = 12
+
+// clientFacts names the client selection the way the screen that chooses it does,
+// not as the word the store keeps: the hub is read by a person (0338).
+func clientFacts(clients string) string {
+	labels := clientLabels()
+	if at := indexOf(tuiClients, clients); at >= 0 && at < len(labels) {
+		return labels[at]
+	}
+	return clients
+}
+
+// facts renders the state as the rows a human reads.
+func (m tuiModel) facts() string {
+	project := "no: esta carpeta no tiene el bloque de odachi"
+	if m.state.Project {
+		project = "sí: el bloque de odachi está en AGENTS.md"
+	}
+
+	action := "solo la máquina (setup); la elección no se guarda sin un proyecto"
+	skills := "home (la máquina)"
+	if m.init {
+		action = "inicializar el proyecto (init)"
+		skills = m.state.Skills
+	}
+
+	rows := [][2]string{
+		{"Proyecto", project},
+		{"Configurar", action},
+		{"Clientes", clientFacts(m.state.Clients)},
+		{"Skills", skills},
+		{"Voz", m.state.Voice + " · " + voiceScopeLabels[indexOf(tuiVoiceScopes, m.state.VoiceScope)]},
+		{"Review", m.state.Review},
+		{"Modelos", modelsLine(m.state.Models)},
+	}
+
+	var out strings.Builder
+	for _, row := range rows {
+		// The label column is wide enough for the longest one -"Configurar"- so
+		// the values line up; a column that one word breaks is what made the hub
+		// read as a dump (0338).
+		_, _ = fmt.Fprintf(&out, "  %s %s\n", tuiLook.factLabel.Render(fmt.Sprintf("%-*s", factWidth, row[0])), row[1])
+	}
+	return out.String()
+}
+
+// voiceNames is the profiles the binary ships, read from the one table the
+// validation reads. The screen does not carry a second copy of the list.
+func voiceNames() []string {
+	names := make([]string, 0, len(profile.Builtin()))
+	for name := range profile.Builtin() {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return names
+}
+
+// scopeLabels names the two actions a folder that is not a project can take.
+func scopeLabels() []string {
+	return []string{"configurar la máquina (setup)", "inicializar el proyecto (init)"}
+}
+
+// clientLabels names the three client choices the way the screen reads them.
+func clientLabels() []string {
+	labels := make([]string, len(tuiClients))
+	for i, value := range tuiClients {
+		labels[i] = value
+		if value == persona.SelectionBoth {
+			labels[i] = "ambos (opencode y claude)"
+		}
+	}
+	return labels
+}
+
+// indexOf is the cursor a value sits on, or the first option for a value the
+// screen does not offer.
+func indexOf(options []string, value string) int {
+	for i, option := range options {
+		if option == value {
+			return i
+		}
+	}
+	return 0
+}
+
+// clamp keeps a cursor inside its list.
+func clamp(value, length int) int {
+	if value < 0 {
+		return 0
+	}
+	if value >= length {
+		return length - 1
+	}
+	return value
+}
