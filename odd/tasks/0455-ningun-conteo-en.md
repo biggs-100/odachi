@@ -13,10 +13,10 @@ R1 · "ningún conteo en prosa afirma lo que el árbol desmiente: el README deja
 - ## Unreleased names it, patch
 
 ## Steps
-- [ ] T1 · un archtest mide skills y checks y falla nombrando la afirmación numérica que discrepa   R1 · route:inline
-- [ ] T2 · el README y la línea de doctor en usage dejan de afirmar conteos   R1 · route:inline
-- [ ] T3 · los comentarios de los paquetes doctor dejan de afirmar un conteo   R1 · route:inline
-- [ ] T4 · los tests fijan la forma sin número y el resumen en runtime sigue contando   R1 · route:inline
+- [x] T1 · un archtest mide skills y checks y falla nombrando la afirmación numérica que discrepa   R1 · route:inline · tree:5edf5e08f46a488740da4c2b3b4993f0bb79c027
+- [x] T2 · el README y la línea de doctor en usage dejan de afirmar conteos   R1 · route:inline · tree:5edf5e08f46a488740da4c2b3b4993f0bb79c027
+- [x] T3 · los comentarios de los paquetes doctor dejan de afirmar un conteo   R1 · route:inline · tree:5edf5e08f46a488740da4c2b3b4993f0bb79c027
+- [x] T4 · los tests fijan la forma sin número y el resumen en runtime sigue contando   R1 · route:inline · tree:5edf5e08f46a488740da4c2b3b4993f0bb79c027
 - [ ] T5 · ## Unreleased lo nombra y check --run cierra verde   R1 · route:inline
 
 ## History
