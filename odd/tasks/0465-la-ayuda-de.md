@@ -12,7 +12,7 @@ R1 · "la ayuda de init dice la verdad, el gate nombra la fuente del modo de rev
 - go test ./... es verde y odachi check --run "go test ./..." es verde
 
 ## Steps
-- [ ] T1 · usage de init veraz: --global sin opt-in, default de skills unico y frases fijadas por test   R1 · route:delegated/odachi-worker · skills:tests
+- [x] T1 · usage de init veraz: --global sin opt-in, default de skills unico y frases fijadas por test   R1 · route:delegated/odachi-worker · skills:tests · tree:29f0deb231e3e43bf26eb8dcdcfc5747f38b0f60
 - [ ] T2 · review mode status y check nombran modo efectivo y fuente que lo decidio   R1 · route:delegated/odachi-worker · skills:tests
 - [ ] T3 · bench presupuesta el cierre: comandos y prompts humanos por journey con baseline   R1 · route:delegated/odachi-worker · skills:tests
 - [ ] T4 · undo --list agrupa por tipo de artefacto con conteo por grupo   R1 · route:delegated/odachi-worker · skills:tests
