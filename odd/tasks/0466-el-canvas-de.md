@@ -11,7 +11,7 @@ R1 · "el canvas de design se endurece: CSP en canvas y artboards, topes de tama
 - go test ./... is green and odachi check --run is green
 
 ## Steps
-- [ ] T1 · cada POST del canvas declara su tope de body junto a la ruta y lo que lo pasa se rechaza antes de decodificar   R1 · route:inline
+- [x] T1 · cada POST del canvas declara su tope de body junto a la ruta y lo que lo pasa se rechaza antes de decodificar   R1 · route:inline · tree:e12fbf378ab4ba06dd3b23e17edec84ee367e532
 - [ ] T2 · el canvas y los artboards servidos llevan CSP con default-src 'none', fijada por test en ambas superficies   R1 · route:inline
 - [ ] T3 · adjuntar un screenshot en el canvas guarda el png en .screenshots/ y screenshot llega a comments.json   R1 · route:inline
 
