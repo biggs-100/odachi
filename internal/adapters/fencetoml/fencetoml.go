@@ -32,11 +32,21 @@ type rule struct {
 // Decode turns the file into the project's rules. A file with no rules means
 // nothing was excluded; a malformed one is an error, because silently running
 // with an empty fence would mean the gate stopped protecting anything without
-// saying so.
+// saying so. Unknown keys are an error naming them, at the top level and
+// inside a rule: a typo that decoded in silence would leave its rule
+// protecting nothing.
 func Decode(data []byte) ([]fence.Rule, error) {
 	var decoded document
-	if _, err := toml.Decode(string(data), &decoded); err != nil {
+	md, err := toml.Decode(string(data), &decoded)
+	if err != nil {
 		return nil, err
+	}
+	if unknown := md.Undecoded(); len(unknown) > 0 {
+		keys := make([]string, 0, len(unknown))
+		for _, key := range unknown {
+			keys = append(keys, key.String())
+		}
+		return nil, fmt.Errorf("fence: unknown keys: %s; this file holds one [[rule]] per non-goal, each with not, the paths it forbids and the deps it keeps out", strings.Join(keys, ", "))
 	}
 
 	rules := make([]fence.Rule, 0, len(decoded.Rules))

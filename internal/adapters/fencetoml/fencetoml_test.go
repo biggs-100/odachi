@@ -69,6 +69,45 @@ func TestDecodeRejectsAFileItCannotRead(t *testing.T) {
 	}
 }
 
+// TestDecodeRefusesAKeyTheFenceDoesNotKnow: a typo is not a fence. `pths` for
+// `paths` decoded in silence until now, and the rule it belonged to protected
+// nothing -the gate ran under an empty promise and said so nowhere. Decode
+// refuses every key it did not consume, at the top level and inside a rule,
+// naming each one: the file that is read is the file that protects.
+func TestDecodeRefusesAKeyTheFenceDoesNotKnow(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		file string
+		key  string
+	}{
+		{
+			name: "a top-level key",
+			file: "extra = true\n[[rule]]\nnot = \"pagos\"\npaths = [\"payment*\"]\n",
+			key:  "extra",
+		},
+		{
+			name: "a typo inside a rule",
+			file: "[[rule]]\nnot = \"pagos\"\npths = [\"payment*\"]\n",
+			key:  "pths",
+		},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			rules, err := fencetoml.Decode([]byte(c.file))
+			if err == nil {
+				t.Fatalf("Decode accepted a key the fence does not know and returned %v", rules)
+			}
+			if rules != nil {
+				t.Errorf("a refused file returned rules: %v", rules)
+			}
+			for _, want := range []string{"unknown keys", c.key} {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("the refusal does not carry %q: %v", want, err)
+				}
+			}
+		})
+	}
+}
+
 // TestRenderTeachesTheFenceWithNothingToWrite: an empty file teaches nothing, so
 // the run that chose no non-goals writes what the fence is for.
 func TestRenderTeachesTheFenceWithNothingToWrite(t *testing.T) {
