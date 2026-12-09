@@ -128,19 +128,33 @@ func (f Floor) rowsFor(path string) []FloorRow {
 }
 
 // readRows is the diff parser: the candidate's added lines, with the signals
-// their text carries.
+// their text carries. File headers are read only outside a hunk: the hunk
+// header's own counts say where the hunk ends, so an added line that merely
+// starts like a header stays the candidate's writing instead of opening a
+// file that does not exist.
 func readRows(diff string) []FloorRow {
 	var rows []FloorRow
 
 	var row *FloorRow
 	newLine := 0
 	inHunk := false
+	oldLeft, newLeft := 0, 0
+	spend := func(oldLine, newLineCount bool) {
+		if oldLine && oldLeft > 0 {
+			oldLeft--
+		}
+		if newLineCount && newLeft > 0 {
+			newLeft--
+		}
+		if oldLeft == 0 && newLeft == 0 {
+			inHunk = false
+		}
+	}
 
 	for _, line := range strings.Split(strings.ReplaceAll(diff, "\r\n", "\n"), "\n") {
 		switch {
-		case strings.HasPrefix(line, "+++ "):
+		case !inHunk && strings.HasPrefix(line, "+++ "):
 			row = nil
-			inHunk = false
 			path := strings.TrimPrefix(line, "+++ ")
 			path = strings.TrimPrefix(path, "b/")
 			if path == "" || path == "/dev/null" {
@@ -149,14 +163,15 @@ func readRows(diff string) []FloorRow {
 			rows = append(rows, FloorRow{Path: path})
 			row = &rows[len(rows)-1]
 
-		case strings.HasPrefix(line, "@@ "):
-			inHunk = true
-			target, ok := hunkStart(line)
+		case !inHunk && strings.HasPrefix(line, "@@ "):
+			target, oldCount, newCount, ok := hunkSpan(line)
 			if !ok {
-				inHunk = false
 				continue
 			}
+			inHunk = true
 			newLine = target
+			oldLeft, newLeft = oldCount, newCount
+			spend(false, false)
 
 		case !inHunk || row == nil:
 			continue
@@ -165,40 +180,75 @@ func readRows(diff string) []FloorRow {
 			row.Lines = append(row.Lines, newLine)
 			row.Signals = addSignals(row.Signals, strings.TrimPrefix(line, "+"))
 			newLine++
+			spend(false, true)
 
 		case strings.HasPrefix(line, "-"):
 			// A removed line has no new-file number: it is not an audit target.
+			spend(true, false)
 
 		case strings.HasPrefix(line, "\\"):
 			// "\ No newline at end of file" is metadata, not a line.
 
 		case strings.HasPrefix(line, " "):
 			newLine++
+			spend(true, true)
 		}
 	}
 
 	return rows
 }
 
-// hunkStart reads the new-file first line of a hunk header: `@@ -a,b +c,d @@`
-// answers c and whether the header was readable.
-func hunkStart(header string) (int, bool) {
-	parts := strings.Split(header, " ")
-	for _, part := range parts {
-		if !strings.HasPrefix(part, "+") {
-			continue
+// hunkSpan reads a hunk header `@@ -a,b +c,d @@`: the new file's first line
+// and both sides' line counts, so the parser knows where the hunk ends. A
+// span without a comma counts one line, which is how git writes a count of
+// one. The first span of each side wins: words after the closing @@ are the
+// enclosing function, not spans.
+func hunkSpan(header string) (int, int, int, bool) {
+	start, newCount, sawNew := 0, 0, false
+	oldCount, sawOld := 0, false
+	for _, part := range strings.Split(header, " ") {
+		switch {
+		case strings.HasPrefix(part, "-") && !sawOld:
+			_, count, ok := spanCounts(part[1:])
+			if !ok {
+				return 0, 0, 0, false
+			}
+			oldCount, sawOld = count, true
+		case strings.HasPrefix(part, "+") && !sawNew:
+			s, count, ok := spanCounts(part[1:])
+			if !ok {
+				return 0, 0, 0, false
+			}
+			start, newCount, sawNew = s, count, true
 		}
-		span := strings.TrimPrefix(part, "+")
-		if comma := strings.Index(span, ","); comma >= 0 {
-			span = span[:comma]
-		}
-		start, err := strconv.Atoi(span)
-		if err != nil {
-			return 0, false
-		}
-		return start, true
 	}
-	return 0, false
+	return start, oldCount, newCount, sawNew
+}
+
+// spanCounts reads one hunk span body, `c` or `c,d`: the first line and how
+// many lines the side carries.
+func spanCounts(span string) (int, int, bool) {
+	startText, countText, hasCount := strings.Cut(span, ",")
+	start, err := strconv.Atoi(startText)
+	if err != nil {
+		return 0, 0, false
+	}
+	if !hasCount {
+		return start, 1, true
+	}
+	count, err := strconv.Atoi(countText)
+	if err != nil {
+		return 0, 0, false
+	}
+	return start, count, true
+}
+
+// hunkStart reads only the new file's first line of a hunk header, for the
+// readers that number lines without counting them (refute.go). The floor
+// itself uses hunkSpan and its counts.
+func hunkStart(header string) (int, bool) {
+	start, _, _, ok := hunkSpan(header)
+	return start, ok
 }
 
 // addSignals adds the categories one added line carries, keeping the fixed
