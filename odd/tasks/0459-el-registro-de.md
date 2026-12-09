@@ -14,10 +14,10 @@ R1 · "el registro de verificación queda publicado como contrato versionado con
 - ## Unreleased names it, patch
 
 ## Steps
-- [ ] T1 · el schema v2 del registro y su recibo nacen de los structs con la versión vigente del par 1/2   R1 · route:inline
-- [ ] T2 · fixtures de ambos esquemas decodifican y validan, y sus claves igualan las properties   R1 · route:inline
-- [ ] T3 · fixtures inválidos fijan esquema futuro y campo desconocido   R1 · route:inline
-- [ ] T4 · la política del registro queda escrita y el contrato del review apunta a ella   R1 · route:inline
+- [x] T1 · el schema v2 del registro y su recibo nacen de los structs con la versión vigente del par 1/2   R1 · route:inline · tree:f8cdb128d6e184fce621df176b57de9385246124
+- [x] T2 · fixtures de ambos esquemas decodifican y validan, y sus claves igualan las properties   R1 · route:inline · tree:f8cdb128d6e184fce621df176b57de9385246124
+- [x] T3 · fixtures inválidos fijan esquema futuro y campo desconocido   R1 · route:inline · tree:f8cdb128d6e184fce621df176b57de9385246124
+- [x] T4 · la política del registro queda escrita y el contrato del review apunta a ella   R1 · route:inline · tree:f8cdb128d6e184fce621df176b57de9385246124
 - [ ] T5 · ## Unreleased lo nombra y check --run cierra verde   R1 · route:inline
 
 ## History
