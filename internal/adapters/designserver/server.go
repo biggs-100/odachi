@@ -11,7 +11,9 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/url"
@@ -102,6 +104,19 @@ func (s *Server) Close() error {
 	return s.http.Close()
 }
 
+// The body cap each POST route declares, beside the surface it belongs to: a
+// route states here the largest body it will read, and bodyWithin refuses
+// anything past it before a decoder sees a byte. show carries a slug, a
+// comment carries a note (whose text maxCommentLength bounds) and optionally
+// a screenshot of at most maxScreenshotBytes in base64, which sizes its cap,
+// and the routes that read no body at all declare the same small cap, so the
+// table names every POST instead of only the decoding ones.
+const (
+	maxShowBody    = 4 << 10
+	maxCommentBody = 8 << 20
+	maxEmptyBody   = 4 << 10
+)
+
 // routes is the whole surface: the page, the artboards, the JSON the page reads and
 // the stream that tells it to reload. Every route lives under the server's token, and
 // a request that does not name this address is refused before it reaches the mux.
@@ -143,6 +158,7 @@ func (s *Server) page(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Content-Security-Policy", canvasCSP)
 	_, _ = w.Write(s.opts.Canvas)
 }
 
@@ -155,7 +171,7 @@ func (s *Server) stop(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "POST"})
 		return
 	}
-	if !s.ownPage(w, r) {
+	if !s.ownPage(w, r) || !bodyWithin(w, r, maxEmptyBody) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "stopping"})
@@ -173,15 +189,23 @@ func (s *Server) show(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "POST"})
 		return
 	}
-	if !s.ownPage(w, r) || !s.jsonOnly(w, r) {
+	if !s.ownPage(w, r) || !s.jsonOnly(w, r) || !bodyWithin(w, r, maxShowBody) {
 		return
 	}
 
 	var in struct {
 		Slug string `json:"slug"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+	dec := json.NewDecoder(r.Body)
+	if err := dec.Decode(&in); err != nil {
+		if bodyTooLarge(err) {
+			writeTooLarge(w, maxShowBody)
+			return
+		}
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "the design is not JSON: " + err.Error()})
+		return
+	}
+	if !oneValue(w, dec, maxShowBody) {
 		return
 	}
 	slug := strings.TrimSpace(in.Slug)
@@ -239,6 +263,7 @@ func (s *Server) system(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Content-Security-Policy", artboardCSP)
 	_, _ = w.Write(raw)
 }
 
@@ -279,20 +304,29 @@ func (s *Server) design(w http.ResponseWriter, r *http.Request) {
 // one it cannot parse: a canvas that destroys a person's notes is worse than no
 // canvas.
 func (s *Server) addComment(w http.ResponseWriter, r *http.Request, slug string) {
-	if !s.ownPage(w, r) || !s.jsonOnly(w, r) {
+	if !s.ownPage(w, r) || !s.jsonOnly(w, r) || !bodyWithin(w, r, maxCommentBody) {
 		return
 	}
 
 	var in struct {
-		File       string `json:"file"`
-		Selector   string `json:"selector"`
-		Excerpt    string `json:"excerpt"`
-		Comment    string `json:"comment"`
-		Screenshot string `json:"screenshot"`
-		Send       bool   `json:"send"`
+		File           string `json:"file"`
+		Selector       string `json:"selector"`
+		Excerpt        string `json:"excerpt"`
+		Comment        string `json:"comment"`
+		Screenshot     string `json:"screenshot"`
+		ScreenshotData string `json:"screenshotData"`
+		Send           bool   `json:"send"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+	dec := json.NewDecoder(r.Body)
+	if err := dec.Decode(&in); err != nil {
+		if bodyTooLarge(err) {
+			writeTooLarge(w, maxCommentBody)
+			return
+		}
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "the comment is not JSON: " + err.Error()})
+		return
+	}
+	if !oneValue(w, dec, maxCommentBody) {
 		return
 	}
 	if strings.TrimSpace(in.Comment) == "" || strings.TrimSpace(in.File) == "" {
@@ -302,6 +336,46 @@ func (s *Server) addComment(w http.ResponseWriter, r *http.Request, slug string)
 	if len(in.Comment) > maxCommentLength {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": fmt.Sprintf("a comment is at most %d bytes; this one is %d", maxCommentLength, len(in.Comment))})
 		return
+	}
+
+	// The route cap is sized for a base64 screenshot, so it cannot bound the
+	// text fields: each carries its own cap, past which the comment is refused
+	// whole instead of written into the file every agent reads.
+	for _, field := range []struct {
+		name  string
+		value string
+		max   int
+	}{
+		{"file", in.File, 512},
+		{"selector", in.Selector, 2000},
+		{"excerpt", in.Excerpt, 1000},
+		{"screenshot", in.Screenshot, 512},
+	} {
+		if len(field.value) > field.max {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": fmt.Sprintf("the %s is at most %d bytes; this one is %d", field.name, field.max, len(field.value))})
+			return
+		}
+	}
+
+	// The screenshot arrives as bytes from the canvas or as a path an agent
+	// already placed: both at once would leave which one is real to argue
+	// about, so a comment carries one or the other, never both.
+	var shot *screenshotBytes
+	if in.ScreenshotData != "" {
+		if in.Screenshot != "" {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "a comment carries the screenshot path or its bytes, never both"})
+			return
+		}
+		decoded, err := decodeScreenshot(in.ScreenshotData)
+		if err != nil {
+			status := http.StatusBadRequest
+			if errors.Is(err, errScreenshotTooLarge) {
+				status = http.StatusRequestEntityTooLarge
+			}
+			writeJSON(w, status, map[string]string{"error": err.Error()})
+			return
+		}
+		shot = &decoded
 	}
 
 	s.writeMu.Lock()
@@ -314,18 +388,36 @@ func (s *Server) addComment(w http.ResponseWriter, r *http.Request, slug string)
 	}
 
 	now := time.Now().UTC().Format("2006-01-02T15:04:05.000Z")
+	id := newID()
+	screenshot := in.Screenshot
+	shotPath := ""
+	if shot != nil {
+		stored, absolute, err := s.storeScreenshot(slug, id, *shot)
+		if err != nil {
+			s.writeMu.Unlock()
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+		screenshot = stored
+		shotPath = absolute
+	}
 	comment := domain.Comment{
-		ID:         newID(),
+		ID:         id,
 		File:       in.File,
 		Selector:   in.Selector,
 		Excerpt:    in.Excerpt,
 		Comment:    in.Comment,
-		Screenshot: in.Screenshot,
+		Screenshot: screenshot,
 		CreatedAt:  now,
 		Status:     domain.StatusOpen,
 	}
 	comments.Comments = append(comments.Comments, comment)
 	if err := s.writeComments(slug, comments); err != nil {
+		// The comment was not saved, so its screenshot must not stay behind
+		// as an orphan nobody points at.
+		if shotPath != "" {
+			_ = os.Remove(shotPath)
+		}
 		s.writeMu.Unlock()
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
@@ -354,7 +446,7 @@ func (s *Server) addComment(w http.ResponseWriter, r *http.Request, slug string)
 // notes without waking the agent, and "Send all" sends the batch in one message per
 // comment. A canvas with no session behind it queues nothing and says so.
 func (s *Server) sendComments(w http.ResponseWriter, r *http.Request, slug string) {
-	if !s.ownPage(w, r) || !s.jsonOnly(w, r) {
+	if !s.ownPage(w, r) || !s.jsonOnly(w, r) || !bodyWithin(w, r, maxEmptyBody) {
 		return
 	}
 
@@ -475,6 +567,10 @@ func (s *Server) dequeue(id string) {
 }
 
 func (s *Server) resolveComment(w http.ResponseWriter, r *http.Request, slug, id string) {
+	if !s.ownPage(w, r) || !bodyWithin(w, r, maxEmptyBody) {
+		return
+	}
+
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
 
@@ -542,6 +638,7 @@ func (s *Server) artboard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Content-Security-Policy", artboardCSP)
 	_, _ = w.Write(injectInspector(raw))
 }
 
@@ -905,4 +1002,47 @@ func (s *Server) jsonOnly(w http.ResponseWriter, r *http.Request) bool {
 		return false
 	}
 	return true
+}
+
+// bodyWithin refuses a body past the cap its route declares. A declared
+// ContentLength past the cap answers at once; the MaxBytesReader then bounds
+// what a decoder can meet, chunked or not, so the cap is enforced by the
+// reading itself and never by trusting the header.
+func bodyWithin(w http.ResponseWriter, r *http.Request, limit int64) bool {
+	if r.ContentLength > limit {
+		writeTooLarge(w, limit)
+		return false
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, limit)
+	return true
+}
+
+func writeTooLarge(w http.ResponseWriter, limit int64) {
+	writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": fmt.Sprintf("this route reads at most %d bytes of body; a body past that is refused whole", limit)})
+}
+
+// bodyTooLarge reports a decoder that stopped at its route's cap: the refusal
+// names the cap, never the decoder's complaint.
+func bodyTooLarge(err error) bool {
+	var tooLarge *http.MaxBytesError
+	return errors.As(err, &tooLarge)
+}
+
+// oneValue refuses anything after the first JSON value: a second decode must
+// meet EOF. Meeting the cap on the way there is a 413 — the tail exists past
+// the limit whether or not it is blank — and a second value or trailing junk
+// is a 400. Without this check a decoder that stops at the first value never
+// reads the rest, and a chunked body could hide any tail past the cap.
+func oneValue(w http.ResponseWriter, dec *json.Decoder, limit int64) bool {
+	var extra any
+	err := dec.Decode(&extra)
+	if errors.Is(err, io.EOF) {
+		return true
+	}
+	if bodyTooLarge(err) {
+		writeTooLarge(w, limit)
+		return false
+	}
+	writeJSON(w, http.StatusBadRequest, map[string]string{"error": "the body is one JSON value; trailing data is refused"})
+	return false
 }

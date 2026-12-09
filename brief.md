@@ -3106,3 +3106,25 @@
 - It is used from the computer.
 - There is no sensitive data in the first version.
 - First usable version: this week.
+
+## 0466 · el-canvas-de
+
+## What must exist
+- el canvas de design se endurece: CSP en canvas y artboards, topes de tamano en cada ruta, y el adjunto de screenshot en comentarios terminado
+
+## Done when
+- un GET al canvas y a un artboard trae Content-Security-Policy con default-src 'none', y un test lo fija en las dos superficies
+- un POST cuyo body pasa el tope de su ruta es rechazado antes de decodificar, con el tope declarado junto a la ruta
+- adjuntar un screenshot a un comentario en el canvas guarda el png en .screenshots/ y el campo screenshot llega a comments.json
+- go test ./... is green and odachi check --run is green
+
+## Not included (first version)
+- el inspector de tokens, los tamanos de dispositivo, el layout persistido y el export: son el P1 de la comparacion
+- chrome nueva en el canvas: ni temas, ni i18n, ni minimap, ni atajos reasignables
+- cambiar el formato comments.json: el campo screenshot ya existe, solo falta el productor en el canvas
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
+- Wants to learn: que una defensa en profundidad se mide capa por capa, no por intencion.
