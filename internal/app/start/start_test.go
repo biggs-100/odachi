@@ -1085,6 +1085,28 @@ con el movimiento como mensaje
 	}
 }
 
+// TestBriefFlagRefusesAnIncompleteDraft: a draft with outcomes but no "done
+// when" is a vision nobody can check. Recording it would leave brief.md
+// incomplete and let the gate be the one to say so, later and elsewhere: the
+// run that reads the draft refuses it here, naming what is missing, and
+// writes nothing.
+func TestBriefFlagRefusesAnIncompleteDraft(t *testing.T) {
+	draft := "# demo\n\n## What must exist\n- un video que se ve bien\n"
+	files := newFakeFiles(map[string]string{"draft.md": draft}, nil)
+
+	got := start.Run(start.Options{BriefPath: "draft.md", Machine: true}, nil, files, nil)
+
+	if got.Code == start.CodeOK {
+		t.Fatalf("an incomplete draft was accepted: %s", got.Message)
+	}
+	if !strings.Contains(got.Message, "done when") {
+		t.Errorf("the refusal does not name what is missing: %q", got.Message)
+	}
+	if _, ok := files.files["brief.md"]; ok {
+		t.Errorf("the refused draft was recorded as brief.md")
+	}
+}
+
 // TestBriefFlagLeavesTheArtifactAlone: when --brief names brief.md itself, the
 // human's bytes are the artifact. The run reads them and writes no second version,
 // so a note the parser ignores survives (0186).
