@@ -164,6 +164,13 @@ func readRows(diff string) []FloorRow {
 			row = &rows[len(rows)-1]
 
 		case !inHunk && strings.HasPrefix(line, "@@ "):
+			if row == nil {
+				// A deletion's hunk (its +++ named /dev/null, so no row was
+				// opened) has nothing to audit. Entering it would strand the
+				// parser inside: its lines spend no count while row is nil,
+				// and every file after the deletion would be lost.
+				continue
+			}
 			target, oldCount, newCount, ok := hunkSpan(line)
 			if !ok {
 				continue

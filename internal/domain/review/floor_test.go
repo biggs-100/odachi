@@ -13,7 +13,7 @@ import (
 const floorDiff = `diff --git a/a.go b/a.go
 --- a/a.go
 +++ b/a.go
-@@ -1,3 +1,4 @@
+@@ -1,2 +1,4 @@
  package a
 +func Nueva() {}
  func Vieja() {}
@@ -79,6 +79,42 @@ func TestFloorDoesNotReadAnAddedLineAsAFileHeader(t *testing.T) {
 	}
 	if !slices.Contains(row.Signals, "concurrency") {
 		t.Errorf("a.go signals = %v, want concurrency from the line that looks like a header", row.Signals)
+	}
+}
+
+// TestFloorSurvivesADeletedFile: a deletion is `+++ /dev/null` plus a hunk of
+// removed lines. That hunk has no row to spend its counts on, so entering it
+// would strand the parser inside it and lose every file after the deletion -
+// the audit set of a later file vanishing because an earlier one was removed.
+func TestFloorSurvivesADeletedFile(t *testing.T) {
+	diff := `diff --git a/viejo.go b/viejo.go
+deleted file mode 100644
+--- a/viejo.go
++++ /dev/null
+@@ -1,2 +0,0 @@
+-func Vieja() {}
+-func Otra() {}
+diff --git a/nuevo.go b/nuevo.go
+--- a/nuevo.go
++++ b/nuevo.go
+@@ -1,1 +1,2 @@
+ package nuevo
++func Nueva() { go func() {}() }
+`
+	floor := review.FloorFor([]string{"nuevo.go"}, diff)
+
+	if len(floor.Rows) != 1 {
+		t.Fatalf("rows = %+v, want only the file after the deletion", floor.Rows)
+	}
+	row := floor.Rows[0]
+	if row.Path != "nuevo.go" {
+		t.Errorf("row path = %q, want nuevo.go", row.Path)
+	}
+	if !slices.Equal(row.Lines, []int{2}) {
+		t.Errorf("nuevo.go lines = %v, want its added line 2", row.Lines)
+	}
+	if !slices.Contains(row.Signals, "concurrency") {
+		t.Errorf("nuevo.go signals = %v, want concurrency", row.Signals)
 	}
 }
 
