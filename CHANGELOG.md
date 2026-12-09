@@ -81,6 +81,8 @@ not a version.
 
 - **The review format is a published contract.** `contracts/review/v13` carries the verdict and refutation JSON Schemas, derived property-for-property from the domain structs, with fixtures the real strict parsers must accept or refuse (a newer schema, an unknown field) and the versioning policy in writing: every bump freezes a new version directory, stored files are never rewritten, and an old binary refuses a newer file by number instead of calling it broken. An archtest keeps schema, structs and fixtures equal. Patch (0458).
 
+- **The verification record is a published contract too.** `contracts/verify/v2` carries its JSON Schema for both schemas — 1 unmanaged, 2 with the tool's sealed runtime receipt beside the answer — derived from the structs, with one valid fixture per schema that must decode and validate in full and the same refusals pinned (a future schema as an upgrade, an unknown field by the strict decoder). The record keeps its own counter, independent of the review contract's thirteen. Patch (0459).
+
 ## v0.70.0 - 2026-12-04
 
 - **An inherited row is measured against the feature.** A row carried from an earlier verdict kept the `causal: true` of the candidate that produced it, so it blocked trees that never introduced it: the carried `schema.go:38` row blocked four closes with a claim that had been false since 0394, and its refutations predated the schema that carries evidence, so no new evidence could lift it. Inheritance now asks one question -does the feature's root range name the row's path?- and a row outside it travels as a follow-up. A correction is measured against the feature's root base, never against its own delta, so moving an unrelated file cannot launder a blocker. Minor (0399).

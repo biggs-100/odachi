@@ -3039,3 +3039,28 @@
 - It is used from the computer.
 - There is no sensitive data in the first version.
 - First usable version: this week.
+
+## 0459 · el-registro-de
+
+## What must exist
+- el registro de verificación queda publicado como contrato versionado con schemas y fixtures que la suite verifica contra el parser y el validador reales
+
+## Done when
+- contracts/verify/v2 publica el schema del registro de ambos esquemas, con el recibo del runtime, derivado de los structs del dominio
+- fixtures válidos de ambos esquemas decodifican y validan con el parser y Validate reales, y sus claves igualan las properties del schema
+- fixtures inválidos fijan esquema futuro y campo desconocido con el mensaje que el binario ya usa
+- la política de versionado del registro queda escrita junto al contrato y apunta a la del review
+- ningún verbo ni la conducta de verify cambian: el contrato describe el formato que ya se escribe
+- go test ./... is green and odachi check --run "go test ./..." is green
+- ## Unreleased names it, patch
+
+## Not included (first version)
+- el contrato del review no se toca: v13 queda congelado como se publicó
+- sin transporte ni runs gestionados nuevos: el formato se publica, no se mueve
+- los registros ya guardados no se reescriben ni migran de esquema
+- no hay verbo ni flag nuevos
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.

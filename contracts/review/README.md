@@ -23,9 +23,9 @@ describe them. `TestTheReviewContractMatchesTheCode` in
 must equal each struct's json tag set, its required list must equal the
 tags without `omitempty`, the valid fixtures must decode, and the invalid
 ones must be refused with the messages below. This contract covers the
-review only; the other files sharing the counter (verify record,
-`agents.toml`, `odd/review.toml`, `odd/rules.toml`) are not published here
-yet.
+review only. The verification record has its own counter and its own
+contract at `../verify`; the TOML files sharing this counter
+(`agents.toml`, `odd/review.toml`, `odd/rules.toml`) are not published yet.
 
 ## Versioning
 
