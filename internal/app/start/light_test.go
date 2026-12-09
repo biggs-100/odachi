@@ -84,6 +84,46 @@ func TestStartLightRefusesABrief(t *testing.T) {
 	}
 }
 
+// TestStartLightRefusesInterviewFlags: the interview answers belong to a normal
+// feature. Next to --light they would be silently ignored -an exclusion the
+// human believed the fence carried, while the light lane never writes one- so
+// the run refuses them by name and writes nothing.
+func TestStartLightRefusesInterviewFlags(t *testing.T) {
+	cases := []struct {
+		name   string
+		flag   string
+		mutate func(*start.Options)
+	}{
+		{name: "audience", flag: "--audience", mutate: func(o *start.Options) { o.Audience = "phone" }},
+		{name: "done", flag: "--done", mutate: func(o *start.Options) { o.Done = []string{"listed"} }},
+		{name: "exclude", flag: "--exclude", mutate: func(o *start.Options) { o.Exclude = []string{"payments"} }},
+		{name: "sensitive", flag: "--sensitive", mutate: func(o *start.Options) { o.Sensitive = "none" }},
+		{name: "deadline", flag: "--deadline", mutate: func(o *start.Options) { o.Deadline = "today" }},
+		{name: "learn", flag: "--learn", mutate: func(o *start.Options) { o.Learn = []string{"fundamentals"} }},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			files := newFakeFiles(nil, nil)
+			opts := start.Options{Light: true, Outcome: lightOutcome}
+			c.mutate(&opts)
+
+			got := start.Run(opts, nil, files, nil)
+
+			if got.Code != start.CodeBlocked {
+				t.Fatalf("Code = %d, want %d (message: %s)", got.Code, start.CodeBlocked, got.Message)
+			}
+			assertOneLine(t, got.Message)
+			if !strings.Contains(got.Message, "--light") || !strings.Contains(got.Message, c.flag) {
+				t.Errorf("message %q does not name --light and %s", got.Message, c.flag)
+			}
+			if paths := files.paths(); len(paths) != 0 {
+				t.Errorf("a refused run wrote %v, want nothing", paths)
+			}
+		})
+	}
+}
+
 // TestStartLightRefusesANameThatIsAlreadyOpen: repeating the same line is the
 // realistic way to arrive here, and it must not write a second document beside the
 // one that still carries the change. The answer names the document on disk.
