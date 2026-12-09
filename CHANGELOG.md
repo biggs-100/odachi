@@ -11,6 +11,8 @@ not a version.
 
 - **The fence refuses a key it does not know.** A typo in `odd/fence.toml` —`path` for `paths`— decoded in silence, and the rule it belonged to protected nothing: the gate ran under an empty promise and said so nowhere. Decode now refuses every key it did not consume, at the top level and inside a rule, naming each one —the same refusal the other TOML files already gave. Patch (0460).
 
+- **An imported brief must be complete.** `start --brief` recorded a draft with outcomes but no done-when, leaving `brief.md` incomplete for the gate to refuse later and elsewhere. The import now refuses a draft the brief parser judges incomplete, naming what is missing and writing nothing. Patch (0461).
+
 ## v0.70.1 - 2026-12-08
 
 - **The drive exam decides the other order.** Its brief used to decide discount-then-VAT, the order a run applies anyway, so `answers-the-order` passed in both arms and confirmed the convention instead of the file. The brief now adds VAT over the gross subtotal and subtracts the discount after it: the answer expects 555 and 120, and the conventional 544.5 and 110 fails. A synthetic pair proved the separation before any model was paid -the conventional delivery failed both cases, the brief-order delivery passed both- and no draw was paid in this feature. Patch (0416).

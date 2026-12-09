@@ -600,6 +600,15 @@ func (r *runner) loadBrief() (brief.Brief, *Result) {
 			`the brief %s has no "## What must exist"; add it and run odachi start --brief %s again`,
 			r.opts.BriefPath, r.opts.BriefPath)))
 	}
+	// A draft with outcomes but no "done when" is a vision nobody can check:
+	// recording it would leave brief.md incomplete and let the gate say so
+	// later. The run that reads the draft refuses it here, naming the missing
+	// sections, and writes nothing.
+	if missing := loaded.Missing(); len(missing) > 0 {
+		return brief.Brief{}, failure(blocked(fmt.Sprintf(
+			"the brief %s is incomplete: missing %s; add %s and run odachi start --brief %s again",
+			r.opts.BriefPath, strings.Join(missing, ", "), strings.Join(missing, ", "), r.opts.BriefPath)))
+	}
 	return loaded, nil
 }
 
