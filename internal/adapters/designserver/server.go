@@ -106,12 +106,13 @@ func (s *Server) Close() error {
 // The body cap each POST route declares, beside the surface it belongs to: a
 // route states here the largest body it will read, and bodyWithin refuses
 // anything past it before a decoder sees a byte. show carries a slug, a
-// comment carries a note whose text maxCommentLength already bounds, and the
-// routes that read no body at all declare the same small cap, so the table
-// names every POST instead of only the decoding ones.
+// comment carries a note (whose text maxCommentLength bounds) and optionally
+// a screenshot of at most maxScreenshotBytes in base64, which sizes its cap,
+// and the routes that read no body at all declare the same small cap, so the
+// table names every POST instead of only the decoding ones.
 const (
 	maxShowBody    = 4 << 10
-	maxCommentBody = 16 << 10
+	maxCommentBody = 8 << 20
 	maxEmptyBody   = 4 << 10
 )
 
@@ -303,12 +304,13 @@ func (s *Server) addComment(w http.ResponseWriter, r *http.Request, slug string)
 	}
 
 	var in struct {
-		File       string `json:"file"`
-		Selector   string `json:"selector"`
-		Excerpt    string `json:"excerpt"`
-		Comment    string `json:"comment"`
-		Screenshot string `json:"screenshot"`
-		Send       bool   `json:"send"`
+		File           string `json:"file"`
+		Selector       string `json:"selector"`
+		Excerpt        string `json:"excerpt"`
+		Comment        string `json:"comment"`
+		Screenshot     string `json:"screenshot"`
+		ScreenshotData string `json:"screenshotData"`
+		Send           bool   `json:"send"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 		if bodyTooLarge(err) {
@@ -327,6 +329,27 @@ func (s *Server) addComment(w http.ResponseWriter, r *http.Request, slug string)
 		return
 	}
 
+	// The screenshot arrives as bytes from the canvas or as a path an agent
+	// already placed: both at once would leave which one is real to argue
+	// about, so a comment carries one or the other, never both.
+	var shot *screenshotBytes
+	if in.ScreenshotData != "" {
+		if in.Screenshot != "" {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "a comment carries the screenshot path or its bytes, never both"})
+			return
+		}
+		decoded, err := decodeScreenshot(in.ScreenshotData)
+		if err != nil {
+			status := http.StatusBadRequest
+			if errors.Is(err, errScreenshotTooLarge) {
+				status = http.StatusRequestEntityTooLarge
+			}
+			writeJSON(w, status, map[string]string{"error": err.Error()})
+			return
+		}
+		shot = &decoded
+	}
+
 	s.writeMu.Lock()
 
 	comments, err := s.readComments(slug)
@@ -337,18 +360,36 @@ func (s *Server) addComment(w http.ResponseWriter, r *http.Request, slug string)
 	}
 
 	now := time.Now().UTC().Format("2006-01-02T15:04:05.000Z")
+	id := newID()
+	screenshot := in.Screenshot
+	shotPath := ""
+	if shot != nil {
+		stored, absolute, err := s.storeScreenshot(slug, id, *shot)
+		if err != nil {
+			s.writeMu.Unlock()
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+		screenshot = stored
+		shotPath = absolute
+	}
 	comment := domain.Comment{
-		ID:         newID(),
+		ID:         id,
 		File:       in.File,
 		Selector:   in.Selector,
 		Excerpt:    in.Excerpt,
 		Comment:    in.Comment,
-		Screenshot: in.Screenshot,
+		Screenshot: screenshot,
 		CreatedAt:  now,
 		Status:     domain.StatusOpen,
 	}
 	comments.Comments = append(comments.Comments, comment)
 	if err := s.writeComments(slug, comments); err != nil {
+		// The comment was not saved, so its screenshot must not stay behind
+		// as an orphan nobody points at.
+		if shotPath != "" {
+			_ = os.Remove(shotPath)
+		}
 		s.writeMu.Unlock()
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return

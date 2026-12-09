@@ -101,6 +101,11 @@
   <div class="meta" id="target"></div>
   <textarea id="text" placeholder="What should change here?"></textarea>
   <div class="row">
+    <button id="attach" type="button" title="Attach a screenshot of what you saw (file or paste)">Attach screenshot</button>
+    <span id="shot-name" style="margin-right:auto;color:var(--muted)"></span>
+    <input id="shot-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+  </div>
+  <div class="row">
     <button id="cancel">Cancel</button>
     <button id="save">Save comment</button>
   </div>
@@ -109,7 +114,7 @@
 <script>
 (function () {
   "use strict";
-  var state = { designs: [], slug: "", zoom: 1, comment: false, pending: null, sendMode: "now", focus: null, restore: null, drag: null, dragMoved: false, system: "" };
+  var state = { designs: [], slug: "", zoom: 1, comment: false, pending: null, shot: null, sendMode: "now", focus: null, restore: null, drag: null, dragMoved: false, system: "" };
   var boards = document.getElementById("boards");
   var stage = document.getElementById("stage");
   var designSelect = document.getElementById("design");
@@ -119,6 +124,8 @@
   var popover = document.getElementById("popover");
   var target = document.getElementById("target");
   var text = document.getElementById("text");
+  var shotName = document.getElementById("shot-name");
+  var shotFile = document.getElementById("shot-file");
   var compareBox = document.getElementById("compare");
   function api(path, options) {
     return fetch(path, options || {}).then(function (response) {
@@ -402,6 +409,7 @@
       };
       target.textContent = frame.dataset.file + " - " + data.selector;
       text.value = "";
+      clearShot();
       var rect = frame.getBoundingClientRect();
       popover.style.display = "block";
       popover.style.left = Math.min(window.innerWidth - 300, rect.left + data.x * state.zoom) + "px";
@@ -411,21 +419,52 @@
     }
   });
 
+  // A screenshot shows what the person saw, often a transient state the static
+  // artboard lacks: attach it by file or by paste and it travels with the
+  // comment. The 5 MB bound is the server's; refusing it here says so before
+  // the trip instead of after.
+  function setShot(file) {
+    if (!file) { return; }
+    if (file.size > 5 * 1024 * 1024) {
+      stateLine.textContent = "that screenshot is past 5 MB; the canvas refuses it here";
+      return;
+    }
+    state.shot = file;
+    shotName.textContent = file.name || "screenshot";
+  }
+
+  function clearShot() {
+    state.shot = null;
+    shotName.textContent = "";
+    shotFile.value = "";
+  }
+
   function save() {
     if (!state.pending || !text.value.trim()) { return; }
+    if (!state.shot) { sendComment(""); return; }
+    var reader = new FileReader();
+    reader.onerror = function () { stateLine.textContent = "could not read that screenshot"; };
+    reader.onload = function () { sendComment(String(reader.result).split(",", 2)[1] || ""); };
+    reader.readAsDataURL(state.shot);
+  }
+
+  function sendComment(screenshotData) {
+    var payload = {
+      file: state.pending.file,
+      selector: state.pending.selector,
+      excerpt: state.pending.excerpt,
+      comment: text.value.trim(),
+      send: state.sendMode === "now"
+    };
+    if (screenshotData) { payload.screenshotData = screenshotData; }
     api("api/design/" + state.slug + "/comments", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        file: state.pending.file,
-        selector: state.pending.selector,
-        excerpt: state.pending.excerpt,
-        comment: text.value.trim(),
-        send: state.sendMode === "now"
-      })
+      body: JSON.stringify(payload)
     }).then(function (comment) {
       popover.style.display = "none";
       state.pending = null;
+      clearShot();
       if (state.sendMode === "now" && (!comment || !comment.sentAt)) {
         stateLine.textContent = "saved; this canvas has no session to send it to";
       }
@@ -504,12 +543,21 @@
   document.getElementById("zoom-in").addEventListener("click", function () { state.zoom = Math.min(2, state.zoom + 0.1); applyZoom(); });
   document.getElementById("zoom-out").addEventListener("click", function () { state.zoom = Math.max(0.2, state.zoom - 0.1); applyZoom(); });
   document.getElementById("save").addEventListener("click", save);
-  document.getElementById("cancel").addEventListener("click", function () { popover.style.display = "none"; state.pending = null; });
+  document.getElementById("cancel").addEventListener("click", function () { popover.style.display = "none"; state.pending = null; clearShot(); });
+  document.getElementById("attach").addEventListener("click", function () { shotFile.click(); });
+  shotFile.addEventListener("change", function () { setShot(shotFile.files && shotFile.files[0]); });
+  text.addEventListener("paste", function (event) {
+    var items = (event.clipboardData || {}).items || [];
+    for (var i = 0; i < items.length; i++) {
+      if (items[i].type.indexOf("image/") === 0) { setShot(items[i].getAsFile()); return; }
+    }
+  });
   document.addEventListener("keydown", function (event) {
     if (event.shiftKey && event.key === "Escape") { exitFocus(); return; }
     if (event.key === "Escape") {
       popover.style.display = "none";
       state.pending = null;
+      clearShot();
       compareBox.style.display = "none";
     }
   });
