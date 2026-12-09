@@ -284,6 +284,58 @@ func TestTheUnknownCommandNamesEveryDispatchedVerb(t *testing.T) {
 	}
 }
 
+// TestTheInitHelpStatesOneSkillsDefaultAndNoOptInGlobal: the help is the
+// contract a stranger reads before running init. It used to call --global
+// opt-in in two sections while init has installed the home door on every run
+// since 0242, and to name two different skills defaults -project for a project
+// that never chose in the flags, home in the summary- while the code weighs
+// the stored choice, then the copy already here, then home. Pin the true
+// sentences and the absence of the false ones, collapsed across the line
+// wraps so prose can rewrap without moving the meaning (0465).
+func TestTheInitHelpStatesOneSkillsDefaultAndNoOptInGlobal(t *testing.T) {
+	var out bytes.Buffer
+	usage(&out)
+	help := strings.Join(strings.Fields(out.String()), " ")
+
+	for _, want := range []string{
+		"the default is the stored choice, then the copy already here, then home",
+		"init always installs the home door since 0242",
+		"older scripts do not break",
+		"is always installed since 0242: an init with or without --global writes it",
+	} {
+		if !strings.Contains(help, want) {
+			t.Errorf("the init help does not state %q", want)
+		}
+	}
+	for _, stale := range []string{
+		"It is opt-in: without the flag nothing is written to your home",
+		"is opt-in: an init without --global does not write it",
+		"a project that never chose keeps project",
+		"a project that never ran init keeps the project copy",
+		"(~/.agents/skills is the default;",
+	} {
+		if strings.Contains(help, stale) {
+			t.Errorf("the init help still states the false framing %q", stale)
+		}
+	}
+
+	bootstrap, err := os.ReadFile("../../skills/bootstrap/SKILL.md")
+	if err != nil {
+		t.Fatalf("read the bootstrap skill: %v", err)
+	}
+	body := strings.Join(strings.Fields(string(bootstrap)), " ")
+	for _, want := range []string{
+		"The skills default is the stored choice, then the copy already here",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the bootstrap skill does not state %q", want)
+		}
+	}
+	if strings.Contains(body, "(this project's copy, the default)") {
+		t.Errorf("the bootstrap skill still calls the project copy the default")
+	}
+}
+
 // namesAvailableCommand reports whether the error's command list offers this
 // verb as a named entry. The token includes the opening parenthesis so `skill`
 // cannot be satisfied by `skills` (0360).

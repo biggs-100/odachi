@@ -21,6 +21,8 @@ not a version.
 
 - **The 400-line budget fails in CI.** It lived only as advice in the pull-request skill, so an oversized PR was measured by eye and could merge anyway. A new pr-check workflow now fails any PR over 400 additions plus deletions unless it carries `size:exception` —removing the label re-runs it and fails it again— and the skill declares itself the sole owner of the PR cut in the shipped payload, with `branch-pr`, `chained-pr` and `work-unit-commits` as home copies only. Patch (0464).
 
+- **The init help tells the truth about `--global` and the skills default.** It called the home door opt-in in two sections while init has installed it on every run since 0242, and named project as the default for a project that never chose in the flags while the summary said home —three texts, three defaults, one of them the code's. The help now states one order everywhere —the stored choice, then the copy already here, then home— and that `--global` is kept only so older scripts do not break; the bootstrap skill and the TUI's detection weigh the same order, and a test pins the true sentences and the absence of the false ones. Patch (0465).
+
 ## v0.70.1 - 2026-12-08
 
 - **The drive exam decides the other order.** Its brief used to decide discount-then-VAT, the order a run applies anyway, so `answers-the-order` passed in both arms and confirmed the convention instead of the file. The brief now adds VAT over the gross subtotal and subtracts the discount after it: the answer expects 555 and 120, and the conventional 544.5 and 110 fails. A synthetic pair proved the separation before any model was paid -the conventional delivery failed both cases, the brief-order delivery passed both- and no draw was paid in this feature. Patch (0416).

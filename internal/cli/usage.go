@@ -135,8 +135,9 @@ bench flags:
 init flags:
   --skills s      project | home: the project carries the craft skills; home leaves all of
                   them in ~/.agents/skills and writes no copy in the project. Without the
-                  flag a plain init keeps the choice the store recorded, and a project that
-                  never chose keeps project
+                  flag the default is the stored choice, then the copy already here, then
+                  home: a plain init keeps the choice the store recorded, a project that
+                  carries .agents/skills keeps project, and one with neither gets home
   --agents s      opencode | claude | both (default both): which clients receive the native
                   agent and the home door; the choice stays in the clone's store
                   and does not delete the files another client already has
@@ -147,12 +148,10 @@ init flags:
                   A different value is replaced in place; every other byte stays.
   --global        install the home door: the agent that shows up in any folder,
                   not only in this project, and make it OpenCode's default agent.
-                  It is opt-in: without the flag nothing is written
-                  to your home, because the selector of any folder is yours.
-                  A global install leaves the project's agent files alone -the
-                  door and its subagents in the home are the ones that run, and the
-                  project keeps only the rules and the plan, the choice stored in
-                  agents.toml. A plain init is the run that writes a project's own
+                  Nothing to choose: init always installs the home door since 0242,
+                  with or without this flag, so the flag stays accepted only so
+                  older scripts do not break; it changes nothing. A plain init is
+                  the run that writes a project's own files and the home door.
   --json          machine output, with the destinations of the skills and of the agent
 
 adopting odachi in a repository that already lives: a project with a commit and no copy of the
@@ -165,8 +164,8 @@ too), and a folder with no history still gets the full install.
 
 role: a role's skill goes to the folder every client reads, in the scope the project has:
   ./.agents/skills in a project that carries its craft, ~/.agents/skills in one that keeps it in
-  the machine. The role never decides the scope -the store and the adoption do, and a project
-  that never ran init keeps the project copy- so a role cannot hand the next init a folder it
+  the machine. The role never decides the scope -the stored choice, then the copy already here,
+  then home do, the same order init weighs- so a role cannot hand the next init a folder it
   wrote itself.
 
 setup flags:
@@ -186,17 +185,19 @@ setup flags:
                   the bytes exactly as they were
   --json          machine output
 
-what init leaves written, in one command (~/.agents/skills is the default; --skills project puts the craft here):
+what init leaves written, in one command (the skills default is the stored choice, then the
+copy already here, then home; --skills project|home names it):
   AGENTS.md              the rules block the agent reads, with the voice at the end
   .gitignore             /proof/, /.odachi/reviews/ and *.bak-* do not dirty the tree
   .git/hooks/commit-msg  no commit without odachi check --message green
-  .agents/skills         with --skills project: this project's own copy of the craft
-  ~/.agents/skills       the default: one copy of the craft per machine
+  .agents/skills         with --skills project, or when this project already carries it:
+                         this project's own copy of the craft
+  ~/.agents/skills       the home end of the default: one copy of the craft per machine
 
 no command writes an agent file in the project: the agent is the door in the home.
 
-the home door -the agent that shows up in any folder- is opt-in: an init without
---global does not write it. With --global it goes to ~/.config/opencode/agents and
+the home door -the agent that shows up in any folder- is always installed since 0242:
+an init with or without --global writes it to ~/.config/opencode/agents and
 ~/.claude/output-styles, one per chosen client, with the subagents it invokes
 next to it, and OpenCode gets default_agent
 in ~/.config/opencode/opencode.json (or the .jsonc that already exists) unless a
@@ -321,8 +322,8 @@ after start:
   odachi bench                                  measures how a person gets stuck (in-band / dead-end)
   odachi init                                   AGENTS.md (with the profile voice) + the hook
                                                  + the agent door in the home, the one that runs in
-                                                 every folder, + the craft in ~/.agents/skills
-                                                 (odachi init --skills project keeps a copy here)
+                                                 every folder, + the craft by the one skills default
+                                                 (stored choice, copy here, then home; --skills names it)
   odachi setup                                  the home half alone: the door, the subagents and the
                                                  craft; writes nothing in the current folder
   odachi tui                                    the wizard: detects the state, chooses clients, skills,
