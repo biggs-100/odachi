@@ -10,7 +10,7 @@ R1 · "la revision dice su costo antes de pagarla y la politica de PR se hace cu
 - go test ./... es verde y odachi check --run "go test ./..." es verde
 
 ## Steps
-- [ ] T1 · review --show pronostica el costo: lentes exigidas, tiradas por lente y modelo por lente, sin ejecutar revisores   R1 · route:delegated/odachi-worker · skills:tests
+- [x] T1 · review --show pronostica el costo: lentes exigidas, tiradas por lente y modelo por lente, sin ejecutar revisores   R1 · route:delegated/odachi-worker · skills:tests · tree:4ec1065135340b166fc16793ac48660a00f8eb8c
 - [ ] T2 · CI falla PRs de mas de 400 lineas salvo size:exception y pull-request es el unico dueno del corte   R1 · route:delegated/odachi-worker · skills:pull-request
 
 ## History
