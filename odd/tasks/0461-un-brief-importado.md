@@ -8,7 +8,7 @@ R1 · "un brief importado sin la seccion done when se rechaza nombrando lo que f
 ## Done when
 
 ## Steps
-- [ ] T1 · un brief importado sin la seccion done when se rechaza nombrando lo que falta   R1
+- [x] T1 · un brief importado sin la seccion done when se rechaza nombrando lo que falta   R1 · tree:9bbb407af9c27ba5b5ddd82dc261d02cdb7e2ad5
 
 ## History
 L1 · "un brief importado sin la seccion done when se rechaza nombrando lo que falta"
