@@ -1,0 +1,35 @@
+name: pr-check
+
+# The 400-line budget, enforced: the pull-request skill owns the cut, and
+# this check is where exceeding it fails. A PR over 400 changed lines
+# (additions + deletions) fails unless it carries the size:exception label;
+# labeled and unlabeled re-run it, so removing the label fails the PR again.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  pull-requests: read
+
+jobs:
+  size:
+    name: pr size
+    runs-on: ubuntu-latest
+    steps:
+      - name: fail over 400 changed lines without size:exception
+        if: ${{ !contains(github.event.pull_request.labels.*.name, 'size:exception') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          data="$(gh pr view "$PR_NUMBER" --json additions,deletions)"
+          additions="$(printf '%s' "$data" | jq -r '.additions')"
+          deletions="$(printf '%s' "$data" | jq -r '.deletions')"
+          total=$((additions + deletions))
+          echo "additions=$additions deletions=$deletions total=$total budget=400"
+          if [ "$total" -gt 400 ]; then
+            echo "::error::PR has $total changed lines, over the 400 budget: split it, or add the size:exception label with a reason"
+            exit 1
+          fi

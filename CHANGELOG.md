@@ -17,6 +17,10 @@ not a version.
 
 - **The floor reads file headers only outside a hunk.** An added line whose content starts `++ ` opened a phantom file, ended its hunk and dropped the lines after it from the audit set. The diff reader now spends the counts each hunk header declares, so a `+++` line is a header only where a hunk has ended. Patch (0463).
 
+- **The review prices itself before it is paid.** `review --show` said which lens the tree requires and only that; the draws and the model each lens would run were discovered by paying. Show now names, per required lens, the model it would pay —flag, `odd/review.toml`, then session— and the draws typed or the default one, without running any reviewer. Patch (0464).
+
+- **The 400-line budget fails in CI.** It lived only as advice in the pull-request skill, so an oversized PR was measured by eye and could merge anyway. A new pr-check workflow now fails any PR over 400 additions plus deletions unless it carries `size:exception` —removing the label re-runs it and fails it again— and the skill declares itself the sole owner of the PR cut in the shipped payload, with `branch-pr`, `chained-pr` and `work-unit-commits` as home copies only. Patch (0464).
+
 ## v0.70.1 - 2026-12-08
 
 - **The drive exam decides the other order.** Its brief used to decide discount-then-VAT, the order a run applies anyway, so `answers-the-order` passed in both arms and confirmed the convention instead of the file. The brief now adds VAT over the gross subtotal and subtracts the discount after it: the answer expects 555 and 120, and the conventional 544.5 and 110 fails. A synthetic pair proved the separation before any model was paid -the conventional delivery failed both cases, the brief-order delivery passed both- and no draw was paid in this feature. Patch (0416).

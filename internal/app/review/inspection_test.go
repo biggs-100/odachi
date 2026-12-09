@@ -122,3 +122,102 @@ func TestAttachStoresAVerdictThatDeclaresWhatItRead(t *testing.T) {
 		t.Errorf("inspection = %+v, want completed over a.go", *parsed.Inspection)
 	}
 }
+
+// TestShowForecastNamesTheDrawsAndTheModelEachRequiredLensWouldPay: --show is
+// the price of the review read before paying it. The lenses are the ones this
+// tree requires, the count is the default one draw when --runs was not given,
+// and the model is the project's assignment. Asking costs no reviewer: the
+// shell stays empty, and a model already declared never probes the session.
+func TestShowForecastNamesTheDrawsAndTheModelEachRequiredLensWouldPay(t *testing.T) {
+	p := newProject()
+	p.host.model = "host/default"
+	models := map[string]string{"reliability": "cheap/model"}
+
+	shown := p.run(review.Options{Show: true, LensModels: models})
+	if len(p.shell.commands) != 0 {
+		t.Fatalf("the forecast started a reviewer: %v", p.shell.commands)
+	}
+	probes := 0
+	forecast := review.ForecastModelLines(shown.Lines, 0, "", models, func() string {
+		probes++
+		return p.host.model
+	})
+
+	joined := strings.Join(forecast, "\n")
+	if !strings.Contains(joined, "model reliability: cheap/model (1 draw)") {
+		t.Errorf("the forecast does not name the lens, its model and its one draw:\n%s", joined)
+	}
+	if probes != 0 {
+		t.Errorf("the session was probed %d times for a model odd/review.toml already declared", probes)
+	}
+}
+
+// TestShowForecastFlagModelWinsAndCountsTheDrawsTyped: what the human typed
+// for this one forecast outranks the project's table for every lens, and the
+// count they typed is the count each lens would pay.
+func TestShowForecastFlagModelWinsAndCountsTheDrawsTyped(t *testing.T) {
+	probes := 0
+	forecast := review.ForecastModelLines(
+		[]string{"model reliability: cheap/model", "model risk: the reviewer command decides"},
+		3, "flag/model", map[string]string{"risk": "project/model"},
+		func() string { probes++; return "host/default" },
+	)
+
+	joined := strings.Join(forecast, "\n")
+	for _, want := range []string{"model reliability: flag/model (3 draws)", "model risk: flag/model (3 draws)"} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("the forecast does not say %q:\n%s", want, joined)
+		}
+	}
+	if probes != 0 {
+		t.Errorf("the session was probed %d times though --model declared the model", probes)
+	}
+}
+
+// TestShowForecastFallsBackToTheSessionModelOnce: with no flag and no project
+// assignment the session's model is the last resort - the same order the exec
+// path resolves - and two lenses ask the host once, not once per lens.
+func TestShowForecastFallsBackToTheSessionModelOnce(t *testing.T) {
+	probes := 0
+	forecast := review.ForecastModelLines(
+		[]string{"model reliability: the reviewer command decides", "model risk: the reviewer command decides"},
+		2, "", nil,
+		func() string { probes++; return "host/default" },
+	)
+
+	joined := strings.Join(forecast, "\n")
+	for _, want := range []string{"model reliability: host/default (2 draws)", "model risk: host/default (2 draws)"} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("the forecast does not say %q:\n%s", want, joined)
+		}
+	}
+	if probes != 1 {
+		t.Errorf("the session was probed %d times, want once for the whole forecast", probes)
+	}
+}
+
+// TestShowForecastSaysSessionModelWhenNobodyDeclaredOne: when no model is
+// declared anywhere the line says so in those words instead of inventing a
+// name nobody will pay for.
+func TestShowForecastSaysSessionModelWhenNobodyDeclaredOne(t *testing.T) {
+	forecast := review.ForecastModelLines(
+		[]string{"model reliability: the reviewer command decides"},
+		0, "", nil, func() string { return "" },
+	)
+
+	if got, want := forecast[0], "model reliability: session model (1 draw)"; got != want {
+		t.Errorf("forecast line = %q, want %q", got, want)
+	}
+}
+
+// TestShowForecastLeavesLinesThatAreNotThePlanAlone: only the model-plan lines
+// are rewritten. A passive tree prints no plan and keeps every line it had,
+// and a line that merely starts with the word model is not a lens plan.
+func TestShowForecastLeavesLinesThatAreNotThePlanAlone(t *testing.T) {
+	lines := []string{"none is due: documents only", "modeling a.go: nothing here", "models: 3"}
+	got := review.ForecastModelLines(lines, 4, "", nil, func() string { return "host/default" })
+
+	if !slices.Equal(got, lines) {
+		t.Errorf("forecast = %v, want the lines untouched: %v", got, lines)
+	}
+}

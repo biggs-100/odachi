@@ -13,12 +13,13 @@ in one sitting.
 
 - A PR is **one work unit**: a behavior, a fix or a migration that can be
   reverted alone. If the title needs "and", they are two PRs.
-- A branch is named for what it delivers, lowercase and dashes: `feat/`, `fix/`,
-  `docs/`, `chore/` and `refactor/`, plus the project's own lanes (`plan/`,
-  `release/`). The prefix and the slug read as the PR title will.
+- A branch is named for what it delivers, lowercase and dashes: `feat/`, `fix/`, `docs/`,
+  `chore/` and `refactor/`, plus the project's own lanes (`plan/`, `release/`). The prefix and the slug read as the PR title will.
 - Budget: **400 changed lines** (additions + deletions). If you pass it, split
   before opening; do not ask for an exception without saying why.
 - Measure it, do not guess: `gh pr view <PR> --json additions,deletions,changedFiles`.
+- Ownership: this skill is the sole owner of the PR cut in the shipped payload; `branch-pr`,
+  `chained-pr` and `work-unit-commits` are home copies only, not shipped or promised.
 - Pick **one** strategy and do not mix them: stacked to main if each slice can
   land alone; feature branch chain with a tracker PR if the feature has to
   integrate before main.
