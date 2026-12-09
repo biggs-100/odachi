@@ -13,6 +13,8 @@ not a version.
 
 - **An imported brief must be complete.** `start --brief` recorded a draft with outcomes but no done-when, leaving `brief.md` incomplete for the gate to refuse later and elsewhere. The import now refuses a draft the brief parser judges incomplete, naming what is missing and writing nothing. Patch (0461).
 
+- **--light refuses the interview flags it cannot use.** `--exclude`, `--audience` and the rest validated beside `--light` and were then silently ignored, so an exclusion a person believed fenced protected nothing. A light run now refuses them together, naming `--light` and the flags to drop, and writes nothing. Patch (0462).
+
 ## v0.70.1 - 2026-12-08
 
 - **The drive exam decides the other order.** Its brief used to decide discount-then-VAT, the order a run applies anyway, so `answers-the-order` passed in both arms and confirmed the convention instead of the file. The brief now adds VAT over the gross subtotal and subtracts the discount after it: the answer expects 555 and 120, and the conventional 544.5 and 110 fails. A synthetic pair proved the separation before any model was paid -the conventional delivery failed both cases, the brief-order delivery passed both- and no draw was paid in this feature. Patch (0416).

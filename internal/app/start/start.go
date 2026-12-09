@@ -200,6 +200,9 @@ func (r *runner) runLight() Result {
 	if r.opts.BriefPath != "" {
 		return blocked("a light feature has no brief: drop --brief, or open a normal feature with one")
 	}
+	if r.hasInterviewFlags() {
+		return blocked(`do not mix --light with --audience, --done, --exclude, --sensitive, --deadline or --learn; a light feature is one line: odachi start --light "<the requirement>"`)
+	}
 
 	title := taskSlug(outcome)
 	path, existing, problem := r.taskPathFor(title)
@@ -571,8 +574,15 @@ func (r *runner) briefExists() bool {
 // hasAnswerFlags reports whether the caller also supplied answers on the
 // command line, which would otherwise be silently ignored next to --brief.
 func (r *runner) hasAnswerFlags() bool {
-	return r.opts.Outcome != "" ||
-		r.opts.Audience != "" ||
+	return r.opts.Outcome != "" || r.hasInterviewFlags()
+}
+
+// hasInterviewFlags reports whether the caller supplied interview answers
+// other than the outcome itself. Next to --light they would be silently
+// ignored: the lane writes one line and no brief, fence or profile, so an
+// exclusion or an audience given beside it would promise what never lands.
+func (r *runner) hasInterviewFlags() bool {
+	return r.opts.Audience != "" ||
 		len(r.opts.Done) > 0 ||
 		len(r.opts.Exclude) > 0 ||
 		r.opts.Sensitive != "" ||
