@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "tree": "1111111111111111111111111111111111111111",
+  "by": "opencode/deepseek-v4.1-flash",
+  "at": "2026-12-08T12:00:00Z",
+  "declared_at": "2026-12-08T11:59:00Z",
+  "verdict": "verified",
+  "notes": ["la suite pasa en el arbol sellado"]
+}

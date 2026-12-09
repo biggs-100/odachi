@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "contracts/verify/v2/verification.schema.json",
+  "title": "Odachi verification record",
+  "description": "The shape of a stored verification record (.git/odachi/verifications/<tree>.json): one independent verifier's answer about one tree. Schema 1 is the unmanaged answer and never carries a runtime receipt; schema 2 stamps the tool's sealed receipt of a managed run beside the same answer. The Go structs in internal/domain/verify and their strict parser plus validator are the source of truth; this schema is kept equal to them by TestTheVerificationContractMatchesTheCode in internal/archtest. This file has its own schema counter, independent of the review contract's: a record above the newest known is refused as an upgrade, and an absent schema reads as 1.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "tree", "by", "at", "verdict", "notes"],
+  "properties": {
+    "schema": { "type": "integer", "minimum": 1, "description": "Stamped by the tool, never by the verifier. 1 is the unmanaged record; 2 carries the runtime receipt." },
+    "tree": { "type": "string", "pattern": "^[0-9a-f]{40}$|^[0-9a-f]{64}$", "description": "The tree this record speaks for; also the file's name." },
+    "by": { "type": "string", "minLength": 1, "description": "Who verified: the command or the model that answered. On a managed record, the model the tool observed." },
+    "at": { "type": "string", "format": "date-time", "description": "When the tool sealed the file, from the clone's clock." },
+    "declared_at": { "type": "string", "format": "date-time", "description": "The time the verifier wrote, kept only when it parses and disagrees with at." },
+    "verdict": { "type": "string", "enum": ["verified", "refuted"] },
+    "notes": { "type": "array", "items": { "type": "string" }, "description": "What the verifier wants read beside the answer; an empty array, never null." },
+    "runtime": { "$ref": "#/$defs/receipt", "description": "Present only on schema 2: the tool's receipt of the managed run." }
+  },
+  "$defs": {
+    "receipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["grant", "session", "runtime", "model", "session_model", "role", "tree", "base", "output_tree", "snapshot", "started_at", "finished_at", "outcome"],
+      "properties": {
+        "grant": { "type": "string", "description": "The one-shot grant identity a managed run was bound to, in its canonical encoding." },
+        "session": { "type": "string", "description": "The fresh runtime session the run executed in." },
+        "runtime": { "type": "string", "description": "The runtime that executed the run, as a canonical lowercase name." },
+        "model": { "type": "string", "description": "The planned model identity the grant named." },
+        "session_model": { "type": "string", "description": "The model the session actually ran; on a verification it must equal by." },
+        "role": { "type": "string", "enum": ["verifier"] },
+        "tree": { "type": "string", "pattern": "^[0-9a-f]{40}$|^[0-9a-f]{64}$", "description": "The frozen candidate the actor was handed; equal to the record's tree." },
+        "base": { "type": "string", "pattern": "^[0-9a-f]{40}$|^[0-9a-f]{64}$" },
+        "output_tree": { "type": "string", "pattern": "^[0-9a-f]{40}$|^[0-9a-f]{64}$", "description": "The tree the run left behind; a verifier freezes one tree, so it equals tree." },
+        "snapshot": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "The SHA-256 content identity of the frozen candidate." },
+        "started_at": { "type": "string", "format": "date-time", "description": "Canonical UTC RFC3339, no fraction." },
+        "finished_at": { "type": "string", "format": "date-time", "description": "Not before started_at." },
+        "outcome": { "type": "string", "enum": ["completed"], "description": "The only sealed outcome: a run that did not complete seals nothing." }
+      }
+    }
+  }
+}

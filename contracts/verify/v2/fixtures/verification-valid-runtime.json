@@ -1,0 +1,23 @@
+{
+  "schema": 2,
+  "tree": "1111111111111111111111111111111111111111",
+  "by": "opencode/observed-model",
+  "at": "2026-12-08T12:05:00Z",
+  "verdict": "verified",
+  "notes": ["sin hallazgos sobre el candidato congelado"],
+  "runtime": {
+    "grant": "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA",
+    "session": "ses_verify_1",
+    "runtime": "opencode",
+    "model": "opencode/model",
+    "session_model": "opencode/observed-model",
+    "role": "verifier",
+    "tree": "1111111111111111111111111111111111111111",
+    "base": "2222222222222222222222222222222222222222",
+    "output_tree": "1111111111111111111111111111111111111111",
+    "snapshot": "6666666666666666666666666666666666666666666666666666666666666666",
+    "started_at": "2026-12-08T12:01:00Z",
+    "finished_at": "2026-12-08T12:03:00Z",
+    "outcome": "completed"
+  }
+}
