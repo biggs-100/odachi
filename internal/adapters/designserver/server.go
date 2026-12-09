@@ -11,6 +11,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -102,6 +103,18 @@ func (s *Server) Close() error {
 	return s.http.Close()
 }
 
+// The body cap each POST route declares, beside the surface it belongs to: a
+// route states here the largest body it will read, and bodyWithin refuses
+// anything past it before a decoder sees a byte. show carries a slug, a
+// comment carries a note whose text maxCommentLength already bounds, and the
+// routes that read no body at all declare the same small cap, so the table
+// names every POST instead of only the decoding ones.
+const (
+	maxShowBody    = 4 << 10
+	maxCommentBody = 16 << 10
+	maxEmptyBody   = 4 << 10
+)
+
 // routes is the whole surface: the page, the artboards, the JSON the page reads and
 // the stream that tells it to reload. Every route lives under the server's token, and
 // a request that does not name this address is refused before it reaches the mux.
@@ -155,7 +168,7 @@ func (s *Server) stop(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "POST"})
 		return
 	}
-	if !s.ownPage(w, r) {
+	if !s.ownPage(w, r) || !bodyWithin(w, r, maxEmptyBody) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "stopping"})
@@ -173,7 +186,7 @@ func (s *Server) show(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "POST"})
 		return
 	}
-	if !s.ownPage(w, r) || !s.jsonOnly(w, r) {
+	if !s.ownPage(w, r) || !s.jsonOnly(w, r) || !bodyWithin(w, r, maxShowBody) {
 		return
 	}
 
@@ -181,6 +194,10 @@ func (s *Server) show(w http.ResponseWriter, r *http.Request) {
 		Slug string `json:"slug"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		if bodyTooLarge(err) {
+			writeTooLarge(w, maxShowBody)
+			return
+		}
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "the design is not JSON: " + err.Error()})
 		return
 	}
@@ -279,7 +296,7 @@ func (s *Server) design(w http.ResponseWriter, r *http.Request) {
 // one it cannot parse: a canvas that destroys a person's notes is worse than no
 // canvas.
 func (s *Server) addComment(w http.ResponseWriter, r *http.Request, slug string) {
-	if !s.ownPage(w, r) || !s.jsonOnly(w, r) {
+	if !s.ownPage(w, r) || !s.jsonOnly(w, r) || !bodyWithin(w, r, maxCommentBody) {
 		return
 	}
 
@@ -292,6 +309,10 @@ func (s *Server) addComment(w http.ResponseWriter, r *http.Request, slug string)
 		Send       bool   `json:"send"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		if bodyTooLarge(err) {
+			writeTooLarge(w, maxCommentBody)
+			return
+		}
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "the comment is not JSON: " + err.Error()})
 		return
 	}
@@ -354,7 +375,7 @@ func (s *Server) addComment(w http.ResponseWriter, r *http.Request, slug string)
 // notes without waking the agent, and "Send all" sends the batch in one message per
 // comment. A canvas with no session behind it queues nothing and says so.
 func (s *Server) sendComments(w http.ResponseWriter, r *http.Request, slug string) {
-	if !s.ownPage(w, r) || !s.jsonOnly(w, r) {
+	if !s.ownPage(w, r) || !s.jsonOnly(w, r) || !bodyWithin(w, r, maxEmptyBody) {
 		return
 	}
 
@@ -475,6 +496,10 @@ func (s *Server) dequeue(id string) {
 }
 
 func (s *Server) resolveComment(w http.ResponseWriter, r *http.Request, slug, id string) {
+	if !s.ownPage(w, r) || !bodyWithin(w, r, maxEmptyBody) {
+		return
+	}
+
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
 
@@ -905,4 +930,28 @@ func (s *Server) jsonOnly(w http.ResponseWriter, r *http.Request) bool {
 		return false
 	}
 	return true
+}
+
+// bodyWithin refuses a body past the cap its route declares. A declared
+// ContentLength past the cap answers at once; the MaxBytesReader then bounds
+// what a decoder can meet, chunked or not, so the cap is enforced by the
+// reading itself and never by trusting the header.
+func bodyWithin(w http.ResponseWriter, r *http.Request, limit int64) bool {
+	if r.ContentLength > limit {
+		writeTooLarge(w, limit)
+		return false
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, limit)
+	return true
+}
+
+func writeTooLarge(w http.ResponseWriter, limit int64) {
+	writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": fmt.Sprintf("this route reads at most %d bytes of body; a body past that is refused whole", limit)})
+}
+
+// bodyTooLarge reports a decoder that stopped at its route's cap: the refusal
+// names the cap, never the decoder's complaint.
+func bodyTooLarge(err error) bool {
+	var tooLarge *http.MaxBytesError
+	return errors.As(err, &tooLarge)
 }
