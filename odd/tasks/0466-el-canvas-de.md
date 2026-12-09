@@ -13,7 +13,7 @@ R1 · "el canvas de design se endurece: CSP en canvas y artboards, topes de tama
 ## Steps
 - [x] T1 · cada POST del canvas declara su tope de body junto a la ruta y lo que lo pasa se rechaza antes de decodificar   R1 · route:inline · tree:e12fbf378ab4ba06dd3b23e17edec84ee367e532
 - [x] T2 · el canvas y los artboards servidos llevan CSP con default-src 'none', fijada por test en ambas superficies   R1 · route:inline · tree:f6d4ba7514c26049e0080cf23bf4b9dadf3ec71f
-- [ ] T3 · adjuntar un screenshot en el canvas guarda el png en .screenshots/ y screenshot llega a comments.json   R1 · route:inline
+- [x] T3 · adjuntar un screenshot en el canvas guarda el png en .screenshots/ y screenshot llega a comments.json   R1 · route:inline · tree:5c89f979274c72cfd9ed4e48a6a92b1147f64574
 
 ## History
 L1 · "el canvas de design se endurece: CSP en canvas y artboards, topes de tamano en cada ruta, y el adjunto de screenshot en comentarios terminado"
