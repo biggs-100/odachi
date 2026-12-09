@@ -8,7 +8,7 @@ R1 · "la cerca rechaza claves desconocidas en odd/fence.toml y el error nombra 
 ## Done when
 
 ## Steps
-- [ ] T1 · la cerca rechaza claves desconocidas en odd/fence.toml y el error nombra la clave   R1
+- [x] T1 · la cerca rechaza claves desconocidas en odd/fence.toml y el error nombra la clave   R1 · tree:928474970c67458861f6746c0331141ca604f20e
 
 ## History
 L1 · "la cerca rechaza claves desconocidas en odd/fence.toml y el error nombra la clave"
