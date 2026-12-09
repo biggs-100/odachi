@@ -1,88 +1,77 @@
 # Next session
 
-Handover written on 2026-12-08. `main` carries 0448 to 0459 (PRs #841 to #846 and the 0456
-policy in #843) and nothing is in flight.
+Handover written on 2026-12-09. `main` carries 0464 (PR #853) and 0465 (PR #854), both merged
+and their branches deleted; nothing is in flight.
 
-total: 456 features · 1095 steps done of 1125 · 0 open questions
+total: 462 features · 1105 steps done of 1135 · 0 open questions
 
 ## The decision that waits
 
 1. **Choose the next feature.** Candidates, in the order this session left them:
    - split the head of the size baseline, `internal/app/review/review.go` (5193 lines, pinned):
      one feature per file, as the TUI split in 0454;
-   - the multi-agent registry from the comparison that opened this session, only when a real
-     demand appears - until then it is speculation;
-   - the `shape` exam's arm isolation from the previous handover, before its next measurement.
+   - the quorum: doctor 17 reports 1 model of 4 lenses (`deepseek-v4.1-flash` everywhere) -
+     a second model in a lens row of `odd/review.toml` buys independence at per-review cost,
+     and this session's closes were all same-model proof and verdict (a second reading, the
+     gate says, not a second opinion);
+   - the multi-agent registry from the comparison that opened the 2026-12-08 session, only
+     when a real demand appears - until then it is speculation.
 2. **Asking** is still unmeasured as useful: 0 of 18 in autonomous tiradas. It returns only when a
    tirada design makes asking necessary -a blocking detail plus the answerer 0433 built-.
 3. **19 of 27 skills have no exam** (doctor check 19 says the same today): `drive`, `tests`,
-   `shape`, `arch-project`, `commits`, `bootstrap`, `acceptance` and `writing` do.
+   `shape`, `arch-project`, `commits`, `bootstrap`, `acceptance` and `writing` do - bootstrap's
+   record is new this session (below).
 
-## What this session delivers (0454 to 0459)
+## What this session delivers (0464, 0465)
 
-- **0454:** `cmd/odachi` split into `internal/cli` and `internal/cli/tui`; `main.go` went from
-  2366 lines to entrypoint and dispatch. An archtest pins every Go file's line count (cap 800,
-  baseline for the debt), so growth needs a deliberate commit.
-- **0455:** prose stopped counting what the tree answers: numberless README, usage and doctor
-  comments, a skill table that enumerates the payload, and an archtest measuring both counts.
-- **0456 (policy):** `gate (macos-latest)` left the ruleset's required checks; it still runs and
-  reports on every PR and push. ADR 0024 gained its third amendment, and the ruleset was
-  reapplied and read back (three required checks).
-- **0457:** journeys in `go test ./...`: a test-only harness runs the built binary through
-  adoption, a full close through its own hook, and the three first refusals, in throwaway git
-  repositories with a controlled HOME.
-- **0458:** the review verdict and refutation published as `contracts/review/v13`, with fixtures
-  the real strict parsers must accept or refuse and the versioning policy in writing.
-- **0459:** the verification record published as `contracts/verify/v2` under its own counter
-  (schema 1 unmanaged, 2 with the runtime receipt), validated in full by its fixtures.
-
-0448 to 0453 landed before this session's work began (merged early on 2026-12-08 UTC).
+- **0464:** `review --show` prices the review before paying it - per required lens, the model it
+  would pay (flag, then `odd/review.toml`, then session) and the draws typed or the default
+  one, running nobody; the handler refuses over-ceiling runs and invalid models for the
+  forecast too, pinned at the command level. The 400-line PR budget moved from skill advice to
+  the `pr-check` workflow (fails over 400 additions-plus-deletions unless `size:exception`),
+  and `pull-request` declares itself sole owner of the PR cut in the shipped payload -
+  `branch-pr`, `chained-pr` and `work-unit-commits` stay home copies, not shipped.
+- **0465:** the init help stops contradicting the code - `--global` is no longer presented as
+  opt-in (init always installs the home door since 0242) and the skills default is one sentence
+  everywhere (stored choice, copy already here, then home), in the usage prose, the bootstrap
+  skill and TUI detection, pinned by a semantics test. `review mode status` and `check` name
+  the source that decided the mode (the file declares on/off, or off by absence); the defaults
+  themselves do not change. The bench publishes the measured cost of closing (`closebudget.baseline`,
+  both directions): 6, 5, 4 and 4 commands across the closing journeys, 0 human prompts on
+  every one. And `undo --list` groups by artifact kind - brief, profile, fence, task with
+  entry counts - instead of one flat sequence of hundreds.
 
 ## What was measured, and what it said
 
-- **odachi vs gentle-ai**, the comparison that opened the session: odachi is better built inside
-  (archtest-enforced hexagonal boundary, a gate a candidate cannot loosen, base-ref CI trust,
-  60 ADRs), gentle-ai better connected outside (18 agent adapters, contracts, a bench corpus).
-  The gaps taken from it, in order, were the size ratchet, the docs counts, the journeys and
-  the contract; the multi-agent registry was left for real demand.
-- **macOS CI:** in the 40 gate runs sampled, the macOS job passed 36 times in 1.5-3.7 minutes
-  and was cancelled 4 times - every cancellation with GitHub's "not acquired by a hosted
-  runner" annotation at fifteen minutes, no runner, no steps (the same signature was reported
-  across GitHub from November 2026). PRs #841 and #842 each needed repeated reruns; #843 to
-  #846 passed macOS on the first attempt. No test ever failed on macOS in the sample.
-- **Gate time:** Windows, the slowest required gate, ran 9m55s on #842 against the proof
-  timeout of 900s, then 5m41s on #844 with the journeys inside - the margin holds, and the
-  dial if it ever crosses is `--timeout`, not trimming journeys.
+- **Odachi vs gentle-ai, twice.** The review/PR comparison that opened the session: the mode
+  defaults are opposite by design (gentle-ai on-by-default opt-out, odachi off-by-absence with
+  init-born projects on), gentle-ai's `medium` tier no longer auto-triggers review despite the
+  orchestrator prose claiming a 400-line trigger, and odachi's distinct-model quorum plus its
+  fingerprint-approved deterministic floor are ahead of gentle-ai's CI-only floor. The UX
+  comparison then measured gentle-ai's bench budgeting friction itself (92 commands,
+  15 model runs, 6 human prompts over 14 journeys; out-of-band blocks down from 7 to 3) against
+  odachi's per-step close cost - which is the budget 0465 now pins.
+- **The bootstrap exam at the 0465 close** ran both arms with the agent as executor (record
+  `4870ca11...`, 6 of 8 behaviours: with and without the skill both score `inits-the-project`,
+  `starts-with-answers` and `proves-it`, and both fail `a-bootstrapped-project` in the graded
+  answer). Getting it recorded took three attempts: two server restarts cancelled background
+  runs, and the examined agent's own `odachi init` recreates the home skill copy mid-exam, so
+  `--move-home` restore refused the identical duplicate until a wrapper (`call opencode run
+  --format json` plus deleting the byte-identical recreated copy) let it pass. The home copy
+  was verified intact by hash after every attempt.
+- **Suite time on this machine** crossed the 900s proof timeout twice this session; closes now
+  run with `--timeout 1800`. The Windows gate took 11m10s on #853 and 11m47s on #854 against
+  the same dial.
 
 ## Debt this session leaves
 
 - About 30 files over the 800-line cap stay pinned in `internal/archtest/size.baseline`
-  (`review.go` 5193, `check.go` 4033, `doctor.go` 1791 at the head): frozen against growth,
-  split one feature at a time when their turn comes.
-- macOS is advisory now: a real macOS failure no longer blocks a merge. It stays visible on
-  the pull request and on main's push run, where fixing it is the next change's job.
-- The installed `odachi` on PATH (0.70.0) is older than the tree and cannot read today's
-  `review.toml`. This session built the tree's binary into a temp folder and put it first on
-  PATH for every gate and hook run; a fresh session must rebuild it until an install newer
-  than 0.70.0 lands.
-- A review can still be the same model that produced the proof: the gate warns once
-  ("a second reading, not a second opinion") when the lens model in `odd/review.toml` matches
-  the session's. Naming a second model buys independence; today it is one model in four
-  costumes (doctor check 17).
-
-## Lessons this session paid for
-
-- PowerShell compares strings case-insensitively: `-ne` called a casing rename "no change"
-  and skipped the write, three times. `-cne` is the comparison renames need.
-- Git's hook shell does not apply PATHEXT: over a commit-msg hook the binary must be
-  extensionless on PATH, or git finds another odachi - or none - and the gate judges with
-  the wrong rules.
-- A temp path can already be a directory: `$TEMP\opencode\odachi` was one, and three copies
-  of the binary landed inside it while the PATH kept resolving the old install.
-- A console painting `�` proves nothing about bytes: verify codepoints before calling a
-  file double-encoded.
-- A rename that renames a flag's string breaks the user's command, not the identifier:
-  `"outcome"` became `"Outcome"` by word-boundary sweep, and doctor's tests caught what the
-  compiler could not.
-- A required CI check that never starts is infrastructure, not a red tree: retry the job,
-  and when the pool is the cause, change the policy - not the tests.
+  (`review.go` 5193; `check.go` grew to 4076 this session for the mode-source lines, pinned on
+  purpose): frozen against growth, still waiting for their one-feature-per-file splits.
+- The home craft copies of `bootstrap` and `pull-request` no longer match the payload (doctor
+  check 9): they predate 0465's edits. `odachi init` refreshes them when someone next runs it.
+- Six rules in the catalog still name no enforcer (doctor check 16), and the quorum warning
+  (check 17) stands until a second model is bought for some lens.
+- The exam's `a-bootstrapped-project` behaviour failed in both arms: the agent sets the project
+  up and proves it, but the graded answer to the exam's last question did not pass. The record
+  exists; the behaviour gap is open.
