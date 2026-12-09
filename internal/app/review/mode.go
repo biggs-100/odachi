@@ -59,7 +59,16 @@ func Mode(opts ModeOptions, files ModeFiles, codec ModeCodec) Result {
 
 	switch action {
 	case ModeStatus:
-		return modeResult(fmt.Sprintf("review: %s", current.Mode), exists, nil)
+		// Status names the effective mode and the source that decided it: a
+		// born project's on and an adopted project's off-by-absence are two
+		// different stories, and the word alone reported them as one. When
+		// the file exists the message carries its declaration; when it does
+		// not, modeResult appends the absence, as it always has.
+		message := fmt.Sprintf("review: %s", current.Mode)
+		if exists {
+			message = fmt.Sprintf("review: %s", domain.DescribeMode(current.Mode, exists))
+		}
+		return modeResult(message, exists, nil)
 	case ModeOn, ModeOff:
 		if exists && current.Mode == action {
 			return modeResult(fmt.Sprintf("review: %s (unchanged)", action), true, nil)
@@ -137,7 +146,8 @@ func readConfig(path string, files ModeFiles, codec ModeCodec) (domain.ProjectCo
 }
 
 // modeResult is the one-line answer the command prints. A switch change also
-// names the file it wrote; a status writes nothing.
+// names the file it wrote; a status writes nothing. A missing file is named
+// here, once, for every caller whose message does not already carry it.
 func modeResult(message string, exists bool, files []string) Result {
 	lines := []string{message}
 	if !exists {

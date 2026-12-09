@@ -1,0 +1,16 @@
+# The price of closing a step, frozen the day the pin was written (0465).
+#
+# This file moves on purpose. A close that gains a command or a human prompt
+# fails the suite until somebody raises its pin in a commit a reviewer sees, and
+# one that loses one fails until the pin follows it down: a pin that stays above
+# the cost stops describing it, and the next rise hides inside that gap. The
+# numbers are measured by TestCloseBudgetBaselinePinsWhatClosingCosts from the
+# journeys' steps, never typed.
+proyecto-nuevo-hasta-proof:commands	6
+proyecto-nuevo-hasta-proof:human-prompts	0
+check-sin-prueba:commands	4
+check-sin-prueba:human-prompts	0
+plan-y-undo:commands	4
+plan-y-undo:human-prompts	0
+deuda-al-cerrar:commands	5
+deuda-al-cerrar:human-prompts	0

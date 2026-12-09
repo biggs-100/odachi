@@ -32,7 +32,7 @@ const (
 )
 
 // artifacts are the only paths undo may read, back up or write.
-var artifacts = []string{briefRel, profileRel, fenceRel, taskRel}
+var artifacts = []string{briefRel, profileRel, fenceRel, taskRel, otherTaskRel}
 
 // at is a fixed date so ordering never depends on the clock.
 func at(day, hour, minute int) time.Time {
@@ -397,14 +397,25 @@ func TestFileFiltersToOneArtifact(t *testing.T) {
 	}
 }
 
-// TestListShowsOneLinePerArtifactNewestFirst pins the shape of the --list line.
-func TestListShowsOneLinePerArtifactNewestFirst(t *testing.T) {
+// TestUndoListGroupsByKindInFixedOrderWithEntryCounts pins the grouped
+// shape of --list: one header per artifact kind that has backups, in the
+// fixed brief, profile, fence, task order (not by recency), headed by the
+// kind and how many entries follow it, with each entry line byte-identical
+// to the flat listing and newest-first inside its group.
+func TestUndoListGroupsByKindInFixedOrderWithEntryCounts(t *testing.T) {
 	files := newFakeFiles()
 	files.put(briefRel, "brief actual", at(21, 23, 0))
 	files.put(briefRel+".bak-"+digest("brief 1"), "brief 1", at(20, 10, 0))
 	files.put(briefRel+".bak-"+digest("brief 2"), "brief 2", at(21, 20, 31))
 	files.put(profileRel, "perfil actual", at(21, 23, 0))
 	files.put(profileRel+".bak-"+digest("perfil 1"), "perfil 1", at(22, 8, 15))
+	files.put(fenceRel, "reglas actuales", at(21, 23, 0))
+	files.put(fenceRel+".bak-"+digest("reglas 1"), "reglas 1", at(19, 10, 0))
+	files.put(taskRel, "documento actual", at(21, 23, 0))
+	files.put(taskRel+".bak-"+digest("documento 1"), "documento 1", at(22, 9, 0))
+	files.put(otherTaskRel, "otro documento actual", at(21, 23, 0))
+	files.put(otherTaskRel+".bak-"+digest("otro 1"), "otro 1", at(19, 11, 0))
+	files.put(otherTaskRel+".bak-"+digest("otro 2"), "otro 2", at(20, 11, 0))
 
 	res := undo.Run(undo.Options{Dir: dir, Store: store, List: true}, files, nil)
 
@@ -413,11 +424,21 @@ func TestListShowsOneLinePerArtifactNewestFirst(t *testing.T) {
 	}
 
 	want := []string{
-		profileRel + " · 1 backup · last 2026-10-22 08:15",
+		"brief (1)",
 		briefRel + " · 2 backups · last 2026-10-21 20:31",
+		"profile (1)",
+		profileRel + " · 1 backup · last 2026-10-22 08:15",
+		"fence (1)",
+		fenceRel + " · 1 backup · last 2026-10-19 10:00",
+		"task (2)",
+		taskRel + " · 1 backup · last 2026-10-22 09:00",
+		otherTaskRel + " · 2 backups · last 2026-10-20 11:00",
 	}
 	if !slices.Equal(res.Lines, want) {
 		t.Errorf("Lines = %v, want %v", res.Lines, want)
+	}
+	if got := strings.Join(want, "; "); res.Message != got {
+		t.Errorf("Message = %q, want the lines joined %q", res.Message, got)
 	}
 	if len(files.wrote) != 0 || len(files.backups) != 0 {
 		t.Errorf("--list wrote something: wrote=%v backups=%v", files.wrote, files.backups)
@@ -436,7 +457,7 @@ func TestListFileFiltersToOneArtifact(t *testing.T) {
 	if res.Code != undo.CodeOK {
 		t.Fatalf("Code = %d, want %d (message: %s)", res.Code, undo.CodeOK, res.Message)
 	}
-	if want := []string{profileRel + " · 1 backup · last 2026-10-22 08:15"}; !slices.Equal(res.Lines, want) {
+	if want := []string{"profile (1)", profileRel + " · 1 backup · last 2026-10-22 08:15"}; !slices.Equal(res.Lines, want) {
 		t.Errorf("Lines = %v, want %v", res.Lines, want)
 	}
 }
@@ -512,8 +533,10 @@ func TestListReadsLegacyAndStoreBackups(t *testing.T) {
 		t.Fatalf("Code = %d, want %d (message: %s)", res.Code, undo.CodeOK, res.Message)
 	}
 	want := []string{
-		profileRel + " · 1 backup · last 2026-10-22 08:15",
+		"brief (1)",
 		briefRel + " · 1 backup · last 2026-10-20 10:00",
+		"profile (1)",
+		profileRel + " · 1 backup · last 2026-10-22 08:15",
 	}
 	if !slices.Equal(res.Lines, want) {
 		t.Errorf("Lines = %v, want %v", res.Lines, want)

@@ -215,6 +215,60 @@ func TestTheModeAsksOnceWhenTheFeatureCloses(t *testing.T) {
 	}
 }
 
+// TestTheBlockedMissingVerdictLineNamesTheModeSource: the gate refuses because
+// odd/review.toml declares the mode on, and the blocked line has to say so -
+// the same refusal in an adopted project would be a flag, and a reader who
+// cannot tell the two apart goes looking for a file that never decided.
+func TestTheBlockedMissingVerdictLineNamesTheModeSource(t *testing.T) {
+	const base = "8ee3e55f31ee50a088bb1f8aa8bca4afdbc40319"
+
+	born := readyFiles()
+	born["odd/tasks/0007-turnos.md"] = reviewableDoc(base, true)
+	born[domainreview.ModePath] = "mode = \"on\"\n"
+	docs := &fakeGit{tree: currentTree, changed: []string{"odd/tasks/0007-turnos.md"}, between: []string{"internal/app/check/check.go", "odd/tasks/0007-turnos.md"}}
+
+	got := run(t, newFakeFiles(born), docs, check.Options{ReviewMode: true})
+
+	if got.Code != 2 || got.Reason != check.ReasonReviewMissing {
+		t.Fatalf("the closing tree without a verdict = %d/%q, want review_missing", got.Code, got.Reason)
+	}
+	if want := domainreview.ModePath + " declares on"; !strings.Contains(got.Message, want) {
+		t.Errorf("the blocked line does not name its source %q: %q", want, got.Message)
+	}
+	if want := "odachi review --base " + base; !strings.Contains(got.Next, want) {
+		t.Errorf("the blocked line lost its next %q: %q", want, got.Next)
+	}
+	if len(got.Lines) == 0 || !strings.HasPrefix(got.Lines[1], "next: "+got.Next) {
+		t.Errorf("the next line is not intact after the blocked line: %v", got.Lines)
+	}
+}
+
+// TestTheReadyLineNamesTheModeSourceWhenAVerdictSatisfiesIt: a verdict that
+// satisfies the gate is the gate deciding, and the ready report carries the
+// same source the blocked line would have named -born-on is visible on the
+// way through, not only on the way refused.
+func TestTheReadyLineNamesTheModeSourceWhenAVerdictSatisfiesIt(t *testing.T) {
+	const base = "8ee3e55f31ee50a088bb1f8aa8bca4afdbc40319"
+
+	born := readyFiles()
+	born["odd/tasks/0007-turnos.md"] = reviewableDoc(base, true)
+	born[domainreview.ModePath] = "mode = \"on\"\n"
+	born[filepath.ToSlash(reviewPath(currentTree))] = verdictFileAtBase(t, currentTree, base)
+	docs := &fakeGit{tree: currentTree, changed: []string{"odd/tasks/0007-turnos.md"}, between: []string{"internal/app/check/check.go", "odd/tasks/0007-turnos.md"}}
+
+	got := run(t, newFakeFiles(born), docs, check.Options{ReviewMode: true})
+
+	if got.Code != int(gate.Ready) {
+		t.Fatalf("the feature's own verdict was refused: %s (%s)", got.Message, got.Next)
+	}
+	lines := strings.Join(got.Lines, "\n")
+	for _, want := range []string{"review: satisfied", domainreview.ModePath + " declares on"} {
+		if !strings.Contains(lines, want) {
+			t.Errorf("the ready report does not carry %q:\n%s", want, lines)
+		}
+	}
+}
+
 // TestTheModeNamesAVerdictWhoseCloseCameFirst: the close commit can land before
 // the verdict -the practice is the other way round, but nothing forces it-. The
 // mode asks about the diff the feature merges, not about when its document was
@@ -1414,8 +1468,8 @@ func TestRequireReviewWithoutAVerdictBlocks(t *testing.T) {
 	if result.Code != 2 {
 		t.Fatalf("code = %d, want 2 (%s)", result.Code, result.Message)
 	}
-	if result.Message != "no review for this tree" {
-		t.Errorf("message = %q, want the documented sentence", result.Message)
+	if want := "no review for this tree (review mode: --require-review)"; result.Message != want {
+		t.Errorf("message = %q, want %q", result.Message, want)
 	}
 	if result.Next != "odachi review" {
 		t.Errorf("next = %q, want odachi review", result.Next)
@@ -1584,8 +1638,8 @@ func TestRequireReviewIsPerTree(t *testing.T) {
 	if result.Code != 2 {
 		t.Fatalf("code = %d, want 2: another tree's approval must not count", result.Code)
 	}
-	if result.Message != "no review for this tree" {
-		t.Errorf("message = %q, want the documented sentence", result.Message)
+	if want := "no review for this tree (review mode: --require-review)"; result.Message != want {
+		t.Errorf("message = %q, want %q", result.Message, want)
 	}
 }
 

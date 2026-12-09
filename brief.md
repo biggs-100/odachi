@@ -3084,3 +3084,25 @@
 - It is used from the computer.
 - There is no sensitive data in the first version.
 - First usable version: this week.
+
+## 0465 · la-ayuda-de
+
+## What must exist
+- la ayuda de init dice la verdad, el gate nombra la fuente del modo de review, el bench presupuesta el costo de cerrar y undo lista agrupado por tipo
+
+## Done when
+- el usage de init no presenta --global como opt-in ni contradice el default de skills entre sus secciones, y un test fija las frases de semantica del alcance y del modo
+- odachi review mode status nombra el modo efectivo y su fuente en proyecto nacido y en adoptado, y check nombra esa fuente cuando el gate de review decide
+- odachi bench publica comandos y prompts humanos por journey de cierre de paso con un baseline que falla si el costo crece
+- odachi undo --list agrupa por tipo de artefacto con conteo por grupo antes de la lista de entradas
+- go test ./... es verde y odachi check --run "go test ./..." es verde
+
+## Not included (first version)
+- los defaults no cambian: el proyecto nacido sigue con review on y el adoptado sigue off por ausencia; solo se nombra la fuente que decidio
+- no entra sobre de consentimiento por candidato ni ceremonia nueva: medir el costo de cerrar no lo aumenta, y el loop de cierre no gana comandos
+- nada toca los lentes en internal/assets/review, ni proof/** salvo lo que escribe check, ni .github/workflows/release.yml
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.

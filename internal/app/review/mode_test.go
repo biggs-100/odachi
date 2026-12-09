@@ -30,11 +30,50 @@ func TestModeStatusWithoutAFileIsOff(t *testing.T) {
 	if result.Code != 0 {
 		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
 	}
-	if !strings.Contains(result.Message, "review: off") || !strings.Contains(result.Message, "the default is off") {
-		t.Errorf("message = %q, want the default named", result.Message)
+	if want := "review: off (without " + domainreview.ModePath + ": the default is off)"; result.Message != want {
+		t.Errorf("message = %q, want %q", result.Message, want)
 	}
 	if len(files.writes) != 0 {
 		t.Fatalf("writes = %v, want none: status writes nothing", files.written())
+	}
+}
+
+// TestModeStatusOnNamesTheFileThatDeclaresIt: a born project reads "on", and
+// status has to say the file decided it -otherwise the same word describes a
+// project that never chose.
+func TestModeStatusOnNamesTheFileThatDeclaresIt(t *testing.T) {
+	files := newFakeFiles(map[string]string{
+		domainreview.ModePath: "mode = \"on\"\n",
+	})
+
+	result := review.Mode(review.ModeOptions{Dir: dir, Action: review.ModeStatus}, files, modeCodec{})
+
+	if result.Code != 0 {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+	if want := "review: on (" + domainreview.ModePath + " declares on)"; result.Message != want {
+		t.Errorf("message = %q, want %q", result.Message, want)
+	}
+}
+
+// TestModeStatusExplicitOffNamesTheFileThatDeclaresIt: an explicit off is a
+// decision written in the file, and status must not report it as the absence
+// of one -the two stories ask for different next steps.
+func TestModeStatusExplicitOffNamesTheFileThatDeclaresIt(t *testing.T) {
+	files := newFakeFiles(map[string]string{
+		domainreview.ModePath: "mode = \"off\"\n",
+	})
+
+	result := review.Mode(review.ModeOptions{Dir: dir, Action: review.ModeStatus}, files, modeCodec{})
+
+	if result.Code != 0 {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+	if want := "review: off (" + domainreview.ModePath + " declares off)"; result.Message != want {
+		t.Errorf("message = %q, want %q", result.Message, want)
+	}
+	if strings.Contains(result.Message, "without "+domainreview.ModePath) {
+		t.Errorf("message = %q, want the explicit off named, not the absence", result.Message)
 	}
 }
 

@@ -114,10 +114,18 @@ func detectTUIState(dir string) (tuiState, error) {
 	if state.Clients == "" {
 		state.Clients = persona.SelectionBoth
 	}
-	state.Skills = strings.TrimSpace(stored.Skills)
-	if state.Skills == "" {
-		state.Skills = persona.SkillsHome
+	// The skills scope is detection, not a second decision: persona weighs the
+	// stored choice, then the copy already here, then home, the same order init
+	// uses (0465). Only the stored choice missing makes the copy a question.
+	craftHere := false
+	if strings.TrimSpace(stored.Skills) == "" {
+		if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(".agents/skills"))); err == nil {
+			craftHere = true
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return tuiState{}, fmt.Errorf("could not check .agents/skills: %w", err)
+		}
 	}
+	state.Skills, _ = persona.SkillsScope{Stored: strings.TrimSpace(stored.Skills), CraftHere: craftHere}.Resolve()
 
 	voice, code, message := cli.CurrentProfile(dir, "odachi tui", false)
 	if code != start.CodeOK {

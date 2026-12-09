@@ -7,6 +7,12 @@
 // its message names, and a block whose message names an unreachable command
 // fails the bench.
 //
+// The same corpus prices the close: CloseBudgets counts, per journey that
+// closes a step, the commands that ran to completion and the steps that
+// stopped at exit 2 asking for a human. Closing a step may not grow that
+// price in silence, and measuring it adds no command and no prompt to the
+// close itself.
+//
 // This package is pure: the journeys as data, the extraction of the command a
 // message names, and the classification. The app layer supplies the sandbox, the
 // binary and the process runner. It cannot run anything itself, which is why the
@@ -14,6 +20,7 @@
 package bench
 
 import (
+	"fmt"
 	"strings"
 )
 
@@ -248,6 +255,69 @@ func Journeys() []Journey {
 // the bench measures what odachi says, not what git does.
 func gitInit() Action {
 	return Action{Command: []string{"git", "init", "-q"}}
+}
+
+// CloseBudget is the measured price of closing a step in one journey: the
+// commands that ran to completion, and the steps that stopped at exit 2, where
+// by this tool's own contract only a human can continue. A step that exits 1
+// is neither: it completed nothing and asked nobody.
+type CloseBudget struct {
+	Journey      string
+	Commands     int
+	HumanPrompts int
+}
+
+// Line is the budget on one line, in the shape the bench report prints a
+// journey: the name, then both counts.
+func (b CloseBudget) Line() string {
+	return fmt.Sprintf("%s · %s · %s", b.Journey,
+		counted(b.Commands, "command", "commands"),
+		counted(b.HumanPrompts, "human prompt", "human prompts"))
+}
+
+// CloseBudgets prices every journey that closes a step, in corpus order. The
+// counts come from the steps' expected exits -the same data the runner
+// executes- so the price is mechanical: a step added to a closing journey
+// moves its number, and nobody types a count in prose.
+func CloseBudgets(journeys []Journey) []CloseBudget {
+	budgets := []CloseBudget{}
+	for _, journey := range journeys {
+		if !closesStep(journey) {
+			continue
+		}
+		budget := CloseBudget{Journey: journey.Name}
+		for _, step := range journey.Steps {
+			switch step.Want {
+			case 0:
+				budget.Commands++
+			case 2:
+				budget.HumanPrompts++
+			}
+		}
+		budgets = append(budgets, budget)
+	}
+	return budgets
+}
+
+// closesStep reports whether a journey closes a step: one of its steps is
+// `plan --done`, the verb that closes. Deriving it from the steps instead of
+// marking journeys by hand keeps the priced set honest -a journey that starts
+// closing is priced from that commit, not from a second list somebody forgot.
+func closesStep(journey Journey) bool {
+	for _, step := range journey.Steps {
+		if len(step.Args) >= 2 && step.Args[0] == "plan" && step.Args[1] == "--done" {
+			return true
+		}
+	}
+	return false
+}
+
+// counted is how a count reads next to its noun.
+func counted(n int, one, many string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return fmt.Sprintf("%d %s", n, many)
 }
 
 // Named selects the journeys `--journeys` asked for, in corpus order. A name that

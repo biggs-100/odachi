@@ -711,6 +711,11 @@ type runner struct {
 	// reviewNote is what the review has to say when it did not stop the close:
 	// the reminder the hook prints, and the line a ready report carries.
 	reviewNote string
+	// reviewSourceLine is the ready report's line naming the source that made
+	// the gate require the verdict this tree satisfied. It is a line in the
+	// report, never the hook's note: a satisfied gate is read at the close,
+	// not repeated on every commit.
+	reviewSourceLine string
 	// verifyNote is the same for an independent verifier: the record is missing,
 	// unreadable, unsigned or refuted. It is a note only when neither the explicit
 	// flag nor the project's review mode makes it stop the tree.
@@ -1422,6 +1427,31 @@ func (r *runner) strictReview() bool {
 	return r.opts.RequireReview || (r.opts.ReviewMode && !r.opts.NoReview)
 }
 
+// reviewSource names where the requirement came from, in the same words
+// status uses for the file: the flag for this run first -the project's own
+// rule is required iff --require-review || (mode on && !--no-review)-, then
+// the file the caller read into ReviewMode, whose on is only true when
+// odd/review.toml declares it. An off the caller read is told apart by the
+// file's presence: declared off is a decision, absence is the adopted
+// project's default. A read that fails names neither story and says off.
+func (r *runner) reviewSource() string {
+	switch {
+	case r.opts.RequireReview:
+		return "--require-review"
+	case r.opts.NoReview:
+		return "--no-review"
+	case r.opts.ReviewMode:
+		return reviewdomain.ModeSource(reviewdomain.ModeOn, true)
+	}
+	if r.files != nil {
+		path := filepath.Join(r.opts.Dir, filepath.FromSlash(reviewdomain.ModePath))
+		if exists, err := r.files.Exists(path); err == nil {
+			return reviewdomain.ModeSource(reviewdomain.ModeOff, exists)
+		}
+	}
+	return "off"
+}
+
 // softened turns a review refusal into a note only when neither the explicit flag
 // nor the project's review mode asks for a refusal. A causal finding still blocks
 // whenever the review gate evaluates it; --no-review bypasses the mode for one run.
@@ -1968,15 +1998,22 @@ func (r *runner) requireReview(base string) *Result {
 
 	data, err := r.files.Read(filepath.Join(r.opts.Store, filepath.FromSlash(rel)))
 	if err != nil {
+		// The blocked line names the source that required the verdict -the
+		// file that declares the mode on, or this run's flag- so a born
+		// project and an adopted one are told apart at the gate itself. The
+		// next: line below is unchanged: naming the source never replaces
+		// the command that answers it.
+		source := r.reviewSource()
+		message := "no review for this tree (review mode: " + source + ")"
 		problem := Result{
 			Code:    int(gate.NeedsDecision),
 			Reason:  ReasonReviewMissing,
-			Message: "no review for this tree",
+			Message: message,
 			Next:    next,
-			Lines:   []string{"no review for this tree", "next: " + next},
+			Lines:   []string{message, "next: " + next},
 		}
 		if base != "" {
-			problem.Message = "the feature is closed and its tree has no verdict"
+			problem.Message = "the feature is closed and its tree has no verdict (review mode: " + source + ")"
 			problem.Lines = []string{
 				problem.Message,
 				"next: " + next,
@@ -2176,6 +2213,9 @@ func (r *runner) requireReview(base string) *Result {
 		return &problem
 	}
 
+	// The verdict satisfied the gate: the ready report names the source that
+	// required it, the same source the blocked line would have named.
+	r.reviewSourceLine = "review: satisfied (" + r.reviewSource() + ")"
 	return nil
 }
 
@@ -3409,6 +3449,9 @@ func (r *runner) report(verdict gate.Result, haveProof bool) Result {
 	if r.reviewNote != "" {
 		result.Lines = append(result.Lines, r.reviewNote)
 		result.Note = r.reviewNote
+	}
+	if r.reviewSourceLine != "" {
+		result.Lines = append(result.Lines, r.reviewSourceLine)
 	}
 	// A close names what the store grew and what cleaning it would free. The
 	// numbers come from the verb that owns the policy, the line removes nothing,
