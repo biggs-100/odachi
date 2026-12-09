@@ -156,6 +156,7 @@ func (s *Server) page(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Content-Security-Policy", canvasCSP)
 	_, _ = w.Write(s.opts.Canvas)
 }
 
@@ -256,6 +257,7 @@ func (s *Server) system(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Content-Security-Policy", artboardCSP)
 	_, _ = w.Write(raw)
 }
 
@@ -567,6 +569,7 @@ func (s *Server) artboard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Content-Security-Policy", artboardCSP)
 	_, _ = w.Write(injectInspector(raw))
 }
 
