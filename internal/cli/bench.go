@@ -87,6 +87,14 @@ func ReportBench(result benchapp.Result, asJSON bool, stdout, stderr io.Writer) 
 				Surprises: journey.Surprises,
 			})
 		}
+		closeBudgets := make([]jsonCloseBudget, 0, len(result.CloseBudgets))
+		for _, budget := range result.CloseBudgets {
+			closeBudgets = append(closeBudgets, jsonCloseBudget{
+				Journey:      budget.Journey,
+				Commands:     budget.Commands,
+				HumanPrompts: budget.HumanPrompts,
+			})
+		}
 		deadEnds := make([]jsonDeadEnd, 0, len(result.DeadEnds))
 		for _, dead := range result.DeadEnds {
 			deadEnds = append(deadEnds, jsonDeadEnd{
@@ -98,29 +106,31 @@ func ReportBench(result benchapp.Result, asJSON bool, stdout, stderr io.Writer) 
 		}
 
 		payload := struct {
-			Code        int           `json:"code"`
-			Message     string        `json:"message"`
-			Journeys    []jsonJourney `json:"journeys"`
-			Steps       int           `json:"steps"`
-			Blocks      int           `json:"blocks"`
-			InBand      int           `json:"in_band"`
-			Interactive int           `json:"interactive"`
-			OutOfBand   int           `json:"out_of_band"`
-			Templated   int           `json:"templated"`
-			DeadEnd     int           `json:"dead_end"`
-			DeadEnds    []jsonDeadEnd `json:"dead_ends"`
+			Code         int               `json:"code"`
+			Message      string            `json:"message"`
+			Journeys     []jsonJourney     `json:"journeys"`
+			Steps        int               `json:"steps"`
+			Blocks       int               `json:"blocks"`
+			InBand       int               `json:"in_band"`
+			Interactive  int               `json:"interactive"`
+			OutOfBand    int               `json:"out_of_band"`
+			Templated    int               `json:"templated"`
+			DeadEnd      int               `json:"dead_end"`
+			DeadEnds     []jsonDeadEnd     `json:"dead_ends"`
+			CloseBudgets []jsonCloseBudget `json:"close_budgets"`
 		}{
-			Code:        result.Code,
-			Message:     result.Message,
-			Journeys:    journeys,
-			Steps:       result.Steps,
-			Blocks:      result.Blocks,
-			InBand:      result.InBand,
-			Interactive: result.Interactive,
-			OutOfBand:   result.OutOfBand,
-			Templated:   result.Templated,
-			DeadEnd:     result.DeadEnd,
-			DeadEnds:    deadEnds,
+			Code:         result.Code,
+			Message:      result.Message,
+			Journeys:     journeys,
+			Steps:        result.Steps,
+			Blocks:       result.Blocks,
+			InBand:       result.InBand,
+			Interactive:  result.Interactive,
+			OutOfBand:    result.OutOfBand,
+			Templated:    result.Templated,
+			DeadEnd:      result.DeadEnd,
+			DeadEnds:     deadEnds,
+			CloseBudgets: closeBudgets,
 		}
 
 		data, err := json.MarshalIndent(payload, "", "  ")
@@ -148,6 +158,15 @@ type jsonJourney struct {
 	Steps     int      `json:"steps"`
 	Blocks    int      `json:"blocks"`
 	Surprises []string `json:"surprises,omitempty"`
+}
+
+// jsonCloseBudget is the price of closing a step in one closing journey, as
+// the text report prints it: the commands that ran to completion and the
+// steps that asked a human.
+type jsonCloseBudget struct {
+	Journey      string `json:"journey"`
+	Commands     int    `json:"commands"`
+	HumanPrompts int    `json:"human_prompts"`
 }
 
 // jsonDeadEnd is one block a human has to look at: the command that did not

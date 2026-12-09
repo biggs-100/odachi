@@ -1,6 +1,8 @@
 package bench
 
 import (
+	"os"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -281,6 +283,108 @@ func TestTheCheckJourneyFollowsTheRule(t *testing.T) {
 			t.Fatalf("exit codes = %v, want %v", got, want)
 		}
 	}
+}
+
+// TestCloseBudgetsCountsWhatCompletesAndWhatAsksAHuman: a closing journey's
+// cost is the commands that ran to completion plus the exit-2 steps where only
+// a human could continue. A refused step (exit 1) is neither: it completed
+// nothing and asked nobody. A journey that never closes a step is not priced.
+func TestCloseBudgetsCountsWhatCompletesAndWhatAsksAHuman(t *testing.T) {
+	journeys := []Journey{
+		{Name: "closes", Steps: []Step{
+			{Args: []string{"plan", "--done", "T1"}, Want: 0},
+			{Args: []string{"check", "--run", "echo ok"}, Want: 0},
+			{Args: []string{"check"}, Want: 2},
+			{Args: []string{"check"}, Want: 1},
+		}},
+		{Name: "does-not-close", Steps: []Step{
+			{Args: []string{"start"}, Want: 0},
+			{Args: []string{"check"}, Want: 2},
+		}},
+	}
+
+	got := CloseBudgets(journeys)
+	if len(got) != 1 {
+		t.Fatalf("CloseBudgets() = %v, want only the journey that closes a step", got)
+	}
+	want := CloseBudget{Journey: "closes", Commands: 2, HumanPrompts: 1}
+	if got[0] != want {
+		t.Fatalf("CloseBudgets() = %+v, want %+v", got[0], want)
+	}
+	if line := got[0].Line(); line != "closes · 2 commands · 1 human prompt" {
+		t.Fatalf("Line() = %q, want the journey and both counts on one line", line)
+	}
+}
+
+// TestCloseBudgetBaselinePinsWhatClosingCosts: the price of closing a step is
+// pinned in closebudget.baseline, one row per journey and count, the same tab
+// shape the byte pins use. Growing fails until the pin is raised on purpose,
+// and shrinking fails until it follows the cost down: a pin above the cost
+// would hide the next growth inside the gap.
+func TestCloseBudgetBaselinePinsWhatClosingCosts(t *testing.T) {
+	pinned, err := readCloseBudgetBaseline("closebudget.baseline")
+	if err != nil {
+		t.Fatalf("reading closebudget.baseline: %v", err)
+	}
+
+	measured := map[string]int{}
+	for _, budget := range CloseBudgets(Journeys()) {
+		measured[budget.Journey+":commands"] = budget.Commands
+		measured[budget.Journey+":human-prompts"] = budget.HumanPrompts
+	}
+	if len(measured) == 0 {
+		t.Fatal("no journey in the corpus closes a step: the close has no price to pin")
+	}
+
+	for artifact, actual := range measured {
+		want, known := pinned[artifact]
+		switch {
+		case !known:
+			t.Errorf("%s is %d and no pin names it: add it to closebudget.baseline on purpose", artifact, actual)
+		case actual > want:
+			t.Errorf("%s is %d and the pin says %d: closing grew by %d; cut a command or a prompt, or raise the pin on purpose", artifact, actual, want, actual-want)
+		case actual < want:
+			t.Errorf("%s is %d and the pin says %d: closing shrank by %d; lower the pin so the number follows the cost", artifact, actual, want, want-actual)
+		}
+	}
+	for artifact, want := range pinned {
+		if _, known := measured[artifact]; !known {
+			t.Errorf("the pin names %s (%d) and no closing journey measured it: the journey is gone or no longer closes, and the pin should go with it", artifact, want)
+		}
+	}
+}
+
+// readCloseBudgetBaseline reads the pin file: `artifact<TAB>count` rows, `#`
+// comments and blank lines ignored, anything else refused -a pin that
+// half-parses is a pin nobody can trust.
+func readCloseBudgetBaseline(path string) (map[string]int, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	pins := map[string]int{}
+	for _, line := range strings.Split(normalize(string(data)), "\n") {
+		if strings.TrimSpace(line) == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		artifact, count, found := strings.Cut(line, "\t")
+		if !found {
+			return nil, &closeBudgetLineError{line: line}
+		}
+		value, err := strconv.Atoi(strings.TrimSpace(count))
+		if err != nil {
+			return nil, &closeBudgetLineError{line: line}
+		}
+		pins[artifact] = value
+	}
+	return pins, nil
+}
+
+// closeBudgetLineError is one baseline row that is not an artifact and a count.
+type closeBudgetLineError struct{ line string }
+
+func (e *closeBudgetLineError) Error() string {
+	return e.line + " is not an artifact and a count separated by a tab"
 }
 
 // stepWants is the exit code each step of a journey expects.

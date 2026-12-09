@@ -6,7 +6,9 @@
 // every non-zero exit by what its message named: a command that resolves the
 // block (in_band), no command (out_of_band), a command that does not resolve it
 // (dead_end), or a command with a `<placeholder>` (templated). Any dead end fails
-// the run.
+// the run. The report also prints the close budget the core counted: one line
+// per journey that closes a step, with the commands it ran to completion and
+// the steps that asked a human.
 //
 // It is pure orchestration over two ports: Files (the sandbox directories) and
 // Exec (the process runner). The rules and the corpus live in internal/bench, so
@@ -96,6 +98,9 @@ type Result struct {
 	Interactive int
 	DeadEnd     int
 	DeadEnds    []DeadEnd
+	// CloseBudgets is the price of closing a step in each closing journey that
+	// ran, counted by the core from the journeys' steps.
+	CloseBudgets []benchcore.CloseBudget
 }
 
 // JourneyResult is what one journey found. Surprises are the steps that exited
@@ -144,7 +149,7 @@ func Run(opts Options, files Files, exec Exec) Result {
 		return failed("there are no journeys to run; the journeys are: " + names(corpus))
 	}
 
-	r := &runner{opts: opts, binary: binary, files: files, exec: exec}
+	r := &runner{opts: opts, binary: binary, files: files, exec: exec, closeBudgets: benchcore.CloseBudgets(selected)}
 	for _, journey := range selected {
 		r.run(journey)
 	}
@@ -160,6 +165,10 @@ type runner struct {
 
 	results []JourneyResult
 	blocks  []block
+	// closeBudgets is what closing a step costs in the journeys selected to
+	// run. It is counted from the corpus before anything runs: the bench
+	// measures the close, it does not add to it.
+	closeBudgets []benchcore.CloseBudget
 }
 
 // block is one invocation that exited non-zero, before it is classified.
@@ -373,16 +382,17 @@ func (r *runner) report() Result {
 	}
 
 	result := Result{
-		Code:        CodeOK,
-		Journeys:    r.results,
-		Steps:       steps,
-		Blocks:      len(r.blocks),
-		InBand:      counts[benchcore.InBand],
-		OutOfBand:   counts[benchcore.OutOfBand],
-		Templated:   counts[benchcore.Templated],
-		Interactive: counts[benchcore.Interactive],
-		DeadEnd:     counts[benchcore.DeadEnd],
-		DeadEnds:    deadEnds,
+		Code:         CodeOK,
+		Journeys:     r.results,
+		Steps:        steps,
+		Blocks:       len(r.blocks),
+		InBand:       counts[benchcore.InBand],
+		OutOfBand:    counts[benchcore.OutOfBand],
+		Templated:    counts[benchcore.Templated],
+		Interactive:  counts[benchcore.Interactive],
+		DeadEnd:      counts[benchcore.DeadEnd],
+		DeadEnds:     deadEnds,
+		CloseBudgets: r.closeBudgets,
 	}
 	if result.DeadEnd > 0 || unmeasured > 0 {
 		result.Code = CodeFailed
@@ -400,6 +410,10 @@ func (r *runner) report() Result {
 			line += " · " + strings.Join(journey.Surprises, "; ")
 		}
 		lines = append(lines, line)
+	}
+
+	for _, budget := range r.closeBudgets {
+		lines = append(lines, budget.Line())
 	}
 
 	if len(deadEnds) > 0 {
