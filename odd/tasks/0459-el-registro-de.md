@@ -18,7 +18,7 @@ R1 · "el registro de verificación queda publicado como contrato versionado con
 - [x] T2 · fixtures de ambos esquemas decodifican y validan, y sus claves igualan las properties   R1 · route:inline · tree:f8cdb128d6e184fce621df176b57de9385246124
 - [x] T3 · fixtures inválidos fijan esquema futuro y campo desconocido   R1 · route:inline · tree:f8cdb128d6e184fce621df176b57de9385246124
 - [x] T4 · la política del registro queda escrita y el contrato del review apunta a ella   R1 · route:inline · tree:f8cdb128d6e184fce621df176b57de9385246124
-- [ ] T5 · ## Unreleased lo nombra y check --run cierra verde   R1 · route:inline
+- [x] T5 · ## Unreleased lo nombra y check --run cierra verde   R1 · route:inline · tree:c155d177c27b68c3034af310e71d4df44e6a63b2
 
 ## History
 L1 · "el registro de verificación queda publicado como contrato versionado con schemas y fixtures que la suite verifica contra el parser y el validador reales"
