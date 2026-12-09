@@ -44,7 +44,7 @@ func RunReview(dir string, args []string, stdout, stderr io.Writer) int {
 	flags.StringVar(&opts.Exec, "exec", "", "run this command with the prompt on stdin (and {prompt} as a path to it) and save the verdict it answers, or the file it writes when it names {verdict}")
 	flags.StringVar(&opts.Model, "model", "", "model that replaces {model} in --exec (default: the session's, or ODACHI_MODEL)")
 	flags.StringVar(&opts.Attach, "attach", "", "save a verdict or a refutation already written in this file")
-	flags.BoolVar(&opts.Show, "show", false, "which verdict exists for this tree, or that there is none")
+	flags.BoolVar(&opts.Show, "show", false, "which verdict exists for this tree, or that there is none (also prices the next review)")
 	flags.BoolVar(&opts.All, "all", false, "list every verdict the clone's store holds, newest first")
 	flags.StringVar(&opts.Lens, "lens", "", "explicit lens: risk | readability | reliability | resilience | all (repeatable or comma-separated)")
 	flags.IntVar(&opts.Runs, "runs", 1, "how many draws each lens answers: N calls per lens filed as one verdict (1 to 10)")
@@ -75,6 +75,21 @@ func RunReview(dir string, args []string, stdout, stderr io.Writer) int {
 	if HasFlag(args, "runs") && opts.Runs < 1 {
 		_, _ = fmt.Fprintf(stderr, "odachi: --runs %d: a verdict holds between 1 and %d draws, and each one is an answer per lens\n", opts.Runs, reviewapp.MaxRuns)
 		return start.CodeBlocked
+	}
+	// With --show the count prices the forecast instead of paying it, so it is
+	// still bounded by the same ceiling a paid run obeys - refused here, where
+	// the flags are known, because the sanitized show below asks for one draw.
+	if opts.Show && opts.Runs > reviewapp.MaxRuns {
+		_, _ = fmt.Fprintf(stderr, "odachi: --runs %d: a verdict holds between 1 and %d draws, and each one is an answer per lens\n", opts.Runs, reviewapp.MaxRuns)
+		return start.CodeBlocked
+	}
+	// A forecast names the model each lens would pay, so the flag's value is
+	// checked as the identifier the exec path would refuse to run with.
+	if opts.Show && strings.TrimSpace(opts.Model) != "" {
+		if _, err := domainreview.NormalizeModel(opts.Model); err != nil {
+			_, _ = fmt.Fprintln(stderr, "odachi: "+OneLine(err.Error()))
+			return start.CodeBlocked
+		}
 	}
 	// A zero is the caller that named nothing; a written zero or a negative is a
 	// number no run can obey, refused where the flags still know the difference.
@@ -145,7 +160,21 @@ func RunReview(dir string, args []string, stdout, stderr io.Writer) int {
 	// who is at the keyboard, and a single-user CLI needs nothing more.
 	opts.By = FirstOf(os.Getenv("USERNAME"), os.Getenv("USER"))
 
-	return ReportReview(reviewapp.Run(opts, Disk(dir), Git{}, Shell{}, ReviewLenses{}, HostModel{}, &Lock{}), asJSON, stdout, stderr)
+	// --show forecasts the cost instead of paying it: --runs and --model mean
+	// "price this many draws with this model" there. The app reads both as
+	// exec-only, so they are set aside for the read-only run and restored as
+	// the forecast below - the verdict --show reads is the same either way.
+	forecastRuns, forecastModel := opts.Runs, opts.Model
+	if opts.Show {
+		opts.Runs, opts.Model = 1, ""
+	}
+	result := reviewapp.Run(opts, Disk(dir), Git{}, Shell{}, ReviewLenses{}, HostModel{}, &Lock{})
+	if opts.Show {
+		result.Lines = reviewapp.ForecastModelLines(result.Lines, forecastRuns, forecastModel, opts.LensModels, func() string {
+			return HostModel{}.Model(dir)
+		})
+	}
+	return ReportReview(result, asJSON, stdout, stderr)
 }
 
 // hasFlag reports whether the caller wrote --name in any of the spellings the flag

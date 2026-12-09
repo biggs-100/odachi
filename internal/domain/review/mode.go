@@ -201,6 +201,31 @@ func NormalizeLensModels(raw map[string]string) (map[string]string, error) {
 	return out, nil
 }
 
+// SessionModelLabel is what a forecast line says when no model is declared:
+// no flag, no line in this file, and a session that cannot name its own. The
+// words are the honest answer -the model the session runs with, unnamed- and
+// inventing an identifier would put a name in the plan that nobody pays for.
+const SessionModelLabel = "session model"
+
+// ResolveLensModel is the one order a lens model is chosen in, for a run and
+// for its --show forecast alike: the --model flag for this one invocation,
+// then the project's table in this file, then the session's model. An empty
+// answer means nobody declared one; the caller decides how to say that.
+func ResolveLensModel(flagModel string, lensModels map[string]string, lens, sessionModel string) string {
+	if model := strings.TrimSpace(flagModel); model != "" {
+		return model
+	}
+	name := strings.ToLower(strings.TrimSpace(lens))
+	for key, model := range lensModels {
+		if strings.ToLower(strings.TrimSpace(key)) == name {
+			if model = strings.TrimSpace(model); model != "" {
+				return model
+			}
+		}
+	}
+	return strings.TrimSpace(sessionModel)
+}
+
 // NormalizeMode accepts the two values the switch knows. Matching is case
 // insensitive and ignores surrounding space because a human writes this file;
 // anything else is refused, naming the two values, instead of being guessed.

@@ -111,6 +111,17 @@ func Lenses(t Tier) []string {
 	}
 }
 
+// ForecastDraws is how many draws a --show forecast promises for each lens:
+// the count the caller typed, or one when they typed none. Zero is the caller
+// that never chose a count -the same reading Options.Runs gives it-, so a
+// forecast with no --runs prices the default run, never a free one.
+func ForecastDraws(runs int) int {
+	if runs < 1 {
+		return 1
+	}
+	return runs
+}
+
 // Need is the per-file lens demand coverage asks about: for every changed path,
 // the lenses its own path class requires, raised by the same content assessment
 // the review selection uses, and omitting the paths whose class asks for
