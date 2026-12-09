@@ -3064,3 +3064,23 @@
 - It is used from the computer.
 - There is no sensitive data in the first version.
 - First usable version: this week.
+
+## 0464 · la-revision-dice
+
+## What must exist
+- la revision dice su costo antes de pagarla y la politica de PR se hace cumplir en CI con pull-request como unico dueno del corte en el payload
+
+## Done when
+- odachi review --show nombra las lentes que esta tree exige, las tiradas por lente y el modelo que pagaria cada una, y sale sin ejecutar revisor ni verificador
+- un PR con mas de 400 lineas entre altas y bajas falla el chequeo de CI de este repo salvo la label size:exception, y skills/pull-request declara ser el unico dueno del corte de PR en el payload
+- go test ./... es verde y odachi check --run "go test ./..." es verde
+
+## Not included (first version)
+- no se vendorizan branch-pr, chained-pr ni work-unit-commits en el payload: pull-request queda como unico dueno del corte y las copias del home siguen siendo herramientas personales no prometidas
+- no cambia el modo por defecto (off por ausencia de archivo), ni el quorum por modelos distintos, ni el piso de lentes por rutas y contenido
+- nada toca los lentes en internal/assets/review, ni proof/**, ni .github/workflows/release.yml: la cerca vigente manda
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
