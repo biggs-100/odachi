@@ -23,6 +23,8 @@ not a version.
 
 - **The init help tells the truth about `--global` and the skills default.** It called the home door opt-in in two sections while init has installed it on every run since 0242, and named project as the default for a project that never chose in the flags while the summary said home —three texts, three defaults, one of them the code's. The help now states one order everywhere —the stored choice, then the copy already here, then home— and that `--global` is kept only so older scripts do not break; the bootstrap skill and the TUI's detection weigh the same order, and a test pins the true sentences and the absence of the false ones. Patch (0465).
 
+- **Review mode names where it came from.** `review mode status` said `on` or `off` without saying who decided, so a born project's declared `on` read the same as an adopted project's silence. Status now names `odd/review.toml` when the file declares the mode and its absence when absence is the default, and `check` carries that source on the line where its review gate blocks for a missing verdict or is satisfied by one — the gate decides exactly as before. Patch (0465).
+
 ## v0.70.1 - 2026-12-08
 
 - **The drive exam decides the other order.** Its brief used to decide discount-then-VAT, the order a run applies anyway, so `answers-the-order` passed in both arms and confirmed the convention instead of the file. The brief now adds VAT over the gross subtotal and subtracts the discount after it: the answer expects 555 and 120, and the conventional 544.5 and 110 fails. A synthetic pair proved the separation before any model was paid -the conventional delivery failed both cases, the brief-order delivery passed both- and no draw was paid in this feature. Patch (0416).

@@ -226,6 +226,28 @@ func ResolveLensModel(flagModel string, lensModels map[string]string, lens, sess
 	return strings.TrimSpace(sessionModel)
 }
 
+// ModeSource names where the effective mode came from, in the words a human
+// reads at status and at the gate: the file that declares it, or its absence,
+// which is the adopted project's off. One phrasing for both places, so the
+// gate and status cannot tell the story two ways. The mode is the validated
+// value Decode returns -on, or off for a missing file-; anything that is not
+// on is the off the file declares.
+func ModeSource(mode string, exists bool) string {
+	if !exists {
+		return "without " + ModePath + ": the default is off"
+	}
+	if strings.EqualFold(strings.TrimSpace(mode), ModeOn) {
+		return ModePath + " declares on"
+	}
+	return ModePath + " declares off"
+}
+
+// DescribeMode is the effective mode with its source in one phrase -what
+// status prints and what the gate names when it decides.
+func DescribeMode(mode string, exists bool) string {
+	return mode + " (" + ModeSource(mode, exists) + ")"
+}
+
 // NormalizeMode accepts the two values the switch knows. Matching is case
 // insensitive and ignores surrounding space because a human writes this file;
 // anything else is refused, naming the two values, instead of being guessed.
