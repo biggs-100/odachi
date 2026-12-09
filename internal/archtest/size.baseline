@@ -1,7 +1,7 @@
 # measured by TestNoGoFileGrowsWithoutAnException: "path lines" for every Go file
 # already over the cap of 800. A pin moves on purpose, both ways.
 cmd/odachi/review_test.go 912
-internal/adapters/designserver/server.go 1001
+internal/adapters/designserver/server.go 1048
 internal/adapters/fsx/record_test.go 821
 internal/app/check/check_test.go 2066
 internal/app/check/check.go 4076

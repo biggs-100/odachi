@@ -17,3 +17,5 @@ R1 · "el canvas de design se endurece: CSP en canvas y artboards, topes de tama
 
 ## History
 L1 · "el canvas de design se endurece: CSP en canvas y artboards, topes de tamano en cada ruta, y el adjunto de screenshot en comentarios terminado"
+L2 · OFICIO · "subir el pin de tamano de server.go en cada paso revisado en vez de partir el fichero a media feature" (porque partir mezcla un refactor con el cambio de comportamiento; el pin que se mueve en un commit revisado es la deuda visible que el ratchet pide)
+L3 · OFICIO · "corregir en el paso los WARNING causales del review sobre el codigo de ese paso" (porque eran regresiones de este diff: la cota de campos disuelta por el cap de 8 MiB y el loopback IPv6 fuera de la CSP; diferirlas era firmar deuda recien creada)

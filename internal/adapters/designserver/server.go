@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/url"
@@ -195,12 +196,16 @@ func (s *Server) show(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Slug string `json:"slug"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+	dec := json.NewDecoder(r.Body)
+	if err := dec.Decode(&in); err != nil {
 		if bodyTooLarge(err) {
 			writeTooLarge(w, maxShowBody)
 			return
 		}
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "the design is not JSON: " + err.Error()})
+		return
+	}
+	if !oneValue(w, dec, maxShowBody) {
 		return
 	}
 	slug := strings.TrimSpace(in.Slug)
@@ -312,12 +317,16 @@ func (s *Server) addComment(w http.ResponseWriter, r *http.Request, slug string)
 		ScreenshotData string `json:"screenshotData"`
 		Send           bool   `json:"send"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+	dec := json.NewDecoder(r.Body)
+	if err := dec.Decode(&in); err != nil {
 		if bodyTooLarge(err) {
 			writeTooLarge(w, maxCommentBody)
 			return
 		}
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "the comment is not JSON: " + err.Error()})
+		return
+	}
+	if !oneValue(w, dec, maxCommentBody) {
 		return
 	}
 	if strings.TrimSpace(in.Comment) == "" || strings.TrimSpace(in.File) == "" {
@@ -327,6 +336,25 @@ func (s *Server) addComment(w http.ResponseWriter, r *http.Request, slug string)
 	if len(in.Comment) > maxCommentLength {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": fmt.Sprintf("a comment is at most %d bytes; this one is %d", maxCommentLength, len(in.Comment))})
 		return
+	}
+
+	// The route cap is sized for a base64 screenshot, so it cannot bound the
+	// text fields: each carries its own cap, past which the comment is refused
+	// whole instead of written into the file every agent reads.
+	for _, field := range []struct {
+		name  string
+		value string
+		max   int
+	}{
+		{"file", in.File, 512},
+		{"selector", in.Selector, 2000},
+		{"excerpt", in.Excerpt, 1000},
+		{"screenshot", in.Screenshot, 512},
+	} {
+		if len(field.value) > field.max {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": fmt.Sprintf("the %s is at most %d bytes; this one is %d", field.name, field.max, len(field.value))})
+			return
+		}
 	}
 
 	// The screenshot arrives as bytes from the canvas or as a path an agent
@@ -998,4 +1026,23 @@ func writeTooLarge(w http.ResponseWriter, limit int64) {
 func bodyTooLarge(err error) bool {
 	var tooLarge *http.MaxBytesError
 	return errors.As(err, &tooLarge)
+}
+
+// oneValue refuses anything after the first JSON value: a second decode must
+// meet EOF. Meeting the cap on the way there is a 413 — the tail exists past
+// the limit whether or not it is blank — and a second value or trailing junk
+// is a 400. Without this check a decoder that stops at the first value never
+// reads the rest, and a chunked body could hide any tail past the cap.
+func oneValue(w http.ResponseWriter, dec *json.Decoder, limit int64) bool {
+	var extra any
+	err := dec.Decode(&extra)
+	if errors.Is(err, io.EOF) {
+		return true
+	}
+	if bodyTooLarge(err) {
+		writeTooLarge(w, limit)
+		return false
+	}
+	writeJSON(w, http.StatusBadRequest, map[string]string{"error": "the body is one JSON value; trailing data is refused"})
+	return false
 }

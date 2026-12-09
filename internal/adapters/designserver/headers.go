@@ -14,7 +14,7 @@ package designserver
 // script and style, embeds data: images, and connects nowhere — an artboard
 // that needs the network is a page that breaks tomorrow, not a mockup.
 const (
-	canvasCSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-src 'self' http://127.0.0.1:* http://localhost:*; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+	canvasCSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-src 'self' http://127.0.0.1:* http://localhost:* http://[::1]:*; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 	// artboardCSP is the policy of an artboard and of the system board, which
 	// is one more artboard the sync wrote.
 	artboardCSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'"

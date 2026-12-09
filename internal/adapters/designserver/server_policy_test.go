@@ -28,7 +28,7 @@ func TestEveryServedPageCarriesItsContentSecurityPolicy(t *testing.T) {
 		path     string
 		contains []string
 	}{
-		{"the canvas page", "/", []string{"default-src 'none'", "frame-src 'self'", "127.0.0.1:*"}},
+		{"the canvas page", "/", []string{"default-src 'none'", "frame-src 'self'", "127.0.0.1:*", "[::1]:*"}},
 		{"an artboard", "/artboard/pricing/01-a.html", []string{"default-src 'none'", "connect-src 'none'"}},
 		{"the system board", "/system", []string{"default-src 'none'", "connect-src 'none'"}},
 	}
@@ -151,6 +151,48 @@ func TestAPostBodyPastItsRouteCapIsRefused(t *testing.T) {
 	}
 }
 
+// A chunked body whose JSON value ends early is still bounded by its route's
+// cap: the tail past the cap must be refused, not ignored because the decoder
+// stopped reading. (Found by the verifier's probe, 0466: the decoder reading
+// one value never meets the bytes after it.)
+func TestAChunkedBodyWithATrailingPastCapTailIsRefused(t *testing.T) {
+	root := project(t)
+	base := canvas(t, root)
+
+	postChunked := func(path, body string) *http.Response {
+		t.Helper()
+		request, err := http.NewRequest(http.MethodPost, base+path, strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		request.Header.Set("Content-Type", "application/json")
+		request.ContentLength = -1 // chunked: no length for the pre-check to refuse on
+		response, err := http.DefaultClient.Do(request)
+		if err != nil {
+			t.Fatalf("POST %s chunked: %v", path, err)
+		}
+		return response
+	}
+
+	// show: a complete slug in the first bytes, 64 KiB of tail past its 4 KiB cap.
+	response := postChunked("/api/show", `{"slug":"pricing"}`+strings.Repeat(" ", 64<<10))
+	_ = response.Body.Close()
+	if response.StatusCode != http.StatusRequestEntityTooLarge {
+		t.Errorf("chunked show with a past-cap tail = %d, want 413", response.StatusCode)
+	}
+
+	// add comment: a complete small comment, then a tail past the 8 MiB cap.
+	response = postChunked("/api/design/pricing/comments",
+		`{"file":"01-a.html","comment":"tail probe"}`+strings.Repeat(" ", 9<<20))
+	_ = response.Body.Close()
+	if response.StatusCode != http.StatusRequestEntityTooLarge {
+		t.Errorf("chunked comment with a past-cap tail = %d, want 413", response.StatusCode)
+	}
+	if raw, err := os.ReadFile(filepath.Join(root, "design", "pricing", "comments.json")); err == nil && strings.Contains(string(raw), "tail probe") {
+		t.Errorf("a chunked comment past its cap still reached the file:\n%s", raw)
+	}
+}
+
 // A comment may carry the screenshot of what the person saw: the canvas sends
 // the bytes, the server stores them under .screenshots/ named by the comment
 // id, and comments.json carries the path every agent reads. The bytes on disk
@@ -248,6 +290,37 @@ func TestAnOversizedScreenshotIsRefusedAndStoresNothing(t *testing.T) {
 	entries, err := os.ReadDir(filepath.Join(root, "design", "pricing", ".screenshots"))
 	if err == nil && len(entries) > 0 {
 		t.Errorf("an oversized screenshot left %d file(s) under .screenshots/", len(entries))
+	}
+}
+
+// The comment route's body cap is sized for a base64 screenshot, so it cannot
+// be the bound on the text fields: each field refuses past its own cap even
+// when the body fits the route, and nothing refused reaches the file.
+func TestACommentFieldPastItsOwnCapIsRefused(t *testing.T) {
+	root := project(t)
+	base := canvas(t, root)
+
+	cases := []struct {
+		name string
+		body string
+	}{
+		{"file", `{"file":"` + strings.Repeat("f", 513) + `","comment":"field cap probe"}`},
+		{"selector", `{"file":"01-a.html","selector":"` + strings.Repeat("s", 2001) + `","comment":"field cap probe"}`},
+		{"excerpt", `{"file":"01-a.html","excerpt":"` + strings.Repeat("e", 1001) + `","comment":"field cap probe"}`},
+		{"screenshot", `{"file":"01-a.html","screenshot":"` + strings.Repeat("p", 513) + `","comment":"field cap probe"}`},
+	}
+	for _, tc := range cases {
+		response, err := http.Post(base+"/api/design/pricing/comments", "application/json", strings.NewReader(tc.body))
+		if err != nil {
+			t.Fatalf("POST comment with oversized %s: %v", tc.name, err)
+		}
+		_ = response.Body.Close()
+		if response.StatusCode != http.StatusBadRequest {
+			t.Errorf("oversized %s = %d, want 400", tc.name, response.StatusCode)
+		}
+	}
+	if raw, err := os.ReadFile(filepath.Join(root, "design", "pricing", "comments.json")); err == nil && strings.Contains(string(raw), "field cap probe") {
+		t.Errorf("a comment past a field cap still reached the file:\n%s", raw)
 	}
 }
 
