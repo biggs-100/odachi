@@ -116,6 +116,21 @@ func TestUndoRestoresTheLastArtifactOdachiWrote(t *testing.T) {
 	if !strings.Contains(stdout, briefRel+" · 1 backup · last ") {
 		t.Errorf("--list = %q, want a line for %s with its count and date", stdout, briefRel)
 	}
+	if !strings.Contains(stdout, "brief (1)\n"+briefRel+" · 1 backup · last ") {
+		t.Errorf("--list = %q, want the brief group header with its entry count before the brief entry", stdout)
+	}
+	// This project has no task backup, so the task group is omitted rather
+	// than listed empty.
+	headers := []string{"brief (1)", "profile (1)", "fence (1)"}
+	for i := 1; i < len(headers); i++ {
+		if !strings.Contains(stdout, headers[i-1]) || strings.Index(stdout, headers[i-1]) > strings.Index(stdout, headers[i]) {
+			t.Errorf("--list = %q, want the group headers in the fixed order %v", stdout, headers)
+			break
+		}
+	}
+	if strings.Contains(stdout, "task (") {
+		t.Errorf("--list = %q, want no task group: this project has no task backup", stdout)
+	}
 	for _, path := range backupsOf(t, dir, briefRel) {
 		if strings.Contains(stdout, path) {
 			t.Errorf("--list = %q, want the artifact's name, not the backup's (%s)", stdout, path)

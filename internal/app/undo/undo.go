@@ -512,14 +512,31 @@ func storeLabel(dir, store string) string {
 	return relativeBackup(dir, store)
 }
 
-// listing is `--list`: one line per artifact with backups, newest first.
+// listing is `--list`: one header per artifact kind that has backups, in the
+// fixed brief, profile, fence, task order, headed by the kind and how many
+// entries follow it, then that kind's entries newest first. A kind with no
+// backups is omitted: a header over nothing would promise something to scan
+// for. The entry lines keep the flat listing's exact shape, so the paths a
+// human copies into --artifact or --file do not change.
 func listing(found []undodomain.Backup) Result {
 	groups := undodomain.Groups(found)
 
-	lines := make([]string, 0, len(groups))
-	for _, group := range groups {
-		lines = append(lines, fmt.Sprintf("%s · %s · last %s",
-			group.Artifact, count(len(group.Backups)), group.Last().Format(dateFormat)))
+	lines := make([]string, 0, len(groups)+len(undodomain.Kinds()))
+	for _, kind := range undodomain.Kinds() {
+		ofKind := make([]undodomain.Group, 0, 1)
+		for _, group := range groups {
+			if group.Kind == kind {
+				ofKind = append(ofKind, group)
+			}
+		}
+		if len(ofKind) == 0 {
+			continue
+		}
+		lines = append(lines, fmt.Sprintf("%s (%d)", kind, len(ofKind)))
+		for _, group := range ofKind {
+			lines = append(lines, fmt.Sprintf("%s · %s · last %s",
+				group.Artifact, count(len(group.Backups)), group.Last().Format(dateFormat)))
+		}
 	}
 
 	// The message is the same content on one string, so a machine that only
