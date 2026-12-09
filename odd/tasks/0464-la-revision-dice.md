@@ -11,7 +11,7 @@ R1 · "la revision dice su costo antes de pagarla y la politica de PR se hace cu
 
 ## Steps
 - [x] T1 · review --show pronostica el costo: lentes exigidas, tiradas por lente y modelo por lente, sin ejecutar revisores   R1 · route:delegated/odachi-worker · skills:tests · tree:4ec1065135340b166fc16793ac48660a00f8eb8c
-- [ ] T2 · CI falla PRs de mas de 400 lineas salvo size:exception y pull-request es el unico dueno del corte   R1 · route:delegated/odachi-worker · skills:pull-request
+- [x] T2 · CI falla PRs de mas de 400 lineas salvo size:exception y pull-request es el unico dueno del corte   R1 · route:delegated/odachi-worker · skills:pull-request · tree:b3002f26511eaff0149306282ea53e72cfa4c760
 
 ## History
 L1 · "la revision dice su costo antes de pagarla y la politica de PR se hace cumplir en CI con pull-request como unico dueno del corte en el payload"
