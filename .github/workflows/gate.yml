@@ -33,6 +33,16 @@ jobs:
   # The suite runs on every OS odachi ships to, and each OS keeps its own proof:
   # a green ubuntu says nothing about Windows, and a proof is evidence for the
   # tree, not for the machine that happened to run it.
+  # macos is pinned to macos-15-intel, not macos-latest: since June 2026
+  # -latest resolves to the macos-26 ARM64 image, whose jobs have repeatedly
+  # sat queued past their 15-minute acquisition window and cancelled without
+  # running a step (intermittent windows, not a permanent outage: ADR 0024
+  # amendments 0456 and 0470 carry the measurements). The Intel x64 pool is a
+  # different pool, and pinning stops the gate's macOS from changing under it
+  # when -latest moves.
+  # gate (macos-15-intel) is not a required check (main-ruleset.json): the
+  # required are ubuntu, windows and linux checks, so a capacity cancel here
+  # does not block a merge that every required check already approved.
   gate:
     name: gate (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -41,7 +51,7 @@ jobs:
       matrix:
         os:
           - ubuntu-latest
-          - macos-latest
+          - macos-15-intel
           - windows-latest
     steps:
       - uses: actions/checkout@v7
