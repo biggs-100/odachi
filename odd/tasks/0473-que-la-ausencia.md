@@ -14,7 +14,7 @@ R1 · "que la ausencia de odd/review.toml se vea: la puerta nombra en su reporte
 ## Steps
 - [x] T1 · gate: linea en el reporte cuando review off por ausencia de odd/review.toml, test rojo   R1 · route:delegated/odachi-worker · skills:tests · tree:7418a47e7f06bcffb081ab0b8fa9e1f6a17540ec
 - [x] T2 · doctor: check 20 advertencia por ausencia de odd/review.toml con remedio, test rojo   R1 · route:delegated/odachi-worker · skills:tests · tree:03aa56775184cb75bf71f49cc3e2d0ef9dc18c8f
-- [ ] T3 · docs: README, impact-map, ADR 0010 y changelog nombran la ausencia visible   R1 · route:inline
+- [x] T3 · docs: README, impact-map, ADR 0010 y changelog nombran la ausencia visible   R1 · route:inline · tree:d14a5bf4c59f5e340ffc70924a9dbd242faa5c97
 
 ## History
 L1 · "que la ausencia de odd/review.toml se vea: la puerta nombra en su reporte que la revision esta apagada por ausencia del archivo, y doctor suma un check de advertencia con su remedio, sin cambiar el default off ni tocar un off declarado"
