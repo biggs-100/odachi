@@ -269,6 +269,113 @@ func TestTheReadyLineNamesTheModeSourceWhenAVerdictSatisfiesIt(t *testing.T) {
 	}
 }
 
+// TestTheReadyReportNamesReviewOffByAbsenceOfTheModeFile: an adopted project
+// has no odd/review.toml, so the default -not a decision- left review off. The
+// ready report names that absence as the source, in the same words status uses,
+// and keeps it out of the hook's Note: a ready close is read once, a hook note
+// is read on every commit (0473).
+func TestTheReadyReportNamesReviewOffByAbsenceOfTheModeFile(t *testing.T) {
+	got := run(t, newFakeFiles(readyFiles()), codeChange(), check.Options{})
+
+	if got.Code != int(gate.Ready) {
+		t.Fatalf("the adopted tree = %d/%q, want ready (%s)", got.Code, got.Reason, got.Message)
+	}
+	want := "review: off (without " + domainreview.ModePath + ": the default is off)"
+	if lines := strings.Join(got.Lines, "\n"); !strings.Contains(lines, want) {
+		t.Errorf("the ready report does not name the absence %q:\n%s", want, lines)
+	}
+	if strings.Contains(got.Note, want) {
+		t.Errorf("the absence line leaked into the hook note: %q", got.Note)
+	}
+}
+
+// TestTheReadyReportSaysNothingExtraForADeclaredOff: a file that declares the
+// mode off is the human's decision, and the ready report does not repeat a
+// decision back as if it were an accident (0473).
+func TestTheReadyReportSaysNothingExtraForADeclaredOff(t *testing.T) {
+	files := readyFiles()
+	files[domainreview.ModePath] = "mode = \"off\"\n"
+
+	got := run(t, newFakeFiles(files), codeChange(), check.Options{})
+
+	if got.Code != int(gate.Ready) {
+		t.Fatalf("the declared-off tree = %d/%q, want ready (%s)", got.Code, got.Reason, got.Message)
+	}
+	if lines := strings.Join(got.Lines, "\n"); strings.Contains(lines, "without "+domainreview.ModePath) {
+		t.Errorf("a declared off was reported as an absence:\n%s", lines)
+	}
+}
+
+// TestTheReadyReportNamesAWaiverInsteadOfTheAbsence: the human waived this
+// feature's review in its document. That decision is the whole review story;
+// an absence line beside it would name a file nobody consulted (0473).
+func TestTheReadyReportNamesAWaiverInsteadOfTheAbsence(t *testing.T) {
+	const base = "8ee3e55f31ee50a088bb1f8aa8bca4afdbc40319"
+	files := closedFiles()
+	files["odd/tasks/0007-turnos.md"] = waivedReviewableDoc(base, true)
+
+	got := run(t, newFakeFiles(files), &fakeGit{tree: currentTree}, check.Options{})
+
+	if got.Code != int(gate.Ready) {
+		t.Fatalf("the waived tree = %d/%q, want ready (%s)", got.Code, got.Reason, got.Message)
+	}
+	lines := strings.Join(got.Lines, "\n")
+	if !strings.Contains(lines, "review: waived by the human") {
+		t.Errorf("the ready report does not name the waiver:\n%s", lines)
+	}
+	if strings.Contains(lines, "without "+domainreview.ModePath) {
+		t.Errorf("a waived feature was also told about the absence:\n%s", lines)
+	}
+}
+
+// TestNoReviewDoesNotPrintTheAbsenceLine: --no-review is this run's own
+// decision to skip the mode question, so the run does not also report what the
+// file it never consulted would have said (0473).
+func TestNoReviewDoesNotPrintTheAbsenceLine(t *testing.T) {
+	got := run(t, newFakeFiles(readyFiles()), codeChange(), check.Options{NoReview: true})
+
+	if got.Code != int(gate.Ready) {
+		t.Fatalf("the --no-review tree = %d/%q, want ready (%s)", got.Code, got.Reason, got.Message)
+	}
+	if lines := strings.Join(got.Lines, "\n"); strings.Contains(lines, "without "+domainreview.ModePath) {
+		t.Errorf("a --no-review run reported the absence:\n%s", lines)
+	}
+}
+
+// TestTheSatisfiedLineStandsAloneWithoutTheModeFile: --require-review asked for
+// this verdict and a verdict satisfied it, with no odd/review.toml to name. The
+// satisfied line is the whole review story; an absence line beside it would say
+// the review was off on the run that required it (0473).
+func TestTheSatisfiedLineStandsAloneWithoutTheModeFile(t *testing.T) {
+	files := newFakeFiles(readyFiles())
+	files.files[proofPath()] = []byte(proofFileByModel(currentTree, "provider/builder"))
+	sealed, err := domainreview.Seal(domainreview.Verdict{
+		Reviewer: "reviewer",
+		Model:    "provider/reviewer",
+		Lenses:   []string{domainreview.Reliability},
+		Passes: []domainreview.Pass{
+			{Path: "internal/app/check/check.go", Blob: checkBlob, Lens: domainreview.Reliability},
+		},
+	}, currentTree, "HEAD", reviewInstant)
+	if err != nil {
+		t.Fatalf("sealing the seeded verdict: %v", err)
+	}
+	files.files[reviewPath(currentTree)] = domainreview.Render(sealed)
+
+	got := run(t, files, codeChange(), check.Options{RequireReview: true})
+
+	if got.Code != int(gate.Ready) {
+		t.Fatalf("a verdict that satisfied --require-review was refused: %d/%q (%s)", got.Code, got.Reason, got.Message)
+	}
+	lines := strings.Join(got.Lines, "\n")
+	if !strings.Contains(lines, "review: satisfied (--require-review)") {
+		t.Errorf("the ready report does not carry the satisfied line:\n%s", lines)
+	}
+	if strings.Contains(lines, "without "+domainreview.ModePath) {
+		t.Errorf("the run that required the review also reported its absence:\n%s", lines)
+	}
+}
+
 // TestTheModeNamesAVerdictWhoseCloseCameFirst: the close commit can land before
 // the verdict -the practice is the other way round, but nothing forces it-. The
 // mode asks about the diff the feature merges, not about when its document was

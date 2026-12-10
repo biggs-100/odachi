@@ -1452,6 +1452,32 @@ func (r *runner) reviewSource() string {
 	return "off"
 }
 
+// reviewAbsenceLine names an off that came from nowhere: the file that would
+// decide the mode does not exist, so the shipped default -not a human's
+// declaration- is what left this tree unreviewed, and the ready report says so
+// in the same words status uses (0473). A declared off prints nothing: the
+// human chose it, and repeating a decision back would turn it into noise. The
+// line is a ready-close line only, never the hook's note. The file is asked of
+// r.files, never the disk directly, so the message lane reads the index the
+// same way reviewSource does.
+func (r *runner) reviewAbsenceLine() string {
+	if r.opts.ReviewMode || r.opts.RequireReview || r.opts.NoReview {
+		return ""
+	}
+	if _, closed, waived, known := featureReview(r.feature); known && closed && waived {
+		return ""
+	}
+	if r.files == nil {
+		return ""
+	}
+	path := filepath.Join(r.opts.Dir, filepath.FromSlash(reviewdomain.ModePath))
+	exists, err := r.files.Exists(path)
+	if err != nil || exists {
+		return ""
+	}
+	return "review: off (" + reviewdomain.ModeSource(reviewdomain.ModeOff, false) + ")"
+}
+
 // softened turns a review refusal into a note only when neither the explicit flag
 // nor the project's review mode asks for a refusal. A causal finding still blocks
 // whenever the review gate evaluates it; --no-review bypasses the mode for one run.
@@ -3430,6 +3456,13 @@ func (r *runner) report(verdict gate.Result, haveProof bool) Result {
 	// the next reader believes a verdict was made and lost.
 	if _, closed, waived, known := featureReview(r.feature); known && closed && waived {
 		result.Lines = append(result.Lines, "review: waived by the human")
+	}
+	// An off by absence is named at the close, beside the waiver and the
+	// satisfied line, so an adopted project can see that no file ever decided
+	// (0473). It stays out of result.Note: the hook reads that channel on
+	// every commit, and this line is read once, here.
+	if line := r.reviewAbsenceLine(); line != "" {
+		result.Lines = append(result.Lines, line)
 	}
 	// The close names the debt it leaves. The rows are the list a person reads
 	// before choosing the next feature; a close that does not name them leaves the
