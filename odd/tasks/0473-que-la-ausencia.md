@@ -12,7 +12,7 @@ R1 · "que la ausencia de odd/review.toml se vea: la puerta nombra en su reporte
 - ## Unreleased nombra la feature, minor (0473)
 
 ## Steps
-- [ ] T1 · gate: linea en el reporte cuando review off por ausencia de odd/review.toml, test rojo   R1 · route:delegated/odachi-worker · skills:tests
+- [x] T1 · gate: linea en el reporte cuando review off por ausencia de odd/review.toml, test rojo   R1 · route:delegated/odachi-worker · skills:tests · tree:7418a47e7f06bcffb081ab0b8fa9e1f6a17540ec
 - [ ] T2 · doctor: check 20 advertencia por ausencia de odd/review.toml con remedio, test rojo   R1 · route:delegated/odachi-worker · skills:tests
 - [ ] T3 · docs: README, impact-map, ADR 0010 y changelog nombran la ausencia visible   R1 · route:inline
 
