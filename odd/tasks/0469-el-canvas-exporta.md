@@ -12,7 +12,7 @@ R1 · "el canvas exporta un artboard como HTML standalone sin el inspector inyec
 ## Steps
 - [x] T1 · GET export entrega el HTML del artboard byte a byte sin el inspector inyectado   R1 · route:inline · tree:f8eb6192e3d69a9e31307bae1c37d1e90d4c43b6
 - [x] T2 · un artboard no listado responde 404 en export igual que al servir   R1 · route:inline · tree:f8eb6192e3d69a9e31307bae1c37d1e90d4c43b6
-- [ ] T3 · el menu del board ofrece Export HTML que descarga el fichero original   R1 · route:inline
+- [x] T3 · el menu del board ofrece Export HTML que descarga el fichero original   R1 · route:inline · tree:fe614eb5fe1568ea426682b74c8f32fd53d04b29
 
 ## History
 L1 · "el canvas exporta un artboard como HTML standalone sin el inspector inyectado"
