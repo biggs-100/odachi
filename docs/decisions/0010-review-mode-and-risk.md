@@ -65,3 +65,15 @@ a new tree, not a correction budget.
   transactional store, no multi-reviewer lineage, no automatic risk assessor.
   Those are needed for automated delivery at scale, not for deciding whether
   this candidate has a design defect.
+
+## Amendment (0473): absence is off, and loud
+
+The default does not move: a missing file still means `off`, and a project
+that does not want review still leaves the file absent. What changes is the
+silence. An absent file is indistinguishable in effect from a declared off
+unless something says which one happened, so a ready `check` now names the
+absence in its report and `doctor` warns as check 20 with the remedy
+(`odachi review mode on`). A declared off stays silent: that was a human
+decision, and repeating it at every close would train the reader to skip
+every line. The quiet hook channel is deliberately not used; the absence
+speaks in the report a person reads at close, not on every commit.
