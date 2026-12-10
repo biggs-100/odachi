@@ -131,6 +131,8 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("/api/stop", s.stop)
 	mux.HandleFunc("/artboard/", s.artboard)
 	mux.HandleFunc("/system", s.system)
+	mux.HandleFunc("/api/system/tokens", s.systemTokens)
+	mux.HandleFunc("/api/system/match", s.systemMatch)
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Host != s.host {
@@ -295,6 +297,8 @@ func (s *Server) design(w http.ResponseWriter, r *http.Request) {
 		s.sendComments(w, r, slug)
 	case len(parts) == 3 && parts[1] == "comments" && r.Method == http.MethodPost:
 		s.resolveComment(w, r, slug, parts[2])
+	case len(parts) == 2 && parts[1] == "layout":
+		s.designLayout(w, r, slug)
 	default:
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "not here"})
 	}

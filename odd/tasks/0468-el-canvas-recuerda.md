@@ -19,3 +19,5 @@ R1 · "el canvas recuerda el arreglo de boards y puede ver cada artboard a taman
 
 ## History
 L1 · "el canvas recuerda el arreglo de boards y puede ver cada artboard a tamano de dispositivo"
+L2 · OFICIO · "dejar el alfa parcial como deuda nombrada en vez de capa de comparacion nueva" (porque un token translucido no es el valor opaco medido; corregirlo exige comparar alfa end to end, que es su propio paso y no este layout)
+L3 · OFICIO · "dejar los tres WARNING de 0467 como deuda nombrada fuera de 0468" (porque son defectos del matcher ya mergeado (alfa parcial leido como opaco, sistemas oklch/hsl sin match, system ileible confudido con sin-token); mezclarlos en el layout rompe un paso por feature)
