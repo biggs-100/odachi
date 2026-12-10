@@ -131,6 +131,8 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("/api/stop", s.stop)
 	mux.HandleFunc("/artboard/", s.artboard)
 	mux.HandleFunc("/system", s.system)
+	mux.HandleFunc("/api/system/tokens", s.systemTokens)
+	mux.HandleFunc("/api/system/match", s.systemMatch)
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Host != s.host {
@@ -295,6 +297,8 @@ func (s *Server) design(w http.ResponseWriter, r *http.Request) {
 		s.sendComments(w, r, slug)
 	case len(parts) == 3 && parts[1] == "comments" && r.Method == http.MethodPost:
 		s.resolveComment(w, r, slug, parts[2])
+	case len(parts) == 2 && parts[1] == "layout":
+		s.designLayout(w, r, slug)
 	default:
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "not here"})
 	}
@@ -903,14 +907,17 @@ func newToken() string {
 }
 
 // inspector is the script every artboard receives: a sandboxed page cannot be read
-// by the canvas, so the page itself names the element a person click. It stays quiet
-// until the canvas says comment mode is on.
+// by the canvas, so the page itself names the element a person clicks, and in
+// inspect mode measures it. It stays quiet until the canvas opens comment or
+// inspect mode.
 const inspector = `<script>(function () {
   "use strict";
   if (window.parent === window) { return; }
   var commenting = false;
+  var inspecting = false;
   window.addEventListener("message", function (event) {
     if (event.data && event.data.type === "odachi:comment-mode") { commenting = !!event.data.on; }
+    if (event.data && event.data.type === "odachi:inspect-mode") { inspecting = !!event.data.on; }
     if (event.data && event.data.type === "odachi:pins") {
       var pins = [];
       (event.data.pins || []).forEach(function (pin) {
@@ -947,6 +954,19 @@ const inspector = `<script>(function () {
     return parts.join(" > ");
   }
   document.addEventListener("click", function (event) {
+    if (inspecting) {
+      var style = window.getComputedStyle(event.target);
+      event.preventDefault();
+      event.stopPropagation();
+      window.parent.postMessage({
+        type: "odachi:measured",
+        selector: selectorFor(event.target),
+        color: style.color,
+        background: style.backgroundColor,
+        fontFamily: style.fontFamily
+      }, "*");
+      return;
+    }
     if (!commenting) { return; }
     event.preventDefault();
     event.stopPropagation();

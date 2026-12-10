@@ -11,6 +11,219 @@ import (
 	"testing"
 )
 
+// The layout round-trips through its routes: what the canvas saves is what
+// the next session reads, version included, and never through the manifest.
+func TestTheLayoutIsSavedAndServed(t *testing.T) {
+	root := project(t)
+	base := canvas(t, root)
+
+	body := `{"version":1,"arrangement":"free","positions":{"01-a.html":{"x":120,"y":40},"system":{"x":0,"y":0}}}`
+	response, err := http.Post(base+"/api/design/pricing/layout", "application/json", strings.NewReader(body))
+	if err != nil {
+		t.Fatalf("POST layout: %v", err)
+	}
+	_ = response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("POST layout = %d, want 200", response.StatusCode)
+	}
+
+	var served struct {
+		Version     int                       `json:"version"`
+		Arrangement string                    `json:"arrangement"`
+		Positions   map[string]map[string]int `json:"positions"`
+	}
+	get(t, base+"/api/design/pricing/layout", &served)
+	if served.Version != 1 || served.Arrangement != "free" {
+		t.Errorf("served layout = %+v, want version 1 free", served)
+	}
+	if served.Positions["01-a.html"]["x"] != 120 || served.Positions["system"]["y"] != 0 {
+		t.Errorf("served positions = %+v, want the saved ones", served.Positions)
+	}
+	raw, err := os.ReadFile(filepath.Join(root, "design", "pricing", "layout.json"))
+	if err != nil {
+		t.Fatalf("layout.json: %v", err)
+	}
+	if !strings.Contains(string(raw), `"version": 1`) {
+		t.Errorf("layout.json carries no version:\n%s", raw)
+	}
+}
+
+// A layout file nobody can parse is not an error that stops the canvas: the
+// GET answers the default row layout, and the next valid save replaces the
+// broken file instead of preserving its damage forever.
+func TestAnUnreadableLayoutNeverStopsTheCanvas(t *testing.T) {
+	root := project(t)
+	base := canvas(t, root)
+	path := filepath.Join(root, "design", "pricing", "layout.json")
+	if err := os.WriteFile(path, []byte("{not json"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	var served struct {
+		Arrangement string `json:"arrangement"`
+	}
+	get(t, base+"/api/design/pricing/layout", &served)
+	if served.Arrangement != "row" {
+		t.Errorf("unreadable layout served arrangement %q, want the row default", served.Arrangement)
+	}
+
+	body := `{"version":1,"arrangement":"grid","positions":{}}`
+	response, err := http.Post(base+"/api/design/pricing/layout", "application/json", strings.NewReader(body))
+	if err != nil {
+		t.Fatalf("POST layout over broken file: %v", err)
+	}
+	_ = response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("POST layout over broken file = %d, want 200", response.StatusCode)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), `"grid"`) {
+		t.Errorf("the broken file was not replaced:\n%s", raw)
+	}
+}
+
+// A layout past validation writes nothing: the file on disk keeps the last
+// good document, because a refused save that half-writes is a layout nobody
+// chose.
+func TestAnInvalidLayoutWritesNothing(t *testing.T) {
+	root := project(t)
+	base := canvas(t, root)
+	path := filepath.Join(root, "design", "pricing", "layout.json")
+	good := `{"version":1,"arrangement":"row","positions":{}}`
+	if err := os.WriteFile(path, []byte(good), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	bad := `{"version":1,"arrangement":"spiral","positions":{}}`
+	response, err := http.Post(base+"/api/design/pricing/layout", "application/json", strings.NewReader(bad))
+	if err != nil {
+		t.Fatalf("POST invalid layout: %v", err)
+	}
+	_ = response.Body.Close()
+	if response.StatusCode != http.StatusBadRequest {
+		t.Errorf("invalid layout = %d, want 400", response.StatusCode)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(raw) != good {
+		t.Errorf("a refused layout rewrote the file:\n%s", raw)
+	}
+}
+
+// A layout for a design that does not exist is refused, never materialized:
+// the route answers like its siblings (404) instead of creating a folder no
+// command lists beside no manifest.
+func TestALayoutForAnUnknownDesignIsRefused(t *testing.T) {
+	root := project(t)
+	base := canvas(t, root)
+
+	body := `{"version":1,"arrangement":"grid","positions":{}}`
+	response, err := http.Post(base+"/api/design/ghost/layout", "application/json", strings.NewReader(body))
+	if err != nil {
+		t.Fatalf("POST layout ghost: %v", err)
+	}
+	_ = response.Body.Close()
+	if response.StatusCode != http.StatusNotFound {
+		t.Errorf("layout for an unknown design = %d, want 404", response.StatusCode)
+	}
+	if _, err := os.Stat(filepath.Join(root, "design", "ghost", "layout.json")); err == nil {
+		t.Error("a refused layout still materialized design/ghost/layout.json")
+	}
+}
+
+// The matcher answers a measurement with the token that owns the value: an
+// exact colour first, the nearest colour when nothing matches, nothing for a
+// transparent or unparseable measurement, and the synced font stack as-is.
+// Fractional alpha is never exact: rgba(16,16,24,0.5) may be nearest to a
+// token, never the token itself.
+func TestTheMatcherNamesTheTokenThatOwnsAMeasurement(t *testing.T) {
+	root := project(t)
+	system := "## Colors\n\n| Token | Value | Source |\n| --- | --- | --- |\n" +
+		"| `--bg` | `#101018` | `src/app.css` |\n" +
+		"| `--accent` | `#f095c8` | `src/theme.css` |\n\n" +
+		"## Typography\n\n| Family | Source |\n| --- | --- |\n" +
+		"| `Inter, system-ui` | `src/app.css` |\n"
+	if err := os.WriteFile(filepath.Join(root, "design", "system.md"), []byte(system), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	base := canvas(t, root)
+
+	match := func(body string) map[string]any {
+		t.Helper()
+		response, err := http.Post(base+"/api/system/match", "application/json", strings.NewReader(body))
+		if err != nil {
+			t.Fatalf("POST match: %v", err)
+		}
+		defer func() { _ = response.Body.Close() }()
+		if response.StatusCode != http.StatusOK {
+			t.Fatalf("POST match %s = %d, want 200", body, response.StatusCode)
+		}
+		var out map[string]any
+		if err := json.NewDecoder(response.Body).Decode(&out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+
+	got := match(`{"color":"rgb(240, 149, 200)"}`)
+	if c, ok := got["color"].(map[string]any); !ok || c["name"] != "--accent" || c["match"] != "exact" {
+		t.Errorf("exact colour = %v, want --accent exact", got["color"])
+	}
+	got = match(`{"color":"rgb(20, 20, 30)"}`)
+	if c, ok := got["color"].(map[string]any); !ok || c["name"] != "--bg" || c["match"] != "nearest" {
+		t.Errorf("nearest colour = %v, want --bg nearest", got["color"])
+	}
+	got = match(`{"color":"transparent"}`)
+	if got["color"] != nil {
+		t.Errorf("transparent colour match = %v, want none", got["color"])
+	}
+	got = match(`{"background":"rgba(0, 0, 0, 0)"}`)
+	if got["background"] != nil {
+		t.Errorf("transparent background match = %v, want none", got["background"])
+	}
+	got = match(`{"background":"rgba(16, 16, 24, 0.5)"}`)
+	if b, ok := got["background"].(map[string]any); !ok || b["name"] != "--bg" || b["match"] != "nearest" {
+		t.Errorf("fractional-alpha background = %v, want --bg nearest (never exact)", got["background"])
+	}
+	got = match(`{"fontFamily":"Inter, system-ui"}`)
+	if f, ok := got["fontFamily"].(map[string]any); !ok || f["family"] != "Inter, system-ui" {
+		t.Errorf("font match = %v, want the synced stack Inter, system-ui", got["fontFamily"])
+	}
+	got = match(`{"fontFamily":"Comic Sans MS, cursive"}`)
+	if got["fontFamily"] != nil {
+		t.Errorf("unknown font match = %v, want none", got["fontFamily"])
+	}
+}
+
+// An oversized system.md is unreadable, not absent: the match route answers
+// 500 like its sibling tokens route, instead of presenting a partial table
+// as "no token matches".
+func TestAnOversizedSystemIsUnreadableNotAbsent(t *testing.T) {
+	root := project(t)
+	big := "## Colors\n\n| Token | Value | Source |\n| --- | --- | --- |\n" +
+		"| `--bg` | `#101018` | `src/app.css` |\n" +
+		strings.Repeat("<!-- pad -->\n", 90000)
+	if err := os.WriteFile(filepath.Join(root, "design", "system.md"), []byte(big), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	base := canvas(t, root)
+
+	response, err := http.Post(base+"/api/system/match", "application/json",
+		strings.NewReader(`{"color":"rgb(16, 16, 24)"}`))
+	if err != nil {
+		t.Fatalf("POST match oversized: %v", err)
+	}
+	_ = response.Body.Close()
+	if response.StatusCode != http.StatusInternalServerError {
+		t.Errorf("match over an oversized system = %d, want 500 (unreadable, not no-match)", response.StatusCode)
+	}
+}
+
 // Every HTML surface the canvas serves carries a Content-Security-Policy: the
 // canvas page is 'none' by default with a narrow frame-src for the loopback
 // preview Compare needs, and an artboard — agent-written markup inside the
