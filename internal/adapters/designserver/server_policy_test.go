@@ -146,8 +146,8 @@ func TestTheMatcherNamesTheTokenThatOwnsAMeasurement(t *testing.T) {
 	system := "## Colors\n\n| Token | Value | Source |\n| --- | --- | --- |\n" +
 		"| `--bg` | `#101018` | `src/app.css` |\n" +
 		"| `--accent` | `#f095c8` | `src/theme.css` |\n" +
-		"| `--hsl-red-10` | `hsl(0 100% 50% / 0.1)` | `src/hsl.css` |\n" +
 		"| `--hsl-red` | `hsl(0, 100%, 50%)` | `src/hsl.css` |\n" +
+		"| `--hsl-red-10` | `hsl(0 100% 50% / 0.1)` | `src/hsl.css` |\n" +
 		"| `--oklch-teal` | `oklch(0.65 0.1 180)` | `src/oklch.css` |\n" +
 		"| `--oklch-pct` | `oklch(70% 20% 90deg)` | `src/oklch.css` |\n\n" +
 		"## Typography\n\n| Family | Source |\n| --- | --- |\n" +
@@ -207,8 +207,9 @@ func TestTheMatcherNamesTheTokenThatOwnsAMeasurement(t *testing.T) {
 	if b, ok := got["background"].(map[string]any); !ok || b["name"] != "--oklch-teal" || b["match"] != "exact" {
 		t.Errorf("oklch token vs its rgb = %v, want --oklch-teal exact", got["background"])
 	}
-	// Alpha participates in nearest: a translucent measurement must prefer
-	// its translucent twin over the opaque token of the same RGB.
+	// Alpha participates in nearest: the opaque twin is declared FIRST, so
+	// only the alpha term in the distance can let the translucent token win
+	// for a translucent measurement (RGB distances tie at zero).
 	got = match(`{"color":"rgba(255, 0, 0, 0.12)"}`)
 	if c, ok := got["color"].(map[string]any); !ok || c["name"] != "--hsl-red-10" || c["match"] != "nearest" {
 		t.Errorf("translucent red = %v, want --hsl-red-10 nearest (alpha decides over the opaque twin)", got["color"])
