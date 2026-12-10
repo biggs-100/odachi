@@ -7,7 +7,7 @@ tomorrow. Every `## vX.Y.Z` heading here names a tag: a version with no tag is
 not a release (`docs/releases.md`). `## Unreleased` is the worklog, and it is
 not a version.
 
-## Unreleased
+## v0.71.0 - 2026-12-10
 
 - **The fence refuses a key it does not know.** A typo in `odd/fence.toml` —`path` for `paths`— decoded in silence, and the rule it belonged to protected nothing: the gate ran under an empty promise and said so nowhere. Decode now refuses every key it did not consume, at the top level and inside a rule, naming each one —the same refusal the other TOML files already gave. Patch (0460).
 
@@ -30,6 +30,16 @@ not a version.
 - **`undo --list` groups by artifact kind.** A project with hundreds of backups listed them as one flat, newest-first sequence, so finding the brief meant reading every task version. The listing now heads each kind that has backups -brief, profile, fence, task, in that fixed order- with how many entries follow it, and a kind with none is omitted; the entry lines themselves are unchanged, so the paths copied into `--artifact` stay the same ones. Patch (0465).
 
 - **The design canvas bounds its POST bodies, serves a Content-Security-Policy and attaches comment screenshots.** The canvas bounded only the comment text after decoding - a padded field, a chunked body or a body on a route that never reads one arrived unbounded - and its pages carried no policy beyond the iframe sandbox; the comment format accepted a screenshot path the canvas could never produce. Every POST route now declares its body cap beside the routes and refuses past it before decoding (413), resolveComment takes the origin gate its siblings have, the canvas page and artboards answer a Content-Security-Policy (frame-src admits only the artboards and the loopback preview Compare needs), and a comment may carry its screenshot as bytes: the server sniffs the image type from the bytes, stores them under `.screenshots/<comment-id>.<ext>` and writes the path the skill already reads first. Patch (0466).
+
+- **The canvas inspects an element against the system tokens.** `GET api/system/tokens` serves `design/system.md` parsed by section with sources (empty without a system), `POST api/system/match` answers which token owns a measured color, background or font stack (exact, or the nearest colour), and inspect mode turns a click into that measurement: the panel shows the value with its token, and Ask agent to fix preloads the comment. Patch (0467).
+
+- **The canvas remembers where the boards sit, and draws them at device sizes.** A versioned `layout.json` per design (row/column/grid/free) is validated whole before writing and read tolerantly when broken; free drags persist, and the size selector draws at manifest, Phone 390×844, Tablet 820×1180, Desktop, a custom pair or all three side by side — the manifest never moves. Patch (0468).
+
+- **An artboard exports as its original file.** `GET api/design/<slug>/export/<file>` downloads a listed artboard byte for byte without the injected picker, as an attachment with its own name; an unlisted file answers 404 exactly as serving does. Patch (0469).
+
+- **The gate's macOS job runs on the Intel image.** `macos-latest` has resolved to the macos-26 ARM64 image since June 2026, whose pool intermittently leaves jobs queued past their 15-minute acquisition window; the job now pins `macos-15-intel` (ADR 0024 amendment 0470, advisory status unchanged). Internal (0470).
+
+- **The matcher reads hsl and oklch, and weighs alpha in nearest.** Sync captures those notations verbatim and the matcher skipped them into a false no-token; it now converts both (percent chroma and CSS hue units included), exact still requires the whole value including alpha, and the nearest distance weighs the alpha channel. Patch (0471).
 
 ## v0.70.1 - 2026-12-08
 
