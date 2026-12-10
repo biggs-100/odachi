@@ -299,6 +299,8 @@ func (s *Server) design(w http.ResponseWriter, r *http.Request) {
 		s.resolveComment(w, r, slug, parts[2])
 	case len(parts) == 2 && parts[1] == "layout":
 		s.designLayout(w, r, slug)
+	case len(parts) == 3 && parts[1] == "export" && r.Method == http.MethodGet:
+		s.exportArtboard(w, r, slug, parts[2])
 	default:
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "not here"})
 	}
@@ -644,6 +646,52 @@ func (s *Server) artboard(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Content-Security-Policy", artboardCSP)
 	_, _ = w.Write(injectInspector(raw))
+}
+
+// exportArtboard downloads one listed artboard exactly as it sits on disk:
+// no injected picker, served as an attachment with its own name. The gate is
+// serving's gate — manifest-listed, confined to its design folder — because
+// the export is one read of the same file, minus the injection.
+func (s *Server) exportArtboard(w http.ResponseWriter, r *http.Request, slug, file string) {
+	if !isSlug(slug) || file == "" || file != filepath.Base(file) {
+		http.NotFound(w, r)
+		return
+	}
+	all, err := s.readDesigns(slug)
+	if err != nil || len(all) == 0 {
+		http.NotFound(w, r)
+		return
+	}
+	listed := false
+	for _, artboard := range all[0].Manifest.Artboards {
+		if artboard.File == file {
+			listed = true
+			break
+		}
+	}
+	if !listed {
+		http.NotFound(w, r)
+		return
+	}
+	path := filepath.Join(s.opts.Dir, filepath.FromSlash(domain.Dir), slug, file)
+	real, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	root, err := filepath.EvalSymlinks(filepath.Join(s.opts.Dir, filepath.FromSlash(domain.Dir), slug))
+	if err != nil || !strings.HasPrefix(real, root+string(os.PathSeparator)) {
+		http.NotFound(w, r)
+		return
+	}
+	raw, err := os.ReadFile(real)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", file))
+	_, _ = w.Write(raw)
 }
 
 // events is the live reload: one line per change, and the page decides what to
