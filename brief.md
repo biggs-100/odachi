@@ -3174,3 +3174,24 @@
 - There is no sensitive data in the first version.
 - First usable version: this week.
 - Wants to learn: que el estado de vista se guarda versionado desde el primer dia, porque corregirlo despues cuesta una migracion.
+
+## 0469 · el-canvas-exporta
+
+## What must exist
+- el canvas exporta un artboard como HTML standalone sin el inspector inyectado
+
+## Done when
+- el menu de cada board ofrece Export HTML y descarga el fichero tal cual esta en disco, byte a byte, sin el script del inspector
+- un artboard no listado en el manifest responde 404 en la ruta de export, igual que en la de servir
+- go test ./... is green and odachi check --run is green
+
+## Not included (first version)
+- PNG y PDF: el export de esta feature es el HTML original; rasterizar es otra decision y otro costo
+- descargar el diseno entero en un zip: un artboard por vez, como se revisa
+- tocar el fichero en disco: el export lee y entrega; nunca escribe la carpeta del diseno
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
+- Wants to learn: que exportar es servir sin servir: el mismo handler sin la inyeccion que lo hace interactivo.
