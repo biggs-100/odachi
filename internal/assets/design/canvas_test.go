@@ -82,3 +82,30 @@ func TestTheCanvasAppliesAndPersistsTheLayout(t *testing.T) {
 		}
 	}
 }
+
+// The size selector resizes what the artboard is drawn at — Phone and Tablet
+// presets, Desktop as the manifest size, a custom width/height pair, and All
+// sizes side by side — without ever touching the manifest, which stays the
+// size the design was authored at.
+func TestTheCanvasSizesAnArtboardByDevice(t *testing.T) {
+	page := string(Canvas())
+	for _, want := range []string{
+		`id="size-mode"`,
+		"value=\"phone\"",
+		"value=\"tablet\"",
+		"value=\"desktop\"",
+		"value=\"all\"",
+		"value=\"custom\"",
+		"390",
+		"844",
+		"820",
+		"1180",
+		"data-size",
+		"size-custom-w",
+		"size-custom-h",
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the canvas does not carry %q", want)
+		}
+	}
+}

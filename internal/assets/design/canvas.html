@@ -72,6 +72,19 @@
   <button id="back" title="Leave focus and return to the canvas (Shift+Esc)">Back to canvas</button>
   <button id="mode" aria-pressed="false" title="Click an element in an artboard to leave a comment">Comment mode</button>
   <button id="inspect-mode" aria-pressed="false" title="Click an element to measure it against the design system">Inspect</button>
+  <select id="size-mode" aria-label="size" title="Viewport size every artboard is drawn at">
+    <option value="manifest">Manifest</option>
+    <option value="phone">Phone</option>
+    <option value="tablet">Tablet</option>
+    <option value="desktop">Desktop</option>
+    <option value="all">All sizes</option>
+    <option value="custom">Custom</option>
+  </select>
+  <span id="size-custom" style="display:none;gap:6px;align-items:center">
+    <input id="size-custom-w" type="number" min="240" max="2560" step="1" value="1440" style="width:72px" aria-label="custom width">
+    <span aria-hidden="true">×</span>
+    <input id="size-custom-h" type="number" min="240" max="2560" step="1" value="900" style="width:72px" aria-label="custom height">
+  </span>
   <select id="layout-mode" aria-label="layout" title="How the boards are arranged on the canvas">
     <option value="row">Row</option>
     <option value="column">Column</option>
@@ -134,7 +147,7 @@
 <script>
 (function () {
   "use strict";
-  var state = { designs: [], slug: "", zoom: 1, comment: false, inspect: false, inspected: null, pending: null, shot: null, sendMode: "now", focus: null, restore: null, drag: null, dragMoved: false, system: "", layout: { version: 1, arrangement: "row", positions: {} }, boardDrag: null };
+  var state = { designs: [], slug: "", zoom: 1, comment: false, inspect: false, inspected: null, pending: null, shot: null, sendMode: "now", focus: null, restore: null, drag: null, dragMoved: false, system: "", layout: { version: 1, arrangement: "row", positions: {} }, boardDrag: null, sizeMode: "manifest", sizeCustom: { w: 1440, h: 900 } };
   var boards = document.getElementById("boards");
   var stage = document.getElementById("stage");
   var designSelect = document.getElementById("design");
@@ -169,6 +182,28 @@
     return null;
   }
 
+  // The size every artboard is drawn at: the manifest size by default, a
+  // device preset, a custom pair, or (all) phone + tablet + manifest side by
+  // side. The manifest itself never changes — this is view state only.
+  var SIZE_PRESETS = {
+    phone: { w: 390, h: 844, label: "Phone" },
+    tablet: { w: 820, h: 1180, label: "Tablet" }
+  };
+
+  function sizeFor(artboard) {
+    switch (state.sizeMode) {
+      case "phone": return SIZE_PRESETS.phone;
+      case "tablet": return SIZE_PRESETS.tablet;
+      case "desktop": return { w: Math.max(320, stage.clientWidth - 16), h: artboard.height, label: "Desktop" };
+      case "custom": return { w: state.sizeCustom.w, h: state.sizeCustom.h, label: "Custom" };
+      default: return { w: artboard.width, h: artboard.height, label: "Manifest" };
+    }
+  }
+
+  function sizeLabel(size) {
+    return size.label + " " + size.w + "×" + size.h;
+  }
+
   function render() {
     // A live update rebuilds every board: keeping a focus on a node that no longer
     // exists would leave the canvas dimmed and inert, so the focus ends first.
@@ -186,8 +221,10 @@
     if (state.system) {
       var systemFrame = el("iframe", { title: "Design system" });
       systemFrame.setAttribute("sandbox", "allow-scripts");
-      systemFrame.width = 1440;
-      systemFrame.height = 900;
+      var systemSize = state.sizeMode === "all" ? { w: 1440, h: 900 } : sizeFor({ width: 1440, height: 900 });
+      systemFrame.width = systemSize.w;
+      systemFrame.height = systemSize.h;
+      systemFrame.setAttribute("data-size", sizeLabel(systemSize));
       systemFrame.src = state.system;
       var systemShield = el("div", { className: "shield", title: "Click to focus" });
       var systemBoard = el("div", { className: "board" }, [
@@ -214,8 +251,10 @@
       // The artboard runs in a sandbox without allow-same-origin: the canvas cannot
       // read it, so the injected picker names the element it was clicked on.
       frame.setAttribute("sandbox", "allow-scripts");
-      frame.width = artboard.width;
-      frame.height = artboard.height;
+      var drawn = sizeFor(artboard);
+      frame.width = drawn.w;
+      frame.height = drawn.h;
+      frame.setAttribute("data-size", sizeLabel(drawn));
       frame.dataset.file = artboard.file;
       frame.dataset.slug = design.slug;
       frame.src = design.urls[artboard.file];
@@ -225,7 +264,32 @@
       // click and its own inspector names the element.
       var shield = el("div", { className: "shield", title: "Click to focus; drag to pan; wheel to zoom" });
       var pinBox = el("div", { className: "pins" });
-      var wrap = el("div", { className: "frame-wrap" }, [frame, shield, pinBox]);
+      var wrapChildren = [frame];
+      if (state.sizeMode === "all") {
+        // All sizes: the same artboard at phone, tablet and manifest widths
+        // side by side inside this board.
+        [SIZE_PRESETS.phone, SIZE_PRESETS.tablet].forEach(function (preset) {
+          var extra = el("iframe", { title: artboard.title + " (" + preset.label + ")" });
+          extra.setAttribute("sandbox", "allow-scripts");
+          extra.width = preset.w;
+          extra.height = preset.h;
+          extra.setAttribute("data-size", sizeLabel(preset));
+          extra.dataset.file = artboard.file;
+          extra.dataset.slug = design.slug;
+          extra.src = design.urls[artboard.file];
+          extra.addEventListener("load", function () {
+            extra.contentWindow.postMessage({ type: "odachi:comment-mode", on: state.comment }, "*");
+            extra.contentWindow.postMessage({ type: "odachi:inspect-mode", on: state.inspect }, "*");
+            sendPins(design, extra, pinBox);
+          });
+          wrapChildren.push(extra);
+        });
+        drawn = { w: artboard.width, h: artboard.height, label: "Manifest" };
+        frame.width = drawn.w;
+        frame.height = drawn.h;
+        frame.setAttribute("data-size", "All sizes (Phone 390×844 · Tablet 820×1180 · Manifest " + artboard.width + "×" + artboard.height + ")");
+      }
+      var wrap = el("div", { className: "frame-wrap", style: "display:flex;gap:16px;align-items:flex-start" }, wrapChildren.concat([shield, pinBox]));
       frame.addEventListener("load", function () {
         frame.contentWindow.postMessage({ type: "odachi:comment-mode", on: state.comment }, "*");
         frame.contentWindow.postMessage({ type: "odachi:inspect-mode", on: state.inspect }, "*");
@@ -432,6 +496,29 @@
       state.layout.positions[key] = { x: board.offsetLeft, y: board.offsetTop };
     });
   }
+
+  document.getElementById("size-mode").addEventListener("change", function (event) {
+    state.sizeMode = event.target.value;
+    document.getElementById("size-custom").style.display = state.sizeMode === "custom" ? "inline-flex" : "none";
+    render();
+  });
+
+  function clampSize(value, fallback) {
+    var n = parseInt(value, 10);
+    if (isNaN(n)) { return fallback; }
+    return Math.max(240, Math.min(2560, n));
+  }
+
+  ["size-custom-w", "size-custom-h"].forEach(function (id) {
+    document.getElementById(id).addEventListener("change", function (event) {
+      state.sizeCustom = {
+        w: clampSize(document.getElementById("size-custom-w").value, state.sizeCustom.w),
+        h: clampSize(document.getElementById("size-custom-h").value, state.sizeCustom.h)
+      };
+      event.target.value = id === "size-custom-w" ? state.sizeCustom.w : state.sizeCustom.h;
+      if (state.sizeMode === "custom") { render(); }
+    });
+  });
 
   document.getElementById("layout-mode").addEventListener("change", function (event) {
     if (state.layout.arrangement === "free" && event.target.value !== "free") {
