@@ -224,6 +224,46 @@ func TestAnOversizedSystemIsUnreadableNotAbsent(t *testing.T) {
 	}
 }
 
+// Export is the artboard as it sits on disk: the file the manifest lists,
+// byte for byte, WITHOUT the picker injected for the canvas. The served twin
+// carries the injector; this one must not, or the download is not the
+// original.
+func TestTheExportIsTheOriginalArtboardWithoutTheInspector(t *testing.T) {
+	root := project(t)
+	base := canvas(t, root)
+
+	exported := getText(t, base+"/api/design/pricing/export/01-a.html")
+	if strings.Contains(exported, "odachi:pick") {
+		t.Errorf("the export carries the injected inspector: %q", exported)
+	}
+	original, err := os.ReadFile(filepath.Join(root, "design", "pricing", "01-a.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if exported != string(original) {
+		t.Errorf("export = %q, want the file on disk %q byte for byte", exported, original)
+	}
+	served := getText(t, base+"/artboard/pricing/01-a.html")
+	if !strings.Contains(served, "odachi:pick") {
+		t.Errorf("the served artboard lost its picker: %q", served)
+	}
+}
+
+// The export route takes the same manifest gate as serving: a file the
+// manifest does not list is not an artboard, and the export refuses it.
+func TestTheExportRefusesAnUnlistedArtboard(t *testing.T) {
+	base := canvas(t, project(t))
+
+	response, err := http.Get(base + "/api/design/pricing/export/nope.html")
+	if err != nil {
+		t.Fatalf("GET export unlisted: %v", err)
+	}
+	_ = response.Body.Close()
+	if response.StatusCode != http.StatusNotFound {
+		t.Errorf("export of an unlisted artboard = %d, want 404", response.StatusCode)
+	}
+}
+
 // Every HTML surface the canvas serves carries a Content-Security-Policy: the
 // canvas page is 'none' by default with a narrow frame-src for the loopback
 // preview Compare needs, and an artboard — agent-written markup inside the

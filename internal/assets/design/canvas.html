@@ -319,6 +319,13 @@
         compare.addEventListener("click", function () { compareWith(design, artboard, entry.previewUrl); });
         notes.push(compare);
       }
+      var exportLink = el("a", {
+        textContent: "Export HTML",
+        title: "Download " + artboard.file + " exactly as it is on disk, without the inspector",
+        href: "api/design/" + design.slug + "/export/" + artboard.file,
+        download: artboard.file
+      });
+      notes.push(exportLink);
       var head = el("h2", { textContent: artboard.title }, notes);
       var board = el("div", { className: chosen ? "board chosen" : "board" }, [head, wrap]);
       board.dataset.file = artboard.file;

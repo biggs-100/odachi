@@ -83,6 +83,21 @@ func TestTheCanvasAppliesAndPersistsTheLayout(t *testing.T) {
 	}
 }
 
+// Each board menu offers Export HTML against the export route: the download
+// is the one link, so a missing menu entry is an export nobody can reach.
+func TestTheCanvasOffersExportHTMLOnEachBoard(t *testing.T) {
+	page := string(Canvas())
+	for _, want := range []string{
+		"Export HTML",
+		"/export/",
+		"download",
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the canvas does not carry %q", want)
+		}
+	}
+}
+
 // The size selector resizes what the artboard is drawn at — Phone and Tablet
 // presets, Desktop as the manifest size, a custom width/height pair, and All
 // sizes side by side — without ever touching the manifest, which stays the
