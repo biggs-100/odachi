@@ -3217,3 +3217,23 @@
 - There is no sensitive data in the first version.
 - First usable version: this week.
 - Wants to learn: que una decision de CI tambien es un registro: numero, evidencia y condicion de nulidad.
+
+## 0471 · el-matcher-lee
+
+## What must exist
+- el matcher lee hsl y oklch y compara el alfa en el mas cercano
+
+## Done when
+- un token hsl casa exacto con su rgb medido y un token oklch casa exacto con su rgb medido
+- un token translucido nunca es exacto de una medicion opaca y la distancia del mas cercano incluye el alfa
+- go test ./... is green and odachi check --run is green
+
+## Not included (first version)
+- otros formatos como lab o color-mix: solo hsl y oklch, los que sync captura y el matcher no leia
+- cambiar la respuesta de la API: colorMatch sigue igual, solo cambia que tokens pueden casar
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
+- Wants to learn: que una distancia honesta mide tambien la transparencia, no solo el tono.
