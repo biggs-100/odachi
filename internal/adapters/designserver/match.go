@@ -3,6 +3,8 @@ package designserver
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
+	"math"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -182,9 +184,10 @@ type rgb struct {
 }
 
 // parseColor reads the colour forms CSS and token sources actually carry:
-// #rgb, #rrggbb, rgb()/rgba() (comma or space separated). Anything else — a
-// keyword, oklch, a var() reference — is not measured colour and matches
-// nothing rather than guessing.
+// #rgb, #rrggbb, rgb()/rgba(), hsl()/hsla() and oklch(). Sync captures the
+// last two verbatim into the Colors table, so the matcher converts them
+// instead of skipping the token. Anything else — a keyword, lab, a var()
+// reference — is not measured colour and matches nothing rather than guessing.
 func parseColor(value string) (rgb, bool) {
 	value = strings.ToLower(strings.TrimSpace(value))
 	if strings.HasPrefix(value, "#") {
@@ -250,16 +253,206 @@ func parseColor(value string) (rgb, bool) {
 		}
 		return rgb{r: channels[0], g: channels[1], b: channels[2], alpha: alpha}, true
 	}
+	if strings.HasPrefix(value, "hsl") {
+		return parseHSL(value)
+	}
+	if strings.HasPrefix(value, "oklch") {
+		return parseOKLCH(value)
+	}
 	return rgb{}, false
+}
+
+// parseHSL converts hsl()/hsla() (comma or modern space syntax) to RGB by the
+// CSS chroma construction. A hue turns modulo 360 (negative hues wrap); a
+// missing or unparsable channel refuses rather than guessing.
+func parseHSL(value string) (rgb, bool) {
+	fields, alpha, ok := colorFields(value)
+	if !ok || len(fields) < 3 {
+		return rgb{}, false
+	}
+	hue, err := hueDegrees(fields[0])
+	if err != nil {
+		return rgb{}, false
+	}
+	sat, err := percentOf(fields[1])
+	if err != nil {
+		return rgb{}, false
+	}
+	light, err := percentOf(fields[2])
+	if err != nil {
+		return rgb{}, false
+	}
+	hue = math.Mod(math.Mod(hue, 360)+360, 360)
+	chroma := (1 - math.Abs(2*light-1)) * sat
+	x := chroma * (1 - math.Abs(math.Mod(hue/60, 2)-1))
+	m := light - chroma/2
+	var r, g, b float64
+	switch {
+	case hue < 60:
+		r, g, b = chroma, x, 0
+	case hue < 120:
+		r, g, b = x, chroma, 0
+	case hue < 180:
+		r, g, b = 0, chroma, x
+	case hue < 240:
+		r, g, b = 0, x, chroma
+	case hue < 300:
+		r, g, b = x, 0, chroma
+	default:
+		r, g, b = chroma, 0, x
+	}
+	return rgb{r: clamp255((r + m) * 255), g: clamp255((g + m) * 255), b: clamp255((b + m) * 255), alpha: alpha}, true
+}
+
+// parseOKLCH converts oklch(L C H [/ A]) to sRGB by the CSS Color 4 matrix:
+// lightness/chroma/hue to LMS (cube roots), LMS to linear sRGB, gamma to
+// sRGB, clamped to the gamut. Values sync captured are usually inside gamut;
+// clamping keeps the answer a colour instead of refusing the token.
+func parseOKLCH(value string) (rgb, bool) {
+	fields, alpha, ok := colorFields(value)
+	if !ok || len(fields) < 3 {
+		return rgb{}, false
+	}
+	l, err := unitOf(fields[0])
+	if err != nil {
+		return rgb{}, false
+	}
+	// Chroma may be a percentage (100% = 0.4 in oklch), like lightness.
+	c, err := chromaOf(fields[1])
+	if err != nil {
+		return rgb{}, false
+	}
+	hue, err := hueDegrees(fields[2])
+	if err != nil {
+		return rgb{}, false
+	}
+	rad := hue * math.Pi / 180
+	a := c * math.Cos(rad)
+	b := c * math.Sin(rad)
+	// The direct LMS form (Ottosson):
+	l_ := l + 0.3963377774*a + 0.2158037573*b
+	m_ := l - 0.1055613458*a - 0.0638541728*b
+	s_ := l - 0.0894841775*a - 1.2914855480*b
+	lc, mc, sc := l_*l_*l_, m_*m_*m_, s_*s_*s_
+	linR := +4.0767416621*lc - 3.3077115913*mc + 0.2309699292*sc
+	linG := -1.2684380046*lc + 2.6097574011*mc - 0.3413193965*sc
+	linB := -0.0041960863*lc - 0.7034186147*mc + 1.7076147010*sc
+	return rgb{r: clamp255(gamma(linR) * 255), g: clamp255(gamma(linG) * 255), b: clamp255(gamma(linB) * 255), alpha: alpha}, true
+}
+
+func gamma(linear float64) float64 {
+	if linear <= 0.0031308 {
+		return 12.92 * linear
+	}
+	return 1.055*math.Pow(linear, 1.0/2.4) - 0.055
+}
+
+func clamp255(v float64) int {
+	n := int(v + 0.5)
+	if n < 0 {
+		return 0
+	}
+	if n > 255 {
+		return 255
+	}
+	return n
+}
+
+// colorFields splits a colour function's channels (comma or space syntax,
+// slash alpha) and converts the alpha the same way rgb() does: absent is
+// opaque, zero refuses the colour (a measurement with no colour of its own),
+// a fraction scales to thousandths.
+func colorFields(value string) ([]string, int, bool) {
+	open := strings.Index(value, "(")
+	closeIdx := strings.LastIndex(value, ")")
+	if open < 0 || closeIdx <= open {
+		return nil, 0, false
+	}
+	inner := value[open+1 : closeIdx]
+	inner = strings.ReplaceAll(inner, "/", " ")
+	fields := strings.FieldsFunc(inner, func(r rune) bool { return r == ',' || r == ' ' || r == '\t' })
+	alpha := 1000
+	if len(fields) > 3 {
+		if len(fields) > 4 {
+			return nil, 0, false
+		}
+		raw := fields[3]
+		percent := strings.HasSuffix(raw, "%")
+		parsed, err := strconv.ParseFloat(strings.TrimSuffix(raw, "%"), 64)
+		if err != nil || parsed < 0 {
+			return nil, 0, false
+		}
+		switch {
+		case percent:
+			alpha = int(parsed*10 + 0.5)
+		case parsed <= 1:
+			alpha = int(parsed*1000 + 0.5)
+		default:
+			return nil, 0, false
+		}
+		if alpha == 0 {
+			return nil, 0, false
+		}
+		fields = fields[:3]
+	}
+	return fields, alpha, true
+}
+
+func percentOf(field string) (float64, error) {
+	if !strings.HasSuffix(field, "%") {
+		return 0, fmt.Errorf("expected a percentage")
+	}
+	v, err := strconv.ParseFloat(strings.TrimSuffix(field, "%"), 64)
+	return v / 100, err
+}
+
+// chromaOf reads an oklch chroma: a plain number, or a percentage where
+// 100% is the maximum chroma 0.4.
+func chromaOf(field string) (float64, error) {
+	if strings.HasSuffix(field, "%") {
+		v, err := strconv.ParseFloat(strings.TrimSuffix(field, "%"), 64)
+		return v / 100 * 0.4, err
+	}
+	return strconv.ParseFloat(field, 64)
+}
+
+// hueDegrees reads a CSS hue in any of its units: deg, grad (400 turns),
+// rad, or turn (1 turn = 360deg); a bare number is degrees.
+func hueDegrees(field string) (float64, error) {
+	switch {
+	case strings.HasSuffix(field, "grad"):
+		v, err := strconv.ParseFloat(strings.TrimSuffix(field, "grad"), 64)
+		return v * 360 / 400, err
+	case strings.HasSuffix(field, "rad"):
+		v, err := strconv.ParseFloat(strings.TrimSuffix(field, "rad"), 64)
+		return v * 180 / math.Pi, err
+	case strings.HasSuffix(field, "turn"):
+		v, err := strconv.ParseFloat(strings.TrimSuffix(field, "turn"), 64)
+		return v * 360, err
+	default:
+		return strconv.ParseFloat(strings.TrimSuffix(field, "deg"), 64)
+	}
+}
+
+func unitOf(field string) (float64, error) {
+	if strings.HasSuffix(field, "%") {
+		v, err := strconv.ParseFloat(strings.TrimSuffix(field, "%"), 64)
+		return v / 100, err
+	}
+	return strconv.ParseFloat(field, 64)
 }
 
 // colorDistance is the low-cost approximation the eye suggests: red-mean
 // weighted squared distance, so the same numeric step counts differently per
-// channel instead of equally.
+// channel instead of equally, plus the alpha difference weighted like the
+// green channel (the eye weighs it most). A translucent token of the same
+// RGB is therefore never the nearest to an opaque measurement over its
+// opaque twin.
 func colorDistance(a, b rgb) float64 {
 	rMean := float64(a.r+b.r) / 2
 	dr := float64(a.r - b.r)
 	dg := float64(a.g - b.g)
 	db := float64(a.b - b.b)
-	return (2+rMean/256)*dr*dr + 4*dg*dg + (2+(255-rMean)/256)*db*db
+	da := float64(a.alpha-b.alpha) / 1000 * 255
+	return (2+rMean/256)*dr*dr + 4*dg*dg + (2+(255-rMean)/256)*db*db + 4*da*da
 }

@@ -145,7 +145,11 @@ func TestTheMatcherNamesTheTokenThatOwnsAMeasurement(t *testing.T) {
 	root := project(t)
 	system := "## Colors\n\n| Token | Value | Source |\n| --- | --- | --- |\n" +
 		"| `--bg` | `#101018` | `src/app.css` |\n" +
-		"| `--accent` | `#f095c8` | `src/theme.css` |\n\n" +
+		"| `--accent` | `#f095c8` | `src/theme.css` |\n" +
+		"| `--hsl-red-10` | `hsl(0 100% 50% / 0.1)` | `src/hsl.css` |\n" +
+		"| `--hsl-red` | `hsl(0, 100%, 50%)` | `src/hsl.css` |\n" +
+		"| `--oklch-teal` | `oklch(0.65 0.1 180)` | `src/oklch.css` |\n" +
+		"| `--oklch-pct` | `oklch(70% 20% 90deg)` | `src/oklch.css` |\n\n" +
 		"## Typography\n\n| Family | Source |\n| --- | --- |\n" +
 		"| `Inter, system-ui` | `src/app.css` |\n"
 	if err := os.WriteFile(filepath.Join(root, "design", "system.md"), []byte(system), 0o644); err != nil {
@@ -190,6 +194,37 @@ func TestTheMatcherNamesTheTokenThatOwnsAMeasurement(t *testing.T) {
 	if b, ok := got["background"].(map[string]any); !ok || b["name"] != "--bg" || b["match"] != "nearest" {
 		t.Errorf("fractional-alpha background = %v, want --bg nearest (never exact)", got["background"])
 	}
+
+	// HSL token matches its rgb exactly: hsl(0, 100%, 50%) is rgb(255, 0, 0).
+	got = match(`{"color":"rgb(255, 0, 0)"}`)
+	if c, ok := got["color"].(map[string]any); !ok || c["name"] != "--hsl-red" || c["match"] != "exact" {
+		t.Errorf("hsl token vs rgb(255, 0, 0) = %v, want --hsl-red exact", got["color"])
+	}
+
+	// OKLCH token matches its rgb exactly: oklch(0.65 0.1 180) converts to
+	// rgb(56, 163, 145) (the CSS Color 4 Ottosson matrix, in gamut).
+	got = match(`{"background":"rgb(56, 163, 145)"}`)
+	if b, ok := got["background"].(map[string]any); !ok || b["name"] != "--oklch-teal" || b["match"] != "exact" {
+		t.Errorf("oklch token vs its rgb = %v, want --oklch-teal exact", got["background"])
+	}
+	// Alpha participates in nearest: a translucent measurement must prefer
+	// its translucent twin over the opaque token of the same RGB.
+	got = match(`{"color":"rgba(255, 0, 0, 0.12)"}`)
+	if c, ok := got["color"].(map[string]any); !ok || c["name"] != "--hsl-red-10" || c["match"] != "nearest" {
+		t.Errorf("translucent red = %v, want --hsl-red-10 nearest (alpha decides over the opaque twin)", got["color"])
+	}
+	got = match(`{"color":"rgba(255, 0, 0, 0.5)"}`)
+	if c, ok := got["color"].(map[string]any); !ok || c["name"] != "--hsl-red" && c["name"] != "--hsl-red-10" {
+		t.Errorf("half-alpha red = %v, want a red token as nearest", got["color"])
+	}
+
+	// Percentage chroma (100% = 0.4) and deg hue: oklch(70% 20% 90deg) is
+	// L .7, C .08, H 90 — reads or the token is skipped and nearest wins.
+	got = match(`{"background":"rgb(178, 157, 99)"}`)
+	if b, ok := got["background"].(map[string]any); !ok || b["name"] != "--oklch-pct" || b["match"] != "exact" {
+		t.Errorf("oklch percent form = %v, want --oklch-pct exact", got["background"])
+	}
+
 	got = match(`{"fontFamily":"Inter, system-ui"}`)
 	if f, ok := got["fontFamily"].(map[string]any); !ok || f["family"] != "Inter, system-ui" {
 		t.Errorf("font match = %v, want the synced stack Inter, system-ui", got["fontFamily"])
