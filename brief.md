@@ -3151,3 +3151,26 @@
 - There is no sensitive data in the first version.
 - First usable version: this week.
 - Wants to learn: que una medida del navegador se vuelve util cuando el servidor la casa contra el token, no cuando la pinta.
+
+## 0468 · el-canvas-recuerda
+
+## What must exist
+- el canvas recuerda el arreglo de boards y puede ver cada artboard a tamano de dispositivo
+
+## Done when
+- layout.json por diseno con version 1 guarda arrangement y posiciones; un layout ilegible no frena el canvas y la siguiente escritura lo reemplaza
+- POST layout valida el documento entero antes de escribir: arrangement conocido, maximo 100 posiciones, coordenadas enteras acotadas, y rechaza sin escribir ante cualquier defecto
+- el canvas aplica row column grid y free: en free cada board conserva su posicion entre sesiones y arrastrar actualiza el layout guardado
+- el selector de tamano pone Phone 390x844 Tablet 820x1180 Desktop y All sizes sin cambiar el manifest
+- go test ./... is green and odachi check --run is green
+
+## Not included (first version)
+- exportar HTML o PNG: es el paso siguiente del P1
+- persistir el zoom o el pan: son sesion, no arreglo; el layout guarda donde esta cada board
+- reordenar el manifest: el layout es vista del canvas y nunca toca design.json
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
+- Wants to learn: que el estado de vista se guarda versionado desde el primer dia, porque corregirlo despues cuesta una migracion.
