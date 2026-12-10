@@ -282,6 +282,8 @@ func checkOf(t *testing.T, result Result, number int) domaindoctor.Check {
 // configured reports every check green and exits 0.
 func TestFreshProjectIsClean(t *testing.T) {
 	files := configured()
+	// init writes odd/review.toml; without it check 20 warns on the absence (0473).
+	files.put("odd/review.toml", "mode = \"on\"\n")
 	result := run(files, cleanLookup(), cleanProfiles(), "/home/ana/bin/odachi")
 
 	if result.Code != CodeOK {
@@ -491,6 +493,8 @@ func TestEachProblemNamesItsCommand(t *testing.T) {
 // one that would invalidate a proof.
 func TestEmptyProtectedDirectoryIsAWarning(t *testing.T) {
 	files := configured().mkdir("proof")
+	// init writes the review file; without it check 20 adds a second warning (0473).
+	files.put("odd/review.toml", "mode = \"on\"\n")
 	result := run(files, cleanLookup(), cleanProfiles(), "/home/ana/bin/odachi")
 
 	if result.Code != CodeOK {
@@ -1450,6 +1454,8 @@ func TestDoctorSaysTheMirrorsAreLeftoversWhenTheStoreIsHomeOnly(t *testing.T) {
 // the old block still works.
 func TestDoctorWarnsWhenTheBlockIsOlder(t *testing.T) {
 	files := configured()
+	// init writes the review file; without it check 20 adds a second warning (0473).
+	files.put("odd/review.toml", "mode = \"on\"\n")
 	older := strings.Replace(blockOf(persona.Novato), "One more, about folders.", "One more, about nothing at all.", 1)
 	if older == blockOf(persona.Novato) {
 		t.Fatal("the fixture did not change the block")

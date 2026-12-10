@@ -95,11 +95,17 @@ const (
 	// is appended, like every check before it, so no existing number moves: a skill
 	// nobody measured is a debt a human can read as a number (0400).
 	CheckExams
+	// CheckReviewMode asks whether odd/review.toml exists at all. Absence is not
+	// broken -it is the adopted project's off, by ADR 0010- but an off nobody
+	// declared should still be visible once: the check warns and names the
+	// command that declares a mode, while a file that declares off -on or
+	// off- says nothing here, because that file is a decision (0473).
+	CheckReviewMode
 )
 
 // CheckCount is how many checks a complete report has. A test asserts it, so a
 // report can never quietly grow or shrink.
-const CheckCount = 19
+const CheckCount = 20
 
 // MaxChildPath is the longest PATH cmd passes to a child, in characters. The
 // session that opened this check carried 13,888 and the child saw an empty PATH;
@@ -271,6 +277,8 @@ func title(number int) string {
 		return "the evidence store is readable"
 	case CheckExams:
 		return "the skills and the exams that measure them"
+	case CheckReviewMode:
+		return "odd/review.toml declares the review mode"
 	default:
 		return ""
 	}
