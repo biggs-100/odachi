@@ -3195,3 +3195,25 @@
 - There is no sensitive data in the first version.
 - First usable version: this week.
 - Wants to learn: que exportar es servir sin servir: el mismo handler sin la inyeccion que lo hace interactivo.
+
+## 0470 · el-job-macos
+
+## What must exist
+- el job macos del gate corre en macos-15-intel y la enmienda del ADR 0024 lo registra
+
+## Done when
+- gate.yml matriz usa macos-15-intel y el job se llama gate (macos-15-intel) en cada PR
+- ADR 0024 lleva la enmienda con su numero de feature y la evidencia de las cancelaciones de 15 minutos
+- el job macos reporta en el PR que lo introduce: asignado y pasando, o la enmienda es nula y se revierte sin tocar main
+- go test ./... is green and odachi check --run is green
+
+## Not included (first version)
+- volver macos requerido: sigue advisory como decidio 0456
+- tocar ubuntu windows ni los checks de linux
+- renombrar ningun otro job: el nombre nuevo viaja solo en esta matriz
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
+- Wants to learn: que una decision de CI tambien es un registro: numero, evidencia y condicion de nulidad.
