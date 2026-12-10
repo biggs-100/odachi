@@ -119,6 +119,32 @@ rule above has nothing to rename. The ruleset is reapplied from
 `.github/main-ruleset.json` after this amendment merges, and the receipt is
 the applied ruleset read back showing three required checks.
 
+## Amendment - the macOS gate runs on the Intel image again (0470, 2026-12-10)
+
+The 0192 failure recurred on the image 0347 chose, returned to by 0456 as
+advisory. In pull request 857 (2026-12-10) the `gate (macos-latest)` job was
+cancelled three times at exactly fifteen minutes with no runner assigned and
+no step executed, while ubuntu, windows and the linux checks passed on the
+same tree every time. `macos-latest` has resolved to the macos-26 ARM64 image
+since June 2026. The shortage is intermittent, not permanent: the 0456
+measurement above recorded 36 passes in under four minutes out of forty runs
+to 2026-12-08, and PR 856's macOS job passed in two minutes that same morning.
+What changed by 2026-12-10 is the window: three consecutive fifteen-minute
+cancellations, none reaching a step, the same signature reported across
+GitHub through November 2026. The human decided the macOS job moves to the
+Intel image, where 0192 already proved acquisition.
+
+The macOS job now runs on `macos-15-intel`, the standard x64 image 0192
+proved acquires a runner. Advisory status does not change: `gate
+(macos-15-intel)` keeps running and reporting on every pull request and
+push, and stays out of `required_status_checks`, so a capacity cancel blocks
+nothing a required check already approved. The job name and the matrix move
+together in this change, per the rename rule above; nothing that reports
+today stops reporting, under its new name. This amendment is void if the
+amended job is not shown assigned and passing on the pull request that
+carries it, as 0347 required; the change is then reverted without touching
+main.
+
 ## Sources
 
 - Feature 0026 and ADR 0023: the single workflow, the base ref and the four jobs.
