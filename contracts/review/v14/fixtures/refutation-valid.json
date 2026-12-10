@@ -1,0 +1,12 @@
+{
+  "schema": 14,
+  "tree": "1111111111111111111111111111111111111111",
+  "refuter": "odachi-refuter",
+  "at": "2026-12-08T12:05:00Z",
+  "declared_at": "2026-12-08T12:00:00Z",
+  "evidence": "diff --git a/internal/example.go b/internal/example.go\n+the guard runs after the write\n",
+  "refutations": [
+    { "id": "F1", "verdict": "refuted", "why": "internal/example.go:3 the guard already ran before the write in this candidate" },
+    { "id": "F2", "verdict": "stands", "why": "the lint row stands on the tool's own exit status" }
+  ]
+}

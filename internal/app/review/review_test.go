@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -191,7 +192,9 @@ func (f *fakeFiles) List(dir string) ([]string, error) {
 }
 
 // Remove deletes one file, as the store does when a sealed verdict supersedes the
-// answers kept for its tree.
+// answers kept for its tree. An absent path is fs.ErrNotExist, the os.Remove
+// contract the production adapter answers with: a fake that forgives a missing
+// file hides divergences exactly where a caller decides success by the error.
 func (f *fakeFiles) Remove(path string) error {
 	if f.err != nil {
 		return f.err
@@ -200,6 +203,9 @@ func (f *fakeFiles) Remove(path string) error {
 		if err := f.failRemove(path); err != nil {
 			return err
 		}
+	}
+	if _, ok := f.files[path]; !ok {
+		return fs.ErrNotExist
 	}
 	delete(f.files, path)
 	delete(f.times, path)
@@ -308,7 +314,29 @@ type fakeGit struct {
 	archiveErr   error
 	archived     []string
 	discarded    []string
+
+	// snapshotDigest is the content identity SnapshotDigest answers now: a
+	// shell hook that moves the frozen candidate sets it to another value, the
+	// way a real reviewer would change the bytes under the run. snapshotDigests
+	// answers one fixed digest per call instead, snapshotErrAt fails that call,
+	// and snapshotCalls and snapshotDirs record what the run measured.
+	snapshotDigest  string
+	snapshotDigests []string
+	snapshotErr     error
+	snapshotErrAt   int
+	snapshotCalls   int
+	snapshotDirs    []string
 }
+
+// frozenSnapshot is the content identity the fake frozen candidate answers
+// before anything moves it, and movedFrozenSnapshot is the identity it answers
+// after a reviewer changed its bytes: two digests, so a moved tree is a
+// different answer and not an empty one.
+var (
+	frozenSnapshot       = strings.Repeat("a", 64)
+	movedFrozenSnapshot  = strings.Repeat("b", 64)
+	forgedFrozenSnapshot = strings.Repeat("f", 64)
+)
 
 func (g *fakeGit) TreeHash(root string) (string, error) {
 	if g.err != nil {
@@ -410,6 +438,27 @@ func (g *fakeGit) ArchiveRun(root, tree string) (string, string, error) {
 func (g *fakeGit) Discard(dir string) error {
 	g.discarded = append(g.discarded, dir)
 	return nil
+}
+
+// SnapshotDigest answers the content identity of the frozen candidate, the way
+// the managed verifier's snapshot reader answers it from disk: the same
+// directory answers the same digest until a test moves it.
+func (g *fakeGit) SnapshotDigest(dir string) (string, error) {
+	g.snapshotCalls++
+	g.snapshotDirs = append(g.snapshotDirs, dir)
+	if g.snapshotErrAt == g.snapshotCalls && g.snapshotErr != nil {
+		return "", g.snapshotErr
+	}
+	if len(g.snapshotDigests) > 0 {
+		if g.snapshotCalls-1 < len(g.snapshotDigests) {
+			return g.snapshotDigests[g.snapshotCalls-1], nil
+		}
+		return g.snapshotDigests[len(g.snapshotDigests)-1], nil
+	}
+	if g.snapshotDigest != "" {
+		return g.snapshotDigest, nil
+	}
+	return frozenSnapshot, nil
 }
 
 // fakeHost is the Host port: the model the session says it is using, or none,
@@ -740,11 +789,12 @@ func newProject() *project {
 	return &project{
 		files: newFakeFiles(map[string]string{"brief.md": brief}),
 		git: &fakeGit{
-			tree:         currentTree,
-			changed:      []string{"a.go"},
-			diff:         diff,
-			run:          run,
-			candidateDir: filepath.Join(run, "candidate"),
+			tree:           currentTree,
+			changed:        []string{"a.go"},
+			diff:           diff,
+			run:            run,
+			candidateDir:   filepath.Join(run, "candidate"),
+			snapshotDigest: frozenSnapshot,
 		},
 		shell: &fakeShell{},
 		host:  &fakeHost{},
@@ -3725,6 +3775,8 @@ func (g *flakyGit) ArchiveRun(root, tree string) (string, string, error) {
 	return g.inner.ArchiveRun(root, tree)
 }
 func (g *flakyGit) Discard(dir string) error { return g.inner.Discard(dir) }
+
+func (g *flakyGit) SnapshotDigest(dir string) (string, error) { return g.inner.SnapshotDigest(dir) }
 
 // TestNothingOutsideTheStoreIsWritten: the whole surface of this verb is the
 // store's reviews/ and the directory it owns for the reviewer, which it removes
