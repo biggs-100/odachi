@@ -12,8 +12,8 @@ R1 · "el canvas recuerda el arreglo de boards y puede ver cada artboard a taman
 - go test ./... is green and odachi check --run is green
 
 ## Steps
-- [ ] T1 · el server guarda y sirve layout.json versionado, e ilegible no frena el canvas   R1 · route:inline
-- [ ] T2 · POST layout valida el documento entero y rechaza sin escribir ante un defecto   R1 · route:inline
+- [x] T1 · el server guarda y sirve layout.json versionado, e ilegible no frena el canvas   R1 · route:inline · tree:a2765efdcf28694c38aed3c7e180433fe0c9a24d
+- [x] T2 · POST layout valida el documento entero y rechaza sin escribir ante un defecto   R1 · route:inline · tree:a2765efdcf28694c38aed3c7e180433fe0c9a24d
 - [ ] T3 · el canvas aplica row column grid free y persiste el arrastre en modo free   R1 · route:inline
 - [ ] T4 · el selector de tamano pone Phone Tablet Desktop y All sizes por artboard   R1 · route:inline
 
