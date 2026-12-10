@@ -11,8 +11,8 @@ R1 · "el job macos del gate corre en macos-15-intel y la enmienda del ADR 0024 
 - go test ./... is green and odachi check --run is green
 
 ## Steps
-- [ ] T1 · la matriz del gate pasa macos-latest a macos-15-intel con job renombrado   R1 · route:inline
-- [ ] T2 · ADR 0024 registra la enmienda 0470 con evidencia y condicion de nulidad   R1 · route:inline
+- [x] T1 · la matriz del gate pasa macos-latest a macos-15-intel con job renombrado   R1 · route:inline · tree:e25d748fe95aac6261ae2ff9f511decc0b325e86
+- [x] T2 · ADR 0024 registra la enmienda 0470 con evidencia y condicion de nulidad   R1 · route:inline · tree:e25d748fe95aac6261ae2ff9f511decc0b325e86
 
 ## History
 L1 · "el job macos del gate corre en macos-15-intel y la enmienda del ADR 0024 lo registra"
