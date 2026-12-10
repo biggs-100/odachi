@@ -221,7 +221,7 @@
     if (state.system) {
       var systemFrame = el("iframe", { title: "Design system" });
       systemFrame.setAttribute("sandbox", "allow-scripts");
-      var systemSize = state.sizeMode === "all" ? { w: 1440, h: 900 } : sizeFor({ width: 1440, height: 900 });
+      var systemSize = state.sizeMode === "all" ? { w: 1440, h: 900, label: "Manifest" } : sizeFor({ width: 1440, height: 900 });
       systemFrame.width = systemSize.w;
       systemFrame.height = systemSize.h;
       systemFrame.setAttribute("data-size", sizeLabel(systemSize));
@@ -265,6 +265,10 @@
       var shield = el("div", { className: "shield", title: "Click to focus; drag to pan; wheel to zoom" });
       var pinBox = el("div", { className: "pins" });
       var wrapChildren = [frame];
+      // Every frame in All sizes carries its own pins box: coordinates are
+      // measured inside each frame, so a shared box would draw phone markers
+      // over the manifest frame and race on load order.
+      var extraPinBoxes = [];
       if (state.sizeMode === "all") {
         // All sizes: the same artboard at phone, tablet and manifest widths
         // side by side inside this board.
@@ -277,10 +281,12 @@
           extra.dataset.file = artboard.file;
           extra.dataset.slug = design.slug;
           extra.src = design.urls[artboard.file];
+          var extraPins = el("div", { className: "pins" });
+          extraPinBoxes.push(extraPins);
           extra.addEventListener("load", function () {
             extra.contentWindow.postMessage({ type: "odachi:comment-mode", on: state.comment }, "*");
             extra.contentWindow.postMessage({ type: "odachi:inspect-mode", on: state.inspect }, "*");
-            sendPins(design, extra, pinBox);
+            sendPins(design, extra, extraPins);
           });
           wrapChildren.push(extra);
         });
@@ -289,7 +295,7 @@
         frame.height = drawn.h;
         frame.setAttribute("data-size", "All sizes (Phone 390×844 · Tablet 820×1180 · Manifest " + artboard.width + "×" + artboard.height + ")");
       }
-      var wrap = el("div", { className: "frame-wrap", style: "display:flex;gap:16px;align-items:flex-start" }, wrapChildren.concat([shield, pinBox]));
+      var wrap = el("div", { className: "frame-wrap", style: "display:flex;gap:16px;align-items:flex-start" }, wrapChildren.concat([shield, pinBox].concat(extraPinBoxes)));
       frame.addEventListener("load", function () {
         frame.contentWindow.postMessage({ type: "odachi:comment-mode", on: state.comment }, "*");
         frame.contentWindow.postMessage({ type: "odachi:inspect-mode", on: state.inspect }, "*");

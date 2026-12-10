@@ -15,7 +15,7 @@ R1 · "el canvas recuerda el arreglo de boards y puede ver cada artboard a taman
 - [x] T1 · el server guarda y sirve layout.json versionado, e ilegible no frena el canvas   R1 · route:inline · tree:a2765efdcf28694c38aed3c7e180433fe0c9a24d
 - [x] T2 · POST layout valida el documento entero y rechaza sin escribir ante un defecto   R1 · route:inline · tree:a2765efdcf28694c38aed3c7e180433fe0c9a24d
 - [x] T3 · el canvas aplica row column grid free y persiste el arrastre en modo free   R1 · route:inline · tree:cc057cdf45443d9fa6f2fb1afd7b9117846ff4b1
-- [ ] T4 · el selector de tamano pone Phone Tablet Desktop y All sizes por artboard   R1 · route:inline
+- [x] T4 · el selector de tamano pone Phone Tablet Desktop y All sizes por artboard   R1 · route:inline · tree:24ebb40d6189a7b79ad6e3b16fa36cac12cee745
 
 ## History
 L1 · "el canvas recuerda el arreglo de boards y puede ver cada artboard a tamano de dispositivo"
