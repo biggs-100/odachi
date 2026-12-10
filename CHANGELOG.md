@@ -7,6 +7,10 @@ tomorrow. Every `## vX.Y.Z` heading here names a tag: a version with no tag is
 not a release (`docs/releases.md`). `## Unreleased` is the worklog, and it is
 not a version.
 
+## Unreleased
+
+- **The verdict seals the bytes it judged.** `review --exec` froze the candidate but never proved it stayed put while reviewers read it, and legacy `verify --exec` read the live worktree outright. Both now measure a snapshot digest of the frozen tree before paying and after the answer, refuse without storing when the candidate moved, and seal the measured digest —in the verdict at schema 14 (contracts/review/v14) and in the schema-1 verification record (contracts/verify/v2)— so a stored verdict or record names the exact bytes that were judged. Minor (0472).
+
 ## v0.71.0 - 2026-12-10
 
 - **The fence refuses a key it does not know.** A typo in `odd/fence.toml` —`path` for `paths`— decoded in silence, and the rule it belonged to protected nothing: the gate ran under an empty promise and said so nowhere. Decode now refuses every key it did not consume, at the top level and inside a rule, naming each one —the same refusal the other TOML files already gave. Patch (0460).
