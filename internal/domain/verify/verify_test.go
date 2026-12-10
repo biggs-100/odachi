@@ -106,6 +106,97 @@ func TestAVerdictOutsideTheVocabularyIsRefused(t *testing.T) {
 	}
 }
 
+// snapshot is the digest of a frozen candidate: sixty-four hex characters, the
+// shape fsx.Snapshot answers.
+const snapshot = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+
+// TestARecordWithASnapshotParsesAndRendersIt: the tool seals the digest it
+// measured over the frozen candidate into the record beside the answer, and a
+// record that carries one reads and renders back the same bytes.
+func TestARecordWithASnapshotParsesAndRendersIt(t *testing.T) {
+	data := []byte(`{"schema":1,"tree":"` + tree + `","by":"otro/modelo","at":"2026-11-16T10:00:00Z","snapshot":"` + snapshot + `","verdict":"verified","notes":[]}`)
+
+	record, err := verify.Parse(data)
+	if err != nil {
+		t.Fatalf("Parse = %v, want the snapshot record accepted", err)
+	}
+	if record.Snapshot != snapshot {
+		t.Errorf("Snapshot = %q, want %q", record.Snapshot, snapshot)
+	}
+	if err := record.Validate(); err != nil {
+		t.Errorf("Validate = %v, want the sealed snapshot accepted", err)
+	}
+	if rendered := string(verify.Render(record)); !strings.Contains(rendered, `"snapshot": "`+snapshot+`"`) {
+		t.Errorf("the render does not carry the snapshot:\n%s", rendered)
+	}
+}
+
+// TestARecordWrittenBeforeTheSnapshotFieldStillParses: a record sealed before
+// the field existed carries none and reads exactly as it did, with an empty
+// snapshot and no snapshot key rendered back.
+func TestARecordWrittenBeforeTheSnapshotFieldStillParses(t *testing.T) {
+	data := []byte(`{"schema":1,"tree":"` + tree + `","by":"otro/modelo","at":"2026-11-16T10:00:00Z","verdict":"verified","notes":[]}`)
+
+	record, err := verify.Parse(data)
+	if err != nil {
+		t.Fatalf("Parse = %v, want the pre-field record accepted", err)
+	}
+	if record.Snapshot != "" {
+		t.Errorf("Snapshot = %q, want none on a record written before the field", record.Snapshot)
+	}
+	if err := record.Validate(); err != nil {
+		t.Errorf("Validate = %v, want the pre-field record still valid", err)
+	}
+	if rendered := string(verify.Render(record)); strings.Contains(rendered, `"snapshot"`) {
+		t.Errorf("the render invents a snapshot the record never carried:\n%s", rendered)
+	}
+}
+
+// TestARecordWithABogusSnapshotIsRefused: the snapshot is a measured digest,
+// not a word: a value that is not a hex digest validates nothing.
+func TestARecordWithABogusSnapshotIsRefused(t *testing.T) {
+	record := verify.Record{Tree: tree, By: "otro/modelo", Verdict: verify.Verified, At: "2026-11-16T10:00:00Z", Snapshot: "not-a-digest"}
+
+	err := record.Validate()
+	if err == nil {
+		t.Fatal("Validate() = nil, want a refusal that names the bogus snapshot")
+	}
+	if !strings.Contains(err.Error(), "snapshot") {
+		t.Errorf("the refusal does not name the snapshot: %v", err)
+	}
+}
+
+// TestASnapshotThatIsNotSixtyFourLowercaseHexIsRefused: the published
+// contract (contracts/verify/v2) declares snapshot as ^[0-9a-f]{64}$ - the
+// shape fsx.Snapshot answers and the only shape the tool ever stamps. A
+// tree-shaped 40-hex value or an uppercase digest is a hash of some kind, but
+// a consumer validating against the contract would reject a record this
+// binary accepted, so Validate refuses both. The stamped 64-lowercase form
+// stays accepted (TestARecordWithASnapshotParsesAndRendersIt) and a record
+// with no snapshot at all still validates (the pre-field test above).
+func TestASnapshotThatIsNotSixtyFourLowercaseHexIsRefused(t *testing.T) {
+	cases := map[string]string{
+		"tree hash shape (40 hex)":  strings.Repeat("a", 40),
+		"uppercase digest (64 hex)": strings.Repeat("A", 64),
+		"short digest (63 hex)":     strings.Repeat("a", 63),
+		"long digest (65 hex)":      strings.Repeat("a", 65),
+		"non-hex digest (64 chars)": strings.Repeat("g", 64),
+	}
+	for name, snapshot := range cases {
+		t.Run(name, func(t *testing.T) {
+			record := verify.Record{Tree: tree, By: "otro/modelo", Verdict: verify.Verified, At: "2026-11-16T10:00:00Z", Snapshot: snapshot}
+
+			err := record.Validate()
+			if err == nil {
+				t.Fatalf("Validate() = nil, want snapshot %q refused: the contract admits only 64 lowercase hex", snapshot)
+			}
+			if !strings.Contains(err.Error(), "snapshot") {
+				t.Errorf("the refusal does not name the snapshot: %v", err)
+			}
+		})
+	}
+}
+
 // TestThePathIsTheTree: the file is named by the tree it verified, in one spelling
 // on every platform, and a value that is not a hash is refused.
 func TestThePathIsTheTree(t *testing.T) {

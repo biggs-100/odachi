@@ -43,12 +43,93 @@ func (f *fakeFiles) Write(path string, data []byte) error {
 	return nil
 }
 
-type fakeGit struct{ tree string }
+// The frozen snapshots a fake candidate answers: the identity before anything
+// moves it, the identity after the verifier changed its bytes, and the one a
+// forged answer claims for itself. Three digests, so a moved tree and a forged
+// claim are different answers and not empty ones.
+var (
+	frozenSnapshot       = strings.Repeat("a", 64)
+	movedFrozenSnapshot  = strings.Repeat("b", 64)
+	forgedFrozenSnapshot = strings.Repeat("f", 64)
+)
 
-func (g fakeGit) TreeHash(string) (string, error) { return g.tree, nil }
+// fakeGit freezes a candidate the way the real port does: a run directory it
+// owns, with the candidate inside it, and a snapshot digest the test can move
+// or fail the way a real verifier moving bytes would.
+type fakeGit struct {
+	tree string
+
+	run          string
+	candidateDir string
+	archiveErr   error
+	archived     []string
+	discarded    []string
+
+	// snapshotDigest is the identity SnapshotDigest answers now; a shell hook
+	// that moves the frozen candidate sets it to another value. snapshotErrAt
+	// fails that call, and snapshotCalls and snapshotDirs record what the run
+	// measured.
+	snapshotDigest string
+	snapshotErr    error
+	snapshotErrAt  int
+	snapshotCalls  int
+	snapshotDirs   []string
+}
+
+func (g *fakeGit) TreeHash(string) (string, error) { return g.tree, nil }
+
+func (g *fakeGit) ArchiveRun(_, tree string) (string, string, error) {
+	g.archived = append(g.archived, tree)
+	if g.archiveErr != nil {
+		return "", "", g.archiveErr
+	}
+	run := g.run
+	if run == "" {
+		run = filepath.FromSlash("C:/temp/odachi-verify-run")
+	}
+	candidate := g.candidateDir
+	if candidate == "" {
+		candidate = filepath.Join(run, "candidate")
+	}
+	return run, candidate, nil
+}
+
+func (g *fakeGit) Discard(dir string) error {
+	g.discarded = append(g.discarded, dir)
+	return nil
+}
+
+func (g *fakeGit) SnapshotDigest(dir string) (string, error) {
+	g.snapshotCalls++
+	g.snapshotDirs = append(g.snapshotDirs, dir)
+	if g.snapshotErrAt == g.snapshotCalls && g.snapshotErr != nil {
+		return "", g.snapshotErr
+	}
+	if g.snapshotDigest != "" {
+		return g.snapshotDigest, nil
+	}
+	return frozenSnapshot, nil
+}
+
+// frozenRun and frozenCandidate are the directories a default fakeGit freezes
+// into: the run the verb owns and the candidate inside it.
+func (g *fakeGit) frozenRun() string {
+	if g.run != "" {
+		return g.run
+	}
+	return filepath.FromSlash("C:/temp/odachi-verify-run")
+}
+
+func (g *fakeGit) frozenCandidate() string {
+	if g.candidateDir != "" {
+		return g.candidateDir
+	}
+	return filepath.Join(g.frozenRun(), "candidate")
+}
 
 type fakeShell struct {
 	calls   int
+	dir     string
 	command string
 	input   string
 	stdout  string
@@ -56,12 +137,21 @@ type fakeShell struct {
 	exit    int
 	stop    verify.Stop
 	err     error
+	// after runs when the command "finishes": a verifier that changed the
+	// frozen candidate it was given moves the fake's digest here.
+	after func()
 }
 
-func (s *fakeShell) RunInputStopped(_, command, input string, _ int, _, _ time.Duration) (string, string, int, verify.Stop, error) {
+func (s *fakeShell) RunInputStopped(dir, command, input string, _ int, _, _ time.Duration) (string, string, int, verify.Stop, error) {
 	s.calls++
+	s.dir = dir
 	s.command = command
 	s.input = input
+	defer func() {
+		if s.after != nil {
+			s.after()
+		}
+	}()
 	return s.stdout, s.stderr, s.exit, s.stop, s.err
 }
 
@@ -90,7 +180,7 @@ func TestWithoutExecThePromptIsPrintedAndNobodyRuns(t *testing.T) {
 	opts := options()
 	opts.Exec = ""
 
-	result := verify.Run(opts, files, fakeGit{tree: tree}, shell)
+	result := verify.Run(opts, files, &fakeGit{tree: tree}, shell)
 
 	if shell.calls != 0 {
 		t.Errorf("the shell ran %d times without --exec", shell.calls)
@@ -114,7 +204,7 @@ func TestTheAnswerIsSealedIntoARecordNamedByTheTree(t *testing.T) {
 	shell := &fakeShell{stdout: answer("")}
 	opts := options()
 
-	result := verify.Run(opts, files, fakeGit{tree: tree}, shell)
+	result := verify.Run(opts, files, &fakeGit{tree: tree}, shell)
 
 	if result.Code != verify.CodeOK {
 		t.Fatalf("Code = %d, want %d (message: %s)", result.Code, verify.CodeOK, result.Message)
@@ -143,13 +233,13 @@ func TestAnAnswerWithoutAnAuthorWritesNothing(t *testing.T) {
 	files := newFakeFiles()
 	shell := &fakeShell{stdout: `{"schema":1,"tree":"` + tree + `","by":"","verdict":"verified","notes":[]}`}
 
-	result := verify.Run(options(), files, fakeGit{tree: tree}, shell)
+	result := verify.Run(options(), files, &fakeGit{tree: tree}, shell)
 
 	if result.Code != verify.CodeBlocked {
 		t.Fatalf("Code = %d, want blocked", result.Code)
 	}
-	if len(files.files) != 0 {
-		t.Errorf("an answer without an author wrote %v", files.files)
+	if _, ok := files.files[storedRecordPath()]; ok {
+		t.Errorf("an answer without an author stored a record; wrote %v", files.files)
 	}
 	if !strings.Contains(strings.Join(result.Lines, "\n"), "who verified") {
 		t.Errorf("the refusal does not say what is missing: %v", result.Lines)
@@ -162,7 +252,7 @@ func TestARefutationIsKeptAsGiven(t *testing.T) {
 	files := newFakeFiles()
 	shell := &fakeShell{stdout: `{"schema":1,"tree":"` + tree + `","by":"otro/modelo","verdict":"refuted","notes":["go test ./internal/app/check falls"]}`}
 
-	result := verify.Run(options(), files, fakeGit{tree: tree}, shell)
+	result := verify.Run(options(), files, &fakeGit{tree: tree}, shell)
 
 	want := filepath.Join(store, "verifications", tree+".json")
 	if _, ok := files.files[want]; !ok {
@@ -183,13 +273,13 @@ func TestAnAnswerForAnotherTreeIsRefused(t *testing.T) {
 	other := "fedcba9876543210fedcba9876543210fedcba98"
 	shell := &fakeShell{stdout: `{"schema":1,"tree":"` + other + `","by":"otro/modelo","verdict":"verified","notes":[]}`}
 
-	result := verify.Run(options(), files, fakeGit{tree: tree}, shell)
+	result := verify.Run(options(), files, &fakeGit{tree: tree}, shell)
 
 	if result.Code != verify.CodeBlocked {
 		t.Fatalf("Code = %d, want blocked", result.Code)
 	}
-	if len(files.files) != 0 {
-		t.Errorf("an answer for another tree wrote %v", files.files)
+	if _, ok := files.files[storedRecordPath()]; ok {
+		t.Errorf("an answer for another tree stored a record; wrote %v", files.files)
 	}
 }
 
@@ -201,7 +291,7 @@ func TestADeadlineStopNamesTheDeadlineAndTheFlagThatRaisesIt(t *testing.T) {
 	files := newFakeFiles()
 	shell := &fakeShell{stop: verify.StopDeadline}
 
-	result := verify.Run(options(), files, fakeGit{tree: tree}, shell)
+	result := verify.Run(options(), files, &fakeGit{tree: tree}, shell)
 
 	if result.Code != verify.CodeBlocked {
 		t.Fatalf("Code = %d, want blocked", result.Code)
@@ -212,8 +302,8 @@ func TestADeadlineStopNamesTheDeadlineAndTheFlagThatRaisesIt(t *testing.T) {
 			t.Errorf("the deadline message does not name %q:\n%s", want, joined)
 		}
 	}
-	if len(files.files) != 0 {
-		t.Errorf("a run stopped by the deadline wrote %v", files.files)
+	if _, ok := files.files[storedRecordPath()]; ok {
+		t.Errorf("a run stopped by the deadline stored a record; wrote %v", files.files)
 	}
 }
 
@@ -229,7 +319,7 @@ func TestASilenceStopNamesItsOwnBudgetAndNotTheDeadline(t *testing.T) {
 	opts.FirstOutput = 90 * time.Second
 	opts.Idle = 90 * time.Second
 
-	result := verify.Run(opts, files, fakeGit{tree: tree}, shell)
+	result := verify.Run(opts, files, &fakeGit{tree: tree}, shell)
 
 	if result.Code != verify.CodeBlocked {
 		t.Fatalf("Code = %d, want blocked", result.Code)
@@ -243,8 +333,8 @@ func TestASilenceStopNamesItsOwnBudgetAndNotTheDeadline(t *testing.T) {
 	if strings.Contains(joined, "--timeout") {
 		t.Errorf("the silence message sends the human to --timeout, which was not the cause:\n%s", joined)
 	}
-	if len(files.files) != 0 {
-		t.Errorf("a run stopped by silence wrote %v", files.files)
+	if _, ok := files.files[storedRecordPath()]; ok {
+		t.Errorf("a run stopped by silence stored a record; wrote %v", files.files)
 	}
 }
 
@@ -254,7 +344,7 @@ func TestAFailingCommandWritesNothingAndNamesTheExit(t *testing.T) {
 	files := newFakeFiles()
 	shell := &fakeShell{stdout: "", stderr: "the agent is not installed", exit: 3}
 
-	result := verify.Run(options(), files, fakeGit{tree: tree}, shell)
+	result := verify.Run(options(), files, &fakeGit{tree: tree}, shell)
 
 	if result.Code != verify.CodeBlocked {
 		t.Fatalf("Code = %d, want blocked", result.Code)
@@ -265,8 +355,8 @@ func TestAFailingCommandWritesNothingAndNamesTheExit(t *testing.T) {
 			t.Errorf("the refusal does not name %q: %s", want, joined)
 		}
 	}
-	if len(files.files) != 0 {
-		t.Errorf("a failing command wrote %v", files.files)
+	if _, ok := files.files[storedRecordPath()]; ok {
+		t.Errorf("a failing command stored a record; wrote %v", files.files)
 	}
 }
 
@@ -276,13 +366,13 @@ func TestAnAnswerThatIsNotOneObjectIsRefused(t *testing.T) {
 	files := newFakeFiles()
 	shell := &fakeShell{stdout: "I looked at everything and it seems fine.\n"}
 
-	result := verify.Run(options(), files, fakeGit{tree: tree}, shell)
+	result := verify.Run(options(), files, &fakeGit{tree: tree}, shell)
 
 	if result.Code != verify.CodeBlocked {
 		t.Fatalf("Code = %d, want blocked", result.Code)
 	}
-	if len(files.files) != 0 {
-		t.Errorf("a prose answer wrote %v", files.files)
+	if _, ok := files.files[storedRecordPath()]; ok {
+		t.Errorf("a prose answer stored a record; wrote %v", files.files)
 	}
 }
 
@@ -296,7 +386,7 @@ func TestTheModelReplacesThePlaceholderInTheCommand(t *testing.T) {
 	opts.Exec = "agent --model {model} {prompt}"
 	opts.Model = "provider/name#high"
 
-	result := verify.Run(opts, files, fakeGit{tree: tree}, shell)
+	result := verify.Run(opts, files, &fakeGit{tree: tree}, shell)
 
 	if result.Code != verify.CodeOK {
 		t.Fatalf("Code = %d, want %d (message: %s)", result.Code, verify.CodeOK, result.Message)
@@ -318,7 +408,7 @@ func TestACommandThatAsksForAModelAndHasNoneIsRefused(t *testing.T) {
 	opts := options()
 	opts.Exec = "agent --model {model}"
 
-	result := verify.Run(opts, files, fakeGit{tree: tree}, shell)
+	result := verify.Run(opts, files, &fakeGit{tree: tree}, shell)
 
 	if result.Code != verify.CodeBlocked {
 		t.Fatalf("Code = %d, want blocked", result.Code)
@@ -342,7 +432,7 @@ func TestAModelWithoutThePlaceholderIsRefused(t *testing.T) {
 	opts := options()
 	opts.Model = "provider/name"
 
-	result := verify.Run(opts, files, fakeGit{tree: tree}, shell)
+	result := verify.Run(opts, files, &fakeGit{tree: tree}, shell)
 
 	if result.Code != verify.CodeBlocked {
 		t.Fatalf("Code = %d, want blocked", result.Code)
@@ -368,7 +458,7 @@ func TestAModelWithoutACommandIsRefused(t *testing.T) {
 	opts.Exec = ""
 	opts.Model = "provider/name"
 
-	result := verify.Run(opts, files, fakeGit{tree: tree}, shell)
+	result := verify.Run(opts, files, &fakeGit{tree: tree}, shell)
 
 	if result.Code != verify.CodeBlocked {
 		t.Fatalf("Code = %d, want blocked", result.Code)
@@ -390,7 +480,7 @@ func TestAModelThatLooksLikeShellCodeIsRefused(t *testing.T) {
 	opts.Exec = "agent {model}"
 	opts.Model = "x; rm -rf ~"
 
-	result := verify.Run(opts, files, fakeGit{tree: tree}, shell)
+	result := verify.Run(opts, files, &fakeGit{tree: tree}, shell)
 
 	if result.Code != verify.CodeBlocked {
 		t.Fatalf("Code = %d, want blocked", result.Code)
@@ -423,7 +513,7 @@ func TestWithoutDeclaredRisksThePromptIsStillPrinted(t *testing.T) {
 	opts.Exec = ""
 	opts.Risks = nil
 
-	result := verify.Run(opts, files, fakeGit{tree: tree}, shell)
+	result := verify.Run(opts, files, &fakeGit{tree: tree}, shell)
 
 	if result.Code != verify.CodeOK {
 		t.Fatalf("Code = %d, want %d (message: %s)", result.Code, verify.CodeOK, result.Message)

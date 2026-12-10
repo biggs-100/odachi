@@ -74,6 +74,16 @@ type Record struct {
 	// DeclaredAt is the time the verifier wrote, kept only when it parses and
 	// disagrees with At, so a wrong clock stays visible instead of erased.
 	DeclaredAt string `json:"declared_at,omitempty"`
+	// Snapshot is the digest of the frozen candidate the verifier judged,
+	// measured by the tool before the run was paid for and again after it: the
+	// same bytes answering the same digest is the proof that what was judged
+	// did not move under the judge. It is stamped by the tool from its own
+	// measurement, never taken from the verifier's answer. A record stored
+	// before the field existed carries none and still parses. It rides inside
+	// both schemas: schema 1 is the legacy answer sealed over one frozen
+	// reading, and schema 2 already carries the same digest inside its
+	// runtime receipt.
+	Snapshot string `json:"snapshot,omitempty"`
 	// Verdict is what the verifier answered: verified or refuted.
 	Verdict string `json:"verdict"`
 	// Notes are what the verifier wants read beside the answer. A refutation that
@@ -164,6 +174,10 @@ func (r Record) Validate() error {
 		return fmt.Errorf(`the verification says %q; the only answers are %q and %q`, r.Verdict, Verified, Refuted)
 	}
 
+	if snapshot := strings.TrimSpace(r.Snapshot); snapshot != "" && !snapshotLike(snapshot) {
+		return fmt.Errorf("the verification says snapshot %q, which is not a digest: the snapshot is a hex digest of the frozen candidate, measured by the tool", snapshot)
+	}
+
 	switch r.Schema {
 	case 0, Schema:
 		if r.Runtime != nil {
@@ -233,6 +247,26 @@ func Path(tree string) (string, error) {
 		return "", err
 	}
 	return Dir + "/" + name, nil
+}
+
+// snapshotLike reports whether a value is a snapshot digest: exactly 64
+// lowercase hex characters. It is deliberately stricter than hashLike (which
+// also admits a 40-character tree hash) because the published contract
+// (contracts/verify/v2/verification.schema.json) declares snapshot as
+// ^[0-9a-f]{64}$ - the shape fsx.Snapshot answers and the only shape the tool
+// ever stamps - and a record this binary accepted must never be one a
+// contract-validating consumer rejects. The field is new, so no stored record
+// legitimately carries anything else.
+func snapshotLike(value string) bool {
+	if len(value) != 64 {
+		return false
+	}
+	for _, r := range value {
+		if (r < '0' || r > '9') && (r < 'a' || r > 'f') {
+			return false
+		}
+	}
+	return true
 }
 
 // hashLike reports whether a value can name a tree: the hex git writes, whole.

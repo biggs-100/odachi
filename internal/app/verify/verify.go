@@ -21,6 +21,7 @@ import (
 
 	"github.com/biggs-100/odachi/internal/domain/oneline"
 	domainreview "github.com/biggs-100/odachi/internal/domain/review"
+	"github.com/biggs-100/odachi/internal/domain/scope"
 	"github.com/biggs-100/odachi/internal/domain/verify"
 )
 
@@ -48,11 +49,21 @@ type Files interface {
 	Write(path string, data []byte) error
 }
 
-// Git answers the one fact the verb takes from the repository: the tree this
-// worktree is. It is the same read `check` and `review` make, so the record names
-// the bytes the gate will name.
+// Git answers the facts the verb takes from the repository: the tree this
+// worktree is, and the frozen copy of it the verifier reads. TreeHash is the
+// same read `check` and `review` make, so the record names the bytes the gate
+// will name. ArchiveRun exports one tree into a directory the verifier may
+// read, and answers the root of the run with the candidate inside it: the root
+// is where the rule that confines the verifier is written, and Discard removes
+// it. SnapshotDigest answers the deterministic content identity of a frozen
+// candidate directory: the same measurement `review` takes before paying its
+// reviewers and again after, so a legacy verification proves the bytes it
+// judged did not move while it judged them.
 type Git interface {
 	TreeHash(root string) (string, error)
+	ArchiveRun(root, tree string) (run, candidate string, err error)
+	Discard(dir string) error
+	SnapshotDigest(dir string) (string, error)
 }
 
 // Stop names the clock that ended a run. The verb needs its own word for it:
@@ -80,7 +91,7 @@ type Shell interface {
 // Options is what the caller knows: who to run, what the feature promised, and the
 // risks the commits declared.
 type Options struct {
-	// Dir is the worktree the verifier reads.
+	// Dir is the worktree whose tree is frozen for the verifier to read.
 	Dir string
 	// Store is the clone's state, where the record lives.
 	Store string
@@ -147,13 +158,13 @@ func Run(opts Options, files Files, git Git, shell Shell) Result {
 		return blocked(oneLine(err.Error()) + "; check the git tree and run odachi verify again")
 	}
 
-	prompt := Prompt(opts, tree)
 	// --model only exists for {model} in --exec. In any other form it would be
 	// accepted and silently ignored, which is the same lie as a missing answer.
 	if strings.TrimSpace(opts.Model) != "" && strings.TrimSpace(opts.Exec) == "" {
 		return blocked("--model only means something with --exec: it replaces " + ModelToken + " in the verifier command")
 	}
 	if strings.TrimSpace(opts.Exec) == "" {
+		prompt := Prompt(opts, tree)
 		lines := append([]string{"the prompt the verifier will read:"}, strings.Split(prompt, "\n")...)
 		lines = append(lines, `next: odachi verify --exec "<command>"`)
 		return Result{Code: CodeOK, Message: "printed the prompt and ran nobody: add --exec to verify", Lines: lines}
@@ -164,7 +175,66 @@ func Run(opts Options, files Files, git Git, shell Shell) Result {
 		return *refusal
 	}
 
-	stdout, stderr, exit, stop, err := shell.RunInputStopped(opts.Dir, command, prompt, opts.TimeoutSeconds, opts.FirstOutput, opts.Idle)
+	// The verifier reads a frozen copy of these exact bytes, not the worktree:
+	// a worktree that moves while the model answers would make the record name
+	// one tree and the verifier have read another. The copy lives inside a
+	// directory this run owns and is not the only thing there: the rule that
+	// confines the model to it is written beside it, because a boundary in a
+	// prompt is a sentence and the client is what enforces one. It is made
+	// here, after every reason not to run a verifier: a candidate nobody
+	// judges has no run.
+	run, frozen, err := git.ArchiveRun(opts.Dir, tree)
+	if err != nil {
+		return blocked("could not freeze the candidate for the verifier: " + oneLine(err.Error()) +
+			"; the verifier was not started: run odachi verify again")
+	}
+	if strings.TrimSpace(run) == "" || strings.TrimSpace(frozen) == "" {
+		return blocked("the freeze named no candidate directory; the verifier was not started: run odachi verify again")
+	}
+	defer func() { _ = git.Discard(run) }()
+	if carried, carriedErr := carriedConfig(files, frozen); carriedErr != nil {
+		return blocked("could not check the frozen candidate for its own client configuration: " + oneLine(carriedErr.Error()) +
+			"; the verifier was not started: run odachi verify again")
+	} else if carried != "" {
+		return blocked("the candidate carries its own " + scope.FileName + " at " + carried +
+			": the client reads the nearest configuration, so the candidate's is discovered after the rule written beside it and wins" +
+			"; the verifier was not started: remove it from the candidate and run odachi verify again")
+	}
+	if err := files.Write(filepath.Join(run, scope.FileName), scope.Render()); err != nil {
+		return blocked("could not write the rule that confines the verifier: " + oneLine(err.Error()) +
+			"; the verifier was not started: run odachi verify again")
+	}
+
+	// The frozen candidate is measured before the verifier is paid: the digest
+	// taken here is the identity the answer will be sealed under, and a
+	// candidate nobody can measure is refused before the money, exactly like a
+	// candidate nobody could freeze.
+	before, err := git.SnapshotDigest(frozen)
+	if err != nil {
+		return blocked("could not read the frozen candidate: " + oneLine(err.Error()) +
+			"; the verifier was not started: run odachi verify again")
+	}
+	if strings.TrimSpace(before) == "" {
+		return blocked("the frozen candidate has no snapshot identity; the verifier was not started: run odachi verify again")
+	}
+	before = strings.TrimSpace(before)
+
+	prompt := frozenPrompt(opts, tree, frozen)
+	stdout, stderr, exit, stop, err := shell.RunInputStopped(frozen, command, prompt, opts.TimeoutSeconds, opts.FirstOutput, opts.Idle)
+
+	// The frozen candidate is re-measured as soon as the verifier has answered
+	// and before anything it paid for is read or stored: a candidate that
+	// moved under the verifier voids the answer. An unreadable candidate
+	// proves nothing at all: both fail closed and store no record.
+	after, afterErr := git.SnapshotDigest(frozen)
+	if afterErr != nil {
+		return blocked("could not re-read the frozen candidate: " + oneLine(afterErr.Error()) +
+			"; no verification was stored: run odachi verify again")
+	}
+	if strings.TrimSpace(after) == "" || strings.TrimSpace(after) != before {
+		return blocked("the frozen candidate changed under the verifier" +
+			": the bytes judged are not the bytes that stood when the run started, and no verification was stored: run odachi verify again")
+	}
 	if err != nil {
 		return blocked("the verifier could not run: " + oneLine(err.Error()))
 	}
@@ -203,6 +273,10 @@ func Run(opts Options, files Files, git Git, shell Shell) Result {
 	}
 	record.Tree = tree
 	record = record.Seal(opts.Now)
+	// The snapshot is the tool's measurement, stamped here like the tree and
+	// the hour: whatever digest the answer claimed for itself is replaced by
+	// the identity measured over the frozen candidate before the run.
+	record.Snapshot = before
 	if err := record.Validate(); err != nil {
 		return refused("the verifier's answer is not a verification: " + oneLine(err.Error()))
 	}
@@ -213,7 +287,7 @@ func Run(opts Options, files Files, git Git, shell Shell) Result {
 	}
 
 	message := fmt.Sprintf("the verifier answered %s: %s", record.Verdict, rel)
-	lines := []string{message, "by: " + record.By, "at: " + record.At}
+	lines := []string{message, "by: " + record.By, "at: " + record.At, "snapshot: " + record.Snapshot}
 	if model != "" {
 		lines = append(lines, "model: "+model)
 	}
@@ -254,8 +328,20 @@ func verifierCommand(exec, model string) (string, string, *Result) {
 
 // Prompt is the question the verifier reads: the tree, the requirement in the
 // human's words, what the feature promised, the risk that asked for it, and the
-// one JSON object it answers with.
+// one JSON object it answers with. The bare form runs nobody, so it freezes
+// nothing and names no directory: the frozen section is the exec form's, built
+// by frozenPrompt once the candidate exists.
 func Prompt(opts Options, tree string) string {
+	return prompt(opts, tree, "")
+}
+
+// frozenPrompt is the exec question: the same words, with the frozen candidate
+// named as the only tree the verifier may read.
+func frozenPrompt(opts Options, tree, frozen string) string {
+	return prompt(opts, tree, frozen)
+}
+
+func prompt(opts Options, tree, frozen string) string {
 	var b strings.Builder
 	b.WriteString("You are odachi-verify, the independent verifier of one tree. You did not write it, and you do not fix it: you look for the requirement failing and you say so.\n\n")
 	b.WriteString("Tree: " + tree + "\n\n")
@@ -277,7 +363,16 @@ func Prompt(opts Options, tree string) string {
 		risks = strings.Join(opts.Risks, ", ")
 	}
 	b.WriteString("The commits declared this risk: " + risks + "\n\n")
-	b.WriteString("Read the worktree and derive the probes that would catch the requirement unmet: the command that exposes it, the file that contradicts it, the edge the code claims to handle. Run the ones you can, read the rest, and do not edit, commit or delegate.\n\n")
+	if dir := strings.TrimSpace(frozen); dir != "" {
+		b.WriteString("## The frozen candidate\n\n")
+		b.WriteString("Read only this directory: " + dir + "\n")
+		b.WriteString("It is a read-only copy of this exact tree, including files the candidate did not\n")
+		b.WriteString("touch: callers, tests and configuration. Read it to check a claim before you\n")
+		b.WriteString("make it. Do not read the live worktree, git history, or any other path.\n\n")
+		b.WriteString("Read the frozen candidate and derive the probes that would catch the requirement unmet: the command that exposes it, the file that contradicts it, the edge the code claims to handle. Run the ones you can, read the rest, and do not edit, commit or delegate.\n\n")
+	} else {
+		b.WriteString("Read the worktree and derive the probes that would catch the requirement unmet: the command that exposes it, the file that contradicts it, the edge the code claims to handle. Run the ones you can, read the rest, and do not edit, commit or delegate.\n\n")
+	}
 	// The whole suite belongs to the gate, and a verifier that runs it competes
 	// with the machine for twelve minutes to answer a question one package would
 	// answer (the `tests` skill says the same: focused commands). The first field
@@ -287,6 +382,24 @@ func Prompt(opts Options, tree string) string {
 	b.WriteString(`{"schema":1,"by":"<the model or the command that verified>","verdict":"verified|refuted","notes":["<what you ran and what it said>"]}` + "\n\n")
 	b.WriteString(`"verified" means the requirement holds in these bytes. "refuted" means it does not, and the notes name the probe that showed it. The tool stamps the tree and the hour; do not write them.` + "\n")
 	return b.String()
+}
+
+// carriedConfig answers the client configuration a frozen candidate brings at
+// its root, or "" when it brings none. The client merges from the farthest
+// ancestor to the nearest, so a file inside the candidate is discovered after
+// the rule written beside it and wins: the boundary becomes whatever the
+// candidate says. A disk that cannot answer blocks, because a boundary nobody
+// could check is not one this run may claim.
+func carriedConfig(files Files, candidate string) (string, error) {
+	var checkErr error
+	carried := scope.Carried(candidate, func(path string) bool {
+		ok, err := files.Exists(path)
+		if err != nil && checkErr == nil {
+			checkErr = err
+		}
+		return ok
+	})
+	return carried, checkErr
 }
 
 // blocked is a run that did not reach a verification, or could not store one.

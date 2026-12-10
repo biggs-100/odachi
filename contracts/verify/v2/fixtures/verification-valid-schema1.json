@@ -4,6 +4,7 @@
   "by": "opencode/deepseek-v4.1-flash",
   "at": "2026-12-08T12:00:00Z",
   "declared_at": "2026-12-08T11:59:00Z",
+  "snapshot": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
   "verdict": "verified",
   "notes": ["la suite pasa en el arbol sellado"]
 }

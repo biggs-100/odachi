@@ -58,6 +58,11 @@ func TestSealManagedRecordStampsSchemaTwoAndTheToolReceipt(t *testing.T) {
 	if !strings.Contains(string(rendered), `"schema": 2`) || !strings.Contains(string(rendered), `"runtime"`) {
 		t.Errorf("the stored record is not schema 2 with a receipt:\n%s", rendered)
 	}
+	// A managed record carries its snapshot only inside the runtime receipt:
+	// no top-level snapshot is minted for it, exactly as before 0472.
+	if record.Snapshot != "" || strings.Count(string(rendered), `"snapshot"`) != 1 {
+		t.Errorf("the managed record gained a top-level snapshot:\n%s", rendered)
+	}
 	parsed, err := verify.ParseVerificationRecord(rendered)
 	if err != nil {
 		t.Fatalf("ParseVerificationRecord: %v", err)
@@ -176,6 +181,48 @@ func TestParseVerificationRecordKeepsLegacySchemaOne(t *testing.T) {
 	}
 	if string(rendered) != string(verifydomain.Render(legacy)) {
 		t.Errorf("the legacy record was rewritten.\ngot:\n%s\nwant:\n%s", rendered, verifydomain.Render(legacy))
+	}
+	if strings.Contains(string(rendered), `"snapshot"`) {
+		t.Errorf("a record written before the snapshot field gained one on re-render:\n%s", rendered)
+	}
+	if record.Snapshot != "" {
+		t.Errorf("snapshot = %q, want none on a record written before the field", record.Snapshot)
+	}
+}
+
+// TestParseVerificationRecordKeepsTheLegacySnapshot: a legacy schema-1 record
+// carrying the snapshot the tool sealed over its frozen candidate must survive
+// the app layer whole: parsed through ParseVerificationRecord and re-rendered
+// through RenderVerificationRecord - the pair an export consumer uses to read
+// and rewrite a record - the digest is still there, byte for byte the domain's
+// own render. Dropping it here would strip the freshness proof T2 sealed from
+// every re-rendered copy.
+func TestParseVerificationRecordKeepsTheLegacySnapshot(t *testing.T) {
+	legacyWithSnapshot := `{"schema":1,"tree":"` + tree + `","by":"otro/modelo","at":"2026-11-16T12:00:00Z","snapshot":"` + frozenSnapshot + `","verdict":"verified","notes":[]}` + "\n"
+
+	record, err := verify.ParseVerificationRecord([]byte(legacyWithSnapshot))
+	if err != nil {
+		t.Fatalf("ParseVerificationRecord: %v", err)
+	}
+	if record.Schema != 1 || record.Runtime != nil {
+		t.Fatalf("legacy record = schema %d runtime %v, want 1 and none", record.Schema, record.Runtime)
+	}
+	if record.Snapshot != frozenSnapshot {
+		t.Errorf("snapshot = %q, want the sealed frozen digest %q", record.Snapshot, frozenSnapshot)
+	}
+	rendered, err := verify.RenderVerificationRecord(record)
+	if err != nil {
+		t.Fatalf("RenderVerificationRecord: %v", err)
+	}
+	if !strings.Contains(string(rendered), `"snapshot": "`+frozenSnapshot+`"`) {
+		t.Errorf("the re-rendered legacy record lost its sealed snapshot:\n%s", rendered)
+	}
+	legacy, err := verifydomain.Parse([]byte(legacyWithSnapshot))
+	if err != nil {
+		t.Fatalf("the legacy record is not what the domain reads: %v", err)
+	}
+	if string(rendered) != string(verifydomain.Render(legacy)) {
+		t.Errorf("the re-rendered legacy record differs from the domain render.\ngot:\n%s\nwant:\n%s", rendered, verifydomain.Render(legacy))
 	}
 }
 
@@ -333,18 +380,30 @@ func TestAModelCannotPopulateTheReceiptFromItsAnswer(t *testing.T) {
 }
 
 // TestLegacyUnmanagedVerifyWritesNoRuntimeReceipt: `verify --exec` stays
-// unmanaged: its stored record is schema 1 and carries no runtime receipt.
+// unmanaged - its stored record is schema 1 and carries no managed runtime
+// receipt - but it now records freshness: the digest measured over the frozen
+// candidate before the run is sealed into the record beside the answer.
 func TestLegacyUnmanagedVerifyWritesNoRuntimeReceipt(t *testing.T) {
 	files := newFakeFiles()
 	shell := &fakeShell{stdout: legacyRecordText}
 
-	result := verify.Run(options(), files, fakeGit{tree: tree}, shell)
+	result := verify.Run(options(), files, &fakeGit{tree: tree}, shell)
 	if result.Code != verify.CodeOK {
 		t.Fatalf("run: exit %d (%s)", result.Code, result.Message)
 	}
 	stored := files.files[filepath.Join(store, "verifications", tree+".json")]
 	if !strings.Contains(stored, `"schema": 1`) || strings.Contains(stored, `"runtime"`) {
 		t.Errorf("the unmanaged record claims a runtime receipt:\n%s", stored)
+	}
+	if !strings.Contains(stored, `"snapshot": "`+frozenSnapshot+`"`) {
+		t.Errorf("the legacy record does not seal the measured frozen snapshot:\n%s", stored)
+	}
+	sealed, err := verifydomain.Parse([]byte(stored))
+	if err != nil {
+		t.Fatalf("the legacy record does not read through the domain: %v", err)
+	}
+	if sealed.Snapshot != frozenSnapshot {
+		t.Errorf("sealed snapshot = %q, want the measured frozen digest %q", sealed.Snapshot, frozenSnapshot)
 	}
 	record, err := verify.ParseVerificationRecord([]byte(stored))
 	if err != nil {

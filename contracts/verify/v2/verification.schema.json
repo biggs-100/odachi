@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "contracts/verify/v2/verification.schema.json",
   "title": "Odachi verification record",
-  "description": "The shape of a stored verification record (.git/odachi/verifications/<tree>.json): one independent verifier's answer about one tree. Schema 1 is the unmanaged answer and never carries a runtime receipt; schema 2 stamps the tool's sealed receipt of a managed run beside the same answer. The Go structs in internal/domain/verify and their strict parser plus validator are the source of truth; this schema is kept equal to them by TestTheVerificationContractMatchesTheCode in internal/archtest. This file has its own schema counter, independent of the review contract's: a record above the newest known is refused as an upgrade, and an absent schema reads as 1.",
+  "description": "The shape of a stored verification record (.git/odachi/verifications/<tree>.json): one independent verifier's answer about one tree. Schema 1 is the unmanaged answer and never carries a runtime receipt; schema 2 stamps the tool's sealed receipt of a managed run beside the same answer. Since 0472 a legacy schema-1 record also seals the snapshot: the SHA-256 content identity of the frozen candidate the verifier judged, measured by the tool before and after the run; a record written before the field existed carries none and still parses. The Go structs in internal/domain/verify and their strict parser plus validator are the source of truth; this schema is kept equal to them by TestTheVerificationContractMatchesTheCode in internal/archtest. This file has its own schema counter, independent of the review contract's: a record above the newest known is refused as an upgrade, and an absent schema reads as 1.",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema", "tree", "by", "at", "verdict", "notes"],
@@ -12,6 +12,7 @@
     "by": { "type": "string", "minLength": 1, "description": "Who verified: the command or the model that answered. On a managed record, the model the tool observed." },
     "at": { "type": "string", "format": "date-time", "description": "When the tool sealed the file, from the clone's clock." },
     "declared_at": { "type": "string", "format": "date-time", "description": "The time the verifier wrote, kept only when it parses and disagrees with at." },
+    "snapshot": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "The SHA-256 content identity of the frozen candidate the verifier judged, measured by the tool before and after the run and sealed into the record; absent on a record written before the field existed." },
     "verdict": { "type": "string", "enum": ["verified", "refuted"] },
     "notes": { "type": "array", "items": { "type": "string" }, "description": "What the verifier wants read beside the answer; an empty array, never null." },
     "runtime": { "$ref": "#/$defs/receipt", "description": "Present only on schema 2: the tool's receipt of the managed run." }
