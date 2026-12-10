@@ -3237,3 +3237,26 @@
 - There is no sensitive data in the first version.
 - First usable version: this week.
 - Wants to learn: que una distancia honesta mide tambien la transparencia, no solo el tono.
+
+## 0472 · el-veredicto-de
+
+## What must exist
+- el veredicto de review y el registro de verify prueban que los bytes juzgados no se movieron durante la ejecucion: snapshot congelado con digest antes y despues, negativa si cambio, y digest sellado en el registro
+
+## Done when
+- review --exec toma un digest del candidato congelado antes de pagar lentes y lo re-mide al terminar: si el arbol congelado se movio, la corrida se niega y no guarda veredicto
+- el veredicto guarda el digest del snapshot (schema 14) y los veredictos viejos sin el campo siguen leyendo: odachi review --show imprime el digest
+- verify --exec legacy corre sobre el arbol congelado, como review, con el mismo digest antes y despues sellado en su registro: si se mueve, no guarda registro
+- go test ./... es verde y odachi check --run "go test ./..." es verde
+- ## Unreleased nombra la feature, minor (0472)
+
+## Not included (first version)
+- probar que el revisor haya leido el diff: un digest prueba bytes quietos, no lectura (ADR 0033) - back when a reader-attestation mechanism is designed
+- encerrar el shell arbitrario dentro de la carpeta congelada: el shell puede salir, pero mover el candidato niega el veredicto - back when the runner is sandboxed
+- las rutas managed sin caller de produccion: esta feature toca las rutas legacy cableadas en la CLI - back when the managed path is wired
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: no rush.
+- Wants to learn: que un digest sellado prueba que los bytes juzgados no se movieron, no que fueron leidos.
