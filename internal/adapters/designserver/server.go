@@ -907,14 +907,17 @@ func newToken() string {
 }
 
 // inspector is the script every artboard receives: a sandboxed page cannot be read
-// by the canvas, so the page itself names the element a person click. It stays quiet
-// until the canvas says comment mode is on.
+// by the canvas, so the page itself names the element a person clicks, and in
+// inspect mode measures it. It stays quiet until the canvas opens comment or
+// inspect mode.
 const inspector = `<script>(function () {
   "use strict";
   if (window.parent === window) { return; }
   var commenting = false;
+  var inspecting = false;
   window.addEventListener("message", function (event) {
     if (event.data && event.data.type === "odachi:comment-mode") { commenting = !!event.data.on; }
+    if (event.data && event.data.type === "odachi:inspect-mode") { inspecting = !!event.data.on; }
     if (event.data && event.data.type === "odachi:pins") {
       var pins = [];
       (event.data.pins || []).forEach(function (pin) {
@@ -951,6 +954,19 @@ const inspector = `<script>(function () {
     return parts.join(" > ");
   }
   document.addEventListener("click", function (event) {
+    if (inspecting) {
+      var style = window.getComputedStyle(event.target);
+      event.preventDefault();
+      event.stopPropagation();
+      window.parent.postMessage({
+        type: "odachi:measured",
+        selector: selectorFor(event.target),
+        color: style.color,
+        background: style.backgroundColor,
+        fontFamily: style.fontFamily
+      }, "*");
+      return;
+    }
     if (!commenting) { return; }
     event.preventDefault();
     event.stopPropagation();

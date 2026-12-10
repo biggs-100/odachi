@@ -41,3 +41,44 @@ func TestTheCanvasMovesOnAShowEvent(t *testing.T) {
 		t.Errorf("the canvas grants the artboard its own origin: the sandbox is not a sandbox")
 	}
 }
+
+// The inspector mode is wired end to end: the page asks for measured values,
+// the injected inspector answers with them, the measurement goes to the match
+// route, and the panel can turn a mismatch into the fix comment. Any missing
+// link leaves a button that does nothing.
+func TestTheCanvasInspectsAnElementAgainstTheSystem(t *testing.T) {
+	page := string(Canvas())
+	for _, want := range []string{
+		`id="inspect-mode"`,
+		"odachi:inspect-mode",
+		"odachi:measured",
+		"api/system/match",
+		"Ask agent to fix",
+		"no token",
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the canvas does not carry %q", want)
+		}
+	}
+}
+
+// The remembered layout is wired into the canvas: the arrangement selector,
+// the per-arrangement classes, the GET that restores it and the POST that
+// persists a drag. A missing link means the layout the server saved is never
+// shown or never kept.
+func TestTheCanvasAppliesAndPersistsTheLayout(t *testing.T) {
+	page := string(Canvas())
+	for _, want := range []string{
+		`id="layout-mode"`,
+		"layout-row",
+		"layout-column",
+		"layout-grid",
+		"layout-free",
+		"/layout",
+		"arrangement",
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the canvas does not carry %q", want)
+		}
+	}
+}

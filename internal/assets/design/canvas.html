@@ -17,6 +17,11 @@
   main { flex:1; display:flex; min-height:0; }
   #stage { flex:1; overflow:auto; position:relative; background: repeating-conic-gradient(from 0deg, transparent 0 20px, rgba(125,125,125,.04) 20px 40px); }
   #boards { display:flex; gap:40px; padding:40px; align-items:flex-start; transform-origin: top left; }
+  #boards.layout-column { flex-direction:column; }
+  #boards.layout-grid { flex-wrap:wrap; }
+  #boards.layout-free { display:block; position:relative; min-width:100%; min-height:100%; }
+  body.layout-drag .shield { display:none; }
+  .board.dragging { outline:2px dashed var(--accent); outline-offset:4px; }
   .board { flex:0 0 auto; position:relative; }
   .board h2 { font-size:13px; margin:0 0 6px; display:flex; gap:8px; align-items:baseline; }
   .board h2 small { color:var(--muted); font-weight:400; }
@@ -27,7 +32,7 @@
   .shield:active { cursor:grabbing; }
   #boards.has-focus .board:not(.focused) { opacity:.12; pointer-events:none; }
   #boards.has-focus .board.focused .shield { display:none; }
-  body.commenting .shield { display:none; }
+  body.commenting .shield, body.inspecting .shield { display:none; }
   .pin { position:absolute; width:15px; height:15px; border-radius:50%; background:var(--accent); border:2px solid #fff; box-shadow:0 1px 4px rgba(0,0,0,.4); transform:translate(-50%,-50%); z-index:3; cursor:pointer; }
   .pins { position:absolute; inset:0; pointer-events:none; }
   .pins .pin { pointer-events:auto; }
@@ -66,6 +71,13 @@
   <select id="design" aria-label="design"></select>
   <button id="back" title="Leave focus and return to the canvas (Shift+Esc)">Back to canvas</button>
   <button id="mode" aria-pressed="false" title="Click an element in an artboard to leave a comment">Comment mode</button>
+  <button id="inspect-mode" aria-pressed="false" title="Click an element to measure it against the design system">Inspect</button>
+  <select id="layout-mode" aria-label="layout" title="How the boards are arranged on the canvas">
+    <option value="row">Row</option>
+    <option value="column">Column</option>
+    <option value="grid">Grid</option>
+    <option value="free">Free</option>
+  </select>
   <button id="fit" title="Fit the artboards to the window">Fit</button>
   <button id="zoom-out" aria-label="zoom out">&minus;</button>
   <span id="zoom" style="min-width:48px;text-align:center">100%</span>
@@ -97,6 +109,14 @@
     <div><h3>Running app</h3><iframe id="compare-app" title="Running app"></iframe></div>
   </div>
 </div>
+<div id="inspector" role="dialog" aria-label="Element inspection" style="position:fixed;right:12px;bottom:12px;z-index:9;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px;width:300px;box-shadow:0 10px 30px rgba(0,0,0,.15);display:none">
+  <div class="meta" id="insp-target"></div>
+  <div id="insp-body"></div>
+  <div class="row" style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px">
+    <button id="insp-close">Close</button>
+    <button id="insp-fix">Ask agent to fix</button>
+  </div>
+</div>
 <div id="popover">
   <div class="meta" id="target"></div>
   <textarea id="text" placeholder="What should change here?"></textarea>
@@ -114,7 +134,7 @@
 <script>
 (function () {
   "use strict";
-  var state = { designs: [], slug: "", zoom: 1, comment: false, pending: null, shot: null, sendMode: "now", focus: null, restore: null, drag: null, dragMoved: false, system: "" };
+  var state = { designs: [], slug: "", zoom: 1, comment: false, inspect: false, inspected: null, pending: null, shot: null, sendMode: "now", focus: null, restore: null, drag: null, dragMoved: false, system: "", layout: { version: 1, arrangement: "row", positions: {} }, boardDrag: null };
   var boards = document.getElementById("boards");
   var stage = document.getElementById("stage");
   var designSelect = document.getElementById("design");
@@ -126,6 +146,9 @@
   var text = document.getElementById("text");
   var shotName = document.getElementById("shot-name");
   var shotFile = document.getElementById("shot-file");
+  var inspectorBox = document.getElementById("inspector");
+  var inspTarget = document.getElementById("insp-target");
+  var inspBody = document.getElementById("insp-body");
   var compareBox = document.getElementById("compare");
   function api(path, options) {
     return fetch(path, options || {}).then(function (response) {
@@ -150,6 +173,7 @@
     // A live update rebuilds every board: keeping a focus on a node that no longer
     // exists would leave the canvas dimmed and inert, so the focus ends first.
     if (state.focus) { exitFocus(); }
+    cancelBoardDrag();
     designSelect.innerHTML = "";
     state.designs.forEach(function (design) {
       var option = el("option", { value: design.slug, textContent: design.slug + " - " + design.manifest.title });
@@ -158,6 +182,7 @@
     });
 
     boards.innerHTML = "";
+    applyLayout();
     if (state.system) {
       var systemFrame = el("iframe", { title: "Design system" });
       systemFrame.setAttribute("sandbox", "allow-scripts");
@@ -170,6 +195,7 @@
         el("div", { className: "frame-wrap" }, [systemFrame, systemShield])
       ]);
       systemShield.addEventListener("click", function () { if (!state.comment && !state.dragMoved) { enterFocus(systemBoard); } });
+      systemBoard.dataset.layoutKey = "system";
       boards.appendChild(systemBoard);
     }
     var design = current();
@@ -202,6 +228,7 @@
       var wrap = el("div", { className: "frame-wrap" }, [frame, shield, pinBox]);
       frame.addEventListener("load", function () {
         frame.contentWindow.postMessage({ type: "odachi:comment-mode", on: state.comment }, "*");
+        frame.contentWindow.postMessage({ type: "odachi:inspect-mode", on: state.inspect }, "*");
         sendPins(design, frame, pinBox);
       });
 
@@ -226,12 +253,21 @@
       var board = el("div", { className: chosen ? "board chosen" : "board" }, [head, wrap]);
       board.dataset.file = artboard.file;
       board.dataset.slug = design.slug;
+      board.dataset.layoutKey = artboard.file;
+      head.addEventListener("mousedown", function (event) { onBoardDragStart(event, board, artboard.file); });
       shield.addEventListener("click", function () {
         if (!state.comment && !state.dragMoved) { enterFocus(board); }
       });
       shield.addEventListener("wheel", onWheel, { passive: false });
       shield.addEventListener("mousedown", onDragStart);
       boards.appendChild(board);
+    });
+
+    // Append every board in flow first, seed free spots from that flow, then
+    // position: the seed is the arrangement free mode starts from.
+    seedFlowPositions();
+    boards.querySelectorAll(".board").forEach(function (board) {
+      placeBoard(board, board.dataset.layoutKey);
     });
 
     renderComments();
@@ -263,6 +299,154 @@
     count.textContent = open + " open";
     stateLine.textContent = design.slug + " - " + design.comments.comments.length + " comments";
   }
+
+  // The layout is view state the server keeps: row/column/grid are classes on
+  // #boards, free positions each board absolutely. A saved position the
+  // manifest no longer lists is ignored, never thrown.
+  function applyLayout() {
+    var mode = (state.layout && state.layout.arrangement) || "row";
+    boards.classList.remove("layout-row", "layout-column", "layout-grid", "layout-free");
+    boards.classList.add("layout-" + mode);
+    var select = document.getElementById("layout-mode");
+    if (select) { select.value = mode; }
+  }
+
+  // In free mode every board is absolute from its first render. A board with
+  // no saved position takes its flow spot measured BEFORE any board leaves
+  // the flow (seedFlowPositions runs on the appended, still-in-flow boards),
+  // so left/top always mean one space: the one placeBoard restores and the
+  // drag persists. Measuring after the first board goes absolute would stack
+  // the rest on the origin.
+  function placeBoard(board, key) {
+    if (!state.layout || state.layout.arrangement !== "free") { return; }
+    board.style.position = "absolute";
+    var pos = state.layout.positions && state.layout.positions[key];
+    if (pos) {
+      board.style.left = pos.x + "px";
+      board.style.top = pos.y + "px";
+      return;
+    }
+    if (state.flowSpots && state.flowSpots[key]) {
+      board.style.left = state.flowSpots[key].x + "px";
+      board.style.top = state.flowSpots[key].y + "px";
+    }
+  }
+
+  function seedFlowPositions() {
+    state.flowSpots = {};
+    boards.querySelectorAll(".board").forEach(function (board) {
+      var key = board.dataset.layoutKey;
+      if (key) { state.flowSpots[key] = { x: board.offsetLeft, y: board.offsetTop }; }
+    });
+  }
+
+  function loadLayout(slug) {
+    state.layout = { version: 1, arrangement: "row", positions: {} };
+    state.layoutLoaded = false;
+    if (!slug) { applyLayout(); return Promise.resolve(); }
+    return api("api/design/" + slug + "/layout").then(function (layout) {
+      if (state.slug !== slug) { return; }
+      state.layout = layout || state.layout;
+      state.layoutLoaded = true;
+      applyLayout();
+    }).catch(function (error) {
+      // A failed read is not "no layout": saveLayout refuses to overwrite
+      // what it could not read, so one transport error cannot erase it.
+      stateLine.textContent = "layout not loaded: " + error.message;
+      applyLayout();
+    });
+  }
+
+  function saveLayout() {
+    if (!state.slug || !state.layoutLoaded) { return; }
+    api("api/design/" + state.slug + "/layout", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(state.layout)
+    }).catch(function (error) { stateLine.textContent = error.message; });
+  }
+
+  // In free mode the board header drags the board: on release the new spot is
+  // the layout the server keeps. Dragging never starts in another mode, and
+  // comments/inspect keep their clicks.
+  function onBoardDragStart(event, board, key) {
+    if (!state.layout || state.layout.arrangement !== "free" || state.focus || state.comment || state.inspect || event.button !== 0) { return; }
+    event.preventDefault();
+    event.stopPropagation();
+    state.boardDrag = {
+      board: board, key: key,
+      startX: event.clientX, startY: event.clientY,
+      left: board.offsetLeft,
+      top: board.offsetTop,
+      scale: state.zoom || 1
+    };
+    board.classList.add("dragging");
+    document.body.classList.add("layout-drag");
+    document.addEventListener("mousemove", onBoardDragMove);
+    document.addEventListener("mouseup", onBoardDragEnd);
+  }
+
+  // A render mid-drag destroys the dragged node: end the drag without
+  // saving, so a refresh can never persist a position nobody saw.
+  function cancelBoardDrag() {
+    if (!state.boardDrag) { return; }
+    document.removeEventListener("mousemove", onBoardDragMove);
+    document.removeEventListener("mouseup", onBoardDragEnd);
+    if (state.boardDrag.board) { state.boardDrag.board.classList.remove("dragging"); }
+    state.boardDrag = null;
+    document.body.classList.remove("layout-drag");
+  }
+
+  function onBoardDragMove(event) {
+    var drag = state.boardDrag;
+    if (!drag) { return; }
+    var dx = (event.clientX - drag.startX) / drag.scale;
+    var dy = (event.clientY - drag.startY) / drag.scale;
+    drag.board.style.left = Math.round(drag.left + dx) + "px";
+    drag.board.style.top = Math.round(drag.top + dy) + "px";
+  }
+
+  function onBoardDragEnd() {
+    document.removeEventListener("mousemove", onBoardDragMove);
+    document.removeEventListener("mouseup", onBoardDragEnd);
+    var drag = state.boardDrag;
+    state.boardDrag = null;
+    document.body.classList.remove("layout-drag");
+    if (!drag) { return; }
+    drag.board.classList.remove("dragging");
+    if (!state.layout.positions) { state.layout.positions = {}; }
+    state.layout.positions[drag.key] = {
+      x: parseInt(drag.board.style.left || "0", 10) || 0,
+      y: parseInt(drag.board.style.top || "0", 10) || 0
+    };
+    saveLayout();
+  }
+
+  // Leaving free freezes every board where it sits (offset space, the same
+  // one placeBoard restores), so re-entering free puts each board back.
+  function snapshotPositions() {
+    if (!state.layout.positions) { state.layout.positions = {}; }
+    boards.querySelectorAll(".board").forEach(function (board) {
+      var key = board.dataset.layoutKey;
+      if (!key) { return; }
+      state.layout.positions[key] = { x: board.offsetLeft, y: board.offsetTop };
+    });
+  }
+
+  document.getElementById("layout-mode").addEventListener("change", function (event) {
+    if (state.layout.arrangement === "free" && event.target.value !== "free") {
+      snapshotPositions();
+    }
+    if (event.target.value === "free" && state.layout.arrangement !== "free") {
+      // Entering free snapshots the flow the boards sit in right now, so the
+      // first free render starts from the arrangement the person already
+      // sees instead of the origin.
+      snapshotPositions();
+    }
+    state.layout.arrangement = event.target.value;
+    saveLayout();
+    render();
+  });
 
   function applyZoom() {
     boards.style.transform = "scale(" + state.zoom + ")";
@@ -397,6 +581,21 @@
       return;
     }
     if (data.type === "odachi:blur") { exitFocus(); return; }
+    if (data.type === "odachi:measured" && state.inspect) {
+      var measuredFrames = boards.querySelectorAll("iframe");
+      for (var mi = 0; mi < measuredFrames.length; mi++) {
+        if (measuredFrames[mi].contentWindow !== event.source) { continue; }
+        inspectElement({
+          file: measuredFrames[mi].dataset.file,
+          selector: data.selector,
+          color: data.color,
+          background: data.background,
+          fontFamily: data.fontFamily
+        });
+        return;
+      }
+      return;
+    }
     if (data.type !== "odachi:pick" || !state.comment) { return; }
     var frames = boards.querySelectorAll("iframe");
     for (var i = 0; i < frames.length; i++) {
@@ -438,6 +637,105 @@
     shotName.textContent = "";
     shotFile.value = "";
   }
+
+  // The inspector shows what was measured and which token owns it: an exact
+  // token, the nearest one (named as nearest, never exact), or no token at
+  // all when the system holds nothing for that value.
+  function tokenLine(label, measured, match) {
+    var line = label + ": " + (measured || "—") + " → ";
+    if (!match) { return line + "no token"; }
+    return line + match.name + " (" + match.match + ")"
+      + (match.value ? " " + match.value : "")
+      + (match.source ? " · " + match.source : "");
+  }
+
+  function inspectElement(measured) {
+    state.inspected = measured;
+    inspTarget.textContent = measured.file + " - " + measured.selector;
+    inspBody.textContent = "Color: " + (measured.color || "—")
+      + "\nBackground: " + (measured.background || "—")
+      + "\nFont: " + (measured.fontFamily || "—");
+    inspBody.style.whiteSpace = "pre-line";
+    inspectorBox.style.display = "block";
+    api("api/system/match", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ color: measured.color, background: measured.background, fontFamily: measured.fontFamily })
+    }).then(function (report) {
+      if (state.inspected !== measured) { return; }
+      state.inspected.report = report;
+      inspBody.textContent = [
+        tokenLine("Color", measured.color, report.color),
+        tokenLine("Background", measured.background, report.background),
+        "Font: " + (measured.fontFamily || "—") + " → "
+          + (report.fontFamily ? report.fontFamily.family + " · " + report.fontFamily.source : "no token")
+      ].join("\n");
+    }).catch(function (error) {
+      // A failed match is named as failed, never as pending: the panel says
+      // it and asks for a new click instead of dead-ending on "try again".
+      if (state.inspected !== measured) { return; }
+      measured.reportError = error.message;
+      inspBody.textContent = "The match failed: " + error.message + "\nClick the element again to retry.";
+      stateLine.textContent = error.message;
+    });
+  }
+
+  // Ask agent to fix turns the mismatch into the comment a person would
+  // write: the measured value, the token it should use, and where. Saving
+  // follows the same path every comment takes.
+  function isTransparent(value) {
+    return !value || value === "transparent" || value === "rgba(0, 0, 0, 0)";
+  }
+
+  document.getElementById("insp-fix").addEventListener("click", function () {
+    var m = state.inspected;
+    if (!m) { return; }
+    // Untouched until the match answered: an early or failed answer must not
+    // become "has no system token" instructions for values that may match.
+    if (m.reportError) { stateLine.textContent = "the match failed (" + m.reportError + "); click the element again"; return; }
+    if (!m.report) { stateLine.textContent = "the measurement is still being matched; try again in a moment"; return; }
+    var report = m.report;
+    var lines = [];
+    if (report.color && report.color.match !== "exact") { lines.push("Color " + m.color + " is not a system token; closest is " + report.color.name + " (" + report.color.value + ")."); }
+    if (!report.color && m.color && !isTransparent(m.color)) { lines.push("Color " + m.color + " has no system token."); }
+    if (report.background && report.background.match !== "exact") { lines.push("Background " + m.background + " is not a system token; closest is " + report.background.name + " (" + report.background.value + ")."); }
+    if (!report.background && m.background && !isTransparent(m.background)) { lines.push("Background " + m.background + " has no system token."); }
+    if (!report.fontFamily && m.fontFamily) { lines.push("Font stack " + m.fontFamily + " is not in the design system."); }
+    state.pending = { file: m.file, selector: m.selector, excerpt: (m.selector || "").slice(0, 80) };
+    target.textContent = m.file + " - " + m.selector;
+    text.value = lines.length ? lines.join(" ") : "Use the design system tokens on this element.";
+    clearShot();
+    inspectorBox.style.display = "none";
+    popover.style.display = "block";
+    popover.style.left = "24px";
+    popover.style.top = "96px";
+    text.focus();
+  });
+  document.getElementById("insp-close").addEventListener("click", function () {
+    inspectorBox.style.display = "none";
+    state.inspected = null;
+  });
+
+  function setInspectMode(on) {
+    state.inspect = on;
+    if (on && state.comment) {
+      state.comment = false;
+      document.getElementById("mode").setAttribute("aria-pressed", "false");
+      document.body.classList.remove("commenting");
+    }
+    document.getElementById("inspect-mode").setAttribute("aria-pressed", String(on));
+    document.body.classList.toggle("inspecting", on);
+    document.getElementById("hint").textContent = on
+      ? "Inspect mode: click an element to measure it against design/system.md."
+      : "Navigate: the wheel zooms, drag pans. Click an artboard to focus it at 100%.";
+    var frames = boards.querySelectorAll("iframe");
+    for (var i = 0; i < frames.length; i++) {
+      frames[i].contentWindow.postMessage({ type: "odachi:inspect-mode", on: on }, "*");
+      frames[i].contentWindow.postMessage({ type: "odachi:comment-mode", on: state.comment }, "*");
+    }
+    if (!on) { inspectorBox.style.display = "none"; state.inspected = null; }
+  }
+  document.getElementById("inspect-mode").addEventListener("click", function () { setInspectMode(!state.inspect); });
 
   function save() {
     if (!state.pending || !text.value.trim()) { return; }
@@ -483,7 +781,7 @@
       state.designs = body.designs || [];
       state.system = body.system || "";
       if (!current() && state.designs.length) { state.slug = state.designs[0].slug; }
-      render();
+      return loadLayout(state.slug).then(render);
     }).catch(function (error) { stateLine.textContent = error.message; });
   }
 
@@ -496,6 +794,7 @@
   });
 
   document.getElementById("mode").addEventListener("click", function (event) {
+    if (state.inspect) { setInspectMode(false); }
     state.comment = !state.comment;
     event.currentTarget.setAttribute("aria-pressed", String(state.comment));
     document.body.classList.toggle("commenting", state.comment);
@@ -600,7 +899,7 @@
     state.designs = body.designs || [];
     state.system = body.system || "";
     state.slug = wanted && state.designs.some(function (d) { return d.slug === wanted; }) ? wanted : (state.designs[0] ? state.designs[0].slug : "");
-    render();
+    loadLayout(state.slug).then(render);
   }).catch(function (error) { stateLine.textContent = error.message; });
 })();
 </script>
