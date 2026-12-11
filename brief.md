@@ -3260,3 +3260,26 @@
 - There is no sensitive data in the first version.
 - First usable version: no rush.
 - Wants to learn: que un digest sellado prueba que los bytes juzgados no se movieron, no que fueron leidos.
+
+## 0473 · que-la-ausencia
+
+## What must exist
+- que la ausencia de odd/review.toml se vea: la puerta nombra en su reporte que la revision esta apagada por ausencia del archivo, y doctor suma un check de advertencia con su remedio, sin cambiar el default off ni tocar un off declarado
+
+## Done when
+- con odd/review.toml ausente, odachi check en verde imprime una linea que nombra la ausencia como fuente del off; con off declarado por archivo no imprime esa linea
+- odachi doctor suma el check 20: sin odd/review.toml reporta advertencia con el remedio odachi review mode on; con el archivo presente este check no reporta nada
+- la semantica no cambia: sin archivo la revision sigue off y un cierre sin veredicto pasa igual que hoy (ADR 0010)
+- go test ./... es verde y odachi check --run "go test ./..." es verde
+- ## Unreleased nombra la feature, minor (0473)
+
+## Not included (first version)
+- cambiar el default: ausencia sigue off y off declarado se respeta en silencio - back when a project asks for default-on
+- imprimir el aviso en cada commit por el canal Note: solo en el reporte de check, no en --quiet - back when absence keeps being missed
+- el archivo malformado bajo --no-review: ese bypass no lee el switch en esa corrida - back when the bypass should still name the file
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: no rush.
+- Wants to learn: que un default seguro no alcanza si es silencioso: la ausencia de un archivo tiene que hablar en la puerta y en doctor.

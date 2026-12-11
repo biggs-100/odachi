@@ -208,6 +208,7 @@ func Run(opts Options, files Files, lookup Lookup, profiles Profiles) Result {
 		r.quorum(),
 		r.store(),
 		r.examLedger(),
+		r.reviewMode(),
 	}
 
 	lines := make([]string, 0, len(checks)+1)
@@ -1775,6 +1776,26 @@ func (r *runner) nextSession() domaindoctor.Check {
 // see: the PATH a command inherits when Windows cuts it (0210).
 func (r *runner) environment() domaindoctor.Check {
 	return domaindoctor.Environment(r.opts.Path, r.opts.GOOS)
+}
+
+// reviewMode is check 20: whether odd/review.toml exists at all. Existence is
+// the whole question -a present file decides the mode, on or off, and this
+// check does not re-read that decision; a file nobody can decode is check
+// 17's problem to name-. Absence warns rather than breaks: it is the adopted
+// project's legitimate off (ADR 0010), and a warning that fails the run would
+// punish every adopted project for a default. The remedy rides in the detail
+// because a warning renders no Fix line (0473).
+func (r *runner) reviewMode() domaindoctor.Check {
+	exists, err := r.exists(layout.Review)
+	if err != nil {
+		return r.unreadable(domaindoctor.CheckReviewMode, layout.Review, err)
+	}
+	if exists {
+		return domaindoctor.OK(domaindoctor.CheckReviewMode,
+			"there is "+layout.Review+": the project's file declares the mode")
+	}
+	return domaindoctor.Warning(domaindoctor.CheckReviewMode,
+		"no "+layout.Review+": review is off by default and no file declares a mode; run odachi review mode on to declare one")
 }
 
 // count is how an English sentence counts things.

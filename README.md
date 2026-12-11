@@ -578,7 +578,9 @@ verdict yet. Without a `Base:` there is no feature-wide diff, so mode on asks
 per non-passive tree. A passive tree with no feature base asks for no verdict
 because there is no lens to answer.
 
-Mode off makes review and verification optional. `--require-review` requires a
+Mode off makes review and verification optional. A missing file is still off,
+but it no longer closes in silence: a ready `check` names the absence in its
+report, and `doctor` warns with the remedy —a declared off stays quiet. `--require-review` requires a
 valid review of the current tree, and a verdict by the model that produced the
 proof is named as a warning rather than refused. When a closed feature
 supplies a `Base:`, that includes a passive closing tree: its verdict must judge
