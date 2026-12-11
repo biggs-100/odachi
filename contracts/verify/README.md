@@ -6,7 +6,10 @@ about one tree.
 
 - `v2/verification.schema.json` — JSON Schema (draft 2020-12) for both
   record schemas: 1, the unmanaged answer, and 2, the same answer with the
-  tool's sealed runtime receipt stamped beside it.
+  tool's sealed runtime receipt stamped beside it. Since 0472 a schema-1
+  record also seals `snapshot`, the digest the tool measured over the frozen
+  candidate before and after the verifier ran; records written before the
+  field carry none and still parse.
 - `v2/fixtures/` — one valid file per schema, a schema from the future, and
   an unknown field, all decoded or refused by the real parser in
   `internal/domain/verify`.

@@ -180,7 +180,14 @@ type Verdict struct {
 	// first review. Without it a correction was indistinguishable from a first look
 	// and no reader could count the rounds; a verdict written before 0296 carries
 	// none, which is what a first review carries too.
-	Corrects string    `json:"corrects,omitempty"`
+	Corrects string `json:"corrects,omitempty"`
+	// Snapshot is the digest of the frozen candidate the reviewer judged,
+	// measured by the tool before the run was paid for and again after it: the
+	// same bytes answering the same digest is the proof that what was judged
+	// did not move under the judge. It is stamped by the tool from its own
+	// measurement, never taken from the reviewer's answer. A verdict stored
+	// before the field existed carries none and still parses.
+	Snapshot string    `json:"snapshot,omitempty"`
 	Findings []Finding `json:"findings"`
 	// Lenses are the specialists the prompt asked this verdict to answer. The tool
 	// stamps them, because the reviewer's opinion about which lenses it used is not
@@ -373,6 +380,10 @@ func (v Verdict) Validate() error {
 		}
 	}
 
+	if snapshot := strings.TrimSpace(v.Snapshot); snapshot != "" && !hashLike(snapshot) {
+		return fmt.Errorf("the verdict says snapshot %q, which is not a digest: the snapshot is a hex digest of the frozen candidate, measured by the tool", snapshot)
+	}
+
 	switch strings.TrimSpace(v.Verdict) {
 	case "", Approved, ChangesRequested:
 	default:
@@ -508,6 +519,7 @@ func Seal(v Verdict, tree, base string, now time.Time) (Verdict, error) {
 	sealed.Base = strings.TrimSpace(base)
 	sealed.Reviewer = strings.TrimSpace(v.Reviewer)
 	sealed.Model = strings.TrimSpace(v.Model)
+	sealed.Snapshot = strings.TrimSpace(v.Snapshot)
 	sealed.Corrects = strings.TrimSpace(v.Corrects)
 	if sealed.Corrects != "" && !hashLike(sealed.Corrects) {
 		return Verdict{}, fmt.Errorf(

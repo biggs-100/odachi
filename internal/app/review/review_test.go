@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -82,6 +83,11 @@ type fakeFiles struct {
 	// failRead fails Read for one path only, so a test can reach a document that
 	// exists and cannot be read without breaking everything else the run reads.
 	failRead func(path string) error
+	// afterWrite runs after one successful Write, on the writer's goroutine: a
+	// test flips another fake's state when a given file lands (the verdict
+	// store, in the frozen-snapshot tests) instead of counting calls, whose
+	// index scheduling can move.
+	afterWrite func(path string)
 }
 
 func newFakeFiles(seed map[string]string) *fakeFiles {
@@ -153,6 +159,9 @@ func (f *fakeFiles) Write(path string, data []byte) error {
 	f.writes = append(f.writes, path)
 	f.files[path] = data
 	f.times[path] = f.clock
+	if f.afterWrite != nil {
+		f.afterWrite(path)
+	}
 	return nil
 }
 
@@ -191,7 +200,9 @@ func (f *fakeFiles) List(dir string) ([]string, error) {
 }
 
 // Remove deletes one file, as the store does when a sealed verdict supersedes the
-// answers kept for its tree.
+// answers kept for its tree. An absent path is fs.ErrNotExist, the os.Remove
+// contract the production adapter answers with: a fake that forgives a missing
+// file hides divergences exactly where a caller decides success by the error.
 func (f *fakeFiles) Remove(path string) error {
 	if f.err != nil {
 		return f.err
@@ -200,6 +211,9 @@ func (f *fakeFiles) Remove(path string) error {
 		if err := f.failRemove(path); err != nil {
 			return err
 		}
+	}
+	if _, ok := f.files[path]; !ok {
+		return fs.ErrNotExist
 	}
 	delete(f.files, path)
 	delete(f.times, path)
@@ -308,7 +322,32 @@ type fakeGit struct {
 	archiveErr   error
 	archived     []string
 	discarded    []string
+
+	// snapshotMoved flips the identity SnapshotDigest answers from frozen to
+	// moved: a test sets it from a hook (the shell's, or the verdict store's
+	// afterWrite) when its scenario moves the candidate, never by counting
+	// calls - a per-call script's index is scheduling, and under -race the
+	// boundary a digest lands on moves with it. snapshotFailNow makes the
+	// reader fail from that moment on, the same state trick for an unreadable
+	// candidate. snapshotCalls and snapshotDirs only record what was asked,
+	// on the goroutine that runs the verb: no shell goroutine reads them.
+	snapshotDigest  string
+	snapshotMoved   bool
+	snapshotErr     error
+	snapshotFailNow bool
+	snapshotCalls   int
+	snapshotDirs    []string
 }
+
+// frozenSnapshot is the content identity the fake frozen candidate answers
+// before anything moves it, and movedFrozenSnapshot is the identity it answers
+// after a reviewer changed its bytes: two digests, so a moved tree is a
+// different answer and not an empty one.
+var (
+	frozenSnapshot       = strings.Repeat("a", 64)
+	movedFrozenSnapshot  = strings.Repeat("b", 64)
+	forgedFrozenSnapshot = strings.Repeat("f", 64)
+)
 
 func (g *fakeGit) TreeHash(root string) (string, error) {
 	if g.err != nil {
@@ -410,6 +449,27 @@ func (g *fakeGit) ArchiveRun(root, tree string) (string, string, error) {
 func (g *fakeGit) Discard(dir string) error {
 	g.discarded = append(g.discarded, dir)
 	return nil
+}
+
+// SnapshotDigest answers the content identity of the frozen candidate, the way
+// the managed verifier's snapshot reader answers it from disk: the same
+// directory answers the same digest until a test moves it. The answer is a
+// function of state (moved, failing), never of call number: the verb measures
+// on its own goroutine, but how many measurements precede a boundary is not a
+// fact a test may count on when rounds pay concurrently.
+func (g *fakeGit) SnapshotDigest(dir string) (string, error) {
+	g.snapshotCalls++
+	g.snapshotDirs = append(g.snapshotDirs, dir)
+	if g.snapshotFailNow && g.snapshotErr != nil {
+		return "", g.snapshotErr
+	}
+	if g.snapshotMoved {
+		return movedFrozenSnapshot, nil
+	}
+	if g.snapshotDigest != "" {
+		return g.snapshotDigest, nil
+	}
+	return frozenSnapshot, nil
 }
 
 // fakeHost is the Host port: the model the session says it is using, or none,
@@ -740,11 +800,12 @@ func newProject() *project {
 	return &project{
 		files: newFakeFiles(map[string]string{"brief.md": brief}),
 		git: &fakeGit{
-			tree:         currentTree,
-			changed:      []string{"a.go"},
-			diff:         diff,
-			run:          run,
-			candidateDir: filepath.Join(run, "candidate"),
+			tree:           currentTree,
+			changed:        []string{"a.go"},
+			diff:           diff,
+			run:            run,
+			candidateDir:   filepath.Join(run, "candidate"),
+			snapshotDigest: frozenSnapshot,
 		},
 		shell: &fakeShell{},
 		host:  &fakeHost{},
@@ -3725,6 +3786,8 @@ func (g *flakyGit) ArchiveRun(root, tree string) (string, string, error) {
 	return g.inner.ArchiveRun(root, tree)
 }
 func (g *flakyGit) Discard(dir string) error { return g.inner.Discard(dir) }
+
+func (g *flakyGit) SnapshotDigest(dir string) (string, error) { return g.inner.SnapshotDigest(dir) }
 
 // TestNothingOutsideTheStoreIsWritten: the whole surface of this verb is the
 // store's reviews/ and the directory it owns for the reviewer, which it removes

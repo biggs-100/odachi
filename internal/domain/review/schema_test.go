@@ -54,6 +54,74 @@ func TestAVerdictFromANewerOdachiAsksForAnUpgrade(t *testing.T) {
 	}
 }
 
+// snapshotDigest is a real-shaped SHA-256 hex digest: the form the tool
+// measures over a frozen candidate and seals into the verdict.
+var snapshotDigest = strings.Repeat("a", 64)
+
+// TestAVerdictWrittenTodaySealsTheSnapshotAndSchema14: the sealed verdict
+// carries the digest the tool measured over the frozen candidate, and the
+// schema that names the new field moved to 14 in the same write. Without the
+// bump an older binary would call the digest an unknown field in a file that
+// is not broken.
+func TestAVerdictWrittenTodaySealsTheSnapshotAndSchema14(t *testing.T) {
+	if schema.Current != 14 {
+		t.Fatalf("schema.Current = %d, want 14: the verdict gained the snapshot field", schema.Current)
+	}
+
+	sealed, err := review.Seal(review.Verdict{Reviewer: "humano", Snapshot: snapshotDigest}, tree, "HEAD", now)
+	if err != nil {
+		t.Fatalf("Seal = %v", err)
+	}
+	if sealed.Snapshot != snapshotDigest {
+		t.Errorf("Snapshot = %q, want the sealed digest %q", sealed.Snapshot, snapshotDigest)
+	}
+
+	rendered := string(review.Render(sealed))
+	if !strings.Contains(rendered, `"snapshot": "`+snapshotDigest+`"`) {
+		t.Fatalf("the stored verdict does not carry the snapshot digest:\n%s", rendered)
+	}
+
+	back, err := review.Parse(review.Render(sealed))
+	if err != nil {
+		t.Fatalf("Parse = %v", err)
+	}
+	if back.Snapshot != snapshotDigest {
+		t.Errorf("the parsed snapshot = %q, want %q", back.Snapshot, snapshotDigest)
+	}
+}
+
+// TestAVerdictWithoutASnapshotStillParses: every verdict stored before the
+// field existed carries no digest, and absence is its value: it reads as an
+// empty snapshot, never as a measurement nobody took.
+func TestAVerdictWithoutASnapshotStillParses(t *testing.T) {
+	old := `{"schema":13,"tree":"` + tree + `","base":"HEAD","reviewer":"humano","at":"` +
+		now.Format("2006-01-02T15:04:05Z07:00") + `","findings":[],"verdict":"approved"}`
+
+	back, err := review.Parse([]byte(old))
+	if err != nil {
+		t.Fatalf("Parse of a verdict written before the snapshot field: %v", err)
+	}
+	if back.Snapshot != "" {
+		t.Errorf("Snapshot = %q, want empty for a verdict stored before the field", back.Snapshot)
+	}
+	if back.Schema != 13 {
+		t.Errorf("Schema = %d, want the 13 the file declares", back.Schema)
+	}
+}
+
+// TestASealRefusesASnapshotThatIsNotADigest: a snapshot that is not a hex
+// digest names no bytes, and sealing it would store a proof of nothing in the
+// field readers trust as a measurement.
+func TestASealRefusesASnapshotThatIsNotADigest(t *testing.T) {
+	_, err := review.Seal(review.Verdict{Reviewer: "humano", Snapshot: "not-a-digest"}, tree, "HEAD", now)
+	if err == nil {
+		t.Fatal("Seal = no error, want a refusal for a snapshot that is not a digest")
+	}
+	if !strings.Contains(err.Error(), "snapshot") {
+		t.Errorf("the refusal %q does not name the snapshot", err)
+	}
+}
+
 // TestAVerdictWithoutASchemaIsTheFirst: every verdict stored before the field
 // existed carries no version and must keep parsing, and the answer a reviewer
 // writes today carries none either: the tool stamps it.

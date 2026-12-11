@@ -39,7 +39,9 @@ const (
 	// changes answers with a reference instead of prose.
 	// 13: a refutation carries the diff it judged, so inheriting its row does not
 	// need a prompt the store pruned.
-	Current = 13
+	// 14: the verdict seals the snapshot digest of the frozen candidate it
+	// judged, measured by the tool before and after the run.
+	Current = 14
 )
 
 // Read answers which schema a file with this value was written with. A value this

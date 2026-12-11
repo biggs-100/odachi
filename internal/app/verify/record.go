@@ -32,6 +32,14 @@ type VerificationRecord struct {
 	// DeclaredAt is the hour the verifier wrote, kept only when it parses and
 	// disagrees with At.
 	DeclaredAt string `json:"declared_at,omitempty"`
+	// Snapshot is the digest of the frozen candidate the verifier judged,
+	// measured by the tool before and after the run and sealed into a legacy
+	// record beside the answer (0472). It is the domain record's field carried
+	// whole, so a parse-and-re-render through this layer loses nothing. On a
+	// managed record it stays empty: the digest rides inside the runtime
+	// receipt, as it always has. A record written before the field existed
+	// carries none and renders none.
+	Snapshot string `json:"snapshot,omitempty"`
 	// Verdict is what the verifier answered: verified or refuted.
 	Verdict string `json:"verdict"`
 	// Notes are what the verifier wants read beside the answer.
@@ -87,6 +95,7 @@ func (record VerificationRecord) Validate() error {
 		By:         record.By,
 		At:         record.At,
 		DeclaredAt: record.DeclaredAt,
+		Snapshot:   record.Snapshot,
 		Verdict:    record.Verdict,
 		Notes:      record.Notes,
 		Runtime:    record.Runtime,
@@ -147,6 +156,7 @@ func ParseVerificationRecord(data []byte) (VerificationRecord, error) {
 		By:         legacy.By,
 		At:         legacy.At,
 		DeclaredAt: legacy.DeclaredAt,
+		Snapshot:   legacy.Snapshot,
 		Verdict:    legacy.Verdict,
 		Notes:      legacy.Notes,
 		Runtime:    legacy.Runtime,

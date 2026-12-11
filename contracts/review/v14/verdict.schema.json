@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "contracts/review/v14/verdict.schema.json",
+  "title": "Odachi review verdict",
+  "description": "The shape of a stored review verdict (.git/odachi/reviews/<tree>.json). The Go structs in internal/domain/review and their strict parser are the source of truth; this schema is kept equal to them by TestTheReviewContractMatchesTheCode in internal/archtest. Readers refuse a schema number above their own with an upgrade message instead of calling the file broken; an absent or zero schema reads as 1, the first version.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "tree", "base", "reviewer", "at", "findings", "verdict"],
+  "properties": {
+    "schema": { "type": "integer", "minimum": 1, "description": "Stamped by the tool, never by the reviewer. The directory of this contract is this number as its writers know it." },
+    "tree": { "type": "string", "minLength": 1, "description": "The git tree the verdict judges." },
+    "base": { "type": "string", "minLength": 1, "description": "What the candidate was compared against: a tree, a commit, or HEAD for a pre-feature verdict." },
+    "reviewer": { "type": "string", "minLength": 1 },
+    "model": { "type": "string", "description": "The model that judged, when the reviewer command named one." },
+    "models": { "type": "object", "additionalProperties": { "type": "string" }, "description": "The model per lens, when the project assigned models per lens." },
+    "at": { "type": "string", "format": "date-time", "description": "When the tool sealed the file, from the clone's clock." },
+    "declared_at": { "type": "string", "format": "date-time", "description": "The time the reviewer wrote, kept only when it parses and disagrees with at." },
+    "corrects": { "type": "string", "description": "The tree of the verdict this one completes; absent on a first review." },
+    "snapshot": { "type": "string", "pattern": "^[0-9a-fA-F]{1,64}$", "description": "Hex digest of the frozen candidate the reviewer judged, measured by the tool before paying and re-measured after, so a moved candidate seals no verdict; absent on verdicts stored before the field existed." },
+    "findings": { "type": "array", "items": { "$ref": "#/$defs/finding" } },
+    "lenses": { "type": "array", "items": { "$ref": "#/$defs/lens" }, "description": "The specialists the prompt asked this verdict to answer, stamped by the tool." },
+    "draws": { "type": "object", "additionalProperties": { "type": "integer", "minimum": 1 }, "description": "How many answers paid for each lens. A lens with no entry was paid once." },
+    "passes": { "type": "array", "items": { "$ref": "#/$defs/pass" }, "description": "Clean answers: (path, blob, lens) rows a lens audited and found empty." },
+    "inspection": { "$ref": "#/$defs/inspection" },
+    "verdict": { "type": "string", "enum": ["approved", "changes_requested"] }
+  },
+  "$defs": {
+    "lens": { "type": "string", "enum": ["risk", "readability", "reliability", "resilience"] },
+    "finding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "line", "severity", "causal", "why"],
+      "properties": {
+        "path": { "type": "string", "description": "The file judged; empty on a tool-check row, which judged the candidate, not a place in the diff." },
+        "line": { "type": "integer", "minimum": 0 },
+        "severity": { "type": "string", "enum": ["BLOCKER", "CRITICAL", "WARNING", "SUGGESTION"] },
+        "check": { "type": "string", "description": "The deterministic tool that filed this row, when one did." },
+        "causal": { "type": "boolean", "description": "True only when the candidate introduced, activated or worsened the defect." },
+        "why": { "type": "string" },
+        "blob": { "type": "string", "description": "Content hash of the judged bytes, derived by the tool from git; absent on check rows." },
+        "lens": { "$ref": "#/$defs/lens" },
+        "status": { "type": "string", "enum": ["open", "dismissed"], "description": "Absent means open, as in every verdict written before dismissals existed." },
+        "reason": { "type": "string", "description": "The evidence that dismissed the row; present only on a dismissed finding." },
+        "fingerprint": { "type": "string", "description": "Identifies the defect a dismissal judged, computed by the tool." },
+        "evidence": { "type": "string", "enum": ["cited", "argued"], "description": "Cited means the reviewer quoted the line; absent means argued, judged the strict way." },
+        "proof": { "type": "array", "items": { "type": "string" }, "description": "References a reader can check: path:line cites, or check:<name> for a tool row." }
+      }
+    },
+    "pass": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "blob", "lens"],
+      "properties": {
+        "path": { "type": "string" },
+        "blob": { "type": "string" },
+        "lens": { "$ref": "#/$defs/lens" }
+      }
+    },
+    "inspection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "paths"],
+      "properties": {
+        "status": { "type": "string", "enum": ["completed", "unavailable"] },
+        "paths": { "type": "array", "items": { "type": "string" } },
+        "reason": { "type": "string", "description": "Required and non-empty only when the status is unavailable." }
+      }
+    }
+  }
+}

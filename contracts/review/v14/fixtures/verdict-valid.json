@@ -1,0 +1,49 @@
+{
+  "schema": 14,
+  "tree": "1111111111111111111111111111111111111111",
+  "base": "2222222222222222222222222222222222222222",
+  "reviewer": "odachi-reviewer",
+  "model": "opencode-go/deepseek-v4.1-flash",
+  "models": {
+    "risk": "opencode-go/deepseek-v4.1-flash",
+    "reliability": "opencode-go/deepseek-v4.1-flash"
+  },
+  "at": "2026-12-08T12:00:00Z",
+  "declared_at": "2026-12-08T11:58:00Z",
+  "corrects": "3333333333333333333333333333333333333333",
+  "snapshot": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "findings": [
+    {
+      "path": "internal/example.go",
+      "line": 12,
+      "severity": "CRITICAL",
+      "causal": true,
+      "why": "the guard runs after the write it was meant to prevent",
+      "blob": "4444444444444444444444444444444444444444",
+      "lens": "reliability",
+      "status": "open",
+      "evidence": "cited",
+      "proof": ["internal/example.go:12"]
+    },
+    {
+      "path": "",
+      "line": 0,
+      "severity": "CRITICAL",
+      "check": "lint",
+      "causal": true,
+      "why": "the lint gate exited 1 on the candidate",
+      "lens": "reliability",
+      "proof": ["check:lint"]
+    }
+  ],
+  "lenses": ["risk", "reliability"],
+  "draws": { "risk": 1, "reliability": 3 },
+  "passes": [
+    { "path": "internal/clean.go", "blob": "5555555555555555555555555555555555555555", "lens": "risk" }
+  ],
+  "inspection": {
+    "status": "completed",
+    "paths": ["internal/clean.go", "internal/example.go"]
+  },
+  "verdict": "changes_requested"
+}

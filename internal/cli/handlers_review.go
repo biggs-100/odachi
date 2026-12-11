@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/biggs-100/odachi/internal/adapters/gitx"
 	"github.com/biggs-100/odachi/internal/app/check"
 	"github.com/biggs-100/odachi/internal/app/clean"
 	lensprobe "github.com/biggs-100/odachi/internal/app/lensprobe"
@@ -175,6 +176,13 @@ func RunReview(dir string, args []string, stdout, stderr io.Writer) int {
 		})
 	}
 	return ReportReview(result, asJSON, stdout, stderr)
+}
+
+// SnapshotDigest is the content identity of a frozen candidate directory, the
+// measurement a review takes before paying its reviewers and again after. It
+// lives here, with the verb that spends it, because files.go is at its size cap.
+func (Git) SnapshotDigest(dir string) (string, error) {
+	return gitx.SnapshotDigest(dir)
 }
 
 // hasFlag reports whether the caller wrote --name in any of the spellings the flag

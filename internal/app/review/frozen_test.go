@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/biggs-100/odachi/internal/app/review"
+	domainreview "github.com/biggs-100/odachi/internal/domain/review"
 	"github.com/biggs-100/odachi/internal/domain/scope"
 )
 
@@ -38,6 +39,437 @@ func TestTheReviewerRunsInsideItsOwnCandidate(t *testing.T) {
 	}
 	if got := p.git.discarded; len(got) != 1 || got[0] != p.git.run {
 		t.Errorf("discarded = %v, want the whole run %q so the rule goes with it", got, p.git.run)
+	}
+}
+
+// TestExecSealsTheFrozenSnapshotDigestItMeasured: the verdict carries the
+// digest of the frozen candidate the run measured before paying, stamped by
+// the tool the way the model and the draws are. A snapshot the reviewer claims
+// for itself is not evidence: the bytes are the tool's to measure, and the
+// stored file says what was measured, never what the answer asserted.
+func TestExecSealsTheFrozenSnapshotDigestItMeasured(t *testing.T) {
+	p := newProject()
+	p.shell.output = `{"snapshot":"` + forgedFrozenSnapshot + `","findings":[],"inspection":{"status":"completed","paths":["a.go"]}}`
+
+	result := p.run(review.Options{Exec: "revisor"})
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+
+	raw, ok := p.files.files[storePath(currentTree)]
+	if !ok {
+		t.Fatal("the verdict was not stored")
+	}
+	if !strings.Contains(string(raw), `"snapshot": "`+frozenSnapshot+`"`) {
+		t.Errorf("the stored verdict does not seal the measured snapshot digest:\n%s", raw)
+	}
+	if strings.Contains(string(raw), forgedFrozenSnapshot) {
+		t.Errorf("the stored verdict carries the snapshot the reviewer claimed for itself:\n%s", raw)
+	}
+	stored, err := domainreview.Parse(raw)
+	if err != nil {
+		t.Fatalf("the stored verdict does not parse: %v", err)
+	}
+	if stored.Snapshot != frozenSnapshot {
+		t.Errorf("snapshot = %q, want the measured digest %q", stored.Snapshot, frozenSnapshot)
+	}
+	if p.git.snapshotCalls == 0 {
+		t.Error("the run never measured the frozen candidate")
+	}
+	for _, measured := range p.git.snapshotDirs {
+		if measured != p.git.candidateDir {
+			t.Errorf("the run measured %q, want the frozen candidate %q", measured, p.git.candidateDir)
+		}
+	}
+}
+
+// TestExecStoresNoVerdictWhenTheFrozenCandidateMovesDuringTheRun: a reviewer
+// that changes the frozen copy it was given judged bytes the verdict cannot
+// name. The run refuses and stores nothing: a verdict sealed over a moved
+// candidate would say the tree was reviewed when the bytes that stood under
+// the reviewer are not the bytes that were paid for.
+func TestExecStoresNoVerdictWhenTheFrozenCandidateMovesDuringTheRun(t *testing.T) {
+	p := newProject()
+	p.shell.output = `{"findings":[],"inspection":{"status":"completed","paths":["a.go"]}}`
+	p.shell.after = func() {
+		p.git.snapshotMoved = true
+	}
+
+	result := p.run(review.Options{Exec: "revisor"})
+
+	if result.Code != review.CodeBlocked {
+		t.Fatalf("code = %d, want 1 for a frozen candidate that moved (%s)", result.Code, result.Message)
+	}
+	if !strings.Contains(result.Message, "frozen candidate changed") {
+		t.Errorf("message = %q, want it to say the frozen candidate changed", result.Message)
+	}
+	if strings.Contains(result.Message, "could not be restored") {
+		t.Errorf("message = %q, want no restore-failure claim over a store nothing was ever written to", result.Message)
+	}
+	if strings.Contains(result.Message, "suspect") {
+		t.Errorf("message = %q, want no suspect-store claim over a clean store", result.Message)
+	}
+	if _, ok := p.files.files[storePath(currentTree)]; ok {
+		t.Error("a verdict was stored over a frozen candidate that moved during the run")
+	}
+	if p.git.snapshotCalls < 2 {
+		t.Errorf("snapshot measurements = %d, want the before and the after reading", p.git.snapshotCalls)
+	}
+}
+
+// TestExecDoesNotPayAReviewerItCannotMeasure: a frozen candidate whose digest
+// cannot be read is not a candidate the run can prove anything about, so the
+// refusal comes before the paid calls, not after them.
+func TestExecDoesNotPayAReviewerItCannotMeasure(t *testing.T) {
+	p := newProject()
+	p.git.snapshotFailNow = true
+	p.git.snapshotErr = errors.New("cannot read the frozen candidate")
+
+	result := p.run(review.Options{Exec: "revisor"})
+
+	if result.Code != review.CodeBlocked {
+		t.Fatalf("code = %d, want 1 for an unreadable frozen candidate (%s)", result.Code, result.Message)
+	}
+	if len(p.shell.commands) != 0 {
+		t.Errorf("a reviewer was paid over a candidate nobody could measure: %v", p.shell.commands)
+	}
+	if _, ok := p.files.files[storePath(currentTree)]; ok {
+		t.Error("a verdict was stored without a measured snapshot")
+	}
+}
+
+// TestExecStoresNoVerdictWhenTheFrozenSnapshotCannotBeReRead: failing closed
+// after the run is the same refusal as a moved candidate. An after-reading
+// that cannot be taken proves nothing about the bytes the answers judged, so
+// no verdict is sealed, however clean the answers were.
+func TestExecStoresNoVerdictWhenTheFrozenSnapshotCannotBeReRead(t *testing.T) {
+	p := newProject()
+	p.shell.output = `{"findings":[],"inspection":{"status":"completed","paths":["a.go"]}}`
+	p.git.snapshotErr = errors.New("cannot re-read the frozen candidate")
+	// The reader starts failing once the verdict lands: the after-reading at
+	// the close of the run is the one that cannot be taken, by state and not
+	// by counting measurements.
+	p.files.afterWrite = func(path string) {
+		if path == storePath(currentTree) {
+			p.git.snapshotFailNow = true
+		}
+	}
+
+	result := p.run(review.Options{Exec: "revisor"})
+
+	if result.Code != review.CodeBlocked {
+		t.Fatalf("code = %d, want 1 when the frozen candidate cannot be re-read (%s)", result.Code, result.Message)
+	}
+	if _, ok := p.files.files[storePath(currentTree)]; ok {
+		t.Error("a verdict was stored without an after reading of the frozen candidate")
+	}
+}
+
+// TestExecStoresNoVerdictWhenTheFrozenCandidateMovesAfterTheRounds: the
+// digest is measured again after the last round, not only between rounds. A
+// candidate that still stood while the reviewers answered and moved before
+// the run closed voids the verdict this run wrote, and the file it created
+// ex novo goes with the refusal.
+func TestExecStoresNoVerdictWhenTheFrozenCandidateMovesAfterTheRounds(t *testing.T) {
+	p := newProject()
+	p.shell.output = `{"findings":[],"inspection":{"status":"completed","paths":["a.go"]}}`
+	moveFrozenAfterVerdictStored(p)
+
+	result := p.run(review.Options{Exec: "revisor"})
+
+	if result.Code != review.CodeBlocked {
+		t.Fatalf("code = %d, want 1 for a frozen candidate that moved after the rounds (%s)", result.Code, result.Message)
+	}
+	if !strings.Contains(result.Message, "frozen candidate changed") {
+		t.Errorf("message = %q, want it to say the frozen candidate changed", result.Message)
+	}
+	if _, ok := p.files.files[storePath(currentTree)]; ok {
+		t.Error("the verdict this run wrote stayed stored after the frozen candidate moved")
+	}
+}
+
+// TestAnAttachedVerdictSealsNoSnapshotItDidNotMeasure: --attach stores a
+// document somebody wrote by hand, and no measurement stands behind a digest
+// it declares. The stored verdict carries none instead of laundering the
+// claim into the tool's own measurement.
+func TestAnAttachedVerdictSealsNoSnapshotItDidNotMeasure(t *testing.T) {
+	p := newProject()
+	p.git.blobs = map[string]string{"a.go": gitBlob}
+	p.files.files[fullPath("veredicto.json")] = []byte(`{"reviewer":"humano","snapshot":"` + forgedFrozenSnapshot +
+		`","inspection":{"status":"completed","paths":["a.go"]},"findings":[],"passes":[{"path":"a.go","lens":"reliability"}]}`)
+
+	result := p.run(review.Options{Base: "HEAD", Attach: "veredicto.json"})
+
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+	stored, err := domainreview.Parse(p.files.files[storePath(currentTree)])
+	if err != nil {
+		t.Fatalf("the stored verdict does not parse: %v", err)
+	}
+	if stored.Snapshot != "" {
+		t.Errorf("snapshot = %q, want none: an attached answer measured no frozen candidate", stored.Snapshot)
+	}
+}
+
+// moveFrozenAfterVerdictStored flips the fake frozen candidate to its moved
+// identity the moment this run's verdict lands in the store. The move is a
+// state the store write creates, so the next measurement -the final one, or
+// the next round's boundary- sees it regardless of how many measurements ran
+// before or how the paid calls interleaved.
+func moveFrozenAfterVerdictStored(p *project) {
+	p.files.afterWrite = func(path string) {
+		if path == storePath(currentTree) {
+			p.git.snapshotMoved = true
+		}
+	}
+}
+
+// seedPreRunVerdict stores a verdict the tree already holds before a run
+// starts, and answers its exact bytes: the bytes a refused run must leave
+// behind, byte for byte. Reliability carries two draws already paid, so even
+// a --runs 2 top-up owes only the lens it buys: one unit per round, and no
+// concurrent script pairing for the shell to schedule.
+func seedPreRunVerdict(t *testing.T, p *project) []byte {
+	t.Helper()
+	p.git.blobs = map[string]string{"a.go": gitBlob}
+	sealed, err := domainreview.Seal(domainreview.Verdict{
+		Reviewer: "first",
+		Lenses:   []string{"reliability"},
+		Draws:    map[string]int{"reliability": 2},
+		Passes:   []domainreview.Pass{{Path: "a.go", Blob: gitBlob, Lens: "reliability"}},
+	}, currentTree, "HEAD", now)
+	if err != nil {
+		t.Fatalf("sealing the pre-run verdict: %v", err)
+	}
+	raw := domainreview.Render(sealed)
+	p.files.files[storePath(currentTree)] = raw
+	return raw
+}
+
+// TestExecRestoresThePreRunVerdictWhenTheFrozenCandidateMovesAfterTheRounds:
+// a top-up run merges its answers into the verdict the tree already holds, so
+// a candidate that moves after the rounds cannot be answered by leaving that
+// file alone: it already carries this run's answers sealed with the pre-move
+// digest. The refusal restores the exact bytes the file held before the run.
+func TestExecRestoresThePreRunVerdictWhenTheFrozenCandidateMovesAfterTheRounds(t *testing.T) {
+	p := newProject()
+	preRun := seedPreRunVerdict(t, p)
+	p.shell.output = `{"findings":[],"passes":[{"path":"a.go","lens":"risk"}],"inspection":{"status":"completed","paths":["a.go"]}}`
+	moveFrozenAfterVerdictStored(p)
+
+	result := p.run(review.Options{Exec: "revisor", Lens: "risk", Because: "the test buys the risk lens over a stored verdict"})
+
+	if result.Code != review.CodeBlocked {
+		t.Fatalf("code = %d, want 1 for a frozen candidate that moved after the rounds (%s)", result.Code, result.Message)
+	}
+	if !strings.Contains(result.Message, "frozen candidate changed") {
+		t.Errorf("message = %q, want it to say the frozen candidate changed", result.Message)
+	}
+	if got := p.files.files[storePath(currentTree)]; string(got) != string(preRun) {
+		t.Errorf("the stored verdict is not the pre-run verdict:\nbefore:\n%s\nafter:\n%s", preRun, got)
+	}
+}
+
+// TestExecRestoresThePreRunVerdictWhenTheFrozenCandidateMovesBetweenRounds:
+// the first round lands and merges into the stored verdict; the second
+// round's reviewer moves the frozen candidate. The refusal at the round
+// boundary restores the exact pre-run bytes, so what the store holds after
+// the run is the verdict the run found, not a merge its own refusal voids.
+func TestExecRestoresThePreRunVerdictWhenTheFrozenCandidateMovesBetweenRounds(t *testing.T) {
+	p := newProject()
+	preRun := seedPreRunVerdict(t, p)
+	p.shell.output = `{"findings":[],"passes":[{"path":"a.go","lens":"risk"}],"inspection":{"status":"completed","paths":["a.go"]}}`
+	// The candidate answers frozen until the first round's verdict lands in
+	// the store, and moved from then on: the first round landed and merged,
+	// and the re-measure that follows the second round's payment sees the
+	// moved candidate.
+	moveFrozenAfterVerdictStored(p)
+
+	result := p.run(review.Options{Exec: "revisor", Lens: "risk", Because: "the test buys two draws over a stored verdict", Runs: 2})
+
+	if result.Code != review.CodeBlocked {
+		t.Fatalf("code = %d, want 1 for a frozen candidate that moved between rounds (%s)", result.Code, result.Message)
+	}
+	if !strings.Contains(result.Message, "frozen candidate changed") {
+		t.Errorf("message = %q, want it to say the frozen candidate changed", result.Message)
+	}
+	if got := p.files.files[storePath(currentTree)]; string(got) != string(preRun) {
+		t.Errorf("the stored verdict is not the pre-run verdict:\nbefore:\n%s\nafter:\n%s", preRun, got)
+	}
+}
+
+// TestACorrectionVerdictDoesNotInheritThePredecessorsSnapshot: a correction
+// merges the predecessor's rows into a verdict for a new tree, and the
+// predecessor's digest describes the predecessor's frozen candidate. When
+// the incoming answer measured no snapshot -an attached correction- the
+// merged verdict carries none, never a digest of bytes it did not judge.
+func TestACorrectionVerdictDoesNotInheritThePredecessorsSnapshot(t *testing.T) {
+	p := newProject()
+	p.git.changed = []string{"b.go"}
+	p.git.diff = "diff --git a/b.go b/b.go\n--- a/b.go\n+++ b/b.go\n@@ -1 +1 @@\n-viejo\n+nuevo\n"
+	p.git.blobs = map[string]string{"a.go": gitBlob, "b.go": gitBlob}
+
+	predecessor, err := domainreview.Seal(domainreview.Verdict{
+		Reviewer: "before",
+		Snapshot: movedFrozenSnapshot,
+		Lenses:   []string{"reliability"},
+		Passes:   []domainreview.Pass{{Path: "a.go", Blob: gitBlob, Lens: "reliability"}},
+	}, correctedTree, "abc1234", now)
+	if err != nil {
+		t.Fatalf("sealing the predecessor: %v", err)
+	}
+	p.files.files[storePath(correctedTree)] = domainreview.Render(predecessor)
+	p.files.files[fullPath("veredicto.json")] = []byte(`{"reviewer":"humano","inspection":{"status":"completed","paths":["b.go"]},"findings":[],"passes":[{"path":"b.go","lens":"reliability"}]}`)
+
+	result := p.run(review.Options{Attach: "veredicto.json", Since: correctedTree})
+
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+	stored, err := domainreview.Parse(p.files.files[storePath(currentTree)])
+	if err != nil {
+		t.Fatalf("the stored verdict does not parse: %v", err)
+	}
+	if stored.Snapshot != "" {
+		t.Errorf("snapshot = %q, want none: the correction inherits no digest from the predecessor's candidate", stored.Snapshot)
+	}
+}
+
+// TestExecNamesTheRestoreFailureWhenTheVerdictStoreCannotBeWrittenBack: a
+// frozen-moved refusal is only true once the pre-run file is back in place.
+// When the restore write itself fails, the merged verdict stays in the store
+// under the pre-move digest, so the refusal must say the store could not be
+// restored and name any stored verdict for this tree suspect -never claim
+// the store is clean while this run's answers are still in it.
+func TestExecNamesTheRestoreFailureWhenTheVerdictStoreCannotBeWrittenBack(t *testing.T) {
+	p := newProject()
+	preRun := seedPreRunVerdict(t, p)
+	p.shell.output = `{"findings":[],"passes":[{"path":"a.go","lens":"risk"}],"inspection":{"status":"completed","paths":["a.go"]}}`
+	moveFrozenAfterVerdictStored(p)
+
+	verdictPath := storePath(currentTree)
+	writes := 0
+	p.files.failWrite = func(path string) error {
+		if path == verdictPath {
+			writes++
+			if writes >= 2 {
+				return errors.New("store is read-only")
+			}
+		}
+		return nil
+	}
+
+	result := p.run(review.Options{Exec: "revisor", Lens: "risk", Because: "the test buys the risk lens over a stored verdict"})
+
+	if result.Code != review.CodeBlocked {
+		t.Fatalf("code = %d, want 1 (%s)", result.Code, result.Message)
+	}
+	if !strings.Contains(result.Message, "could not be restored") {
+		t.Errorf("message = %q, want it to name the restore failure", result.Message)
+	}
+	if !strings.Contains(result.Message, "store is read-only") {
+		t.Errorf("message = %q, want the underlying restore error", result.Message)
+	}
+	if !strings.Contains(result.Message, "suspect") {
+		t.Errorf("message = %q, want any stored verdict for this tree named suspect", result.Message)
+	}
+	if strings.Contains(result.Message, "no verdict was stored") {
+		t.Errorf("message = %q, want no clean-store claim while the restore failed", result.Message)
+	}
+	if got := p.files.files[verdictPath]; string(got) == string(preRun) {
+		t.Error("the pre-run bytes are back although the restore write failed")
+	}
+}
+
+// TestExecNamesTheRestoreFailureWhenTheVerdictStoreCannotRemove: the same
+// refusal on the removal branch: the run created the verdict file, the
+// candidate moved after the rounds, and removing the file fails. The store
+// still holds this run's verdict, and the message says so instead of
+// claiming nothing was stored.
+func TestExecNamesTheRestoreFailureWhenTheVerdictStoreCannotRemove(t *testing.T) {
+	p := newProject()
+	p.shell.output = `{"findings":[],"inspection":{"status":"completed","paths":["a.go"]}}`
+	moveFrozenAfterVerdictStored(p)
+
+	verdictPath := storePath(currentTree)
+	p.files.failRemove = func(path string) error {
+		if path == verdictPath {
+			return errors.New("store is read-only")
+		}
+		return nil
+	}
+
+	result := p.run(review.Options{Exec: "revisor"})
+
+	if result.Code != review.CodeBlocked {
+		t.Fatalf("code = %d, want 1 (%s)", result.Code, result.Message)
+	}
+	if !strings.Contains(result.Message, "could not be restored") {
+		t.Errorf("message = %q, want it to name the restore failure", result.Message)
+	}
+	if !strings.Contains(result.Message, "suspect") {
+		t.Errorf("message = %q, want any stored verdict for this tree named suspect", result.Message)
+	}
+	if strings.Contains(result.Message, "no verdict was stored") {
+		t.Errorf("message = %q, want no clean-store claim while the restore failed", result.Message)
+	}
+	if _, ok := p.files.files[verdictPath]; !ok {
+		t.Error("the verdict this run stored is gone although the restore removal failed")
+	}
+}
+
+// TestExecRefusesAFailedRoundWhoseReviewerMovedTheFrozenCandidate: round 1
+// lands and merges into the stored verdict; by round 2 the frozen candidate
+// answers moved and round 2's answer fails. The round-boundary re-measure runs
+// after payRound and before any unit is processed, so the move is caught
+// before the failed answer is even read, the restore puts the pre-run bytes
+// back, and the refusal is the frozen-moved one. No store in this run ever
+// happens without its own round's measurement immediately before it: between
+// that measurement and storeIn nothing executes the shell (checks are cached
+// from before the first round), so a failed round cannot leave answers
+// sealed under a digest nobody measured for them.
+func TestExecRefusesAFailedRoundWhoseReviewerMovedTheFrozenCandidate(t *testing.T) {
+	p := newProject()
+	preRun := seedPreRunVerdict(t, p)
+	p.shell.script = []fakeAnswer{
+		{output: `{"findings":[],"passes":[{"path":"a.go","lens":"risk"}],"inspection":{"status":"completed","paths":["a.go"]}}`},
+		{output: "boom: the model did not answer", exitCode: 1},
+	}
+	moveFrozenAfterVerdictStored(p)
+
+	result := p.run(review.Options{Exec: "revisor", Lens: "risk", Because: "the test buys two draws over a stored verdict", Runs: 2})
+
+	if result.Code != review.CodeBlocked {
+		t.Fatalf("code = %d, want 1 (%s)", result.Code, result.Message)
+	}
+	if !strings.Contains(result.Message, "frozen candidate changed") {
+		t.Errorf("message = %q, want the frozen-moved refusal, not the failed draw's", result.Message)
+	}
+	if len(p.shell.commands) < 2 {
+		t.Errorf("commands = %v, want both rounds paid", p.shell.commands)
+	}
+	if got := p.files.files[storePath(currentTree)]; string(got) != string(preRun) {
+		t.Errorf("the stored verdict is not the pre-run verdict:\nbefore:\n%s\nafter:\n%s", preRun, got)
+	}
+}
+
+// TestShowPrintsTheSnapshotDigestAStoredVerdictCarries: the sealed digest is
+// the proof a reader comes to --show for, so the printed form names it when
+// the stored verdict carries one.
+func TestShowPrintsTheSnapshotDigestAStoredVerdictCarries(t *testing.T) {
+	p := newProject()
+	p.files.files[storePath(currentTree)] = []byte(`{"schema":13,"tree":"` + currentTree +
+		`","base":"HEAD","reviewer":"first","at":"2026-10-21T20:31:00Z","findings":[],"verdict":"approved","lenses":["reliability"],"snapshot":"` +
+		frozenSnapshot + `"}`)
+
+	got := p.run(review.Options{Show: true})
+
+	if got.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", got.Code, got.Message)
+	}
+	if !strings.Contains(strings.Join(got.Lines, "\n"), "snapshot: "+frozenSnapshot) {
+		t.Errorf("--show does not print the sealed snapshot digest:\n%s", strings.Join(got.Lines, "\n"))
 	}
 }
 

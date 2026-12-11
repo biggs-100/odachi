@@ -842,9 +842,9 @@ func TestManagedVerifyRefusesMissingBoundaries(t *testing.T) {
 	}
 }
 
-// TestLegacyVerifyClaimsNoFreshnessOrSealedRuntime: the unmanaged `--exec` path
-// runs the command and the prompt without a grant or a session, and its result
-// is explicitly unmanaged with no sealed runtime receipt.
+// TestLegacyVerifyClaimsNoFreshnessOrSealedRuntime: the unmanaged helper in
+// managed.go runs without grant, session or freeze and claims no sealed
+// runtime receipt; the CLI legacy path (verify.Run) seals its snapshot instead.
 func TestLegacyVerifyClaimsNoFreshnessOrSealedRuntime(t *testing.T) {
 	legacy := &fakeLegacyVerifier{output: "legacy-output"}
 

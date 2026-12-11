@@ -13,10 +13,12 @@
 package review
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io/fs"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -223,6 +225,11 @@ type Git interface {
 	// the rule that confines the reviewer is written, and Discard removes it.
 	ArchiveRun(root, tree string) (run, candidate string, err error)
 	Discard(dir string) error
+	// SnapshotDigest answers the deterministic content identity of a frozen
+	// candidate directory: the same measurement the managed verifier takes
+	// before and after a run, so a legacy review proves the bytes it judged
+	// did not move while it judged them.
+	SnapshotDigest(dir string) (string, error)
 }
 
 // Shell is the command port for --exec. A non-zero exit is the command's result,
@@ -425,6 +432,13 @@ type runner struct {
 	// frozen is the snapshot this run materialized for the reviewer. The bare
 	// form prepares none, so its prompt stays the question it always was.
 	frozen string
+	// snapshotDigest is the content identity of that frozen candidate, measured
+	// by this run before any reviewer was paid. It is sealed into the verdict
+	// and re-measured after the rounds: a candidate that answers a different
+	// digest at the end is not the candidate the answers judged. Empty outside
+	// --exec, which is what an attached answer carries: no measurement, no
+	// sealed digest.
+	snapshotDigest string
 }
 
 // worktree is one read of the candidate: its content tree, the paths that
@@ -732,6 +746,13 @@ func mergeVerdicts(existing, incoming domain.Verdict) domain.Verdict {
 	// correction adds its own, and each one is named once: a paragraph of the same
 	// two names is not a second opinion (0284).
 	merged.Reviewer = joinReviewers(existing.Reviewer, incoming.Reviewer)
+	// The digest sealed is the incoming half's, outright: a half that
+	// measured the frozen candidate replaces an older measurement with its
+	// own, and a half that measured none -an attached answer, a correction
+	// for a new tree- seals none. Keeping the existing digest would describe
+	// a different candidate than the one this half judged. A same-tree
+	// top-up loses nothing: both halves measured the same frozen bytes.
+	merged.Snapshot = incoming.Snapshot
 	merged.At = incoming.At
 	merged.Verdict = ""
 	merged.Inspection = domain.MergeInspection(existing.Inspection, incoming.Inspection)
@@ -1218,6 +1239,21 @@ func (r *runner) exec() Result {
 	if problem != nil {
 		return *problem
 	}
+	// The verdict file this run found, byte for byte. A run that merges its
+	// answers into that file and then sees the frozen candidate move owes
+	// the store its pre-run state: the refusal claims no verdict was stored
+	// by this run, and that sentence is only true once the file is restored
+	// -the exact bytes written back, or removed when none existed-.
+	var preRunVerdict []byte
+	preRunVerdictFound := false
+	if stored != nil {
+		data, err := r.files.Read(r.storePath(rel))
+		if err != nil {
+			return blocked("could not read the verdict this tree already holds (" + r.storeLabel(rel) + "): " +
+				oneLine(err.Error()) + "; the reviewer was not started: run odachi review again")
+		}
+		preRunVerdict, preRunVerdictFound = data, true
+	}
 	covered := storedLenses(stored)
 	owed := owedDraws(selected, stored, r.opts.Runs)
 	todo := owing(selected, owed)
@@ -1264,6 +1300,14 @@ func (r *runner) exec() Result {
 			"; the reviewer was not started: run odachi review again")
 	}
 	r.frozen = frozen
+
+	// The frozen candidate is measured before any reviewer is paid: the digest
+	// taken here is the identity every answer will be sealed under, and a
+	// candidate nobody can measure is refused before the money, exactly like
+	// a candidate nobody could freeze.
+	if problem := r.measureFrozen(); problem != nil {
+		return *problem
+	}
 
 	// Every group is resolved before any of them runs: a group that cannot name
 	// its model must not be discovered after another one was paid for.
@@ -1340,6 +1384,16 @@ func (r *runner) exec() Result {
 			return *problem
 		}
 		answers := r.payRound(units)
+
+		// The frozen candidate is re-measured as soon as the round has answered
+		// and before anything it paid for is stored: a candidate that moved
+		// under the reviewers voids every answer of this round. An earlier
+		// round may already have merged into the stored verdict, so the
+		// refusal first restores the file to its pre-run bytes: what the
+		// store holds afterwards is the verdict this run found.
+		if problem := r.frozenMovedResult(rel, preRunVerdict, preRunVerdictFound); problem != nil {
+			return *problem
+		}
 
 		// One answer to one lens is one draw, however many parts it was asked in: the
 		// parts of a round are one response, and the count is per response.
@@ -1482,6 +1536,11 @@ func (r *runner) exec() Result {
 			// own declaration, and the gate compares it with the proof's. It comes from
 			// the resolution of THIS group, not from a field the last one wrote.
 			parsed.Model = unit.model
+			// The snapshot digest is the tool's measurement of the frozen
+			// candidate, taken before this answer was paid for: stamped here,
+			// the way the model is, because a digest the reviewer claims for
+			// itself is a claim about bytes nobody measured.
+			parsed.Snapshot = r.snapshotDigest
 			// Check rows belong to the deterministic tools, never to reviewer JSON.
 			// A claim about a command is judged against what this run measured before
 			// the row is dropped: one that names a passing check, or a check nobody
@@ -1611,6 +1670,16 @@ func (r *runner) exec() Result {
 		}
 	}
 
+	// The last measurement, after every round: the digest sealed in the
+	// verdict is only true if the candidate still answers it now. A candidate
+	// that moved after the final round's answers landed voids what this run
+	// stored, so the refusal restores the verdict file to its exact pre-run
+	// state -bytes written back, or removed when the tree held none- before
+	// answering.
+	if problem := r.frozenMovedResult(rel, preRunVerdict, preRunVerdictFound); problem != nil {
+		return *problem
+	}
+
 	// The stored file is the answer: the message counts the lenses the tree
 	// holds, not the ones this run happened to run.
 	message := fmt.Sprintf("%s · %d of %d lenses", last.Message, len(settled)+len(landed), len(selected))
@@ -1626,6 +1695,90 @@ func (r *runner) exec() Result {
 		Lenses:  last.Lenses,
 		Files:   last.Files,
 	}
+}
+
+// measureFrozen takes the content identity of the frozen candidate before any
+// reviewer is paid. An unreadable candidate, or one that answers no identity,
+// refuses the run here: paying for answers over bytes nobody measured would
+// seal a verdict the tool cannot prove anything about.
+func (r *runner) measureFrozen() *Result {
+	digest, err := r.git.SnapshotDigest(r.frozen)
+	if err != nil {
+		problem := blocked("could not read the frozen candidate: " + oneLine(err.Error()) +
+			"; the reviewer was not started: run odachi review again")
+		return &problem
+	}
+	if strings.TrimSpace(digest) == "" {
+		problem := blocked("the frozen candidate has no snapshot identity" +
+			"; the reviewer was not started: run odachi review again")
+		return &problem
+	}
+	r.snapshotDigest = strings.TrimSpace(digest)
+	return nil
+}
+
+// frozenMoved re-reads the frozen candidate and refuses when it no longer
+// answers the digest measured before the run was paid for. A moved candidate
+// means the answers in hand judged bytes the verdict cannot name, and an
+// unreadable one proves nothing at all: both fail closed and store nothing.
+func (r *runner) frozenMoved() *Result {
+	after, err := r.git.SnapshotDigest(r.frozen)
+	if err != nil {
+		problem := blocked("could not re-read the frozen candidate: " + oneLine(err.Error()) +
+			"; no verdict was stored: run odachi review again")
+		return &problem
+	}
+	if strings.TrimSpace(after) == "" || strings.TrimSpace(after) != r.snapshotDigest {
+		problem := blocked("the frozen candidate changed under the reviewer" +
+			": the bytes judged are not the bytes that stood when the run started, and no verdict was stored: run odachi review again")
+		return &problem
+	}
+	return nil
+}
+
+// restoreVerdictFile puts the verdict file back to the exact state the run
+// found it in: the captured bytes written back when the tree held a verdict,
+// the file removed when it held none. A frozen-moved refusal says no verdict
+// was stored by this run, and per-round merges may already have rewritten
+// the file under the pre-move digest: restoring is what makes the sentence
+// true in every branch, including a top-up over a verdict that stood before.
+func (r *runner) restoreVerdictFile(rel string, data []byte, existed bool) error {
+	path := r.storePath(rel)
+	if !existed {
+		// A missing file is the desired end state, reached: os.Remove answers
+		// ENOENT for it, and treating that as a failed restore would cry
+		// suspect-store over a clean store on the first review of a tree,
+		// where nothing was ever written.
+		if err := r.files.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		return nil
+	}
+	if current, err := r.files.Read(path); err == nil && bytes.Equal(current, data) {
+		return nil
+	}
+	return r.files.Write(path, data)
+}
+
+// frozenMovedResult is the frozen-moved refusal with its restore already
+// done: when the candidate moved, the verdict file goes back to its pre-run
+// state and the refusal answers as frozenMoved wrote it. When the restore
+// itself fails, the store still holds this run's merged verdict under the
+// pre-move digest, and the refusal must say so -naming the failure and
+// marking any stored verdict for this tree suspect- instead of claiming a
+// clean store over answers the next run would count as covered.
+func (r *runner) frozenMovedResult(rel string, preRun []byte, existed bool) *Result {
+	problem := r.frozenMoved()
+	if problem == nil {
+		return nil
+	}
+	if err := r.restoreVerdictFile(rel, preRun, existed); err != nil {
+		refusal := blocked("the frozen candidate changed under the reviewer, and the verdict store could not be restored to its pre-run state (" +
+			r.storeLabel(rel) + "): " + oneLine(err.Error()) +
+			"; treat any verdict stored for this tree as suspect: run odachi review --show before trusting it")
+		return &refusal
+	}
+	return problem
 }
 
 // unit is one reviewer's run: a lens group over one part of the candidate. A
@@ -2400,6 +2553,13 @@ func (r *runner) storeIn(parsed domain.Verdict, work *worktree, base string, jud
 	// stayed empty -and a reader fell back to the project's lens table, naming a
 	// model that never read these bytes.
 	stamped = stampModels(stamped)
+
+	// The snapshot digest is stamped here, like the tree and the instant: the
+	// reviewer's answer never carries it, because the measurement is the
+	// tool's. An --exec run measured the frozen candidate before paying and
+	// seals that digest; an attached answer measured nothing and seals none,
+	// however confidently it declares one.
+	stamped.Snapshot = strings.TrimSpace(r.snapshotDigest)
 
 	stamped, problem = r.stampBlobs(stamped)
 	if problem != nil {
@@ -4665,6 +4825,9 @@ func shown(summary, rel string, verdict domain.Verdict) []string {
 		summary,
 		"reviewer: " + whoAndWhen(verdict) + " · base " + verdict.Base,
 		"file: " + rel,
+	}
+	if snapshot := strings.TrimSpace(verdict.Snapshot); snapshot != "" {
+		lines = append(lines, "snapshot: "+snapshot)
 	}
 
 	if len(verdict.Findings) == 0 {

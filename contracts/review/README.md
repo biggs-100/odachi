@@ -4,9 +4,9 @@ The published shape of the two JSON files a review writes into the clone
 store: the **verdict** (`.git/odachi/reviews/<tree>.json`) and its
 **refutation** (`.git/odachi/reviews/<tree>.refuted.json`).
 
-- `v13/verdict.schema.json` and `v13/refutation.schema.json` — JSON Schema
+- `v14/verdict.schema.json` and `v14/refutation.schema.json` — JSON Schema
   (draft 2020-12) for the shapes writers emit today.
-- `v13/fixtures/` — files the suite decodes through the real strict parsers:
+- `v14/fixtures/` — files the suite decodes through the real strict parsers:
   the valid shapes, a schema from the future, and unknown fields.
 
 The directory is named for `schema.Current` in `internal/domain/schema` —
