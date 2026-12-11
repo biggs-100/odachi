@@ -7,7 +7,7 @@ tomorrow. Every `## vX.Y.Z` heading here names a tag: a version with no tag is
 not a release (`docs/releases.md`). `## Unreleased` is the worklog, and it is
 not a version.
 
-## Unreleased
+## v0.72.0 - 2026-12-11
 
 - **The verdict seals the bytes it judged.** `review --exec` froze the candidate but never proved it stayed put while reviewers read it, and legacy `verify --exec` read the live worktree outright. Both now measure a snapshot digest of the frozen tree before paying and after the answer, refuse without storing when the candidate moved, and seal the measured digest —in the verdict at schema 14 (contracts/review/v14) and in the schema-1 verification record (contracts/verify/v2)— so a stored verdict or record names the exact bytes that were judged. Minor (0472).
 
