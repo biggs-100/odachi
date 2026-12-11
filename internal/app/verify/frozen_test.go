@@ -220,3 +220,81 @@ func TestACandidateThatCarriesItsOwnRuleIsRefused(t *testing.T) {
 		t.Error("a record was stored over a candidate that voids the boundary")
 	}
 }
+
+// cleanupLine is the one line a failed Discard adds to a result, in the words
+// both frozen-copy runs use: where the leftover stayed, and the error that
+// left it there. It lives in the test so the wording is pinned, not emergent.
+func cleanupLine(run string, err error) string {
+	return "the frozen candidate stayed in " + run + ": " + err.Error()
+}
+
+func countLine(lines []string, want string) int {
+	n := 0
+	for _, line := range lines {
+		if line == want {
+			n++
+		}
+	}
+	return n
+}
+
+// TestACleanupFailureIsNamedOnAStoredVerification: on Windows the removal of
+// the frozen copy fails while a stopped verifier still holds handles, and the
+// copy leaks under %TEMP%. The failure is named in the result's Lines — and
+// only there: the stored record, the message and the exit code are exactly
+// what a clean cleanup produced.
+func TestACleanupFailureIsNamedOnAStoredVerification(t *testing.T) {
+	baselineFiles := newFakeFiles()
+	baseline := verify.Run(options(), baselineFiles, &fakeGit{tree: tree}, &fakeShell{stdout: answer("")})
+	if baseline.Code != verify.CodeOK {
+		t.Fatalf("baseline Code = %d, want %d (%s)", baseline.Code, verify.CodeOK, baseline.Message)
+	}
+	baselineStored := baselineFiles.files[storedRecordPath()]
+
+	discardErr := errors.New("cannot remove the frozen run: still in use")
+	files := newFakeFiles()
+	git := &fakeGit{tree: tree, discardErr: discardErr}
+	result := verify.Run(options(), files, git, &fakeShell{stdout: answer("")})
+
+	if result.Code != verify.CodeOK {
+		t.Fatalf("Code = %d, want %d: a cleanup failure changes no outcome (%s)", result.Code, verify.CodeOK, result.Message)
+	}
+	if result.Message != baseline.Message {
+		t.Errorf("Message = %q, want the unchanged %q: the cleanup failure is report-only", result.Message, baseline.Message)
+	}
+	if got := files.files[storedRecordPath()]; got != baselineStored {
+		t.Errorf("the stored record changed with a failed cleanup:\nwith failure:\n%s\nclean:\n%s", got, baselineStored)
+	}
+	want := cleanupLine(git.frozenRun(), discardErr)
+	if n := countLine(result.Lines, want); n != 1 {
+		t.Errorf("Lines = %q, want exactly one cleanup line %q", result.Lines, want)
+	}
+}
+
+// TestACleanupFailureIsNamedOnAMovedCandidateRefusal: a refusal is a result
+// too. When the candidate moved under the verifier and the cleanup of that
+// same frozen copy also fails, the refusal stands word for word and the
+// cleanup line is added beside it — naming both, losing neither.
+func TestACleanupFailureIsNamedOnAMovedCandidateRefusal(t *testing.T) {
+	discardErr := errors.New("cannot remove the frozen run: still in use")
+	files := newFakeFiles()
+	git := &fakeGit{tree: tree, discardErr: discardErr}
+	shell := &fakeShell{stdout: answer("")}
+	shell.after = func() { git.snapshotDigest = movedFrozenSnapshot }
+
+	result := verify.Run(options(), files, git, shell)
+
+	if result.Code != verify.CodeBlocked {
+		t.Fatalf("Code = %d, want blocked for a frozen candidate that moved (%s)", result.Code, result.Message)
+	}
+	if !strings.Contains(result.Message, "frozen candidate changed") {
+		t.Errorf("message = %q, want the moved-candidate refusal intact", result.Message)
+	}
+	if _, ok := files.files[storedRecordPath()]; ok {
+		t.Error("a record was stored over a frozen candidate that moved during the run")
+	}
+	want := cleanupLine(git.frozenRun(), discardErr)
+	if n := countLine(result.Lines, want); n != 1 {
+		t.Errorf("Lines = %q, want exactly one cleanup line %q beside the refusal", result.Lines, want)
+	}
+}

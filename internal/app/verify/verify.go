@@ -132,7 +132,7 @@ type Result struct {
 
 // Run composes the question, runs it when there is a command, and stores the
 // answer sealed under the tree.
-func Run(opts Options, files Files, git Git, shell Shell) Result {
+func Run(opts Options, files Files, git Git, shell Shell) (result Result) {
 	if strings.TrimSpace(opts.Dir) == "" {
 		opts.Dir = "."
 	}
@@ -191,7 +191,17 @@ func Run(opts Options, files Files, git Git, shell Shell) Result {
 	if strings.TrimSpace(run) == "" || strings.TrimSpace(frozen) == "" {
 		return blocked("the freeze named no candidate directory; the verifier was not started: run odachi verify again")
 	}
-	defer func() { _ = git.Discard(run) }()
+	// A cleanup that fails leaves the frozen copy under %TEMP% — on Windows a
+	// stopped verifier still holding handles does exactly that — so the
+	// failure is named in the result's Lines, never swallowed. It is
+	// report-only: the stored record, the message and the code are the ones
+	// this run already produced, success or refusal alike, and the named
+	// result is what lets this defer add the line on every exit from here.
+	defer func() {
+		if err := git.Discard(run); err != nil {
+			result.Lines = append(result.Lines, "the frozen candidate stayed in "+run+": "+oneLine(err.Error()))
+		}
+	}()
 	if carried, carriedErr := scope.CarriesOwnRule(frozen, files.Exists); carriedErr != nil {
 		return blocked("could not check the frozen candidate for its own client configuration: " + oneLine(carriedErr.Error()) +
 			"; the verifier was not started: run odachi verify again")
