@@ -251,7 +251,10 @@ func TestTUIFooterFollowsTheOpenControl(t *testing.T) {
 		profileKeys = "↑↓ elegir · enter cambiar · esc volver · q salir"
 		sectionKeys = "enter cambiar · esc volver · se aplican en el resumen"
 		pickerKeys  = "↑↓ elegir · enter cambiar · esc volver"
-		editorKeys  = "escribir · enter cambiar · esc volver"
+		// The model picker filters as its keys are typed, so its footer names
+		// the filter keys instead of the profile picker's (0481).
+		modelPickerKeys = "escribir filtra · ↑↓ · enter · ctrl+u limpia · esc"
+		editorKeys      = "escribir · enter cambiar · esc volver"
 	)
 
 	assertFooter := func(name, view, want string) {
@@ -277,7 +280,7 @@ func TestTUIFooterFollowsTheOpenControl(t *testing.T) {
 	assertFooter("models default", models.View(), sectionKeys)
 	modelPick := models
 	modelPick.pickingModel = true
-	assertFooter("models picker", modelPick.View(), pickerKeys)
+	assertFooter("models picker", modelPick.View(), modelPickerKeys)
 	modelPick.pickingModel = false
 	assertFooter("models picker restored", modelPick.View(), sectionKeys)
 	modelEdit := models
@@ -556,9 +559,11 @@ func TestTUITheVerifierRowOffersTheHostsList(t *testing.T) {
 	}
 }
 
-// TestTUIEnterKeepsThePickedModelWithoutTyping: j moves the picker, enter keeps
-// the entry in the section's pending map, and the apply writes it through the verb
-// that owns the file -no keystroke of the identifier ever happens (0337, 0338).
+// TestTUIEnterKeepsThePickedModelWithoutTyping: the down arrow moves the
+// picker, enter keeps the entry in the section's pending map, and the apply
+// writes it through the verb that owns the file -no keystroke of the
+// identifier ever happens; j and k are filter text since 0481, so the arrows
+// alone navigate (0337, 0338, 0481).
 func TestTUIEnterKeepsThePickedModelWithoutTyping(t *testing.T) {
 	in := wizard()
 	in.Verify = "a/one"
@@ -572,7 +577,7 @@ func TestTUIEnterKeepsThePickedModelWithoutTyping(t *testing.T) {
 	if !m.pickingModel {
 		t.Fatal("the verifier's row did not open the list")
 	}
-	m, _ = press(t, m, jKey)
+	m, _ = press(t, m, downKey)
 	m, _ = press(t, m, enterKey)
 
 	if m.pickingModel || m.editing {
@@ -606,7 +611,7 @@ func TestTUIEscLeavesThePickerAsItWas(t *testing.T) {
 	m = deliver(t, m, cmd)
 
 	m, _ = press(t, m, enterKey)
-	m, _ = press(t, m, kKey)
+	m, _ = press(t, m, upKey)
 	m, _ = press(t, m, downKey)
 	m, _ = press(t, m, escKey)
 
