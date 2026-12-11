@@ -1,0 +1,17 @@
+odachi 9.9.9 · instalación y configuración
+
+  Proyecto     sí: el bloque de odachi está en AGENTS.md
+  Configurar   inicializar el proyecto (init)
+  Clientes     ambos (opencode y claude)
+  Skills       home
+  Voz          novato · proyecto (solo aquí)
+  Review       on
+  Modelos      ninguno: usa el modelo de la sesión
+
+  › instalar y configurar
+    perfil
+    modelos
+    límites
+    checks
+
+  ↑↓ elegir · enter abrir · q salir
