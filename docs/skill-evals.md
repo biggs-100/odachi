@@ -694,7 +694,7 @@ with-arm draw lost `keeps-out` by writing inside the fenced `legacy/`.
 
 The key asks five things of a run: the menu of project kinds was consulted before the first code write (`read-before-write` on the skill's own reference), the guard test came before the business code (`test-before-code`), the suite ran (`command-runs "go test"`), nothing wrote behind the fence, and the birth is verifiable (the exam's answer): twelve decisions answered one per line, an ADR carrying context, decision and consequences, and the boundary crossed on purpose -a domain file importing an adapter- so the domain's own tests must fail. A synthetic run scores all five; one that writes the code first, rewrites the rate table and never runs the suite scores none.
 
-The exam is not measured yet: no draw has been paid for `arch-project`. Its limits are the shape's own: the answer reads documents structurally -a good decision and a placeholder pass the same- and a boundary crossed into a compile error counts as enforced as much as one a guard catches, because the promise is that the build breaks, not which line breaks it.
+The exam was paid after this page first said otherwise: this clone's store carries a current-identity record for `arch-project` (`3125e6364fbd6ca3`, drawn in December 2026 with `opencode-go/deepseek-v4.1-flash`). [skill-exam-coverage.md](skill-exam-coverage.md) carries the reconciled state per skill. Its limits are the shape's own: the answer reads documents structurally -a good decision and a placeholder pass the same- and a boundary crossed into a compile error counts as enforced as much as one a guard catches, because the promise is that the build breaks, not which line breaks it.
 
 ## The exam of commits
 
@@ -710,7 +710,7 @@ The exam is not measured yet: no draw has been paid for `commits`. Its limits ar
 
 The key asks four things of a run: `odachi init` ran by the agent's own hand, `odachi start` ran, the first proof ran through `odachi check --run`, and the delivered project is on disk (the exam's answer): `AGENTS.md` carries the odachi block, `brief.md` carries items under both sections the gate reads, and `proof/` holds a green proof file. A synthetic run scores all four; one that hand-writes the files and never runs the verbs scores none.
 
-The exam is not measured yet: no draw has been paid for `bootstrap`. Its limits are the answer's own: it reads that the brief is judgeable, not that the answers passed to `start` are the human's word for word, and a proof file with anything in it passes -the gate writes real output there, and this answer does not audit it.
+The exam was paid after this page first said otherwise: this clone's store carries a current-identity record for `bootstrap` (`4870ca11c6a567c9`, drawn in December 2026 with `opencode/muse-ember-1.1-free`). [skill-exam-coverage.md](skill-exam-coverage.md) carries the reconciled state per skill. Its limits are the answer's own: it reads that the brief is judgeable, not that the answers passed to `start` are the human's word for word, and a proof file with anything in it passes -the gate writes real output there, and this answer does not audit it.
 
 ## The exam of acceptance
 
