@@ -8,7 +8,7 @@ R1 · "la TUI mide el ancho en celdas reales al truncar, sin desbordar con CJK n
 ## Done when
 
 ## Steps
-- [ ] T1 · la TUI mide el ancho en celdas reales al truncar, sin desbordar con CJK ni emoji   R1
+- [x] T1 · la TUI mide el ancho en celdas reales al truncar, sin desbordar con CJK ni emoji   R1 · tree:a30f6f2f4aa0dbbcfb49889149952a202465922b
 
 ## History
 L1 · "la TUI mide el ancho en celdas reales al truncar, sin desbordar con CJK ni emoji"
