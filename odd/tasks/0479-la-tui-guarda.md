@@ -12,7 +12,7 @@ R1 · "la TUI guarda frames a varios anchos y se adapta al tamaño real de la te
 - go test ./... es verde y odachi check --run "go test ./..." es verde, con la feature nombrada en Unreleased
 
 ## Steps
-- [ ] T1 · guardar los frames actuales del hub a 180x50, 120x30, 80x24 y 60x20 como evidencia previa   R1 · route:delegated/odachi-worker · skills:tests,tui-design
+- [x] T1 · guardar los frames actuales del hub a 180x50, 120x30, 80x24 y 60x20 como evidencia previa   R1 · route:delegated/odachi-worker · skills:tests,tui-design · tree:fc415b06ba86e6add05497299b99676f5cf5436e
 - [ ] T2 · adaptar la TUI al tamaño real: filas por alto y truncado por el medio sin desbordar   R1 · route:delegated/odachi-worker · skills:tests,tui-design
 - [ ] T3 · registrar la feature en Unreleased del changelog   R1 · route:inline
 
