@@ -84,11 +84,43 @@ func (m tuiModel) nestedRows() int { return m.rowsBudget(baseNestedRows, 2) }
 // U+2026, one cell wide, pinned by the frames at every designed width (0479).
 const ellipsis = "…"
 
-// visibleWidth counts the cells a string draws: escape sequences are free and
-// every rune is one cell. CJK and emoji runes are two cells on a real
-// terminal and count as one here -the chrome draws none, and a value that
-// carries one may run a cell past the budget its row computed; the final
-// width pass in View is the backstop, by the same count (0479).
+// Wide and zero-width rune ranges, in terminal cells: CJK, fullwidth forms
+// and emoji draw two cells wide, combining marks and variation selectors
+// draw none. Ambiguous-width runes count one cell, as most Western
+// terminals draw them (0480).
+var (
+	zeroCellRanges = [][2]rune{
+		{0x0300, 0x036F}, {0x1AB0, 0x1AFF}, {0x1DC0, 0x1DFF},
+		{0x20D0, 0x20FF}, {0xFE00, 0xFE0F}, {0xFE20, 0xFE2F},
+	}
+	wideCellRanges = [][2]rune{
+		{0x1100, 0x115F}, {0x2E80, 0x303E}, {0x3041, 0x33FF},
+		{0x3400, 0x4DBF}, {0x4E00, 0x9FFF}, {0xA000, 0xA4CF},
+		{0xAC00, 0xD7A3}, {0xF900, 0xFAFF}, {0xFE10, 0xFE19},
+		{0xFE30, 0xFE6F}, {0xFF00, 0xFF60}, {0xFFE0, 0xFFE6},
+		{0x1F300, 0x1F64F}, {0x1F680, 0x1F6FF}, {0x1F900, 0x1F9FF},
+		{0x1FA70, 0x1FAFF}, {0x20000, 0x2FFFD}, {0x30000, 0x3FFFD},
+	}
+)
+
+// runeCells is the number of terminal cells one rune draws (0480).
+func runeCells(r rune) int {
+	for _, span := range zeroCellRanges {
+		if r >= span[0] && r <= span[1] {
+			return 0
+		}
+	}
+	for _, span := range wideCellRanges {
+		if r >= span[0] && r <= span[1] {
+			return 2
+		}
+	}
+	return 1
+}
+
+// visibleWidth counts the cells a string draws on a terminal: escape
+// sequences are free, wide runes cost two cells and combining marks none, so
+// the count matches what the columns are asked to hold (0480).
 func visibleWidth(s string) int {
 	width := 0
 	for i := 0; i < len(s); {
@@ -96,8 +128,8 @@ func visibleWidth(s string) int {
 			i += n
 			continue
 		}
-		_, size := utf8.DecodeRuneInString(s[i:])
-		width++
+		r, size := utf8.DecodeRuneInString(s[i:])
+		width += runeCells(r)
 		i += size
 	}
 	return width
@@ -105,22 +137,46 @@ func visibleWidth(s string) int {
 
 // middleTruncate keeps the head and the tail of a single-token value -a path,
 // a model id, a check command- around one ellipsis, so what survives is both
-// ends a person recognises. It takes plain, unstyled text: callers truncate
-// before the style layer draws the value (0479).
+// ends a person recognises. The budget is terminal cells: a wide rune that
+// straddles a budget edge is left out whole rather than drawn past it. It
+// takes plain, unstyled text: callers truncate before the style layer draws
+// the value (0479, 0480).
 func middleTruncate(s string, max int) string {
 	if max <= 0 {
 		return ""
 	}
 	runes := []rune(s)
-	if len(runes) <= max {
+	cells := 0
+	for _, r := range runes {
+		cells += runeCells(r)
+	}
+	if cells <= max {
 		return s
 	}
 	if max == 1 {
 		return ellipsis
 	}
-	head := (max - 1 + 1) / 2
-	tail := (max - 1) / 2
-	return string(runes[:head]) + ellipsis + string(runes[len(runes)-tail:])
+	headBudget := (max - 1 + 1) / 2
+	tailBudget := (max - 1) / 2
+	headEnd, headCells := 0, 0
+	for headEnd < len(runes) {
+		c := runeCells(runes[headEnd])
+		if headCells+c > headBudget {
+			break
+		}
+		headCells += c
+		headEnd++
+	}
+	tailStart, tailCells := len(runes), 0
+	for tailStart > headEnd {
+		c := runeCells(runes[tailStart-1])
+		if tailCells+c > tailBudget {
+			break
+		}
+		tailCells += c
+		tailStart--
+	}
+	return string(runes[:headEnd]) + ellipsis + string(runes[tailStart:])
 }
 
 // ansiSequenceLen is the byte length of the escape sequence at s[i], or zero
@@ -185,12 +241,13 @@ func fitLine(line string, width int) string {
 			i += n
 			continue
 		}
-		if seen >= width-1 {
+		r, size := utf8.DecodeRuneInString(line[i:])
+		cells := runeCells(r)
+		if seen+cells > width-1 {
 			break
 		}
-		r, size := utf8.DecodeRuneInString(line[i:])
 		out.WriteRune(r)
-		seen++
+		seen += cells
 		i += size
 	}
 	out.WriteString(ellipsis)

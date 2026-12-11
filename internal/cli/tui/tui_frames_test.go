@@ -85,6 +85,8 @@ func TestTUIMiddleTruncateKeepsBothEndsAroundOneEllipsis(t *testing.T) {
 		{"even budget", "abcdefghij", 6, "abc…ij"},
 		{"runes not bytes", "áéíóú", 3, "á…ú"},
 		{"a path keeps its tail", `C:\muy\largo\proyecto\subcarpeta`, 11, `C:\mu…rpeta`},
+		{"wide runes count two cells", `C:\项目\子目录\目的地长路径`, 12, `C:\项…路径`},
+		{"a wide rune at the budget edge is left out whole", "ab项目cd", 6, "ab…cd"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -117,6 +119,32 @@ func TestTUIFitLineCutsProseAtTheEndAndLeavesFittingLinesAlone(t *testing.T) {
 	}
 	if !strings.Contains(styled, "\x1b[31m") || !strings.HasSuffix(styled, "…\x1b[0m") {
 		t.Errorf("the styled cut lost its escape or its reset: %q", styled)
+	}
+}
+
+// TestTUIWidthCountsTerminalCellsNotRunes: a terminal draws CJK and emoji
+// in two cells and combining marks in none, so the width every truncation
+// promises is counted in cells, not runes (0480).
+func TestTUIWidthCountsTerminalCellsNotRunes(t *testing.T) {
+	cases := []struct {
+		name string
+		in   string
+		want int
+	}{
+		{"ascii", "abc", 3},
+		{"wide path", `a项目\e`, 7},
+		{"emoji", "🚀a", 3},
+		{"combining mark", "e\u0301x", 2},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if n := visibleWidth(c.in); n != c.want {
+				t.Errorf("visibleWidth(%q) = %d cells, want %d", c.in, n, c.want)
+			}
+		})
+	}
+	if got := fitLine("通知abcde", 6); got != "通知a…" {
+		t.Errorf("fitLine on CJK prose = %q, want %q", got, "通知a…")
 	}
 }
 
@@ -245,6 +273,18 @@ func TestTUILongValuesMiddleTruncateAtNarrowWidth(t *testing.T) {
 			if strings.Contains(got, whole) {
 				t.Errorf("the long value %q was drawn whole past 60 columns:\n%s", whole, got)
 			}
+		}
+	})
+
+	t.Run("a CJK header path is measured in terminal cells", func(t *testing.T) {
+		in := wizard()
+		m := hubScreenAt(t, in, 2, 60, 20)
+		m.dir = strings.Repeat("项目", 30) // 60 runes, 120 terminal cells
+
+		got := frameText(m.View())
+		want := strings.Repeat("项目", 7) + "项" + "…" + strings.Repeat("项目", 7) // 15 + 14 wide runes = 59 cells
+		if !strings.Contains(got, want) {
+			t.Errorf("the CJK path was not cut by terminal cells to %q:\n%s", want, got)
 		}
 	})
 

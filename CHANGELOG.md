@@ -17,6 +17,8 @@ not a version.
 
 - **The TUI fits the real terminal size.** The wizard ignored the reported size: list windows were fixed and a models notice line ran 104 cells past an 80-column terminal. It now stores `WindowSizeMsg`, grows and shrinks list windows with the height (the 24-row base unchanged, floored at both ends), middle-truncates paths, model ids and check commands to their row budget, and passes every frame through a width backstop. Saved frames for the hub screens at 180x50, 120x30, 80x24 and 60x20 pin width, footer and cursor at every designed size, and a resize mid-navigation or mid-edit changes only the drawing. Patch (0479).
 
+- **Truncation counts terminal cells, not runes.** Width was measured in runes, so a CJK path or an emoji-bearing command drew twice the cells its budget allowed and could pass the columns it promised to fit. `visibleWidth`, middle-truncation and the final fit pass now count terminal cells — wide runes two, combining marks none — and a wide rune straddling a budget edge is left out whole; the ASCII frames are unchanged. Patch (0480).
+
 ## v0.72.0 - 2026-12-11
 
 - **The verdict seals the bytes it judged.** `review --exec` froze the candidate but never proved it stayed put while reviewers read it, and legacy `verify --exec` read the live worktree outright. Both now measure a snapshot digest of the frozen tree before paying and after the answer, refuse without storing when the candidate moved, and seal the measured digest —in the verdict at schema 14 (contracts/review/v14) and in the schema-1 verification record (contracts/verify/v2)— so a stored verdict or record names the exact bytes that were judged. Minor (0472).
