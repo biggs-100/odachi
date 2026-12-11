@@ -74,7 +74,7 @@ exists but uncounted" is empty; the 19 below have no exam anywhere.
 | skill-craft | no | none | no exam |
 | skill-improve | no | none | no exam |
 | slices | no | none | no exam |
-| tests | yes (no `answer/`; key-exempt) | stale `90299f9e` only | defined, record stale |
+| tests | yes (no `answer/`; key-exempt) | current `fc5b657e` (0477 pilot) | measured |
 | triage | no | none | no exam |
 | tui-design | no | none | no exam |
 | ui-craft | no | none | no exam |
@@ -89,9 +89,12 @@ triage, tui-design and ui-craft.
 
 Closing that gap has two different costs. The 19 need an exam authored first —
 task, key, world and answer, with a synthetic run that separates the documented
-behaviour from deciding alone. Four defined exams only need draws: acceptance,
-commits and writing were never paid, and `tests` needs to be recorded again
-under its current identity because its only record predates the current world.
+behaviour from deciding alone. Three defined exams only need draws: acceptance,
+commits and writing were never paid. `tests` closed that list as the pilot
+(0477): re-recorded under its current identity on 2026-12-11 with
+`opencode/muse-ember-1.1-free` — with 6 of 6 behaviours, without 4 of 6, in
+1198 seconds for six draws — so the remaining three cost about twenty minutes
+each at the observed rate.
 
 One consequence for the queue the handover left: it ordered the exam debt to
 start with `drive` and `bootstrap`, the two door skills. Both are already
