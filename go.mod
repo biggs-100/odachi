@@ -1,6 +1,6 @@
 module github.com/biggs-100/odachi
 
-go 1.26.11
+go 1.26.12
 
 require (
 	github.com/BurntSushi/toml v1.5.0

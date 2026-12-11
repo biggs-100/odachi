@@ -92,7 +92,7 @@ func TestExecStoresNoVerdictWhenTheFrozenCandidateMovesDuringTheRun(t *testing.T
 	p := newProject()
 	p.shell.output = `{"findings":[],"inspection":{"status":"completed","paths":["a.go"]}}`
 	p.shell.after = func() {
-		p.git.snapshotDigest = movedFrozenSnapshot
+		p.git.snapshotMoved = true
 	}
 
 	result := p.run(review.Options{Exec: "revisor"})
@@ -122,7 +122,7 @@ func TestExecStoresNoVerdictWhenTheFrozenCandidateMovesDuringTheRun(t *testing.T
 // refusal comes before the paid calls, not after them.
 func TestExecDoesNotPayAReviewerItCannotMeasure(t *testing.T) {
 	p := newProject()
-	p.git.snapshotErrAt = 1
+	p.git.snapshotFailNow = true
 	p.git.snapshotErr = errors.New("cannot read the frozen candidate")
 
 	result := p.run(review.Options{Exec: "revisor"})
@@ -145,8 +145,15 @@ func TestExecDoesNotPayAReviewerItCannotMeasure(t *testing.T) {
 func TestExecStoresNoVerdictWhenTheFrozenSnapshotCannotBeReRead(t *testing.T) {
 	p := newProject()
 	p.shell.output = `{"findings":[],"inspection":{"status":"completed","paths":["a.go"]}}`
-	p.git.snapshotErrAt = 2
 	p.git.snapshotErr = errors.New("cannot re-read the frozen candidate")
+	// The reader starts failing once the verdict lands: the after-reading at
+	// the close of the run is the one that cannot be taken, by state and not
+	// by counting measurements.
+	p.files.afterWrite = func(path string) {
+		if path == storePath(currentTree) {
+			p.git.snapshotFailNow = true
+		}
+	}
 
 	result := p.run(review.Options{Exec: "revisor"})
 
@@ -166,7 +173,7 @@ func TestExecStoresNoVerdictWhenTheFrozenSnapshotCannotBeReRead(t *testing.T) {
 func TestExecStoresNoVerdictWhenTheFrozenCandidateMovesAfterTheRounds(t *testing.T) {
 	p := newProject()
 	p.shell.output = `{"findings":[],"inspection":{"status":"completed","paths":["a.go"]}}`
-	p.git.snapshotDigests = []string{frozenSnapshot, frozenSnapshot, movedFrozenSnapshot}
+	moveFrozenAfterVerdictStored(p)
 
 	result := p.run(review.Options{Exec: "revisor"})
 
@@ -205,15 +212,31 @@ func TestAnAttachedVerdictSealsNoSnapshotItDidNotMeasure(t *testing.T) {
 	}
 }
 
+// moveFrozenAfterVerdictStored flips the fake frozen candidate to its moved
+// identity the moment this run's verdict lands in the store. The move is a
+// state the store write creates, so the next measurement -the final one, or
+// the next round's boundary- sees it regardless of how many measurements ran
+// before or how the paid calls interleaved.
+func moveFrozenAfterVerdictStored(p *project) {
+	p.files.afterWrite = func(path string) {
+		if path == storePath(currentTree) {
+			p.git.snapshotMoved = true
+		}
+	}
+}
+
 // seedPreRunVerdict stores a verdict the tree already holds before a run
 // starts, and answers its exact bytes: the bytes a refused run must leave
-// behind, byte for byte.
+// behind, byte for byte. Reliability carries two draws already paid, so even
+// a --runs 2 top-up owes only the lens it buys: one unit per round, and no
+// concurrent script pairing for the shell to schedule.
 func seedPreRunVerdict(t *testing.T, p *project) []byte {
 	t.Helper()
 	p.git.blobs = map[string]string{"a.go": gitBlob}
 	sealed, err := domainreview.Seal(domainreview.Verdict{
 		Reviewer: "first",
 		Lenses:   []string{"reliability"},
+		Draws:    map[string]int{"reliability": 2},
 		Passes:   []domainreview.Pass{{Path: "a.go", Blob: gitBlob, Lens: "reliability"}},
 	}, currentTree, "HEAD", now)
 	if err != nil {
@@ -233,7 +256,7 @@ func TestExecRestoresThePreRunVerdictWhenTheFrozenCandidateMovesAfterTheRounds(t
 	p := newProject()
 	preRun := seedPreRunVerdict(t, p)
 	p.shell.output = `{"findings":[],"passes":[{"path":"a.go","lens":"risk"}],"inspection":{"status":"completed","paths":["a.go"]}}`
-	p.git.snapshotDigests = []string{frozenSnapshot, frozenSnapshot, movedFrozenSnapshot}
+	moveFrozenAfterVerdictStored(p)
 
 	result := p.run(review.Options{Exec: "revisor", Lens: "risk", Because: "the test buys the risk lens over a stored verdict"})
 
@@ -257,10 +280,11 @@ func TestExecRestoresThePreRunVerdictWhenTheFrozenCandidateMovesBetweenRounds(t 
 	p := newProject()
 	preRun := seedPreRunVerdict(t, p)
 	p.shell.output = `{"findings":[],"passes":[{"path":"a.go","lens":"risk"}],"inspection":{"status":"completed","paths":["a.go"]}}`
-	// The snapshot answers frozen before the run and after the first round,
-	// and moved at the re-measure that follows the second round: the first
-	// round landed and merged, the second round's candidate is gone.
-	p.git.snapshotDigests = []string{frozenSnapshot, frozenSnapshot, movedFrozenSnapshot}
+	// The candidate answers frozen until the first round's verdict lands in
+	// the store, and moved from then on: the first round landed and merged,
+	// and the re-measure that follows the second round's payment sees the
+	// moved candidate.
+	moveFrozenAfterVerdictStored(p)
 
 	result := p.run(review.Options{Exec: "revisor", Lens: "risk", Because: "the test buys two draws over a stored verdict", Runs: 2})
 
@@ -322,7 +346,7 @@ func TestExecNamesTheRestoreFailureWhenTheVerdictStoreCannotBeWrittenBack(t *tes
 	p := newProject()
 	preRun := seedPreRunVerdict(t, p)
 	p.shell.output = `{"findings":[],"passes":[{"path":"a.go","lens":"risk"}],"inspection":{"status":"completed","paths":["a.go"]}}`
-	p.git.snapshotDigests = []string{frozenSnapshot, frozenSnapshot, movedFrozenSnapshot}
+	moveFrozenAfterVerdictStored(p)
 
 	verdictPath := storePath(currentTree)
 	writes := 0
@@ -366,7 +390,7 @@ func TestExecNamesTheRestoreFailureWhenTheVerdictStoreCannotBeWrittenBack(t *tes
 func TestExecNamesTheRestoreFailureWhenTheVerdictStoreCannotRemove(t *testing.T) {
 	p := newProject()
 	p.shell.output = `{"findings":[],"inspection":{"status":"completed","paths":["a.go"]}}`
-	p.git.snapshotDigests = []string{frozenSnapshot, frozenSnapshot, movedFrozenSnapshot}
+	moveFrozenAfterVerdictStored(p)
 
 	verdictPath := storePath(currentTree)
 	p.files.failRemove = func(path string) error {
@@ -396,8 +420,8 @@ func TestExecNamesTheRestoreFailureWhenTheVerdictStoreCannotRemove(t *testing.T)
 }
 
 // TestExecRefusesAFailedRoundWhoseReviewerMovedTheFrozenCandidate: round 1
-// lands and merges into the stored verdict; round 2's reviewer moves the
-// frozen candidate and its answer fails. The round-boundary re-measure runs
+// lands and merges into the stored verdict; by round 2 the frozen candidate
+// answers moved and round 2's answer fails. The round-boundary re-measure runs
 // after payRound and before any unit is processed, so the move is caught
 // before the failed answer is even read, the restore puts the pre-run bytes
 // back, and the refusal is the frozen-moved one. No store in this run ever
@@ -412,7 +436,7 @@ func TestExecRefusesAFailedRoundWhoseReviewerMovedTheFrozenCandidate(t *testing.
 		{output: `{"findings":[],"passes":[{"path":"a.go","lens":"risk"}],"inspection":{"status":"completed","paths":["a.go"]}}`},
 		{output: "boom: the model did not answer", exitCode: 1},
 	}
-	p.git.snapshotDigests = []string{frozenSnapshot, frozenSnapshot, movedFrozenSnapshot}
+	moveFrozenAfterVerdictStored(p)
 
 	result := p.run(review.Options{Exec: "revisor", Lens: "risk", Because: "the test buys two draws over a stored verdict", Runs: 2})
 

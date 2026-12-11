@@ -83,6 +83,11 @@ type fakeFiles struct {
 	// failRead fails Read for one path only, so a test can reach a document that
 	// exists and cannot be read without breaking everything else the run reads.
 	failRead func(path string) error
+	// afterWrite runs after one successful Write, on the writer's goroutine: a
+	// test flips another fake's state when a given file lands (the verdict
+	// store, in the frozen-snapshot tests) instead of counting calls, whose
+	// index scheduling can move.
+	afterWrite func(path string)
 }
 
 func newFakeFiles(seed map[string]string) *fakeFiles {
@@ -154,6 +159,9 @@ func (f *fakeFiles) Write(path string, data []byte) error {
 	f.writes = append(f.writes, path)
 	f.files[path] = data
 	f.times[path] = f.clock
+	if f.afterWrite != nil {
+		f.afterWrite(path)
+	}
 	return nil
 }
 
@@ -315,15 +323,18 @@ type fakeGit struct {
 	archived     []string
 	discarded    []string
 
-	// snapshotDigest is the content identity SnapshotDigest answers now: a
-	// shell hook that moves the frozen candidate sets it to another value, the
-	// way a real reviewer would change the bytes under the run. snapshotDigests
-	// answers one fixed digest per call instead, snapshotErrAt fails that call,
-	// and snapshotCalls and snapshotDirs record what the run measured.
+	// snapshotMoved flips the identity SnapshotDigest answers from frozen to
+	// moved: a test sets it from a hook (the shell's, or the verdict store's
+	// afterWrite) when its scenario moves the candidate, never by counting
+	// calls - a per-call script's index is scheduling, and under -race the
+	// boundary a digest lands on moves with it. snapshotFailNow makes the
+	// reader fail from that moment on, the same state trick for an unreadable
+	// candidate. snapshotCalls and snapshotDirs only record what was asked,
+	// on the goroutine that runs the verb: no shell goroutine reads them.
 	snapshotDigest  string
-	snapshotDigests []string
+	snapshotMoved   bool
 	snapshotErr     error
-	snapshotErrAt   int
+	snapshotFailNow bool
 	snapshotCalls   int
 	snapshotDirs    []string
 }
@@ -442,18 +453,18 @@ func (g *fakeGit) Discard(dir string) error {
 
 // SnapshotDigest answers the content identity of the frozen candidate, the way
 // the managed verifier's snapshot reader answers it from disk: the same
-// directory answers the same digest until a test moves it.
+// directory answers the same digest until a test moves it. The answer is a
+// function of state (moved, failing), never of call number: the verb measures
+// on its own goroutine, but how many measurements precede a boundary is not a
+// fact a test may count on when rounds pay concurrently.
 func (g *fakeGit) SnapshotDigest(dir string) (string, error) {
 	g.snapshotCalls++
 	g.snapshotDirs = append(g.snapshotDirs, dir)
-	if g.snapshotErrAt == g.snapshotCalls && g.snapshotErr != nil {
+	if g.snapshotFailNow && g.snapshotErr != nil {
 		return "", g.snapshotErr
 	}
-	if len(g.snapshotDigests) > 0 {
-		if g.snapshotCalls-1 < len(g.snapshotDigests) {
-			return g.snapshotDigests[g.snapshotCalls-1], nil
-		}
-		return g.snapshotDigests[len(g.snapshotDigests)-1], nil
+	if g.snapshotMoved {
+		return movedFrozenSnapshot, nil
 	}
 	if g.snapshotDigest != "" {
 		return g.snapshotDigest, nil
