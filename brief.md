@@ -3283,3 +3283,26 @@
 - There is no sensitive data in the first version.
 - First usable version: no rush.
 - Wants to learn: que un default seguro no alcanza si es silencioso: la ausencia de un archivo tiene que hablar en la puerta y en doctor.
+
+## 0474 · que-la-guarda
+
+## What must exist
+- que la guarda del candidato que trae su propia regla exista una sola vez en domain/scope y la usen review y verify, que la validacion del snapshot en verify use el predicado que el paquete ya tiene, y que un fallo al limpiar el temporal congelado se nombre en vez de descartarse
+
+## Done when
+- review y verify llaman la misma guarda compartida de domain/scope para rechazar un candidato que trae su opencode.json, sin cambiar el mensaje ni el resultado
+- la validacion del snapshot del registro usa canonicalSnapshot del paquete verify: 64 hex minusculas pasa y cualquier otra forma se niega, igual que hoy
+- si Discard falla al limpiar el candidato congelado, review y verify lo nombran en su resultado en vez de descartarlo; lo ya guardado no cambia
+- go test ./... es verde y odachi check --run "go test ./..." es verde
+- ## Unreleased nombra la feature, minor (0474)
+
+## Not included (first version)
+- cambiar que se acepta como candidato: la guarda compartida decide exactamente lo que las dos copias decidian hoy - back when the client boundary itself is redesigned
+- reintentar la limpieza del temporal: nombrar el fallo basta, la copia queda para que el humano la mire - back when cleanup needs a retry queue
+- el contenido del opencode.json de confinamiento: solo se comparte la pregunta de si el candidato trae el suio - back when confinement config itself moves
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: no rush.
+- Wants to learn: que una guarda duplicada se pudre en silencio: una sola copia es lo que se puede auditar.
