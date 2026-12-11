@@ -8,7 +8,7 @@ R1 · "medir de nuevo el examen de tests y registrar si separa los brazos con el
 ## Done when
 
 ## Steps
-- [ ] T1 · medir de nuevo el examen de tests y registrar si separa los brazos con el mundo actual   R1
+- [x] T1 · medir de nuevo el examen de tests y registrar si separa los brazos con el mundo actual   R1 · tree:01ec9f23764d15d43fa32fa97ebb1b831bc86be3
 
 ## History
 L1 · "medir de nuevo el examen de tests y registrar si separa los brazos con el mundo actual"
