@@ -39,6 +39,26 @@ func Carried(candidate string, exists func(string) bool) string {
 	return ""
 }
 
+// CarriesOwnRule answers the configuration a candidate brings at its root, or
+// "" when it brings none, together with the first error the caller's disk
+// raised while answering. The client merges from the farthest ancestor to the
+// nearest, so a file inside the candidate is discovered after the rule written
+// beside it and wins: the boundary becomes whatever the candidate says. A disk
+// that cannot answer blocks, because a boundary nobody could check is not one
+// a run may claim — so the first error is kept even when a later path is found,
+// and both travel back for the caller to refuse on the error first.
+func CarriesOwnRule(candidate string, exists func(string) (bool, error)) (string, error) {
+	var checkErr error
+	carried := Carried(candidate, func(path string) bool {
+		ok, err := exists(path)
+		if err != nil && checkErr == nil {
+			checkErr = err
+		}
+		return ok
+	})
+	return carried, checkErr
+}
+
 // Render is the configuration. Every path outside the location is refused before
 // a tool touches it, which is what stops `read`, `glob` and `grep` together: the
 // last two take a pattern and a query instead of a path, so no per-path rule can

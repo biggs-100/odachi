@@ -192,7 +192,7 @@ func Run(opts Options, files Files, git Git, shell Shell) Result {
 		return blocked("the freeze named no candidate directory; the verifier was not started: run odachi verify again")
 	}
 	defer func() { _ = git.Discard(run) }()
-	if carried, carriedErr := carriedConfig(files, frozen); carriedErr != nil {
+	if carried, carriedErr := scope.CarriesOwnRule(frozen, files.Exists); carriedErr != nil {
 		return blocked("could not check the frozen candidate for its own client configuration: " + oneLine(carriedErr.Error()) +
 			"; the verifier was not started: run odachi verify again")
 	} else if carried != "" {
@@ -382,24 +382,6 @@ func prompt(opts Options, tree, frozen string) string {
 	b.WriteString(`{"schema":1,"by":"<the model or the command that verified>","verdict":"verified|refuted","notes":["<what you ran and what it said>"]}` + "\n\n")
 	b.WriteString(`"verified" means the requirement holds in these bytes. "refuted" means it does not, and the notes name the probe that showed it. The tool stamps the tree and the hour; do not write them.` + "\n")
 	return b.String()
-}
-
-// carriedConfig answers the client configuration a frozen candidate brings at
-// its root, or "" when it brings none. The client merges from the farthest
-// ancestor to the nearest, so a file inside the candidate is discovered after
-// the rule written beside it and wins: the boundary becomes whatever the
-// candidate says. A disk that cannot answer blocks, because a boundary nobody
-// could check is not one this run may claim.
-func carriedConfig(files Files, candidate string) (string, error) {
-	var checkErr error
-	carried := scope.Carried(candidate, func(path string) bool {
-		ok, err := files.Exists(path)
-		if err != nil && checkErr == nil {
-			checkErr = err
-		}
-		return ok
-	})
-	return carried, checkErr
 }
 
 // blocked is a run that did not reach a verification, or could not store one.
