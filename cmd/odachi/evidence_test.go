@@ -340,7 +340,12 @@ func receiverForImport(t *testing.T, preseed map[string]string) string {
 // TestEvidenceImportSkipsADifferentVerdictAlreadyStored is done-when 1 under
 // T3's policy: a receiver holding a different verdict for the tree imports
 // successfully, the verdict is skipped and named, the other parts deposit,
-// and the stored verdict's bytes are exactly as they were.
+// and the stored verdict's bytes are exactly as they were. The sender's
+// refutation answers the sender's verdict, not this one, so it is skipped
+// with the verdict and never lands beside the local verdict -the gate would
+// read it against that verdict as invalid evidence. (Where the verdict
+// itself lands, the refutation lands with it: see
+// TestEvidenceImportDepositsAnExportedBundle.)
 func TestEvidenceImportSkipsADifferentVerdictAlreadyStored(t *testing.T) {
 	bundle, _, verification, proofText := exportForImport(t)
 	localVerdict := `{"findings":[],"passes":[],"reviewer":"local","tree":"` + cliTree + `"}` + "\n"
@@ -352,18 +357,20 @@ func TestEvidenceImportSkipsADifferentVerdictAlreadyStored(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("evidence import: exit %d (stdout: %q, stderr: %q)", code, stdout, stderr)
 	}
-	for _, want := range []string{"skipped verdict ->", "different bytes are already there", "imported verification ->", "imported refuted ->", "imported proof ->", "0007-evidence-import.txt"} {
+	for _, want := range []string{"skipped verdict ->", "different bytes are already there", "skipped refuted ->", "the verdict was skipped (different bytes are already there)", "imported verification ->", "imported proof ->", "0007-evidence-import.txt"} {
 		if !strings.Contains(stdout, want) {
 			t.Errorf("stdout %q does not name %q", stdout, want)
 		}
 	}
+	if _, err := os.Stat(filepath.Join(receiver, ".git", "odachi", "reviews", cliTree+".refuted.json")); !os.IsNotExist(err) {
+		t.Errorf("the refutation landed beside a different verdict (stat err %v), want it absent", err)
+	}
 
 	for path, text := range map[string]string{
-		".git/odachi/reviews/" + cliTree + ".json":         localVerdict,
-		".git/odachi/verifications/" + cliTree + ".json":   verification,
-		".git/odachi/reviews/" + cliTree + ".refuted.json": "refuted one\n",
-		"proof/0007-evidence-import.txt":                   proofText,
-		"proof/0007-evidence-import.undone.txt":            "undone\n",
+		".git/odachi/reviews/" + cliTree + ".json":       localVerdict,
+		".git/odachi/verifications/" + cliTree + ".json": verification,
+		"proof/0007-evidence-import.txt":                 proofText,
+		"proof/0007-evidence-import.undone.txt":          "undone\n",
 	} {
 		got, err := os.ReadFile(filepath.Join(receiver, filepath.FromSlash(path)))
 		if err != nil {

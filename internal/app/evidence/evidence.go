@@ -255,9 +255,15 @@ const importVerb = "evidence import"
 // and a part whose hash or tree disagrees refuses by name- and the deposit
 // runs under the store lock, the way store move takes it. A part whose
 // target already holds bytes is never overwritten: it is skipped and named,
-// identical or different, and the rest of the import proceeds. The output
-// lines name every part deposited or skipped: they are the record, because
-// the gate re-validates each part on every check (P2).
+// identical or different, and the rest of the import proceeds. The
+// verdict's own answers -its refutations and the dismissal- follow the
+// verdict's landing: when the verdict is skipped for different bytes
+// already standing here, or no verdict travelled in the bundle at all, they
+// are skipped with it and named for that cause, because the gate reads them
+// against the standing verdict and an answer to another verdict there is
+// invalid evidence. The output lines name every part deposited or skipped:
+// they are the record, because the gate re-validates each part on every
+// check (P2).
 func RunImport(opts ImportOptions, files Files, git store.Git, guard lock.Lock) Result {
 	if opts.Dir == "" {
 		opts.Dir = "."
@@ -308,23 +314,39 @@ func RunImport(opts ImportOptions, files Files, git store.Git, guard lock.Lock) 
 	// anything is written: an absent target is deposited; a target holding
 	// identical bytes is skipped as already present; a target holding
 	// different bytes is skipped and named, its bytes untouched. Skipping
-	// is per part -one part's conflict never blocks the others- while a
-	// target that exists but cannot be read refuses the deposit whole,
-	// because guessing its bytes is how evidence gets overwritten.
+	// is per part -one part's conflict never blocks the others- with one
+	// bond: refutations and the dismissal answer the verdict that stands
+	// beside them, so they follow the verdict's landing (the plan decides
+	// the verdict first). A target that exists but cannot be read refuses
+	// the deposit whole, because guessing its bytes is how evidence gets
+	// overwritten.
 	type landing struct {
 		part deposit
 		line string
 		skip bool
 	}
 	landings := make([]landing, 0, len(plan))
+	verdictSeen := false
+	verdictStands := false // the sender's verdict is the one standing here: deposited, or already present byte-identical
 	for _, part := range plan {
 		label := depositLabel(opts.Dir, part.target)
+		if isVerdictBoundSidecar(part.part) && !verdictStands {
+			reason := "no verdict travelled in the bundle"
+			if verdictSeen {
+				reason = "the verdict was skipped (different bytes are already there)"
+			}
+			landings = append(landings, landing{part: part, skip: true, line: fmt.Sprintf("skipped %s -> %s: %s", part.part, label, reason)})
+			continue
+		}
 		exists, err := files.Exists(part.target)
 		if err != nil {
 			return blocked(fmt.Sprintf("could not check whether %s exists: %s", label, oneLine(err.Error())))
 		}
 		if !exists {
 			landings = append(landings, landing{part: part, line: fmt.Sprintf("imported %s -> %s", part.part, label)})
+			if part.part == "verdict" {
+				verdictSeen, verdictStands = true, true
+			}
 			continue
 		}
 		current, err := files.Read(part.target)
@@ -333,8 +355,14 @@ func RunImport(opts ImportOptions, files Files, git store.Git, guard lock.Lock) 
 		}
 		if bytes.Equal(current, part.data) {
 			landings = append(landings, landing{part: part, skip: true, line: fmt.Sprintf("skipped %s -> %s: already present with identical bytes", part.part, label)})
+			if part.part == "verdict" {
+				verdictSeen, verdictStands = true, true
+			}
 		} else {
 			landings = append(landings, landing{part: part, skip: true, line: fmt.Sprintf("skipped %s -> %s: different bytes are already there", part.part, label)})
+			if part.part == "verdict" {
+				verdictSeen = true
+			}
 		}
 	}
 
@@ -621,6 +649,15 @@ func knownSidecar(key string) bool {
 	}
 	_, ok := refutedRound(key)
 	return ok
+}
+
+// isVerdictBoundSidecar reports whether a part answers the verdict beside
+// which it lives: a refutation round or the human dismissal. Proof side
+// rows are not verdict answers -they are keyed by tree and the question
+// they answered, and the gate reads a row for another tree or question as
+// absent- so they keep their own landings.
+func isVerdictBoundSidecar(part string) bool {
+	return part == "dismissed" || part == "refuted" || strings.HasPrefix(part, "refuted.")
 }
 
 // refutedRound reads a refutation's logical name back to its round: the

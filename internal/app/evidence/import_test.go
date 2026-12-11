@@ -427,7 +427,10 @@ func TestImportRefusesForgedOrUnsealedVerification(t *testing.T) {
 
 // TestImportSkipsAPartWhoseTargetHoldsDifferentBytes: T3's policy -bytes
 // already present are never overwritten: that part is skipped and named, and
-// the rest of the import proceeds around it.
+// the rest of the import proceeds around it. The verdict's own answers -
+// the refutations and the dismissal- follow the verdict: skipped with it,
+// they answer a verdict that is not the one standing here, and the gate
+// would read them against the local verdict as invalid evidence.
 func TestImportSkipsAPartWhoseTargetHoldsDifferentBytes(t *testing.T) {
 	dir, root, bundlePath, files := newReceiver(t, senderBundle(t), "0001-close.md", taskDocRecording(testTree))
 	existing := filepath.Join(root, "reviews", testTree+".json")
@@ -443,14 +446,23 @@ func TestImportSkipsAPartWhoseTargetHoldsDifferentBytes(t *testing.T) {
 	if _, rewritten := files.written[existing]; rewritten {
 		t.Error("the skipped verdict was rewritten")
 	}
-	// Every other part still lands.
+	// The gate-breaking artifact must not exist: no refutation or dismissal
+	// file for this tree landed beside the receiver's own verdict.
+	for _, name := range []string{testTree + ".refuted.json", testTree + ".refuted.2.json", testTree + ".refuted.3.json", testTree + ".dismissed.json"} {
+		path := filepath.Join(root, "reviews", name)
+		if _, present := files.files[path]; present {
+			t.Errorf("%s landed beside a different verdict: %q", path, files.files[path])
+		}
+		if _, written := files.written[path]; written {
+			t.Errorf("%s was written beside a different verdict", path)
+		}
+	}
+	// Every part that does not answer the verdict still lands.
 	for path, text := range map[string]string{
-		filepath.Join(root, "verifications", testTree+".json"):     verifyText,
-		filepath.Join(root, "reviews", testTree+".refuted.json"):   refutedText,
-		filepath.Join(root, "reviews", testTree+".dismissed.json"): dismissedText,
-		filepath.Join(dir, "proof", "0001-close.txt"):              proofText,
-		filepath.Join(dir, "proof", "0001-close.undone.txt"):       undoneText,
-		filepath.Join(dir, "proof", "0001-close.mutated.txt"):      mutatedText,
+		filepath.Join(root, "verifications", testTree+".json"): verifyText,
+		filepath.Join(dir, "proof", "0001-close.txt"):          proofText,
+		filepath.Join(dir, "proof", "0001-close.undone.txt"):   undoneText,
+		filepath.Join(dir, "proof", "0001-close.mutated.txt"):  mutatedText,
 	} {
 		if string(files.files[path]) != text {
 			t.Errorf("%s = %q, want the deposited bytes %q", path, files.files[path], text)
@@ -459,6 +471,11 @@ func TestImportSkipsAPartWhoseTargetHoldsDifferentBytes(t *testing.T) {
 	joined := strings.Join(got.Lines, "\n")
 	if !strings.Contains(joined, "skipped verdict ->") || !strings.Contains(joined, "different bytes are already there") {
 		t.Errorf("the output does not name the verdict as skipped for different bytes:\n%s", joined)
+	}
+	for _, part := range []string{"refuted", "refuted.2", "dismissed"} {
+		if !strings.Contains(joined, "skipped "+part+" ->") || !strings.Contains(joined, "the verdict was skipped (different bytes are already there)") {
+			t.Errorf("the output does not name %s as skipped because the verdict was:\n%s", part, joined)
+		}
 	}
 	if !strings.Contains(joined, "imported verification ->") {
 		t.Errorf("the output does not name the verification as deposited:\n%s", joined)
@@ -492,6 +509,59 @@ func TestImportSkipsAPartAlreadyPresentWithIdenticalBytes(t *testing.T) {
 	}
 	if !strings.Contains(joined, "imported proof ->") {
 		t.Errorf("the output does not name the proof as deposited:\n%s", joined)
+	}
+	// The standing verdict IS the sender's (byte-identical), so its answers
+	// follow their own landings and deposit normally.
+	for path, text := range map[string]string{
+		filepath.Join(root, "reviews", testTree+".refuted.json"):   refutedText,
+		filepath.Join(root, "reviews", testTree+".refuted.2.json"): refutedTwoText,
+		filepath.Join(root, "reviews", testTree+".dismissed.json"): dismissedText,
+	} {
+		if string(files.files[path]) != text {
+			t.Errorf("%s = %q, want the deposited bytes %q beside the identical verdict", path, files.files[path], text)
+		}
+	}
+	for _, part := range []string{"refuted", "refuted.2", "dismissed"} {
+		if !strings.Contains(joined, "imported "+part+" ->") {
+			t.Errorf("the output does not name %s as deposited beside the identical verdict:\n%s", part, joined)
+		}
+	}
+}
+
+// TestImportSkipsVerdictSidecarsWhenNoVerdictTravels: a bundle carrying
+// refutations or a dismissal but no verdict cannot show that the sender's
+// verdict is the one standing in the receiver, so its verdict-bound sidecars
+// are skipped and named -the gate would otherwise read another clone's
+// answers against whatever verdict lands here later.
+func TestImportSkipsVerdictSidecarsWhenNoVerdictTravels(t *testing.T) {
+	bundle := manualBundle(t, func(b map[string]any) {
+		delete(b, "verdict")
+		b["sidecars"] = map[string]any{"refuted": refutedText, "dismissed": dismissedText}
+		b["schema"] = 3
+		rehashBundle(b)
+	})
+	dir, root, bundlePath, files := newReceiver(t, bundle, "0001-close.md", taskDocRecording(testTree))
+
+	got, _ := runImport(files, dir, root, bundlePath)
+	if got.Code != evidence.CodeOK {
+		t.Fatalf("import without a verdict: exit %d: %s", got.Code, got.Message)
+	}
+	for _, name := range []string{testTree + ".refuted.json", testTree + ".dismissed.json"} {
+		if _, present := files.files[filepath.Join(root, "reviews", name)]; present {
+			t.Errorf("%s landed without its verdict travelling: %q", name, files.files[filepath.Join(root, "reviews", name)])
+		}
+	}
+	if string(files.files[filepath.Join(root, "verifications", testTree+".json")]) != verifyText {
+		t.Error("the verification did not deposit beside the skipped sidecars")
+	}
+	if string(files.files[filepath.Join(dir, "proof", "0001-close.txt")]) != proofText {
+		t.Error("the proof did not deposit beside the skipped sidecars")
+	}
+	joined := strings.Join(got.Lines, "\n")
+	for _, part := range []string{"refuted", "dismissed"} {
+		if !strings.Contains(joined, "skipped "+part+" ->") || !strings.Contains(joined, "no verdict travelled in the bundle") {
+			t.Errorf("the output does not name %s as skipped for want of a travelling verdict:\n%s", part, joined)
+		}
 	}
 }
 
