@@ -1,5 +1,7 @@
-// Package evidence implements `odachi evidence export`: a close's evidence
-// leaves the clone as one portable JSON bundle, keyed by the tree it proves.
+// Package evidence implements `odachi evidence export` and
+// `odachi evidence import`: a close's evidence leaves the clone as one
+// portable JSON bundle, keyed by the tree it proves, and a receiving clone
+// deposits a bundle's parts at the exact paths its gate reads them from.
 //
 // The three parts -the verdict, the verification and the proof- live in three
 // different places and two of them are outside the worktree. A bundle gathers
@@ -16,16 +18,21 @@
 package evidence
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/biggs-100/odachi/internal/app/lock"
+	"github.com/biggs-100/odachi/internal/app/tasks"
 	"github.com/biggs-100/odachi/internal/app/verify"
 	"github.com/biggs-100/odachi/internal/domain/oneline"
 	"github.com/biggs-100/odachi/internal/domain/proof"
@@ -217,6 +224,468 @@ func Run(opts Options, files Files, git store.Git) Result {
 
 	message := "exported the evidence of tree " + opts.Tree + " to " + opts.Out
 	return Result{Code: CodeOK, Message: message, Lines: []string{message}}
+}
+
+// ImportOptions is one `odachi evidence import` invocation. Bundle is the
+// exported bundle's path, as the human named it. Store is the receiving
+// clone's store root, resolved through store.Root by the caller when empty,
+// exactly as export resolves its own.
+type ImportOptions struct {
+	Dir    string
+	Store  string
+	Bundle string
+}
+
+// deposit is one planned landing: a logical part of the bundle, the exact
+// path the receiving clone's gate reads it from, and the raw bytes to put
+// there. The plan is built and validated whole before any byte is written,
+// so a refused import writes nothing anywhere.
+type deposit struct {
+	part   string
+	target string
+	data   []byte
+}
+
+// importVerb is the lock owner, named like store move's two words.
+const importVerb = "evidence import"
+
+// RunImport performs one import: validate the whole bundle, then deposit
+// each part at the path this clone's gate reads. Nothing the bundle carries
+// is executed or consented to -a bundle with unknown fields refuses whole,
+// and a part whose hash or tree disagrees refuses by name- and the deposit
+// runs under the store lock, the way store move takes it. The output lines
+// name every part deposited: they are the record, because the gate
+// re-validates each part on every check (P2).
+func RunImport(opts ImportOptions, files Files, git store.Git, guard lock.Lock) Result {
+	if opts.Dir == "" {
+		opts.Dir = "."
+	}
+	if strings.TrimSpace(opts.Bundle) == "" {
+		return blocked("evidence import needs a bundle path: the bundle must have a place to come from")
+	}
+
+	root := opts.Store
+	if root == "" {
+		resolved, err := store.Root(opts.Dir, git)
+		if err != nil {
+			return blocked(oneLine(err.Error()) + "; odachi evidence import needs the clone's store")
+		}
+		root = resolved
+	}
+
+	data, err := files.Read(opts.Bundle)
+	if err != nil {
+		return blocked(fmt.Sprintf("could not read the bundle %s: %s", opts.Bundle, oneLine(err.Error())))
+	}
+	parsed, err := parseBundle(data)
+	if err != nil {
+		return blocked(err.Error())
+	}
+	switch {
+	case parsed.Schema > SchemaSidecars:
+		return blocked(fmt.Sprintf("this bundle was written by a newer odachi (schema %d); this binary reads schema %d - upgrade odachi, or use the binary that wrote it", parsed.Schema, SchemaSidecars))
+	case parsed.Schema < Schema:
+		return blocked(fmt.Sprintf("the bundle declares schema %d, which is not a version odachi writes", parsed.Schema))
+	}
+	if err := validateTree(parsed.Tree); err != nil {
+		return blocked(err.Error())
+	}
+
+	plan, err := importPlan(opts, root, files, parsed)
+	if err != nil {
+		return blocked(err.Error())
+	}
+
+	held := lock.Take(guard, root, importVerb)
+	if held.Refusal != "" {
+		return blocked(held.Refusal)
+	}
+	defer func() { _ = held.Release() }()
+
+	// The conflict check is the one branch T3 refines: today any existing
+	// target refuses the whole import before a byte is written, naming the
+	// target it protected. Identical-bytes reporting replaces this branch
+	// there and nowhere else; the validation above and the writes below
+	// stay exactly as they are.
+	for _, part := range plan {
+		exists, err := files.Exists(part.target)
+		if err != nil {
+			return blocked(fmt.Sprintf("could not check whether %s exists: %s", depositLabel(opts.Dir, part.target), oneLine(err.Error())))
+		}
+		if exists {
+			return blocked(fmt.Sprintf("refusing to import the %s of tree %s: %s already exists", part.part, parsed.Tree, depositLabel(opts.Dir, part.target)))
+		}
+	}
+
+	message := "imported the evidence of tree " + parsed.Tree + " from " + opts.Bundle
+	lines := []string{}
+	if held.Notice != "" {
+		lines = append(lines, held.Notice)
+	}
+	lines = append(lines, message)
+	made := map[string]bool{}
+	for _, part := range plan {
+		parent := filepath.Dir(part.target)
+		if !made[parent] {
+			if err := files.MkdirAll(parent); err != nil {
+				return blocked(fmt.Sprintf("could not create the directory of %s: %s", depositLabel(opts.Dir, part.target), oneLine(err.Error())))
+			}
+			made[parent] = true
+		}
+		if err := files.Write(part.target, part.data); err != nil {
+			return blocked(fmt.Sprintf("could not write %s: %s", depositLabel(opts.Dir, part.target), oneLine(err.Error())))
+		}
+		lines = append(lines, fmt.Sprintf("imported %s -> %s", part.part, depositLabel(opts.Dir, part.target)))
+	}
+	return Result{Code: CodeOK, Message: message, Lines: lines}
+}
+
+// parseBundle strict-decodes the bundle: DisallowUnknownFields refuses any
+// key this binary does not carry a part for -nothing executable or
+// operational may smuggle fields in beside the evidence- and a second JSON
+// value after the object refuses the same way.
+func parseBundle(data []byte) (bundle, error) {
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	var parsed bundle
+	if err := decoder.Decode(&parsed); err != nil {
+		return bundle{}, fmt.Errorf("the bundle is not a valid evidence bundle: %s", oneLine(err.Error()))
+	}
+	var extra any
+	if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
+		if err == nil {
+			return bundle{}, errors.New("the bundle is not a valid evidence bundle: it carries more than one JSON object")
+		}
+		return bundle{}, fmt.Errorf("the bundle is not a valid evidence bundle: %s", oneLine(err.Error()))
+	}
+	return parsed, nil
+}
+
+// importPlan validates every part of the bundle and names where each one
+// lands in the receiving clone. Hashes are checked over the raw bytes first
+// -the runtime receipt over its canonical re-render, the bytes export
+// hashed, since the bundle's own indentation of that object is not them-
+// then each part is read with the same parser the gate and the export use,
+// and the proof's home is derived from this clone's task docs. A refusal
+// here writes nothing: the plan is the whole validation.
+func importPlan(opts ImportOptions, root string, files Files, bnd bundle) ([]deposit, error) {
+	tree := bnd.Tree
+
+	if bnd.Verdict != nil {
+		if err := checkPartHash("verdict", []byte(*bnd.Verdict), bnd.SHA256.Verdict); err != nil {
+			return nil, err
+		}
+	} else if err := checkAbsentHash("verdict", bnd.SHA256.Verdict); err != nil {
+		return nil, err
+	}
+	if bnd.Verification != nil {
+		if err := checkPartHash("verification", []byte(*bnd.Verification), bnd.SHA256.Verification); err != nil {
+			return nil, err
+		}
+	} else if err := checkAbsentHash("verification", bnd.SHA256.Verification); err != nil {
+		return nil, err
+	}
+	if bnd.Proof != nil {
+		if err := checkPartHash("proof", []byte(*bnd.Proof), bnd.SHA256.Proof); err != nil {
+			return nil, err
+		}
+	} else if err := checkAbsentHash("proof", bnd.SHA256.Proof); err != nil {
+		return nil, err
+	}
+
+	runtimePresent := len(bnd.Runtime) > 0 && string(bnd.Runtime) != "null"
+	var runtimeCanonical []byte
+	if runtimePresent {
+		canonical, err := canonicalRuntime(bnd.Runtime)
+		if err != nil {
+			return nil, fmt.Errorf("the runtime part of the bundle cannot be imported: %s", oneLine(err.Error()))
+		}
+		runtimeCanonical = canonical
+		if err := checkPartHash("runtime", canonical, bnd.SHA256.Runtime); err != nil {
+			return nil, err
+		}
+	} else if err := checkAbsentHash("runtime", bnd.SHA256.Runtime); err != nil {
+		return nil, err
+	}
+
+	for _, key := range sortedKeys(bnd.SHA256.Sidecars) {
+		if _, ok := bnd.Sidecars[key]; !ok {
+			return nil, fmt.Errorf("the bundle hashes a %q sidecar it does not carry: refusing to import a hash without its part", key)
+		}
+	}
+	for _, key := range sortedKeys(bnd.Sidecars) {
+		want, ok := bnd.SHA256.Sidecars[key]
+		if !ok {
+			return nil, fmt.Errorf("the bundle carries a %q sidecar without its sha256: refusing to import evidence nobody hashed", key)
+		}
+		if want != hash([]byte(bnd.Sidecars[key])) {
+			return nil, fmt.Errorf("the sha256 of the %q sidecar does not match the bundle: refusing to import a part that was altered in transit", key)
+		}
+	}
+	for _, key := range sortedKeys(bnd.Sidecars) {
+		if !knownSidecar(key) {
+			return nil, fmt.Errorf("the bundle carries a sidecar %q that odachi does not read: refusing to import a part with no name in the receiving clone", key)
+		}
+	}
+
+	// Sidecars never substitute for a primary part here either: a refutation
+	// or a dismissal without the verdict it answers is meaningless, exactly
+	// as export refused to gather one.
+	if bnd.Verdict == nil && bnd.Verification == nil && bnd.Proof == nil {
+		return nil, fmt.Errorf("tree %s has no evidence to import: no verdict, verification or proof in the bundle", tree)
+	}
+
+	var record *verify.VerificationRecord
+	if bnd.Verification != nil {
+		parsed, err := verify.ParseVerificationRecord([]byte(*bnd.Verification))
+		if err != nil {
+			return nil, fmt.Errorf("the verification of tree %s cannot be imported: %s", tree, oneLine(err.Error()))
+		}
+		if !parsed.Covers(tree) {
+			return nil, fmt.Errorf("the verification in the bundle names the tree %s, not %s: a record for another tree covers nothing", parsed.Tree, tree)
+		}
+		record = &parsed
+	}
+
+	// The runtime key is no part of its own: export hashed the receipt the
+	// verification itself carries, and the deposit is those verification
+	// bytes. A runtime that disagrees with its record, or rides without
+	// one, is evidence nobody sealed.
+	if runtimePresent {
+		switch {
+		case record == nil:
+			return nil, errors.New("the bundle carries a runtime receipt without a verification: the receipt travels inside the verification it sealed, and there is none to carry it")
+		case record.Runtime == nil:
+			return nil, errors.New("the bundle carries a runtime receipt but its verification carries none: refusing to import a receipt nobody sealed into its record")
+		}
+		sealed, err := verify.RenderRuntimeReceipt(*record.Runtime)
+		if err != nil {
+			return nil, fmt.Errorf("the runtime receipt of tree %s cannot be imported: %s", tree, oneLine(err.Error()))
+		}
+		if !bytes.Equal(runtimeCanonical, sealed) {
+			return nil, errors.New("the runtime receipt in the bundle does not match the receipt its verification carries: refusing to import evidence that disagrees with itself")
+		}
+	}
+
+	if bnd.Verdict != nil {
+		verdict, err := reviewdomain.Parse([]byte(*bnd.Verdict))
+		if err != nil {
+			return nil, fmt.Errorf("the verdict of tree %s cannot be imported: %s", tree, oneLine(err.Error()))
+		}
+		if verdict.Tree != tree {
+			return nil, fmt.Errorf("the verdict in the bundle names the tree %s, not %s: a verdict for another tree covers nothing", verdict.Tree, tree)
+		}
+	}
+
+	_, hasUndone := bnd.Sidecars["undone"]
+	_, hasMutated := bnd.Sidecars["mutated"]
+	var proofPath, proofName string
+	if bnd.Proof != nil {
+		parsedProof, err := proof.Parse(*bnd.Proof)
+		if err != nil {
+			return nil, fmt.Errorf("the proof of tree %s cannot be imported: %s", tree, oneLine(err.Error()))
+		}
+		if parsedProof.Tree != tree {
+			return nil, fmt.Errorf("the proof in the bundle names the tree %s, not %s: a proof for another tree covers nothing", parsedProof.Tree, tree)
+		}
+		feature, err := featureRecordingTree(files, opts.Dir, tree)
+		if err != nil {
+			return nil, err
+		}
+		proofPath = receiverProofPath(opts.Dir, feature)
+		proofName = filepath.Base(proofPath)
+	} else if hasUndone || hasMutated {
+		key := "undone"
+		if hasMutated && !hasUndone {
+			key = "mutated"
+		}
+		return nil, fmt.Errorf("the bundle carries a %q sidecar without a proof: beside which placed proof would it land? refusing to import a part with no home here", key)
+	}
+
+	var plan []deposit
+	storePart := func(part, rel string, data []byte) {
+		plan = append(plan, deposit{part: part, target: filepath.Join(root, filepath.FromSlash(rel)), data: data})
+	}
+	if bnd.Verdict != nil {
+		rel, err := reviewdomain.Path(tree)
+		if err != nil {
+			return nil, fmt.Errorf("the tree %q cannot name a verdict file: %s", tree, oneLine(err.Error()))
+		}
+		storePart("verdict", rel, []byte(*bnd.Verdict))
+	}
+	if bnd.Verification != nil {
+		rel, err := verifydomain.Path(tree)
+		if err != nil {
+			return nil, fmt.Errorf("the tree %q cannot name a verification file: %s", tree, oneLine(err.Error()))
+		}
+		storePart("verification", rel, []byte(*bnd.Verification))
+	}
+	for _, round := range reviewdomain.Rounds() {
+		key := refutedKey(round)
+		text, ok := bnd.Sidecars[key]
+		if !ok {
+			continue
+		}
+		rel, err := reviewdomain.RefutationPath(tree, round)
+		if err != nil {
+			return nil, fmt.Errorf("the tree %q cannot name a refutation file: %s", tree, oneLine(err.Error()))
+		}
+		storePart(key, rel, []byte(text))
+	}
+	if text, ok := bnd.Sidecars["dismissed"]; ok {
+		rel, err := reviewdomain.DismissedPath(tree)
+		if err != nil {
+			return nil, fmt.Errorf("the tree %q cannot name a dismissals file: %s", tree, oneLine(err.Error()))
+		}
+		storePart("dismissed", rel, []byte(text))
+	}
+	if bnd.Proof != nil {
+		plan = append(plan, deposit{part: "proof", target: proofPath, data: []byte(*bnd.Proof)})
+		base := strings.TrimSuffix(proofName, ".txt")
+		if hasUndone {
+			plan = append(plan, deposit{part: "undone", target: filepath.Join(filepath.Dir(proofPath), base+".undone.txt"), data: []byte(bnd.Sidecars["undone"])})
+		}
+		if hasMutated {
+			plan = append(plan, deposit{part: "mutated", target: filepath.Join(filepath.Dir(proofPath), base+".mutated.txt"), data: []byte(bnd.Sidecars["mutated"])})
+		}
+	}
+	return plan, nil
+}
+
+// checkPartHash names the part whose digest disagrees with the bundle.
+func checkPartHash(part string, data []byte, want *string) error {
+	if want == nil {
+		return fmt.Errorf("the bundle carries a %s part without its sha256: refusing to import evidence nobody hashed", part)
+	}
+	if *want != hash(data) {
+		return fmt.Errorf("the sha256 of the %s part does not match the bundle: refusing to import a part that was altered in transit", part)
+	}
+	return nil
+}
+
+// checkAbsentHash refuses a hash for a part the bundle does not carry: a
+// digest without its bytes is a claim about evidence nobody handed over.
+func checkAbsentHash(part string, want *string) error {
+	if want != nil {
+		return fmt.Errorf("the bundle hashes a %s part it does not carry: refusing to import a hash without its part", part)
+	}
+	return nil
+}
+
+// canonicalRuntime renders the bundle's runtime receipt back to the canonical
+// bytes export hashed. The object as it sits in the bundle file is indented
+// by the bundle itself, so hashing those raw bytes could never match the
+// hash export recorded; parsing and re-rendering is the only honest check,
+// and it validates the receipt on the way.
+func canonicalRuntime(raw json.RawMessage) ([]byte, error) {
+	receipt, err := verify.ParseRuntimeReceipt(raw)
+	if err != nil {
+		return nil, err
+	}
+	return verify.RenderRuntimeReceipt(receipt)
+}
+
+// knownSidecar reports whether a logical sidecar name is one export gathers
+// and this clone has a reader path for: a refutation round, the dismissal,
+// or a proof side row.
+func knownSidecar(key string) bool {
+	switch key {
+	case "dismissed", "undone", "mutated":
+		return true
+	}
+	_, ok := refutedRound(key)
+	return ok
+}
+
+// refutedRound reads a refutation's logical name back to its round: the
+// first keeps "refuted", the next ones carry their round -the reverse of
+// refutedKey, bounded by the rounds the gate reads.
+func refutedRound(key string) (int, bool) {
+	if key == "refuted" {
+		return 1, true
+	}
+	rest, ok := strings.CutPrefix(key, "refuted.")
+	if !ok {
+		return 0, false
+	}
+	round, err := strconv.Atoi(rest)
+	if err != nil {
+		return 0, false
+	}
+	for _, want := range reviewdomain.Rounds() {
+		if want == round && refutedKey(round) == key {
+			return round, true
+		}
+	}
+	return 0, false
+}
+
+// featureRecordingTree finds the receiving feature whose task doc records
+// this tree. plan --done writes the tree a step produced as "tree:<hash>" in
+// the step's mark when git can read it (committedTree and canonicalMark in
+// plan), and records nothing honest otherwise, so only that full spelling
+// matches: an abbreviation would place the proof by a guess. Two documents
+// recording one tree would name two homes, and the import refuses both.
+func featureRecordingTree(files Files, dir, tree string) (*tasks.Document, error) {
+	docs, err := tasks.All(files, dir)
+	if err != nil {
+		return nil, fmt.Errorf("the proof of tree %s has no home here: could not read %s: %s", tree, tasks.Dir, oneLine(err.Error()))
+	}
+	var found *tasks.Document
+	for i := range docs {
+		for _, step := range docs[i].Doc.Steps {
+			recorded, ok := strings.CutPrefix(strings.TrimSpace(step.Commit), "tree:")
+			if !ok || !strings.EqualFold(strings.TrimSpace(recorded), tree) {
+				continue
+			}
+			if found == nil {
+				found = &docs[i]
+			} else if found.Number != docs[i].Number || found.Slug != docs[i].Slug {
+				return nil, fmt.Errorf("the proof of tree %s has no home here: more than one task doc in %s records that tree, and a proof cannot land in two places", tree, tasks.Dir)
+			}
+			break
+		}
+	}
+	if found == nil {
+		return nil, fmt.Errorf("the proof of tree %s has no home here: no task doc in %s records tree:%s; import it in the clone whose plan closed that tree", tree, tasks.Dir, tree)
+	}
+	return found, nil
+}
+
+// receiverProofPath mirrors check's proofPathFor: proof/NNNN-<slug>.txt from
+// the feature's number and slug, the same shape as its task document, so one
+// feature has exactly one proof and check finds the imported one where it
+// looks for its own. (Check's helper is its own; this mirror keeps the
+// derivation in one sentence here rather than importing the whole gate.)
+func receiverProofPath(dir string, feature *tasks.Document) string {
+	number, slug := 0, "check"
+	if feature != nil {
+		number, slug = feature.Number, feature.Slug
+	}
+	name := fmt.Sprintf("%04d-%s.txt", number, slug)
+	if feature != nil && number == 0 {
+		name = "change-" + slug + ".txt"
+	}
+	return filepath.Join(dir, proofDir, name)
+}
+
+// depositLabel names a deposited file the way a human reads it: relative to
+// the worktree when it lives there -the store hangs inside .git, so its
+// files read plainly- and as written otherwise.
+func depositLabel(dir, target string) string {
+	if rel, err := filepath.Rel(dir, target); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return filepath.ToSlash(rel)
+	}
+	return filepath.ToSlash(target)
+}
+
+func sortedKeys[V any](m map[string]V) []string {
+	keys := make([]string, 0, len(m))
+	for key := range m {
+		keys = append(keys, key)
+	}
+	slices.Sort(keys)
+	return keys
 }
 
 // validateTree pins the two shapes git gives a tree: the 40-character SHA-1

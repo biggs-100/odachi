@@ -11,17 +11,23 @@ import (
 	"github.com/biggs-100/odachi/internal/domain/store"
 )
 
-// runEvidence parses the two words of `odachi evidence` and dispatches the one
-// action that exists. Flags may follow the tree, as a human types them.
+// runEvidence parses the two words of `odachi evidence` and dispatches the
+// actions that exist: export gathers a tree's evidence into a bundle, import
+// deposits a bundle another clone exported. Flags may follow the tree, as a
+// human types them.
 func RunEvidence(dir string, args []string, stdout, stderr io.Writer) int {
 	const usageLine = "usage: odachi evidence export <tree> --out <path>"
+	const allUsageLine = usageLine + "; odachi evidence import <bundle>"
 
 	if len(args) == 0 {
-		_, _ = fmt.Fprintln(stderr, "odachi: evidence needs an action: "+usageLine)
+		_, _ = fmt.Fprintln(stderr, "odachi: evidence needs an action: "+allUsageLine)
 		return start.CodeBlocked
 	}
+	if args[0] == "import" {
+		return runEvidenceImport(dir, args[1:], stdout, stderr)
+	}
 	if args[0] != "export" {
-		_, _ = fmt.Fprintf(stderr, "odachi: evidence %s is not an action; %s\n", args[0], usageLine)
+		_, _ = fmt.Fprintf(stderr, "odachi: evidence %s is not an action; %s\n", args[0], allUsageLine)
 		return start.CodeBlocked
 	}
 
@@ -77,9 +83,54 @@ func RunEvidence(dir string, args []string, stdout, stderr io.Writer) int {
 	return result.Code
 }
 
+// runEvidenceImport parses `odachi evidence import <bundle>`: one positional
+// bundle path and no flags, the same shape export's parsing takes. The bundle
+// is only read and validated here; nothing it carries runs, and the deposit
+// the app performs is the whole of what the command writes.
+func runEvidenceImport(dir string, args []string, stdout, stderr io.Writer) int {
+	const usageLine = "usage: odachi evidence import <bundle>"
+
+	bundle := ""
+	for _, arg := range args {
+		switch {
+		case arg == "-h", arg == "--help":
+			_, _ = fmt.Fprintln(stdout, usageLine)
+			return start.CodeOK
+		case strings.HasPrefix(arg, "-"):
+			_, _ = fmt.Fprintf(stderr, "odachi: %s is not a flag of evidence import; %s\n", arg, usageLine)
+			return start.CodeBlocked
+		case bundle == "":
+			bundle = arg
+		default:
+			_, _ = fmt.Fprintf(stderr, "odachi: extra argument: %s; %s\n", arg, usageLine)
+			return start.CodeBlocked
+		}
+	}
+	if bundle == "" {
+		_, _ = fmt.Fprintln(stderr, "odachi: evidence import needs a bundle path: "+usageLine)
+		return start.CodeBlocked
+	}
+
+	root, err := store.Root(dir, Git{})
+	if err != nil {
+		_, _ = fmt.Fprintln(stderr, "odachi: "+OneLine(err.Error())+"; odachi evidence import needs the clone's store, so run it inside a git repository")
+		return start.CodeBlocked
+	}
+
+	result := evidence.RunImport(evidence.ImportOptions{Dir: dir, Store: root, Bundle: bundle}, evidenceDisk{Disk(dir)}, Git{}, &Lock{})
+	for _, line := range result.Lines {
+		_, _ = fmt.Fprintln(stdout, line)
+	}
+	if result.Code != evidence.CodeOK {
+		_, _ = fmt.Fprintln(stderr, "odachi: "+OneLine(result.Message))
+	}
+	return result.Code
+}
+
 // evidenceDisk adds the one method Files keeps private: MkdirAll. The app
-// calls it only for the output's parent, so a bundle cannot plant a directory
-// anywhere the human did not name.
+// calls it only for a parent it has already named -the export output's, or a
+// deposit target's inside the store and proof/- so a bundle cannot plant a
+// directory anywhere the human did not name.
 type evidenceDisk struct{ Files }
 
 func (evidenceDisk) MkdirAll(dir string) error {

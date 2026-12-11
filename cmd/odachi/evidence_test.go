@@ -146,11 +146,12 @@ func TestWithoutInitTheFallbackKeepsTheProofValid(t *testing.T) {
 const cliTree = "0123456789abcdef0123456789abcdef01234567"
 
 // TestEvidenceExportRejectsWrongArity pins the two words and the single tree.
+// `evidence import` without its bundle refuses with the import usage (T2): the
+// action the export verb used to refuse as unknown is now the deposit.
 func TestEvidenceExportRejectsWrongArity(t *testing.T) {
 	dir := t.TempDir()
 	for _, args := range [][]string{
 		{"evidence"},
-		{"evidence", "import"},
 		{"evidence", "export"},
 		{"evidence", "export", cliTree, cliTree},
 	} {
@@ -161,6 +162,14 @@ func TestEvidenceExportRejectsWrongArity(t *testing.T) {
 		if !strings.Contains(stderr, "usage: odachi evidence export") {
 			t.Errorf("%v: stderr %q does not carry the usage line", args, stderr)
 		}
+	}
+
+	code, _, stderr := runDir(t, dir, []string{"evidence", "import"}, "")
+	if code == 0 {
+		t.Fatal("evidence import without a bundle: exit 0, want a refusal")
+	}
+	if !strings.Contains(stderr, "usage: odachi evidence import") {
+		t.Errorf("evidence import without a bundle: stderr %q does not carry the import usage line", stderr)
 	}
 }
 
@@ -229,6 +238,64 @@ func TestEvidenceExportWritesAParseableBundle(t *testing.T) {
 		if b.SHA256[name] != want {
 			t.Errorf("sha256[%s] = %q, want %s", name, b.SHA256[name], want)
 		}
+	}
+}
+
+// TestEvidenceImportDepositsAnExportedBundle is the cross-clone round trip at
+// the verb level: a bundle one clone exported lands in another clone at the
+// paths its gate reads, with the proof named from the receiver's own task doc
+// (0007-evidence-import here, never the sender's 0001-close).
+func TestEvidenceImportDepositsAnExportedBundle(t *testing.T) {
+	sender := t.TempDir()
+	initRepo(t, sender)
+
+	verdict := `{"findings":[],"passes":[],"reviewer":"test","tree":"` + cliTree + `"}` + "\n"
+	verification := `{"at":"2026-01-01T00:00:00Z","by":"test","notes":[],"schema":1,"tree":"` + cliTree + `","verdict":"verified"}` + "\n"
+	proofText := "# tree " + cliTree + "\n# command echo ok\n# output\nok\n"
+	writeFile(t, sender, ".git/odachi/reviews/"+cliTree+".json", verdict)
+	writeFile(t, sender, ".git/odachi/verifications/"+cliTree+".json", verification)
+	writeFile(t, sender, ".git/odachi/reviews/"+cliTree+".refuted.json", "refuted one\n")
+	writeFile(t, sender, "proof/0001-close.txt", proofText)
+	writeFile(t, sender, "proof/0001-close.undone.txt", "undone\n")
+
+	bundle := filepath.Join(sender, "exports", "close.json")
+	if code, stdout, stderr := runDir(t, sender, []string{"evidence", "export", cliTree, "--out", bundle}, ""); code != 0 {
+		t.Fatalf("evidence export: exit %d (stdout: %q, stderr: %q)", code, stdout, stderr)
+	}
+
+	receiver := t.TempDir()
+	initRepo(t, receiver)
+	writeFile(t, receiver, "odd/tasks/0007-evidence-import.md",
+		"# evidence import\n\n## Requirements (verbatim, from the user)\nR1 · \"import\"\n\n## Done when\n- ok\n\n## Steps\n- [x] T1 · close   R1 · tree:"+cliTree+"\n\n## History\nL1 · \"import\"\n")
+
+	code, stdout, stderr := runDir(t, receiver, []string{"evidence", "import", bundle}, "")
+	if code != 0 {
+		t.Fatalf("evidence import: exit %d (stdout: %q, stderr: %q)", code, stdout, stderr)
+	}
+	for _, want := range []string{"verdict", "verification", "refuted", "proof", "undone", "0007-evidence-import.txt"} {
+		if !strings.Contains(stdout, want) {
+			t.Errorf("stdout %q does not name the deposited %s", stdout, want)
+		}
+	}
+
+	for path, text := range map[string]string{
+		".git/odachi/reviews/" + cliTree + ".json":         verdict,
+		".git/odachi/verifications/" + cliTree + ".json":   verification,
+		".git/odachi/reviews/" + cliTree + ".refuted.json": "refuted one\n",
+		"proof/0007-evidence-import.txt":                   proofText,
+		"proof/0007-evidence-import.undone.txt":            "undone\n",
+	} {
+		got, err := os.ReadFile(filepath.Join(receiver, filepath.FromSlash(path)))
+		if err != nil {
+			t.Errorf("the deposited %s was not written: %v", path, err)
+			continue
+		}
+		if string(got) != text {
+			t.Errorf("%s = %q, want %q", path, got, text)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(receiver, "proof", "0001-close.txt")); !os.IsNotExist(err) {
+		t.Errorf("the proof landed under the sender's name in the receiver (stat err %v)", err)
 	}
 }
 

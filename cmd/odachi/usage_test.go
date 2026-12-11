@@ -157,6 +157,7 @@ const pinnedUsageBlock = `usage:
   odachi clean [--apply] [--legacy] [--json]
   odachi store move [--dry-run]
   odachi evidence export <tree> --out <path>
+  odachi evidence import <bundle>
   odachi check [flags]
   odachi review [--exec "<command>" | --attach <file> | --show | --refute <verdict>]
   odachi review [--lens <lens>]

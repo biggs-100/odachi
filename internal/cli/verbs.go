@@ -110,6 +110,7 @@ var VerbCatalog = []verb{
 		Name: "evidence",
 		Usage: []string{
 			`  odachi evidence export <tree> --out <path>`,
+			`  odachi evidence import <bundle>`,
 		},
 		example: "odachi evidence export",
 	},

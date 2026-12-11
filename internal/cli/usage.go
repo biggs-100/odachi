@@ -301,6 +301,8 @@ after start:
                                                  what each class would do
   odachi evidence export <tree> --out <path>    the verdict, verification and proof of that tree
                                                   as one portable bundle, keyed by the tree
+  odachi evidence import <bundle>               deposit an exported bundle's parts where this
+                                                   clone's gate reads them; nothing in it runs
   odachi check                                  is it ready? brief, fence, questions, planned requirements and proof
   odachi check --run "<command>"                run the proof and save it with its tree
   odachi review                                 the review prompt for this candidate, also saved
