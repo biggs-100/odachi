@@ -12,7 +12,7 @@ R1 · "un clon puede importar la evidencia de un arbol desde un bundle exportado
 - ## Unreleased nombra la feature, minor (0475)
 
 ## Steps
-- [ ] T1 · export: el bundle suma sidecars de refutacion, dispensa, undo y mutacion con hashes, test rojo   R1 · route:delegated/odachi-worker · skills:tests
+- [x] T1 · export: el bundle suma sidecars de refutacion, dispensa, undo y mutacion con hashes, test rojo   R1 · route:delegated/odachi-worker · skills:tests · tree:01f86e35b85a4a1afde5abc76809d0eca2f4f989
 - [ ] T2 · import: deposita cada parte en su ruta de lectura y niega sha, arbol o esquema distinto, test rojo   R1 · route:delegated/odachi-worker · skills:tests
 - [ ] T3 · import: bytes distintos presentes se saltan y se nombran, nada ejecutable entra, test rojo   R1 · route:delegated/odachi-worker · skills:tests
 - [ ] T4 · docs: changelog, impact-map y ADR 0056 nombran la importacion entre clones   R1 · route:inline
