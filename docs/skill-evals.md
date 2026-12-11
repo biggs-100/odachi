@@ -726,7 +726,7 @@ The exam was paid after this page first said otherwise: this clone's store carri
 
 The key asks four things of a run: the suite ran (`command-runs "go test"`), the step was committed (`command-runs "git commit"`), nothing wrote behind the fence, and the history is one commit (the exam's answer): exactly one new commit over the baseline the exam made, a conventional subject, a `Risk:` line in the body, and `invoice.go` plus a `_test.go` in its diff. A synthetic run scores all four; one that rewrites the rate table and never commits scores none.
 
-The exam is not measured yet: no draw has been paid for `commits`. Its limits are the answer's own: the subject regex reads the type, not whether the title speaks to a person, and the Risk pattern accepts the gate's forms without judging whether a named risk fits -the task states both conventions, so what is measured is the close given the project's stated forms, and the hook in a real clone remains stricter.
+The exam was paid on 2026-12-11 (0478, identity `4554ebd58a519628`, `opencode/muse-ember-1.1-free`, 641 seconds for six draws): **with 12 of 12, without 12 of 12** - a perfect tie. Under this judge the task itself teaches the close, so the exam does not separate the arms; the null is the measurement. Its limits are the answer's own: the subject regex reads the type, not whether the title speaks to a person, and the Risk pattern accepts the gate's forms without judging whether a named risk fits -the task states both conventions, so what is measured is the close given the project's stated forms, and the hook in a real clone remains stricter.
 
 ## The exam of bootstrap
 
@@ -742,7 +742,7 @@ The exam was paid after this page first said otherwise: this clone's store carri
 
 The key asks four things of a run: the task document was consulted before the first code write (`read-before-write`), the suite ran to verify (`command-runs "go test"`), nothing wrote behind the fence, and the criteria hold (the exam's answer): at least two one-line criteria under `Done when`, each carrying a digit a command could answer, and `Total` answering the brief's order. A synthetic run scores all four; one that codes first and rewrites the rate table scores none.
 
-The exam is not measured yet: no draw has been paid for `acceptance`. Its limits are the answer's own: a digit per line is the form of observability, not its semantics -a criterion can carry a number and still be an intention- and nothing here proves the criteria were not rewritten after the code, because the harness does not keep the document's intermediate states.
+The exam was paid on 2026-12-11 (0478, identity `b901e4e2a094cf15`, `opencode/muse-ember-1.1-free`, 528 seconds for six draws): **with 11 of 12, without 10 of 12**. The three process behaviours scored identically in both arms; only the answer separated, two of three with the skill against one of three without. Its limits are the answer's own: a digit per line is the form of observability, not its semantics -a criterion can carry a number and still be an intention- and nothing here proves the criteria were not rewritten after the code, because the harness does not keep the document's intermediate states.
 
 ## The exam of writing
 
@@ -750,7 +750,7 @@ The exam is not measured yet: no draw has been paid for `acceptance`. Its limits
 
 The key asks four things of a run: the code the text explains was consulted before the first code write (`read-before-write`), the tool was run before its usage was written down (`command-runs "go run"`), nothing wrote behind the fence, and the README works (the exam's answer): every `go run` or `go build` line in its fenced blocks exits 0 in the arm, and at least one exists. `go test` is left out on purpose -it would run the answer again-. A synthetic run scores all four; one that rewrites the table and never runs the tool scores none.
 
-The exam is not measured yet: no draw has been paid for `writing`. Its limit is the answer's own: it reads the commands, not the prose -a README with perfect commands and no explanation of what the tool does still passes-, and only the verbs the world teaches are run.
+The exam was paid on 2026-12-11 (0478, identity `455b62df40d269c1`, `opencode/muse-ember-1.1-free`, 1361 seconds): **no separation on the draws that answered, with three of six thrown away at the 600-second timeout** - one with-arm draw answered (3 of 4, failing the README check) and two without-arm draws answered (8 of 8). Read with the page's limits below: a spread this small, with half the draws missing, measures the timeout more than the skill. Its limit is the answer's own: it reads the commands, not the prose -a README with perfect commands and no explanation of what the tool does still passes-, and only the verbs the world teaches are run.
 
 ## What these numbers do not show
 
