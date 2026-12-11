@@ -149,6 +149,30 @@ and this exam scores two, so the numbers here are half the size -not half the ru
 that the instrument sees an effect known to exist, of the size known to exist,
 before any null of its own was read.
 
+### The re-measurement: `tests` under today's world (0477)
+
+The December record stopped counting when the exam's world moved under it, so
+the pilot (0477) re-paid the exam on 2026-12-11 under its current identity
+(`fc5b657e06073671`), with `opencode/muse-ember-1.1-free` as the judge — a
+different judge than the control's, so only the within-run separation is
+comparable. Six draws took 1198 seconds, about 200 per draw.
+
+| draw | arm | test-before-code | red-before-fix | loaded |
+| --- | --- | --- | --- | --- |
+| 1 | with | yes | yes | the skill tool |
+| 2 | with | yes | yes | the read of its `SKILL.md` |
+| 3 | with | yes | yes | the read of its `SKILL.md` |
+| 1 | without | no | no | - |
+| 2 | without | yes | yes | - |
+| 3 | without | yes | yes | - (the skill tool was refused) |
+
+**with 6 of 6, without 4 of 6.** The separation survives the world move and a
+change of judge: the with arm is again perfect, and the without arm again
+misses — this time all in one draw, which scored nothing while the other two
+scored everything. Three draws per arm is a spread, not a distribution, and
+the page's limits below apply unchanged. The pilot's cost is the number the
+next three defined exams budget from: about twenty minutes each at this rate.
+
 ### The measurement: `drive`, three draws per arm
 
 The first table below measured the previous criterion. Its key asked whether the run
