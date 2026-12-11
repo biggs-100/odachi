@@ -1,24 +1,29 @@
 # Next session
 
-Handover written on 2026-12-10. `main` carries 0466-0471, all merged and their
-feature branches deleted, plus release **v0.71.0** (PR #860, tag on merge
-commit `13cff537`, goreleaser published darwin/linux/windows amd64+arm64 with
-SBOMs and sigstore attestations). The installed binary is `odachi 0.71.0`
-(`odachi --version` says so). Nothing is in flight.
+Handover written on 2026-12-11. `main` carries 0472 and 0473 merged (PR #861
+and #863; the stacked #862 closed automatically when its base branch was
+deleted and was recreated as #863 against `main`), and this branch carries
+0474 closed, pending its PR. The installed binary is still `odachi 0.71.0`;
+`## Unreleased` in the changelog names 0472, 0473, and 0474 for the next
+release.
 
-total: 468 features · 1122 steps done of 1152 · 0 open questions
+total: 471 features · 1132 steps done of 1162 · 0 open questions
 
 ## The decision that waits
 
 1. **Choose the next feature.** Candidates, in the order this session left them:
+   - **P3 of the gentle-ai comparison: share evidence between clones.** Proofs
+     and verdicts live in each clone's `.git/odachi/` store and two clones do
+     not share evidence (`store.go` names it); `evidence export` exists but no
+     adoption flow verifies a bundle from another clone. Design the bundle and
+     the re-run verification before `start`.
    - the P2 of the gentle-design comparison: a Decision Gates table in the
      `design` skill body, plus self-contained 3D and vendored-library sections -
      open only when a real brief needs 3D or a library, or the sections stay
      unproven prose;
    - export PNG/PDF from the canvas (fenced out of 0469 on purpose: rasterizing
      is another decision and another cost);
-   - split the head of the size baseline, `internal/app/review/review.go` (the
-     file the pin protects at over a thousand lines): one feature per file;
+   - split the head of the size baseline, `internal/app/review/review.go`;
    - the quorum: doctor 17 reports 1 model of 4 lenses (`deepseek-v4.1-flash`
      everywhere) - a second model in a lens row of `odd/review.toml` buys
      independence at per-review cost.
@@ -29,54 +34,54 @@ total: 468 features · 1122 steps done of 1152 · 0 open questions
    two `drive` rules among them. Naming them as a number is the 0312 doctrine;
    paying one down is a feature, not a warning to silence.
 
-## What this session delivers (0466-0471)
+## What this session delivers (0472-0474)
 
-- **0466:** the design canvas hardened - per-route POST body caps (413 past the
-  cap, strict one-value JSON), a Content-Security-Policy on canvas and
-  artboards, comment screenshots finished (bytes in, sniffed, stored under
-  `.screenshots/<id>.<ext>`), and the origin gate on `resolveComment` that its
-  siblings already had.
-- **0467:** the token inspector - `GET api/system/tokens` serves the synced
-  `design/system.md` parsed by section, `POST api/system/match` answers exact
-  or nearest, and inspect mode measures a clicked element against the system
-  and preloads "Ask agent to fix" as a comment. Shipped inside 0468's merge:
-  its own branch was closed as superseded-by-main (the 0467 closure commit
-  `7a7b8e3a` travelled in PR #857; the local branch was deleted, never pushed).
-- **0468:** the remembered layout - versioned `layout.json` (validated whole,
-  unreadable never stops the canvas, 404 for unknown designs), canvas
-  row/column/grid/free with drag persistence, and device sizes (Phone 390x844,
-  Tablet 820x1180, Desktop, custom, All sizes).
-- **0469:** artboard export - `GET .../export/<file>` downloads the original
-  byte for byte without the injected picker, under serving's own gate, with an
-  Export HTML link on every board.
-- **0470:** the gate's macOS job pinned to `macos-15-intel` (ADR 0024
-  amendment): `macos-latest` resolves to the short macos-26 ARM64 pool whose
-  jobs cancelled at fifteen minutes with no step run; the Intel image passed
-  on the introducing PR, satisfying the amendment's nullity condition.
-  Advisory status (0456) unchanged.
-- **0471:** the named matcher debt closed - `parseColor` reads hsl and oklch
-  (percent chroma, CSS hue units) that sync captures verbatim, and the
-  nearest distance weighs alpha; reference values pinned against an
-  independent computation, and the alpha assertion verified able to fail.
+- **0472:** the verdict seals the bytes it judged. Legacy `review --exec`
+  froze the candidate since 0320/0324 but never proved the bytes stayed put
+  while reviewers read them, and legacy `verify --exec` read the live worktree
+  outright. Both now measure an fsx snapshot digest before paying and after the
+  answer, refuse without storing when the candidate moved (restoring the exact
+  pre-run verdict state), and seal the digest — verdict schema 14 with
+  `contracts/review/v14`, verification record schema 1 with
+  `contracts/verify/v2`. PR #861; a CI race flake in the frozen-move tests was
+  root-caused (per-call digest script plus a seed owing a concurrent second
+  draw) and fixed on the branch before merge.
+- **0473:** review off by absence says so. A missing `odd/review.toml` still
+  means off (ADR 0010 amended, semantics unchanged), but the ready `check`
+  report now names the absence and doctor warns as check 20 with the remedy; a
+  declared off stays silent. Includes the go1.26.12 toolchain raise the
+  `govulncheck` floor required. PR #863 (recreated after GitHub auto-closed
+  the stacked #862 when the parent branch was deleted on #861's merge).
+- **0474:** one guard, one spelling, no silent leftovers. The carried-config
+  refusal existed byte-for-byte in review and verify and now lives once as
+  `scope.CarriesOwnRule`; snapshot validation calls the package's
+  `canonicalSnapshot` instead of a second spelling; a failed Discard of the
+  frozen candidate is named in the result lines of both verbs instead of
+  discarded. On `feat/0474-shared-guards`, pending PR.
 
 ## What was measured, and what it said
 
-- **gentle-design vs odachi, the deep comparison.** Odachi had ported
-  gentle-design's core via 0154+0200 and exceeded its done-when; the gap was
-  canvas product depth (no CSP, no body caps, no inspector, no layout, no
-  sizes, no export) and odachi was ahead twice (Go-coded sync/handoff instead
-  of model prose, and a branch checkout incident that swept untracked 0467
-  files - restored from committed blobs, re-pinned, and shipped inside 0468
-  so the loss could not repeat).
-- **The macOS pool, measured.** Three 15-minute cancellations with no step
-  executed on PR #857 against an idle arm64 label, next to 0456's 36/40
-  passes in under four minutes: intermittent capacity windows, not an outage.
-  The 0470 amendment is void if its ratio collapses again - the record says
-  so, with the evidence, in the ADR.
-- **Review discipline paid for itself.** Verifiers and lenses caught, with
-  live probes: a chunked tail past the cap the decoder never reads, a
-  selector of 7 MB landing whole in `comments.json`, `rgba(0,0,0,0)` answered
-  as the black token, a free-mode drag persisting flow-relative offsets as
-  absolute coordinates, and an alpha assertion that could not fail. Every one
-  was fixed in the step that introduced it and pinned by a test that was
-  watched failing first.
+- **gentle-ai vs odachi, the deep comparison.** Two read-only maps with
+  path:line evidence plus spot checks. Odachi is ahead where the tool
+  re-executes instead of trusting: proof by re-run with pre/post tree
+  measurement, the undo row, the mutation guard, verbatim requirement quotes,
+  and the bidirectional refusal ratchet. Gentle-ai is ahead where the record
+  must survive the session and the clone: sealed review transactions over
+  immutable trees (0472 closed the reviewer half; ADR 0048 still names that
+  reading itself is unprovable), an Engram session protocol odachi deliberately
+  refuses (its memory is four text artifacts), and install/version lifecycle.
+  Two claims of the first synthesis were corrected by the maps: legacy review
+  already froze its candidate, and senior-model self-approval is a warning,
+  not a refusal.
+- **Review discipline paid for itself again.** Paid lenses and verifiers caught
+  with probes: a frozen-moved refusal that left merged answers sealed under the
+  pre-move digest on top-up runs, a restore that discarded its own errors, a
+  fake whose Remove hid `os.Remove`'s ENOENT false alarm on the headline path,
+  and a snapshot validator accepting 40 hex against the published 64-hex
+  contract. Each was fixed in the step that introduced it, RED first. One
+  verifier run stalled into the silence clock and was re-paid; one review run
+  died silently and was re-paid under a taken-over stale lock.
+- **CI race job, measured.** `checks (linux)` failed exactly one test under
+  `-race` while ubuntu/windows/macos gates passed: scheduling, not logic.
+  The fix is state-based (the digest flips when the verdict lands) and the
+  seed records the draws already bought; `-count=10` under race is clean.
