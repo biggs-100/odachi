@@ -13,7 +13,7 @@ R1 · "el picker de modelos filtra al escribir y el editor de la TUI mueve un cu
 - go test ./... es verde y odachi check --run "go test ./..." es verde, con la feature nombrada en Unreleased
 
 ## Steps
-- [ ] T1 · filtrar el picker de modelos al escribir, con estado vacío y salida manual siempre alcanzable   R1 · route:delegated/odachi-worker · skills:tests,tui-design
+- [x] T1 · filtrar el picker de modelos al escribir, con estado vacío y salida manual siempre alcanzable   R1 · route:delegated/odachi-worker · skills:tests,tui-design · tree:3f3b88eaf24bd15411aee86b2695886646c234ee
 - [ ] T2 · mover un cursor real en el editor: flechas, Home, End y Delete con el cursor dibujado   R1 · route:delegated/odachi-worker · skills:tests,tui-design
 - [ ] T3 · registrar la feature en Unreleased del changelog   R1 · route:inline
 
