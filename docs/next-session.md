@@ -1,99 +1,65 @@
 # Next session
 
-Handover written on 2026-12-11. `main` carries 0472, 0473, and 0474 merged
-(PR #861, #863, #864), and this branch carries 0475 closed, pending its PR.
-The installed binary is still `odachi 0.71.0`; `## Unreleased` in the changelog
-names 0472 through 0475 for the next release.
+Handover written on 2026-12-11. `main` carries 0472 through 0478 merged
+(0478 landed as PR #870). This branch (`feat/0480-la-tui-mide`) carries 0479
+and 0480 closed, pending its PR. `## Unreleased` in the changelog names 0479
+and 0480 for the next release.
 
-total: 472 features · 1136 steps done of 1166 · 0 open questions
+total: 477 features · 1143 steps done of 1173 · 0 open questions
 
 ## The decision that waits
 
-1. **Choose the next feature.** Candidates, in the order this session left them:
-   - **Pay down part of the exam debt.** 19 of 27 shipped skills have no exam
-     (doctor check 19); `skills eval` exists and is better than gentle-ai's
-     contract-only validation — the gap is coverage, starting with `drive` and
-     `bootstrap`;
-   - the quorum: doctor 17 reports 1 model of 4 lenses (`deepseek-v4.1-flash`
-     everywhere) - a second model in a lens row of `odd/review.toml` buys
-     independence at per-review cost;
-   - the P2 of the gentle-design comparison: a Decision Gates table in the
-     `design` skill body, plus self-contained 3D and vendored-library sections -
-     open only when a real brief needs 3D or a library, or the sections stay
-     unproven prose;
-   - export PNG/PDF from the canvas (fenced out of 0469 on purpose: rasterizing
-     is another decision and another cost);
-   - split the head of the size baseline, `internal/app/review/review.go`.
-2. **Asking** is still unmeasured as useful: 0 of 18 in autonomous tiradas. It
-   returns only when a tirada design makes asking necessary.
-3. **Rules without an enforcer: 6** (doctor check 16): two `measure` rules and
-   two `drive` rules among them. Naming them as a number is the 0312 doctrine;
-   paying one down is a feature, not a warning to silence.
+1. **Open the PR for 0479+0480.** The branch authors about 1100 lines against
+   `main` (most of it the 20 saved frames and their tests), past the 400-line
+   PR budget: either label it `size:exception` or split it into chained PRs
+   (the frames step lands alone first). Push and PR are the human's call.
+2. **Choose the next feature after that.** Candidates carried over:
+   - pay down part of the exam debt (doctor check 19: 19 of 27 shipped skills
+     have no exam), starting with `drive` and `bootstrap`;
+   - the quorum: doctor 17 reports 1 model of 4 lenses — a second model in a
+     lens row of `odd/review.toml` buys independence at per-review cost;
+   - the P2 of the gentle-design comparison (Decision Gates table in the
+     `design` skill body), open only when a real brief needs it;
+   - the TUI's own phase two, fenced out of 0479: a filter in the model
+     picker and a real cursor in the editor, when the human asks for it.
 
-## What this session delivers (0472-0475)
+## What this branch delivers (0479-0480)
 
-- **0472:** the verdict seals the bytes it judged. Legacy `review --exec`
-  froze the candidate since 0320/0324 but never proved the bytes stayed put
-  while reviewers read them, and legacy `verify --exec` read the live worktree
-  outright. Both now measure an fsx snapshot digest before paying and after the
-  answer, refuse without storing when the candidate moved (restoring the exact
-  pre-run verdict state), and seal the digest — verdict schema 14 with
-  `contracts/review/v14`, verification record schema 1 with
-  `contracts/verify/v2`. PR #861; a CI race flake in the frozen-move tests was
-  root-caused (per-call digest script plus a seed owing a concurrent second
-  draw) and fixed on the branch before merge.
-- **0473:** review off by absence says so. A missing `odd/review.toml` still
-  means off (ADR 0010 amended, semantics unchanged), but the ready `check`
-  report now names the absence and doctor warns as check 20 with the remedy; a
-  declared off stays silent. Includes the go1.26.12 toolchain raise the
-  `govulncheck` floor required. PR #863 (recreated after GitHub auto-closed
-  the stacked #862 when the parent branch was deleted on #861's merge).
-- **0474:** one guard, one spelling, no silent leftovers. The carried-config
-  refusal existed byte-for-byte in review and verify and now lives once as
-  `scope.CarriesOwnRule`; snapshot validation calls the package's
-  `canonicalSnapshot` instead of a second spelling; a failed Discard of the
-  frozen candidate is named in the result lines of both verbs instead of
-  discarded. PR #864.
-- **0475:** evidence travels between clones. `evidence export` now carries
-  refutation rounds, the dismissal, and the undo/mutation rows beside the
-  primary parts (bundle schema 3; bundles without sidecars keep their exact
-  bytes), and `evidence import` validates a bundle whole — schema, tree,
-  per-part sha256, sealed verification, tree-bound verdict and proof — before
-  depositing each part at the exact path the receiving gate reads. Conflicts
-  skip and name per part, never overwrite; nothing from a bundle is executed
-  or consented to on import, and no audit record is left beyond the command's
-  own output lines. A feature-close review caught orphan sidecars landing
-  beside a skipped verdict (they would break the receiver's gate); they now
-  follow the verdict's landing. On `feat/0475-evidence-import`, pending PR.
+- **0479:** the TUI fits the real terminal size. The wizard ignored the
+  reported size — list windows were fixed caps and a models notice line ran
+  104 cells past an 80-column terminal. It now stores `WindowSizeMsg`,
+  derives list windows from the height (the 24-row base unchanged, floored at
+  both ends), middle-truncates paths, model ids and check commands to their
+  row budget, and passes every frame through a width backstop. Twenty saved
+  frames (hub, profile, models, limits, checks at 180x50, 120x30, 80x24,
+  60x20) pin width, footer and cursor at every designed size.
+- **0480:** truncation counts terminal cells, not runes. The 0479 verdict's
+  resilience lens caught it: a CJK path or emoji command drew twice the cells
+  its budget allowed, so the 60-column promise broke silently.
+  `visibleWidth`, middle-truncation and the fit pass now count cells — wide
+  runes two, combining marks none — with the ASCII frames byte-identical.
 
 ## What was measured, and what it said
 
-- **gentle-ai vs odachi, the deep comparison.** Two read-only maps with
-  path:line evidence plus spot checks. Odachi is ahead where the tool
-  re-executes instead of trusting: proof by re-run with pre/post tree
-  measurement, the undo row, the mutation guard, verbatim requirement quotes,
-  and the bidirectional refusal ratchet. Gentle-ai is ahead where the record
-  must survive the session and the clone: sealed review transactions over
-  immutable trees (0472 closed the reviewer half; ADR 0048 still names that
-  reading itself is unprovable), an Engram session protocol odachi deliberately
-  refuses (its memory is four text artifacts), and install/version lifecycle.
-  Two claims of the first synthesis were corrected by the maps: legacy review
-  already froze its candidate, and senior-model self-approval is a warning,
-  not a refusal.
-- **Review discipline paid for itself again.** Paid lenses and verifiers caught
-  with probes: a frozen-moved refusal that left merged answers sealed under the
-  pre-move digest on top-up runs, a restore that discarded its own errors, a
-  fake whose Remove hid `os.Remove`'s ENOENT false alarm on the headline path,
-  a snapshot validator accepting 40 hex against the published 64-hex
-  contract, and orphan refutation sidecars landing beside a skipped verdict.
-  Each was fixed in the step that introduced it, RED first. One verifier run
-  stalled into the silence clock and was re-paid; one review run died silently
-  and was re-paid under a taken-over stale lock.
-- **CI race job, measured.** `checks (linux)` failed exactly one test under
-  `-race` while ubuntu/windows/macos gates passed: scheduling, not logic.
-  The fix is state-based (the digest flips when the verdict lands) and the
-  seed records the draws already bought; `-count=10` under race is clean.
-- **Cross-clone import, measured end to end.** The 0475 verifier exported
-  evidence from a sender clone, imported it into a receiver clone, and ran
-  the receiver's gate: blocked before import, ready after, with the receiver
-  paying no review and no verification.
+- **Odachi TUI vs gentle-ai TUI, compared before building.** Two read-only
+  maps with `path:line` evidence. Tied at 22/40 on the critique heuristics
+  with opposite profiles: odachi ahead on minimalism, consistency and
+  recovery; gentle-ai ahead on system status during installs, destructive
+  confirmations and measuring the terminal at all. Odachi's named debts from
+  that map were the missing width handling and the missing saved frames —
+  both paid by 0479.
+- **The baseline frames indicted the old code by themselves.** Before any
+  change, all four size files per screen were byte-identical (the model never
+  handled `WindowSizeMsg`), and exactly one line overflowed: the models
+  notice at 104 cells. The frames made the defect visible without a model
+  judging it.
+- **The first verdict on 0479 approved with warnings.** Its resilience lens
+  found the rune-counting flaw with cited evidence (see 0480 above), which became
+  0480 instead of a shipped limitation. A pre-existing CRITICAL about
+  `skills/arch-project/references/domain-model.md` rode along as non-causal
+  (base-only) and did not block.
+- **Proofs paid this branch:** `go test ./...` green for the 0479 close tree
+  (with the undo row `noticed`) and again for the 0480 close tree; verdicts
+  approved 4 of 4 lenses (0479, base `3228849`) and 1 of 1 (0480, base
+  `58132d1`), both judged by `opencode-go/deepseek-v4.1-flash` through
+  `review --exec`.
