@@ -17,8 +17,8 @@ internal/app/pack/pack_test.go 1199
 internal/app/plan/plan_test.go 990
 internal/app/review/checks_test.go 1352
 internal/app/review/managed_test.go 923
-internal/app/review/review_test.go 4122
-internal/app/review/review.go 5356
+internal/app/review/review_test.go 4125
+internal/app/review/review.go 5348
 internal/app/review/vision_test.go 813
 internal/app/skilleval/eval_test.go 1274
 internal/app/start/start_test.go 1632

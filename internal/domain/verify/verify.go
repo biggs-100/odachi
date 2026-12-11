@@ -174,7 +174,14 @@ func (r Record) Validate() error {
 		return fmt.Errorf(`the verification says %q; the only answers are %q and %q`, r.Verdict, Verified, Refuted)
 	}
 
-	if snapshot := strings.TrimSpace(r.Snapshot); snapshot != "" && !snapshotLike(snapshot) {
+	// canonicalSnapshot is the one spelling of "a snapshot is 64 lowercase
+	// hex" this package uses, in the receipt validation and here alike.
+	// hashLike is not used for it: it also accepts tree-hash shapes (40 hex),
+	// and the contract declares snapshot as ^[0-9a-f]{64}$ — a record this
+	// binary accepts must never be one a contract-validating consumer
+	// rejects. An absent snapshot (a record written before the field) is
+	// still accepted: the guard below applies only when the field is present.
+	if snapshot := strings.TrimSpace(r.Snapshot); snapshot != "" && !canonicalSnapshot(snapshot) {
 		return fmt.Errorf("the verification says snapshot %q, which is not a digest: the snapshot is a hex digest of the frozen candidate, measured by the tool", snapshot)
 	}
 
@@ -247,26 +254,6 @@ func Path(tree string) (string, error) {
 		return "", err
 	}
 	return Dir + "/" + name, nil
-}
-
-// snapshotLike reports whether a value is a snapshot digest: exactly 64
-// lowercase hex characters. It is deliberately stricter than hashLike (which
-// also admits a 40-character tree hash) because the published contract
-// (contracts/verify/v2/verification.schema.json) declares snapshot as
-// ^[0-9a-f]{64}$ - the shape fsx.Snapshot answers and the only shape the tool
-// ever stamps - and a record this binary accepted must never be one a
-// contract-validating consumer rejects. The field is new, so no stored record
-// legitimately carries anything else.
-func snapshotLike(value string) bool {
-	if len(value) != 64 {
-		return false
-	}
-	for _, r := range value {
-		if (r < '0' || r > '9') && (r < 'a' || r > 'f') {
-			return false
-		}
-	}
-	return true
 }
 
 // hashLike reports whether a value can name a tree: the hex git writes, whole.

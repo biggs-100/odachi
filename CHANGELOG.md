@@ -13,6 +13,8 @@ not a version.
 
 - **Review off by absence says so.** A missing `odd/review.toml` still means off (ADR 0010), but that silence was indistinguishable from a chosen off: a clone that lost the file closed commits owing no verdict and nobody was told. A ready `check` now names the absence in its report, and `doctor` warns as check 20 with the remedy; a declared off stays silent and the default does not move. Minor (0473).
 
+- **One guard, one spelling, no silent leftovers.** The carried-config refusal existed byte-for-byte in review and in verify, the snapshot validation reimplemented a predicate the verify package already owned, and a failed cleanup of the frozen candidate was discarded in silence. The guard now lives once in `domain/scope` (`CarriesOwnRule`), snapshot validation calls `canonicalSnapshot`, and a Discard failure is named in the result lines of both verbs —messages, stored bytes, and exit codes unchanged. Minor (0474).
+
 ## v0.71.0 - 2026-12-10
 
 - **The fence refuses a key it does not know.** A typo in `odd/fence.toml` —`path` for `paths`— decoded in silence, and the rule it belonged to protected nothing: the gate ran under an empty promise and said so nowhere. Decode now refuses every key it did not consume, at the top level and inside a rule, naming each one —the same refusal the other TOML files already gave. Patch (0460).

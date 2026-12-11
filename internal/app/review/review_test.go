@@ -322,6 +322,9 @@ type fakeGit struct {
 	archiveErr   error
 	archived     []string
 	discarded    []string
+	// discardErr is the cleanup failure Discard answers: a stopped reviewer
+	// still holding handles is the failure the run must name, not swallow.
+	discardErr error
 
 	// snapshotMoved flips the identity SnapshotDigest answers from frozen to
 	// moved: a test sets it from a hook (the shell's, or the verdict store's
@@ -448,7 +451,7 @@ func (g *fakeGit) ArchiveRun(root, tree string) (string, string, error) {
 
 func (g *fakeGit) Discard(dir string) error {
 	g.discarded = append(g.discarded, dir)
-	return nil
+	return g.discardErr
 }
 
 // SnapshotDigest answers the content identity of the frozen candidate, the way

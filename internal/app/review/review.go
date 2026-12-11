@@ -1194,7 +1194,7 @@ func (r *runner) execTimeout() int {
 // same time and their answers are stored in unit order; a unit that fails does
 // not throw away the ones that answered: what a reviewer answered is already paid
 // for, and the store grows by lens.
-func (r *runner) exec() Result {
+func (r *runner) exec() (result Result) {
 	// The candidate comes first: without a diff there is nothing to review, and a
 	// reviewer must not be started to review nothing. It is read once, so every
 	// group judges the same bytes.
@@ -1286,8 +1286,18 @@ func (r *runner) exec() Result {
 		return blocked("could not freeze the candidate for the reviewer: " + oneLine(err.Error()) +
 			"; check the permissions and run odachi review again")
 	}
-	defer func() { _ = r.git.Discard(run) }()
-	if carried, carriedErr := carriedConfig(r.files, frozen); carriedErr != nil {
+	// A cleanup that fails leaves the frozen copy under %TEMP% — on Windows a
+	// stopped reviewer still holding handles does exactly that — so the
+	// failure is named in the result's Lines, never swallowed. It is
+	// report-only: the stored verdict, the message and the code are the ones
+	// this run already produced, success or refusal alike, and the named
+	// result is what lets this defer add the line on every exit from here.
+	defer func() {
+		if err := r.git.Discard(run); err != nil {
+			result.Lines = append(result.Lines, "the frozen candidate stayed in "+run+": "+oneLine(err.Error()))
+		}
+	}()
+	if carried, carriedErr := scope.CarriesOwnRule(frozen, r.files.Exists); carriedErr != nil {
 		return blocked("could not check the frozen candidate for its own client configuration: " + oneLine(carriedErr.Error()) +
 			"; the reviewer was not started: run odachi review again")
 	} else if carried != "" {
@@ -4580,24 +4590,6 @@ func (r *runner) candidate() (candidate, *Result) {
 	}
 
 	return candidate{brief: visionText, base: work.base, tree: work.tree, paths: work.paths, diff: work.diff}, nil
-}
-
-// carriedConfig answers the client configuration a frozen candidate brings at its
-// root, or "" when it brings none. The client merges from the farthest ancestor to
-// the nearest, so a file inside the candidate is discovered after the rule odachi
-// writes beside it and wins: the boundary becomes whatever the candidate says. A
-// disk that cannot answer blocks, because a boundary nobody could check is not one
-// this run may claim.
-func carriedConfig(files Files, candidate string) (string, error) {
-	var checkErr error
-	carried := scope.Carried(candidate, func(path string) bool {
-		ok, err := files.Exists(path)
-		if err != nil && checkErr == nil {
-			checkErr = err
-		}
-		return ok
-	})
-	return carried, checkErr
 }
 
 // candidateForReview is candidate() plus the lens flag: a verdict is named by
