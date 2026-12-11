@@ -185,13 +185,17 @@ func (m tuiModel) viewChecks() string {
 		out.WriteString(tuiLook.mutedLine("no hay checks declarados en odd/review.toml"))
 	} else {
 		cursor := m.checksIndex()
-		out.WriteString(tuiLook.windowLines(windowFor(cursor, len(rows), checksRows), func(i int) string {
+		out.WriteString(tuiLook.windowLines(windowFor(cursor, len(rows), m.listRows()), func(i int) string {
 			check := rows[i]
 			name := check.Name
 			if edit, ok := m.checksPending[check.Name]; ok {
 				name = edit.Name
 			}
-			return tuiLook.rowValues(i == cursor && !m.checkOpen, name, "severity "+string(check.Severity))
+			// The name is one token beside the severity it keeps: it is
+			// middle-truncated to what the row leaves for it (0479).
+			severity := "severity " + string(check.Severity)
+			name = middleTruncate(name, m.termWidth()-4-1-visibleWidth(severity))
+			return tuiLook.rowValues(i == cursor && !m.checkOpen, name, severity)
 		}))
 	}
 	if m.checkOpen {
@@ -200,7 +204,11 @@ func (m tuiModel) viewChecks() string {
 			if m.editing && i == m.checkField {
 				value = m.buffer + "_"
 			}
-			return tuiLook.subRow(i == m.checkField && !m.editing, checkFieldLabel(i)+": "+value)
+			// A field value -above all the command- is middle-truncated to
+			// what its nested row leaves, keeping both ends (0479).
+			label := checkFieldLabel(i) + ": "
+			value = middleTruncate(value, m.termWidth()-nestedGutter-visibleWidth(label))
+			return tuiLook.subRow(i == m.checkField && !m.editing, label+value)
 		}))
 	}
 	if m.editErr != "" {

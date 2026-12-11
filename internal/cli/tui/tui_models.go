@@ -166,8 +166,8 @@ func (m tuiModel) modelPicker(value string) string {
 	list, note := m.modelList(m.pickerRow())
 	choices := m.modelChoices(value)
 	var out strings.Builder
-	out.WriteString(tuiLook.windowLines(windowFor(m.modelPickCursor, len(choices), modelPickRows), func(i int) string {
-		return tuiLook.subRow(i == m.modelPickCursor, shownModel(choices[i]))
+	out.WriteString(tuiLook.windowLines(windowFor(m.modelPickCursor, len(choices), m.nestedRows()), func(i int) string {
+		return tuiLook.subRow(i == m.modelPickCursor, middleTruncate(shownModel(choices[i]), m.termWidth()-nestedGutter))
 	}))
 	if note != "" {
 		out.WriteString(tuiLook.mutedLine(note))
@@ -354,7 +354,7 @@ func (m tuiModel) viewModels() string {
 	out.WriteString(m.header("modelos"))
 	rows := m.modelRows()
 	cursor := clamp(m.modelsCursor, len(rows))
-	out.WriteString(tuiLook.windowLines(windowFor(cursor, len(rows), modelsRows), func(i int) string {
+	out.WriteString(tuiLook.windowLines(windowFor(cursor, len(rows), m.listRows()), func(i int) string {
 		row := rows[i]
 		value := shownModel(m.modelValue(row))
 		notice := value == "(ninguno)"
@@ -366,6 +366,9 @@ func (m tuiModel) viewModels() string {
 			value = m.buffer + "_"
 			notice = false
 		}
+		// A model id is one token: middle-truncated to what its row leaves,
+		// keeping both ends -and, while editing, the cursor at the tail (0479).
+		value = middleTruncate(value, m.termWidth()-rowColumns)
 		var line strings.Builder
 		// One cursor at a time: while the picker is open under this row, the
 		// nested list is what the keys move, so the row itself drops its glyph
@@ -476,13 +479,13 @@ func (m tuiModel) viewLimits() string {
 	out.WriteString(m.header("límites"))
 	rows := limitRows()
 	cursor := clamp(m.limitsCursor, len(rows))
-	out.WriteString(tuiLook.windowLines(windowFor(cursor, len(rows), limitsRows), func(i int) string {
+	out.WriteString(tuiLook.windowLines(windowFor(cursor, len(rows), m.listRows()), func(i int) string {
 		row := rows[i]
 		value := strconv.Itoa(m.limitValue(row))
 		if m.editing && i == cursor {
 			value = m.buffer + "_"
 		}
-		return tuiLook.rowValues(i == cursor, limitLabel(row), value)
+		return tuiLook.rowValues(i == cursor, limitLabel(row), middleTruncate(value, m.termWidth()-rowColumns))
 	}))
 	if m.editErr != "" {
 		out.WriteString("\n")

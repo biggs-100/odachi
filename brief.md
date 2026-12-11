@@ -3335,3 +3335,27 @@
 - It is used from the computer.
 - There is no sensitive data in the first version.
 - First usable version: no rush.
+
+## 0479 · la-tui-guarda
+
+## What must exist
+- la TUI guarda frames a varios anchos y se adapta al tamaño real de la terminal sin desbordar
+
+## Done when
+- existen frames guardados de las pantallas del hub a 180x50, 120x30, 80x24 y 60x20, y el test falla si una línea supera el ancho
+- a 60 columnas ninguna línea renderizada supera las 60 columnas, con rutas, ids y comandos truncados por el medio
+- a 50 filas las listas usan más filas que a 24 y el footer sigue visible; a 20 filas ninguna pantalla pierde el footer ni el cursor
+- j/k, enter, esc y la edición se comportan igual después de redimensionar la terminal
+- go test ./... es verde y odachi check --run "go test ./..." es verde, con la feature nombrada en Unreleased
+
+## Not included (first version)
+- filtro en el picker ni cursor de editor en el editor: back when cierre la fase de frames y responsive
+- palette, mouse, status bar persistente y overlay de ayuda: back when el hub crezca o los frames muestren la necesidad
+- alt-screen, animación o tema nuevo: back when una captura muestre un daño concreto de scrollback o contraste
+- pantallas o verbos nuevos de la TUI: back when una pantalla actual no pueda cargar el comportamiento pedido
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
+- Wants to learn: como se mide una TUI con frames antes de rediseñarla.
