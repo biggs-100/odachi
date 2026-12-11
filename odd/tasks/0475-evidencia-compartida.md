@@ -14,7 +14,7 @@ R1 · "un clon puede importar la evidencia de un arbol desde un bundle exportado
 ## Steps
 - [x] T1 · export: el bundle suma sidecars de refutacion, dispensa, undo y mutacion con hashes, test rojo   R1 · route:delegated/odachi-worker · skills:tests · tree:01f86e35b85a4a1afde5abc76809d0eca2f4f989
 - [x] T2 · import: deposita cada parte en su ruta de lectura y niega sha, arbol o esquema distinto, test rojo   R1 · route:delegated/odachi-worker · skills:tests · tree:a272d41f0a35466f1547652a18ab4054d21e7dd8
-- [ ] T3 · import: bytes distintos presentes se saltan y se nombran, nada ejecutable entra, test rojo   R1 · route:delegated/odachi-worker · skills:tests
+- [x] T3 · import: bytes distintos presentes se saltan y se nombran, nada ejecutable entra, test rojo   R1 · route:delegated/odachi-worker · skills:tests · tree:cd1fb5517c062058dcc624f35a0cbf9d24a05b78
 - [ ] T4 · docs: changelog, impact-map y ADR 0056 nombran la importacion entre clones   R1 · route:inline
 
 ## History
