@@ -12,7 +12,7 @@ R1 · "que la guarda del candidato que trae su propia regla exista una sola vez 
 - ## Unreleased nombra la feature, minor (0474)
 
 ## Steps
-- [ ] T1 · scope: predicado compartido de candidato con regla propia para review y verify, test rojo   R1 · route:delegated/odachi-worker · skills:tests
+- [x] T1 · scope: predicado compartido de candidato con regla propia para review y verify, test rojo   R1 · route:delegated/odachi-worker · skills:tests · tree:9cc4362d6c508a8b83801694a12639c41046cb6f
 - [ ] T2 · verify: la validacion del snapshot usa canonicalSnapshot del paquete, test rojo   R1 · route:delegated/odachi-worker · skills:tests
 - [ ] T3 · review y verify nombran el fallo de Discard al limpiar el congelado, test rojo   R1 · route:delegated/odachi-worker · skills:tests
 - [ ] T4 · docs: changelog e impact-map nombran la limpieza de la 0474   R1 · route:inline
