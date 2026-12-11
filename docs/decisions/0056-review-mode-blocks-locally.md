@@ -68,3 +68,19 @@ reproduction without the explicit review bypass that a clean runner needs.
   running the proof.
 - Existing unreviewed closed trees block if they are rechecked under the new
   policy; the new gate does not retroactively create evidence for them.
+
+## Amendment (0475): evidence travels between clones, still never in the tree
+
+The clone-local rule stands, and its reason stands with it: evidence about a
+tree cannot live inside that tree. What changes is transport between clones.
+`evidence export` now carries the sidecars the gate needs (refutation rounds,
+dismissal, undo and mutation rows) beside the primary parts, and
+`evidence import` validates a bundle whole —schema, tree, per-part sha256,
+sealed verification, tree-bound verdict and proof— then deposits bytes at
+the exact paths the receiving gate reads, skipping and naming whatever is
+already there. Trust stays declaration plus gate re-validation, never
+signature and never execution: nothing from a bundle runs on import, and the
+local consent record (`checks.toml`) is never imported. CI is unchanged: it
+still has no store, makes no model calls, and runs `--no-review`; evidence
+portable to CI remains out, because a bundle in CI would still be a claim
+about a tree, not a judgment made there.

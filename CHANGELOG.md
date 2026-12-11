@@ -15,6 +15,8 @@ not a version.
 
 - **One guard, one spelling, no silent leftovers.** The carried-config refusal existed byte-for-byte in review and in verify, the snapshot validation reimplemented a predicate the verify package already owned, and a failed cleanup of the frozen candidate was discarded in silence. The guard now lives once in `domain/scope` (`CarriesOwnRule`), snapshot validation calls `canonicalSnapshot`, and a Discard failure is named in the result lines of both verbs —messages, stored bytes, and exit codes unchanged. Minor (0474).
 
+- **Evidence travels between clones.** `evidence export` carried only verdict, verification and proof, and no clone could adopt another's evidence without re-paying review and verification. The bundle now also carries refutation rounds, the dismissal, and the undo/mutation rows (schema 3; bundles without sidecars keep their exact bytes), and `evidence import` validates the whole bundle —schema, tree, per-part sha256, sealed verification, tree-bound verdict and proof— before depositing each part at the exact path the receiving gate reads, skipping and naming whatever is already there. Nothing from a bundle is executed or consented to on import. Minor (0475).
+
 ## v0.71.0 - 2026-12-10
 
 - **The fence refuses a key it does not know.** A typo in `odd/fence.toml` —`path` for `paths`— decoded in silence, and the rule it belonged to protected nothing: the gate ran under an empty promise and said so nowhere. Decode now refuses every key it did not consume, at the top level and inside a rule, naming each one —the same refusal the other TOML files already gave. Patch (0460).
