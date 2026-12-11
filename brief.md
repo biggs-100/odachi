@@ -3306,3 +3306,32 @@
 - There is no sensitive data in the first version.
 - First usable version: no rush.
 - Wants to learn: que una guarda duplicada se pudre en silencio: una sola copia es lo que se puede auditar.
+
+## 0475 · evidencia-compartida
+
+## What must exist
+- un clon puede importar la evidencia de un arbol desde un bundle exportado por otro clon y la puerta la valida igual que la propia, sin ejecutar nada que el bundle traiga
+
+## Done when
+- importar deposita veredicto, verificacion, prueba y sidecars que carguen votos o dispensas en las rutas exactas que la puerta lee, y un check del clon receptor sobre ese arbol pasa sin re-pagar review ni verificacion
+- un bundle con sha256 que no coincide, arbol distinto o esquema futuro se niega nombrando la parte; unos bytes distintos ya presentes nunca se sobrescriben: se saltan y se nombran
+- nada de lo importado se ejecuta ni se consiente al importar: checks.toml y el resto del estado operativo del clon emisor no viajan, y la aprobacion local de comandos sigue siendo un acto de este clon
+- go test ./... es verde y odachi check --run "go test ./..." es verde
+- ## Unreleased nombra la feature, minor (0475)
+
+## Not included (first version)
+- firmar los bundles criptograficamente: la confianza es declaracion mas re-validacion de la puerta, como en todo el sistema - back when bundles cross between clones whose owners do not already trust each other
+- re-pagar review o re-correr la prueba al importar - back when a real import ever brings a bundle the receiver has reason to distrust
+- importar estado operativo del store (checks.toml, lock, prompts, backups, runs) - back when the consent model for executable declarations is redesigned
+- sincronizar stores enteros entre clones - back when per-tree import proves too narrow for a real second caller
+
+## Decisions taken
+- Core: la evidencia se direcciona por el hash del arbol; adoptarla es depositar bytes en las rutas que la puerta lee, nunca dentro del arbol que nombran (ADR 0003)
+- Supporting: el bundle y su manifiesto sha256 ya existen (evidence export); esta feature extiende su alcance y agrega la importacion sin tocar el formato de cada parte
+- Generic: copia de archivos y hashes, reutilizar tal cual
+- Confianza: declaraciones del emisor mas re-validacion completa de la puerta en cada check; aceptar jamas prueba que el revisor leyo el diff (ADR 0048)
+- Conflicto: unos bytes distintos ya presentes se saltan y se nombran, en el estilo de store move; nunca se sobrescriben
+- Nada de lo que trae el bundle se ejecuta al importar, y la aprobacion de comandos declarados sigue siendo un acto local (checks approve)
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: no rush.
