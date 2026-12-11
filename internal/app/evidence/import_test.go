@@ -175,6 +175,11 @@ func TestImportRoundTripDepositsEveryPartAtTheReaderPaths(t *testing.T) {
 			t.Errorf("%s = %q, want the deposited bytes %q", path, files.files[path], text)
 		}
 	}
+	// Nothing operational travelled: an import into an empty store creates no
+	// checks.toml -local consent is this clone's own act, never the bundle's.
+	if _, present := files.files[filepath.Join(root, "checks.toml")]; present {
+		t.Error("the import created checks.toml in the receiving store")
+	}
 
 	// Receiver-side parses succeed from the deposited paths, like the gate's.
 	verdictData, err := files.Read(filepath.Join(root, "reviews", testTree+".json"))
@@ -420,29 +425,167 @@ func TestImportRefusesForgedOrUnsealedVerification(t *testing.T) {
 	}
 }
 
-// TestImportRefusesWhenATargetAlreadyExists: T2 refuses-if-target-exists -the
-// whole import stops before writing anything, naming the target it protected,
-// so no part lands beside a refusal.
-func TestImportRefusesWhenATargetAlreadyExists(t *testing.T) {
+// TestImportSkipsAPartWhoseTargetHoldsDifferentBytes: T3's policy -bytes
+// already present are never overwritten: that part is skipped and named, and
+// the rest of the import proceeds around it.
+func TestImportSkipsAPartWhoseTargetHoldsDifferentBytes(t *testing.T) {
 	dir, root, bundlePath, files := newReceiver(t, senderBundle(t), "0001-close.md", taskDocRecording(testTree))
 	existing := filepath.Join(root, "reviews", testTree+".json")
 	files.files[existing] = []byte("already here\n")
 
 	got, guard := runImport(files, dir, root, bundlePath)
-	if got.Code == evidence.CodeOK {
-		t.Fatalf("an import over existing evidence succeeded: %s", got.Message)
-	}
-	if !strings.Contains(got.Message, testTree+".json") || !strings.Contains(got.Message, "already exists") {
-		t.Errorf("message %q does not name the existing target", got.Message)
-	}
-	if len(files.written) != 0 {
-		t.Errorf("a refusal still wrote %v", files.written)
+	if got.Code != evidence.CodeOK {
+		t.Fatalf("import beside a different-bytes verdict: exit %d: %s", got.Code, got.Message)
 	}
 	if string(files.files[existing]) != "already here\n" {
-		t.Errorf("the existing target was overwritten: %q", files.files[existing])
+		t.Errorf("the existing verdict was overwritten: %q", files.files[existing])
+	}
+	if _, rewritten := files.written[existing]; rewritten {
+		t.Error("the skipped verdict was rewritten")
+	}
+	// Every other part still lands.
+	for path, text := range map[string]string{
+		filepath.Join(root, "verifications", testTree+".json"):     verifyText,
+		filepath.Join(root, "reviews", testTree+".refuted.json"):   refutedText,
+		filepath.Join(root, "reviews", testTree+".dismissed.json"): dismissedText,
+		filepath.Join(dir, "proof", "0001-close.txt"):              proofText,
+		filepath.Join(dir, "proof", "0001-close.undone.txt"):       undoneText,
+		filepath.Join(dir, "proof", "0001-close.mutated.txt"):      mutatedText,
+	} {
+		if string(files.files[path]) != text {
+			t.Errorf("%s = %q, want the deposited bytes %q", path, files.files[path], text)
+		}
+	}
+	joined := strings.Join(got.Lines, "\n")
+	if !strings.Contains(joined, "skipped verdict ->") || !strings.Contains(joined, "different bytes are already there") {
+		t.Errorf("the output does not name the verdict as skipped for different bytes:\n%s", joined)
+	}
+	if !strings.Contains(joined, "imported verification ->") {
+		t.Errorf("the output does not name the verification as deposited:\n%s", joined)
 	}
 	if !guard.acquired || !guard.released {
-		t.Errorf("lock acquired/released = %v/%v, want the conflict checked under the deposit lock", guard.acquired, guard.released)
+		t.Errorf("lock acquired/released = %v/%v, want the deposit under the store lock", guard.acquired, guard.released)
+	}
+}
+
+// TestImportSkipsAPartAlreadyPresentWithIdenticalBytes: the same bytes already
+// there are not rewritten -the part is skipped and named as already present-
+// and the rest of the import proceeds.
+func TestImportSkipsAPartAlreadyPresentWithIdenticalBytes(t *testing.T) {
+	dir, root, bundlePath, files := newReceiver(t, senderBundle(t), "0001-close.md", taskDocRecording(testTree))
+	existing := filepath.Join(root, "reviews", testTree+".json")
+	files.files[existing] = []byte(verdictText)
+
+	got, _ := runImport(files, dir, root, bundlePath)
+	if got.Code != evidence.CodeOK {
+		t.Fatalf("import beside an identical verdict: exit %d: %s", got.Code, got.Message)
+	}
+	if _, rewritten := files.written[existing]; rewritten {
+		t.Error("the identical verdict was rewritten instead of skipped")
+	}
+	if string(files.files[existing]) != verdictText {
+		t.Errorf("the existing verdict changed: %q", files.files[existing])
+	}
+	joined := strings.Join(got.Lines, "\n")
+	if !strings.Contains(joined, "skipped verdict ->") || !strings.Contains(joined, "already present with identical bytes") {
+		t.Errorf("the output does not name the verdict as already present:\n%s", joined)
+	}
+	if !strings.Contains(joined, "imported proof ->") {
+		t.Errorf("the output does not name the proof as deposited:\n%s", joined)
+	}
+}
+
+// TestImportSecondRunSkipsEveryPartAsAlreadyPresent: importing the same
+// bundle twice succeeds both times; the second run deposits nothing new,
+// names every part as already present, and leaves every file identical.
+func TestImportSecondRunSkipsEveryPartAsAlreadyPresent(t *testing.T) {
+	dir, root, bundlePath, files := newReceiver(t, senderBundle(t), "0001-close.md", taskDocRecording(testTree))
+
+	first, _ := runImport(files, dir, root, bundlePath)
+	if first.Code != evidence.CodeOK {
+		t.Fatalf("first import: exit %d: %s", first.Code, first.Message)
+	}
+	want := map[string]string{
+		filepath.Join(root, "reviews", testTree+".json"):           verdictText,
+		filepath.Join(root, "verifications", testTree+".json"):     verifyText,
+		filepath.Join(root, "reviews", testTree+".refuted.json"):   refutedText,
+		filepath.Join(root, "reviews", testTree+".refuted.2.json"): refutedTwoText,
+		filepath.Join(root, "reviews", testTree+".dismissed.json"): dismissedText,
+		filepath.Join(dir, "proof", "0001-close.txt"):              proofText,
+		filepath.Join(dir, "proof", "0001-close.undone.txt"):       undoneText,
+		filepath.Join(dir, "proof", "0001-close.mutated.txt"):      mutatedText,
+	}
+	files.written = map[string][]byte{}
+
+	second, _ := runImport(files, dir, root, bundlePath)
+	if second.Code != evidence.CodeOK {
+		t.Fatalf("second import: exit %d: %s", second.Code, second.Message)
+	}
+	if len(files.written) != 0 {
+		t.Errorf("the second import rewrote %v", files.written)
+	}
+	for path, text := range want {
+		if string(files.files[path]) != text {
+			t.Errorf("%s = %q after the second import, want %q", path, files.files[path], text)
+		}
+	}
+	joined := strings.Join(second.Lines, "\n")
+	if got := strings.Count(joined, "already present with identical bytes"); got != len(want) {
+		t.Errorf("the second import named %d parts already present, want every one of %d:\n%s", got, len(want), joined)
+	}
+	for _, part := range []string{"verdict", "verification", "refuted", "refuted.2", "dismissed", "proof", "undone", "mutated"} {
+		if !strings.Contains(joined, "skipped "+part+" ->") {
+			t.Errorf("the second import does not name %s as skipped:\n%s", part, joined)
+		}
+	}
+}
+
+// TestImportValidationStillRefusesAtomicallyBesideAConflict: skip-and-name is
+// a deposit policy, never a validation bypass -a sha mismatch refuses the
+// whole import before any write, and the conflicting file stays untouched.
+func TestImportValidationStillRefusesAtomicallyBesideAConflict(t *testing.T) {
+	bundle := manualBundle(t, func(b map[string]any) {
+		b["proof"] = proofText + "tampered\n"
+	})
+	dir, root, bundlePath, files := newReceiver(t, bundle, "0001-close.md", taskDocRecording(testTree))
+	existing := filepath.Join(root, "reviews", testTree+".json")
+	files.files[existing] = []byte("already here\n")
+
+	got, guard := runImport(files, dir, root, bundlePath)
+	if got.Code == evidence.CodeOK {
+		t.Fatalf("a sha-mismatched bundle imported beside a conflict: %s", got.Message)
+	}
+	if !strings.Contains(got.Message, "proof") || !strings.Contains(got.Message, "sha256") {
+		t.Errorf("message %q does not name the mismatching part and its hash", got.Message)
+	}
+	if len(files.written) != 0 {
+		t.Errorf("a validation refusal still wrote %v", files.written)
+	}
+	if string(files.files[existing]) != "already here\n" {
+		t.Errorf("the conflicting file was touched: %q", files.files[existing])
+	}
+	if guard.acquired {
+		t.Error("a validation refusal took the deposit lock")
+	}
+}
+
+// TestImportLeavesChecksTomlUntouched pins the nothing-consented invariant:
+// checks.toml is this clone's own local approval, and an import neither
+// creates it in an empty store nor modifies one already there.
+func TestImportLeavesChecksTomlUntouched(t *testing.T) {
+	dir, root, bundlePath, files := newReceiver(t, senderBundle(t), "0001-close.md", taskDocRecording(testTree))
+	checks := filepath.Join(root, "checks.toml")
+	files.files[checks] = []byte("local consent stays local\n")
+
+	got, _ := runImport(files, dir, root, bundlePath)
+	if got.Code != evidence.CodeOK {
+		t.Fatalf("import: exit %d: %s", got.Code, got.Message)
+	}
+	if string(files.files[checks]) != "local consent stays local\n" {
+		t.Errorf("checks.toml was modified by the import: %q", files.files[checks])
+	}
+	if _, written := files.written[checks]; written {
+		t.Error("the import wrote checks.toml")
 	}
 }
 

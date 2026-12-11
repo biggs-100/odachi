@@ -253,9 +253,11 @@ const importVerb = "evidence import"
 // each part at the path this clone's gate reads. Nothing the bundle carries
 // is executed or consented to -a bundle with unknown fields refuses whole,
 // and a part whose hash or tree disagrees refuses by name- and the deposit
-// runs under the store lock, the way store move takes it. The output lines
-// name every part deposited: they are the record, because the gate
-// re-validates each part on every check (P2).
+// runs under the store lock, the way store move takes it. A part whose
+// target already holds bytes is never overwritten: it is skipped and named,
+// identical or different, and the rest of the import proceeds. The output
+// lines name every part deposited or skipped: they are the record, because
+// the gate re-validates each part on every check (P2).
 func RunImport(opts ImportOptions, files Files, git store.Git, guard lock.Lock) Result {
 	if opts.Dir == "" {
 		opts.Dir = "."
@@ -302,18 +304,37 @@ func RunImport(opts ImportOptions, files Files, git store.Git, guard lock.Lock) 
 	}
 	defer func() { _ = held.Release() }()
 
-	// The conflict check is the one branch T3 refines: today any existing
-	// target refuses the whole import before a byte is written, naming the
-	// target it protected. Identical-bytes reporting replaces this branch
-	// there and nowhere else; the validation above and the writes below
-	// stay exactly as they are.
+	// The conflict policy, decided for every part under the lock before
+	// anything is written: an absent target is deposited; a target holding
+	// identical bytes is skipped as already present; a target holding
+	// different bytes is skipped and named, its bytes untouched. Skipping
+	// is per part -one part's conflict never blocks the others- while a
+	// target that exists but cannot be read refuses the deposit whole,
+	// because guessing its bytes is how evidence gets overwritten.
+	type landing struct {
+		part deposit
+		line string
+		skip bool
+	}
+	landings := make([]landing, 0, len(plan))
 	for _, part := range plan {
+		label := depositLabel(opts.Dir, part.target)
 		exists, err := files.Exists(part.target)
 		if err != nil {
-			return blocked(fmt.Sprintf("could not check whether %s exists: %s", depositLabel(opts.Dir, part.target), oneLine(err.Error())))
+			return blocked(fmt.Sprintf("could not check whether %s exists: %s", label, oneLine(err.Error())))
 		}
-		if exists {
-			return blocked(fmt.Sprintf("refusing to import the %s of tree %s: %s already exists", part.part, parsed.Tree, depositLabel(opts.Dir, part.target)))
+		if !exists {
+			landings = append(landings, landing{part: part, line: fmt.Sprintf("imported %s -> %s", part.part, label)})
+			continue
+		}
+		current, err := files.Read(part.target)
+		if err != nil {
+			return blocked(fmt.Sprintf("could not read %s: %s", label, oneLine(err.Error())))
+		}
+		if bytes.Equal(current, part.data) {
+			landings = append(landings, landing{part: part, skip: true, line: fmt.Sprintf("skipped %s -> %s: already present with identical bytes", part.part, label)})
+		} else {
+			landings = append(landings, landing{part: part, skip: true, line: fmt.Sprintf("skipped %s -> %s: different bytes are already there", part.part, label)})
 		}
 	}
 
@@ -324,7 +345,12 @@ func RunImport(opts ImportOptions, files Files, git store.Git, guard lock.Lock) 
 	}
 	lines = append(lines, message)
 	made := map[string]bool{}
-	for _, part := range plan {
+	for _, landed := range landings {
+		if landed.skip {
+			lines = append(lines, landed.line)
+			continue
+		}
+		part := landed.part
 		parent := filepath.Dir(part.target)
 		if !made[parent] {
 			if err := files.MkdirAll(parent); err != nil {
@@ -335,7 +361,7 @@ func RunImport(opts ImportOptions, files Files, git store.Git, guard lock.Lock) 
 		if err := files.Write(part.target, part.data); err != nil {
 			return blocked(fmt.Sprintf("could not write %s: %s", depositLabel(opts.Dir, part.target), oneLine(err.Error())))
 		}
-		lines = append(lines, fmt.Sprintf("imported %s -> %s", part.part, depositLabel(opts.Dir, part.target)))
+		lines = append(lines, landed.line)
 	}
 	return Result{Code: CodeOK, Message: message, Lines: lines}
 }
