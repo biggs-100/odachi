@@ -436,3 +436,40 @@ func TestTUITerminalResizeKeepsNavigationAndEditing(t *testing.T) {
 		t.Fatalf("esc from models landed on step %d, want the hub", m.step)
 	}
 }
+
+// TestTUIEditorAtSixtyColumnsFitsWithTheCursorHomeAndInTheMiddle: with the
+// editor open on a long value at 60 columns, Home draws the cursor at the
+// start -a rune typed there lands there- and the cursor back in the middle
+// still leaves every frame line inside the width (0481).
+func TestTUIEditorAtSixtyColumnsFitsWithTheCursorHomeAndInTheMiddle(t *testing.T) {
+	plainTUI(t)
+
+	long := "provider/" + strings.Repeat("modelo-largo-", 6)
+	in := wizard()
+	in.Verify = long
+	m := toModels(t, newTUIModel(in))
+	m = frameAfter(t, m, tea.WindowSizeMsg{Width: 60, Height: 20})
+	m, _ = press(t, m, enterKey) // verifier row -> editor on the long value
+	if !m.editing {
+		t.Fatal("editing = false, want the line editor open")
+	}
+
+	m, _ = press(t, m, homeKey)
+	if view := frameText(m.View()); !strings.Contains(view, "_provider/") {
+		t.Errorf("home did not draw the cursor at the start of the long value:\n%s", view)
+	}
+	m = typeModel(t, m, "z")
+	if m.buffer != "z"+long {
+		t.Fatalf("buffer = %q, want the rune inserted at the home cursor", m.buffer)
+	}
+	assertSizedFrame(t, frameText(m.View()), 60, 20, "escribir · enter cambiar · esc volver")
+
+	m, _ = press(t, m, endKey)
+	for i := 0; i < 5; i++ {
+		m, _ = press(t, m, leftKey)
+	}
+	if m.buffer != "z"+long {
+		t.Fatalf("buffer = %q, want cursor moves at the end to leave the text alone", m.buffer)
+	}
+	assertSizedFrame(t, frameText(m.View()), 60, 20, "escribir · enter cambiar · esc volver")
+}

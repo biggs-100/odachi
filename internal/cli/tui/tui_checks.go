@@ -22,9 +22,7 @@ func (m tuiModel) limitsKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "enter":
 		// A number is replaced, not appended to: the row just showed the value in
 		// force, so a fresh buffer makes one short edit enough to change it.
-		m.editing = true
-		m.buffer = ""
-		m.editErr = ""
+		m = m.openEditor("")
 	}
 	return m, nil
 }
@@ -59,6 +57,7 @@ func (m tuiModel) keepLimit() tuiModel {
 	m.limitsPending[row] = value
 	m.editing = false
 	m.buffer = ""
+	m.editCursor = 0
 	m.editErr = ""
 	return m
 }
@@ -169,6 +168,7 @@ func (m tuiModel) keepCheckField() tuiModel {
 	m.checksPending[detected.Name] = edit
 	m.editing = false
 	m.buffer = ""
+	m.editCursor = 0
 	m.editErr = ""
 	return m
 }
@@ -202,7 +202,7 @@ func (m tuiModel) viewChecks() string {
 		out.WriteString(tuiLook.windowLines(windowFor(m.checkField, checkFieldCount, checkFieldCount), func(i int) string {
 			value := m.checkFieldValue(i)
 			if m.editing && i == m.checkField {
-				value = m.buffer + "_"
+				value = m.bufferWithCursor()
 			}
 			// A field value -above all the command- is middle-truncated to
 			// what its nested row leaves, keeping both ends (0479).
@@ -246,9 +246,7 @@ func (m tuiModel) checksKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		case "enter":
 			// A field is replaced, not appended to: the row already showed its
 			// value, so a fresh buffer makes one short edit enough to change it.
-			m.editing = true
-			m.buffer = ""
-			m.editErr = ""
+			m = m.openEditor("")
 		}
 		return m, nil
 	}

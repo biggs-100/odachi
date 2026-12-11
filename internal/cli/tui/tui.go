@@ -513,10 +513,14 @@ type tuiModel struct {
 	edited  map[string]string
 	editing bool
 	buffer  string
-	editErr string
-	run     tuiRun
-	applied bool
-	result  configure.Result
+	// editCursor is the editor's cursor as a rune index into buffer: every
+	// editor opens with it at the end of the buffer, so typing appends as it
+	// always did until an arrow moves it (0481).
+	editCursor int
+	editErr    string
+	run        tuiRun
+	applied    bool
+	result     configure.Result
 }
 
 // newTUIModel is the model a run starts with, positioned on what the project

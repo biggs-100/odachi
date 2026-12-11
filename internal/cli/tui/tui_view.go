@@ -459,11 +459,11 @@ func (m tuiModel) viewReview() string {
 				value = "(la sesión)"
 			}
 			if m.editing && i == m.reviewCursor {
-				value = m.buffer + "_"
+				value = m.bufferWithCursor()
 			}
 			// A model id is one token: it is middle-truncated to the width
-			// its row leaves, keeping both ends -and, while editing, the
-			// cursor at the tail (0479).
+			// its row leaves, keeping both ends of the cursor-bearing
+			// value while editing (0479, 0481).
 			value = middleTruncate(value, m.termWidth()-rowColumns)
 		}
 		var row strings.Builder
