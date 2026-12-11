@@ -52,11 +52,11 @@ exists but uncounted" is empty; the 19 below have no exam anywhere.
 
 | Skill | Exam corpus | Paid record in this clone | State |
 | --- | --- | --- | --- |
-| acceptance | yes | none | defined, never paid |
+| acceptance | yes | current `b901e4e2` (0478) | measured |
 | arch-project | yes | current `3125e636` | measured |
 | arch-tauri | no | none | no exam |
 | bootstrap | yes | current `4870ca11` | measured |
-| commits | yes | none | defined, never paid |
+| commits | yes | current `4554ebd5` (0478) | measured |
 | container-craft | no | none | no exam |
 | data | no | none | no exam |
 | db-craft | no | none | no exam |
@@ -78,7 +78,7 @@ exists but uncounted" is empty; the 19 below have no exam anywhere.
 | triage | no | none | no exam |
 | tui-design | no | none | no exam |
 | ui-craft | no | none | no exam |
-| writing | yes | none | defined, never paid |
+| writing | yes | current `455b62df` (0478) | measured |
 
 ## The real gap list
 
@@ -89,12 +89,15 @@ triage, tui-design and ui-craft.
 
 Closing that gap has two different costs. The 19 need an exam authored first —
 task, key, world and answer, with a synthetic run that separates the documented
-behaviour from deciding alone. Three defined exams only need draws: acceptance,
-commits and writing were never paid. `tests` closed that list as the pilot
-(0477): re-recorded under its current identity on 2026-12-11 with
-`opencode/muse-ember-1.1-free` — with 6 of 6 behaviours, without 4 of 6, in
-1198 seconds for six draws — so the remaining three cost about twenty minutes
-each at the observed rate.
+behaviour from deciding alone. The defined side is closed: `tests` was
+re-recorded as the pilot (0477), and acceptance, commits and writing were paid
+under their current identities on 2026-12-11 (0478), all with
+`opencode/muse-ember-1.1-free` — acceptance with 11 of 12 against 10 of 12
+(only its answer separated), commits a perfect tie at 12 of 12 in both arms,
+and writing with no separation on the three draws that answered while the
+other three hit the 600-second timeout and were thrown away. All 8 defined
+exams now carry a current record in this clone; the remaining debt is the
+authoring of the 19.
 
 One consequence for the queue the handover left: it ordered the exam debt to
 start with `drive` and `bootstrap`, the two door skills. Both are already

@@ -13,6 +13,8 @@ not a version.
 
 - **The `tests` exam is measured again under today's world.** Its December record stopped counting when the exam's world moved, so the pilot re-paid it under the current identity: six draws on `opencode/muse-ember-1.1-free` scored with 6 of 6 behaviours and without 4 of 6 — one without-arm draw scored nothing and two scored everything, a spread the measurement page already warns is not a distribution. The run took 1198 seconds, which prices the three defined exams still unpaid at about twenty minutes each. Patch (0477).
 
+- **The three defined exams are paid, and two of them do not separate.** Acceptance scored with 11 of 12 and without 10 of 12 — the process behaviours tied and only its answer separated — commits tied perfectly at 12 of 12 in both arms, and writing answered only three of six draws (the rest hit the 600-second timeout and were thrown away) with no separation among those that answered. All 8 defined exams now carry a current record in this clone, so the remaining exam debt is the 19 skills with no exam at all. Patch (0478).
+
 ## v0.72.0 - 2026-12-11
 
 - **The verdict seals the bytes it judged.** `review --exec` froze the candidate but never proved it stayed put while reviewers read it, and legacy `verify --exec` read the live worktree outright. Both now measure a snapshot digest of the frozen tree before paying and after the answer, refuse without storing when the candidate moved, and seal the measured digest —in the verdict at schema 14 (contracts/review/v14) and in the schema-1 verification record (contracts/verify/v2)— so a stored verdict or record names the exact bytes that were judged. Minor (0472).
