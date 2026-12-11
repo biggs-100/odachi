@@ -447,7 +447,13 @@ type tuiModel struct {
 	// dir is the folder the wizard configures. It is the context the header
 	// names under the title; empty means nothing to name and the line is left
 	// out, which keeps the screens readable in a test (0338).
-	dir          string
+	dir string
+	// width and height are the terminal size the runtime last reported. Zero
+	// until the first tea.WindowSizeMsg: the screens then draw as the 80x24
+	// terminal they were designed for, so a run that never reports a size -
+	// every test that drives keys alone- keeps its frames (0479).
+	width        int
+	height       int
 	step         tuiStep
 	init         bool // the chosen action: initialize the project, or the machine only
 	scope        int
@@ -543,6 +549,12 @@ func (m tuiModel) Init() tea.Cmd { return nil }
 // choices are the model's until the apply screen runs them.
 func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		// The real size: list budgets and every truncation below read it, so a
+		// resize re-plans the next frame without touching keys or buffers (0479).
+		m.width = msg.Width
+		m.height = msg.Height
+		return m, nil
 	case catalogMsg:
 		m.catalog = msg.models
 		if msg.ok {

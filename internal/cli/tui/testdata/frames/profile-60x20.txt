@@ -6,6 +6,6 @@ odachi 9.9.9 · perfil novato
     output       line         line detail json
     proof        command      command suite-or-ci
     explain      why          why none
-    aplicar los cambios
+  ↓ más
 
   ↑↓ elegir · enter cambiar · esc volver · q salir

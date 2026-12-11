@@ -50,6 +50,14 @@ func (m tuiModel) helpKeys(section string) string {
 // View renders the screen the wizard is on. The copy is Spanish because the human
 // reads it; the identifiers and the code stay English.
 func (m tuiModel) View() string {
+	// Every screen is drawn, then passed through the width the terminal
+	// reported: single-token values are middle-truncated by their own rows,
+	// and this pass is the backstop that keeps prose -hub facts, notices,
+	// remedies- inside the columns (0479).
+	return m.fitWidth(m.screen())
+}
+
+func (m tuiModel) screen() string {
 	switch m.step {
 	case stepScope:
 		return m.viewChoices("Qué configurar", scopeLabels(), m.scope)
@@ -86,8 +94,8 @@ func (m tuiModel) viewState() string {
 	out.WriteString(m.header("instalación y configuración"))
 	out.WriteString(m.facts())
 	out.WriteString("\n")
-	out.WriteString(tuiLook.windowLines(windowFor(m.menu, len(tuiMenu), hubRows), func(i int) string {
-		return tuiLook.row(i == m.menu, tuiMenu[i].label)
+	out.WriteString(tuiLook.windowLines(windowFor(m.menu, len(tuiMenu), m.listRows()), func(i int) string {
+		return tuiLook.row(i == m.menu, middleTruncate(tuiMenu[i].label, m.termWidth()-4))
 	}))
 	out.WriteString(tuiLook.helpLine("↑↓ elegir · enter abrir · q salir"))
 	return out.String()
@@ -101,17 +109,32 @@ func (m tuiModel) viewProfile() string {
 	var out strings.Builder
 	out.WriteString(m.header("perfil " + m.state.Voice))
 	axes := len(m.state.Axes)
-	out.WriteString(tuiLook.windowLines(windowFor(m.profileCursor, axes+1, profileRows), func(i int) string {
+	out.WriteString(tuiLook.windowLines(windowFor(m.profileCursor, axes+1, m.listRows()), func(i int) string {
 		if i == axes {
 			return tuiLook.row(m.profileCursor == axes, "aplicar los cambios")
 		}
 		var row strings.Builder
 		axis := m.state.Axes[i]
-		row.WriteString(tuiLook.rowValues(i == m.profileCursor && !m.picking, axis.Name,
-			fmt.Sprintf("%-12s", shownAxis(m.value(axis))), strings.Join(axis.Allowed, " ")))
+		// The value column is twelve cells wide by design, so a longer token
+		// is middle-truncated to the column it keeps; the allowed list takes
+		// what the width leaves after the name and that column, and a name
+		// that alone busts the width is middle-truncated instead of pushing
+		// the rest of the row off the screen (0479).
+		name := axis.Name
+		shown := middleTruncate(shownAxis(m.value(axis)), rowWidth)
+		used := 4 + max(rowWidth, visibleWidth(name)) + 1 + rowWidth + 1
+		allowed := strings.Join(axis.Allowed, " ")
+		if used+1 > m.termWidth() {
+			name = middleTruncate(name, m.termWidth()-4-1-rowWidth-1)
+			allowed = ""
+		} else {
+			allowed = middleTruncate(allowed, m.termWidth()-used)
+		}
+		row.WriteString(tuiLook.rowValues(i == m.profileCursor && !m.picking, name,
+			fmt.Sprintf("%-*s", rowWidth, shown), allowed))
 		if m.picking && i == m.profileCursor {
-			row.WriteString(tuiLook.windowLines(windowFor(m.pickCursor, len(axis.Allowed), valueRows), func(j int) string {
-				return tuiLook.subRow(j == m.pickCursor, axis.Allowed[j])
+			row.WriteString(tuiLook.windowLines(windowFor(m.pickCursor, len(axis.Allowed), m.nestedRows()), func(j int) string {
+				return tuiLook.subRow(j == m.pickCursor, middleTruncate(axis.Allowed[j], m.termWidth()-nestedGutter))
 			}))
 		}
 		return row.String()
@@ -279,8 +302,8 @@ func (m tuiModel) viewApply() string {
 func (m tuiModel) viewChoices(title string, options []string, cursor int) string {
 	var out strings.Builder
 	out.WriteString(m.header(title))
-	out.WriteString(tuiLook.windowLines(windowFor(cursor, len(options), choiceRows), func(i int) string {
-		return tuiLook.row(i == cursor, options[i])
+	out.WriteString(tuiLook.windowLines(windowFor(cursor, len(options), m.listRows()), func(i int) string {
+		return tuiLook.row(i == cursor, middleTruncate(options[i], m.termWidth()-4))
 	}))
 	out.WriteString(tuiLook.helpLine("↑↓ elegir · enter seguir · esc volver · q salir"))
 	return out.String()
@@ -415,7 +438,7 @@ func (m tuiModel) viewReview() string {
 	var out strings.Builder
 	out.WriteString(m.header("Review"))
 	labels := append([]string{"modo"}, tuiLenses...)
-	out.WriteString(tuiLook.windowLines(windowFor(m.reviewCursor, len(labels), reviewRows), func(i int) string {
+	out.WriteString(tuiLook.windowLines(windowFor(m.reviewCursor, len(labels), m.listRows()), func(i int) string {
 		value := m.state.Review
 		if i > 0 {
 			lens := tuiLenses[i-1]
@@ -428,6 +451,10 @@ func (m tuiModel) viewReview() string {
 			if m.editing && i == m.reviewCursor {
 				value = m.buffer + "_"
 			}
+			// A model id is one token: it is middle-truncated to the width
+			// its row leaves, keeping both ends -and, while editing, the
+			// cursor at the tail (0479).
+			value = middleTruncate(value, m.termWidth()-rowColumns)
 		}
 		var row strings.Builder
 		// One cursor at a time, as in the models section: the picker under the row
@@ -471,7 +498,9 @@ func modelsLine(models map[string]string) string {
 func (m tuiModel) header(title string) string {
 	line := tuiLook.titleLine("odachi " + m.state.Version + " · " + title)
 	if m.dir != "" {
-		line += "\n" + tuiLook.subtitleLine(m.dir)
+		// The folder is a path, one token: middle-truncated to the width so
+		// its head and its tail -the part that names the project- survive (0479).
+		line += "\n" + tuiLook.subtitleLine(middleTruncate(m.dir, m.termWidth()))
 	}
 	return line + "\n\n"
 }
