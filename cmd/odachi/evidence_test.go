@@ -146,11 +146,12 @@ func TestWithoutInitTheFallbackKeepsTheProofValid(t *testing.T) {
 const cliTree = "0123456789abcdef0123456789abcdef01234567"
 
 // TestEvidenceExportRejectsWrongArity pins the two words and the single tree.
+// `evidence import` without its bundle refuses with the import usage (T2): the
+// action the export verb used to refuse as unknown is now the deposit.
 func TestEvidenceExportRejectsWrongArity(t *testing.T) {
 	dir := t.TempDir()
 	for _, args := range [][]string{
 		{"evidence"},
-		{"evidence", "import"},
 		{"evidence", "export"},
 		{"evidence", "export", cliTree, cliTree},
 	} {
@@ -161,6 +162,14 @@ func TestEvidenceExportRejectsWrongArity(t *testing.T) {
 		if !strings.Contains(stderr, "usage: odachi evidence export") {
 			t.Errorf("%v: stderr %q does not carry the usage line", args, stderr)
 		}
+	}
+
+	code, _, stderr := runDir(t, dir, []string{"evidence", "import"}, "")
+	if code == 0 {
+		t.Fatal("evidence import without a bundle: exit 0, want a refusal")
+	}
+	if !strings.Contains(stderr, "usage: odachi evidence import") {
+		t.Errorf("evidence import without a bundle: stderr %q does not carry the import usage line", stderr)
 	}
 }
 
@@ -229,6 +238,205 @@ func TestEvidenceExportWritesAParseableBundle(t *testing.T) {
 		if b.SHA256[name] != want {
 			t.Errorf("sha256[%s] = %q, want %s", name, b.SHA256[name], want)
 		}
+	}
+}
+
+// TestEvidenceImportDepositsAnExportedBundle is the cross-clone round trip at
+// the verb level: a bundle one clone exported lands in another clone at the
+// paths its gate reads, with the proof named from the receiver's own task doc
+// (0007-evidence-import here, never the sender's 0001-close).
+func TestEvidenceImportDepositsAnExportedBundle(t *testing.T) {
+	sender := t.TempDir()
+	initRepo(t, sender)
+
+	verdict := `{"findings":[],"passes":[],"reviewer":"test","tree":"` + cliTree + `"}` + "\n"
+	verification := `{"at":"2026-01-01T00:00:00Z","by":"test","notes":[],"schema":1,"tree":"` + cliTree + `","verdict":"verified"}` + "\n"
+	proofText := "# tree " + cliTree + "\n# command echo ok\n# output\nok\n"
+	writeFile(t, sender, ".git/odachi/reviews/"+cliTree+".json", verdict)
+	writeFile(t, sender, ".git/odachi/verifications/"+cliTree+".json", verification)
+	writeFile(t, sender, ".git/odachi/reviews/"+cliTree+".refuted.json", "refuted one\n")
+	writeFile(t, sender, "proof/0001-close.txt", proofText)
+	writeFile(t, sender, "proof/0001-close.undone.txt", "undone\n")
+
+	bundle := filepath.Join(sender, "exports", "close.json")
+	if code, stdout, stderr := runDir(t, sender, []string{"evidence", "export", cliTree, "--out", bundle}, ""); code != 0 {
+		t.Fatalf("evidence export: exit %d (stdout: %q, stderr: %q)", code, stdout, stderr)
+	}
+
+	receiver := t.TempDir()
+	initRepo(t, receiver)
+	writeFile(t, receiver, "odd/tasks/0007-evidence-import.md",
+		"# evidence import\n\n## Requirements (verbatim, from the user)\nR1 · \"import\"\n\n## Done when\n- ok\n\n## Steps\n- [x] T1 · close   R1 · tree:"+cliTree+"\n\n## History\nL1 · \"import\"\n")
+
+	code, stdout, stderr := runDir(t, receiver, []string{"evidence", "import", bundle}, "")
+	if code != 0 {
+		t.Fatalf("evidence import: exit %d (stdout: %q, stderr: %q)", code, stdout, stderr)
+	}
+	for _, want := range []string{"verdict", "verification", "refuted", "proof", "undone", "0007-evidence-import.txt"} {
+		if !strings.Contains(stdout, want) {
+			t.Errorf("stdout %q does not name the deposited %s", stdout, want)
+		}
+	}
+
+	for path, text := range map[string]string{
+		".git/odachi/reviews/" + cliTree + ".json":         verdict,
+		".git/odachi/verifications/" + cliTree + ".json":   verification,
+		".git/odachi/reviews/" + cliTree + ".refuted.json": "refuted one\n",
+		"proof/0007-evidence-import.txt":                   proofText,
+		"proof/0007-evidence-import.undone.txt":            "undone\n",
+	} {
+		got, err := os.ReadFile(filepath.Join(receiver, filepath.FromSlash(path)))
+		if err != nil {
+			t.Errorf("the deposited %s was not written: %v", path, err)
+			continue
+		}
+		if string(got) != text {
+			t.Errorf("%s = %q, want %q", path, got, text)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(receiver, "proof", "0001-close.txt")); !os.IsNotExist(err) {
+		t.Errorf("the proof landed under the sender's name in the receiver (stat err %v)", err)
+	}
+}
+
+// exportForImport builds one sender clone holding a verdict, a verification,
+// a refutation, a proof and its undo row, exports its bundle, and returns the
+// bundle path with the part bytes for the import tests to pin against.
+func exportForImport(t *testing.T) (bundle, verdict, verification, proofText string) {
+	t.Helper()
+	sender := t.TempDir()
+	initRepo(t, sender)
+
+	verdict = `{"findings":[],"passes":[],"reviewer":"test","tree":"` + cliTree + `"}` + "\n"
+	verification = `{"at":"2026-01-01T00:00:00Z","by":"test","notes":[],"schema":1,"tree":"` + cliTree + `","verdict":"verified"}` + "\n"
+	proofText = "# tree " + cliTree + "\n# command echo ok\n# output\nok\n"
+	writeFile(t, sender, ".git/odachi/reviews/"+cliTree+".json", verdict)
+	writeFile(t, sender, ".git/odachi/verifications/"+cliTree+".json", verification)
+	writeFile(t, sender, ".git/odachi/reviews/"+cliTree+".refuted.json", "refuted one\n")
+	writeFile(t, sender, "proof/0001-close.txt", proofText)
+	writeFile(t, sender, "proof/0001-close.undone.txt", "undone\n")
+
+	bundle = filepath.Join(sender, "exports", "close.json")
+	if code, stdout, stderr := runDir(t, sender, []string{"evidence", "export", cliTree, "--out", bundle}, ""); code != 0 {
+		t.Fatalf("evidence export: exit %d (stdout: %q, stderr: %q)", code, stdout, stderr)
+	}
+	return bundle, verdict, verification, proofText
+}
+
+// receiverForImport makes one receiving clone whose 0007 task doc records the
+// tree, with any preseeded files already in place.
+func receiverForImport(t *testing.T, preseed map[string]string) string {
+	t.Helper()
+	receiver := t.TempDir()
+	initRepo(t, receiver)
+	writeFile(t, receiver, "odd/tasks/0007-evidence-import.md",
+		"# evidence import\n\n## Requirements (verbatim, from the user)\nR1 · \"import\"\n\n## Done when\n- ok\n\n## Steps\n- [x] T1 · close   R1 · tree:"+cliTree+"\n\n## History\nL1 · \"import\"\n")
+	for path, text := range preseed {
+		writeFile(t, receiver, path, text)
+	}
+	return receiver
+}
+
+// TestEvidenceImportSkipsADifferentVerdictAlreadyStored is done-when 1 under
+// T3's policy: a receiver holding a different verdict for the tree imports
+// successfully, the verdict is skipped and named, the other parts deposit,
+// and the stored verdict's bytes are exactly as they were. The sender's
+// refutation answers the sender's verdict, not this one, so it is skipped
+// with the verdict and never lands beside the local verdict -the gate would
+// read it against that verdict as invalid evidence. (Where the verdict
+// itself lands, the refutation lands with it: see
+// TestEvidenceImportDepositsAnExportedBundle.)
+func TestEvidenceImportSkipsADifferentVerdictAlreadyStored(t *testing.T) {
+	bundle, _, verification, proofText := exportForImport(t)
+	localVerdict := `{"findings":[],"passes":[],"reviewer":"local","tree":"` + cliTree + `"}` + "\n"
+	receiver := receiverForImport(t, map[string]string{
+		".git/odachi/reviews/" + cliTree + ".json": localVerdict,
+	})
+
+	code, stdout, stderr := runDir(t, receiver, []string{"evidence", "import", bundle}, "")
+	if code != 0 {
+		t.Fatalf("evidence import: exit %d (stdout: %q, stderr: %q)", code, stdout, stderr)
+	}
+	for _, want := range []string{"skipped verdict ->", "different bytes are already there", "skipped refuted ->", "the verdict was skipped (different bytes are already there)", "imported verification ->", "imported proof ->", "0007-evidence-import.txt"} {
+		if !strings.Contains(stdout, want) {
+			t.Errorf("stdout %q does not name %q", stdout, want)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(receiver, ".git", "odachi", "reviews", cliTree+".refuted.json")); !os.IsNotExist(err) {
+		t.Errorf("the refutation landed beside a different verdict (stat err %v), want it absent", err)
+	}
+
+	for path, text := range map[string]string{
+		".git/odachi/reviews/" + cliTree + ".json":       localVerdict,
+		".git/odachi/verifications/" + cliTree + ".json": verification,
+		"proof/0007-evidence-import.txt":                 proofText,
+		"proof/0007-evidence-import.undone.txt":          "undone\n",
+	} {
+		got, err := os.ReadFile(filepath.Join(receiver, filepath.FromSlash(path)))
+		if err != nil {
+			t.Errorf("the expected file %s was not written/readable: %v", path, err)
+			continue
+		}
+		if string(got) != text {
+			t.Errorf("%s = %q, want %q", path, got, text)
+		}
+	}
+	// Nothing operational travelled: the import consented to nothing here.
+	if _, err := os.Stat(filepath.Join(receiver, ".git", "odachi", "checks.toml")); !os.IsNotExist(err) {
+		t.Errorf("checks.toml exists in the receiver after import (stat err %v), want it absent", err)
+	}
+}
+
+// TestEvidenceImportTwiceSkipsIdenticalParts: importing the same bundle a
+// second time succeeds, deposits nothing new, names every part as already
+// present, and leaves every file byte-identical.
+func TestEvidenceImportTwiceSkipsIdenticalParts(t *testing.T) {
+	bundle, verdict, verification, proofText := exportForImport(t)
+	receiver := receiverForImport(t, nil)
+
+	if code, stdout, stderr := runDir(t, receiver, []string{"evidence", "import", bundle}, ""); code != 0 {
+		t.Fatalf("first evidence import: exit %d (stdout: %q, stderr: %q)", code, stdout, stderr)
+	}
+
+	paths := map[string]string{
+		".git/odachi/reviews/" + cliTree + ".json":         verdict,
+		".git/odachi/verifications/" + cliTree + ".json":   verification,
+		".git/odachi/reviews/" + cliTree + ".refuted.json": "refuted one\n",
+		"proof/0007-evidence-import.txt":                   proofText,
+		"proof/0007-evidence-import.undone.txt":            "undone\n",
+	}
+	before := map[string]string{}
+	for path := range paths {
+		data, err := os.ReadFile(filepath.Join(receiver, filepath.FromSlash(path)))
+		if err != nil {
+			t.Fatalf("read the first import's %s: %v", path, err)
+		}
+		before[path] = string(data)
+	}
+
+	code, stdout, stderr := runDir(t, receiver, []string{"evidence", "import", bundle}, "")
+	if code != 0 {
+		t.Fatalf("second evidence import: exit %d (stdout: %q, stderr: %q)", code, stdout, stderr)
+	}
+	for _, part := range []string{"verdict", "verification", "refuted", "proof", "undone"} {
+		if !strings.Contains(stdout, "skipped "+part+" ->") {
+			t.Errorf("second import stdout %q does not name %s as skipped", stdout, part)
+		}
+	}
+	if got := strings.Count(stdout, "already present with identical bytes"); got != len(paths) {
+		t.Errorf("second import named %d parts already present, want every one of %d:\n%s", got, len(paths), stdout)
+	}
+	for path, text := range before {
+		got, err := os.ReadFile(filepath.Join(receiver, filepath.FromSlash(path)))
+		if err != nil {
+			t.Fatalf("read %s after the second import: %v", path, err)
+		}
+		if string(got) != text {
+			t.Errorf("%s changed across the second import: %q vs %q", path, got, text)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(receiver, ".git", "odachi", "checks.toml")); !os.IsNotExist(err) {
+		t.Errorf("checks.toml exists in the receiver after imports (stat err %v), want it absent", err)
 	}
 }
 

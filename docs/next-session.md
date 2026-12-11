@@ -1,40 +1,36 @@
 # Next session
 
-Handover written on 2026-12-11. `main` carries 0472 and 0473 merged (PR #861
-and #863; the stacked #862 closed automatically when its base branch was
-deleted and was recreated as #863 against `main`), and this branch carries
-0474 closed, pending its PR. The installed binary is still `odachi 0.71.0`;
-`## Unreleased` in the changelog names 0472, 0473, and 0474 for the next
-release.
+Handover written on 2026-12-11. `main` carries 0472, 0473, and 0474 merged
+(PR #861, #863, #864), and this branch carries 0475 closed, pending its PR.
+The installed binary is still `odachi 0.71.0`; `## Unreleased` in the changelog
+names 0472 through 0475 for the next release.
 
-total: 471 features · 1132 steps done of 1162 · 0 open questions
+total: 472 features · 1136 steps done of 1166 · 0 open questions
 
 ## The decision that waits
 
 1. **Choose the next feature.** Candidates, in the order this session left them:
-   - **P3 of the gentle-ai comparison: share evidence between clones.** Proofs
-     and verdicts live in each clone's `.git/odachi/` store and two clones do
-     not share evidence (`store.go` names it); `evidence export` exists but no
-     adoption flow verifies a bundle from another clone. Design the bundle and
-     the re-run verification before `start`.
+   - **Pay down part of the exam debt.** 19 of 27 shipped skills have no exam
+     (doctor check 19); `skills eval` exists and is better than gentle-ai's
+     contract-only validation — the gap is coverage, starting with `drive` and
+     `bootstrap`;
+   - the quorum: doctor 17 reports 1 model of 4 lenses (`deepseek-v4.1-flash`
+     everywhere) - a second model in a lens row of `odd/review.toml` buys
+     independence at per-review cost;
    - the P2 of the gentle-design comparison: a Decision Gates table in the
      `design` skill body, plus self-contained 3D and vendored-library sections -
      open only when a real brief needs 3D or a library, or the sections stay
      unproven prose;
    - export PNG/PDF from the canvas (fenced out of 0469 on purpose: rasterizing
      is another decision and another cost);
-   - split the head of the size baseline, `internal/app/review/review.go`;
-   - the quorum: doctor 17 reports 1 model of 4 lenses (`deepseek-v4.1-flash`
-     everywhere) - a second model in a lens row of `odd/review.toml` buys
-     independence at per-review cost.
+   - split the head of the size baseline, `internal/app/review/review.go`.
 2. **Asking** is still unmeasured as useful: 0 of 18 in autonomous tiradas. It
    returns only when a tirada design makes asking necessary.
-3. **19 of 27 skills have no exam** (doctor check 19 says the same today).
-4. **Rules without an enforcer: 6** (doctor check 16): two `measure` rules and
+3. **Rules without an enforcer: 6** (doctor check 16): two `measure` rules and
    two `drive` rules among them. Naming them as a number is the 0312 doctrine;
    paying one down is a feature, not a warning to silence.
 
-## What this session delivers (0472-0474)
+## What this session delivers (0472-0475)
 
 - **0472:** the verdict seals the bytes it judged. Legacy `review --exec`
   froze the candidate since 0320/0324 but never proved the bytes stayed put
@@ -57,7 +53,18 @@ total: 471 features · 1132 steps done of 1162 · 0 open questions
   `scope.CarriesOwnRule`; snapshot validation calls the package's
   `canonicalSnapshot` instead of a second spelling; a failed Discard of the
   frozen candidate is named in the result lines of both verbs instead of
-  discarded. On `feat/0474-shared-guards`, pending PR.
+  discarded. PR #864.
+- **0475:** evidence travels between clones. `evidence export` now carries
+  refutation rounds, the dismissal, and the undo/mutation rows beside the
+  primary parts (bundle schema 3; bundles without sidecars keep their exact
+  bytes), and `evidence import` validates a bundle whole — schema, tree,
+  per-part sha256, sealed verification, tree-bound verdict and proof — before
+  depositing each part at the exact path the receiving gate reads. Conflicts
+  skip and name per part, never overwrite; nothing from a bundle is executed
+  or consented to on import, and no audit record is left beyond the command's
+  own output lines. A feature-close review caught orphan sidecars landing
+  beside a skipped verdict (they would break the receiver's gate); they now
+  follow the verdict's landing. On `feat/0475-evidence-import`, pending PR.
 
 ## What was measured, and what it said
 
@@ -77,11 +84,16 @@ total: 471 features · 1132 steps done of 1162 · 0 open questions
   with probes: a frozen-moved refusal that left merged answers sealed under the
   pre-move digest on top-up runs, a restore that discarded its own errors, a
   fake whose Remove hid `os.Remove`'s ENOENT false alarm on the headline path,
-  and a snapshot validator accepting 40 hex against the published 64-hex
-  contract. Each was fixed in the step that introduced it, RED first. One
-  verifier run stalled into the silence clock and was re-paid; one review run
-  died silently and was re-paid under a taken-over stale lock.
+  a snapshot validator accepting 40 hex against the published 64-hex
+  contract, and orphan refutation sidecars landing beside a skipped verdict.
+  Each was fixed in the step that introduced it, RED first. One verifier run
+  stalled into the silence clock and was re-paid; one review run died silently
+  and was re-paid under a taken-over stale lock.
 - **CI race job, measured.** `checks (linux)` failed exactly one test under
   `-race` while ubuntu/windows/macos gates passed: scheduling, not logic.
   The fix is state-based (the digest flips when the verdict lands) and the
   seed records the draws already bought; `-count=10` under race is clean.
+- **Cross-clone import, measured end to end.** The 0475 verifier exported
+  evidence from a sender clone, imported it into a receiver clone, and ran
+  the receiver's gate: blocked before import, ready after, with the receiver
+  paying no review and no verification.

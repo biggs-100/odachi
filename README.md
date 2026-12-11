@@ -182,7 +182,12 @@ versioned, so it survives a clone) and a rules block in `AGENTS.md` —what the
 agent reads before touching anything— plus the commit-msg hook that runs
 `odachi check --message` on this tree's proof. In a project without `init`, the
 proof protects itself with its own `proof/.gitignore`. The verdicts need no rule:
-they are not in the worktree.
+they are not in the worktree. Evidence still does not travel with the
+repository, but it can travel between clones: `odachi evidence export <tree>
+--out <file>` in one clone and `odachi evidence import <file>` in another
+deposit the verdict, verification, proof, and sidecars at the paths this
+clone's gate reads, after validating the bundle whole. Nothing imported is
+executed, and bytes already present are skipped and named, never overwritten.
 
 Before rewriting one of your files, `odachi` keeps the previous version so `undo`
 can go back. Those versions live in the clone's store,
