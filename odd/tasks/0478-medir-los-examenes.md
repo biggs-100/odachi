@@ -8,7 +8,7 @@ R1 · "medir los examenes definidos de acceptance, commits y writing y registrar
 ## Done when
 
 ## Steps
-- [ ] T1 · medir los examenes definidos de acceptance, commits y writing y registrar la separacion de brazos   R1
+- [x] T1 · medir los examenes definidos de acceptance, commits y writing y registrar la separacion de brazos   R1 · tree:da874def9324f15e9ccf586cbd0f9e56048911a9
 
 ## History
 L1 · "medir los examenes definidos de acceptance, commits y writing y registrar la separacion de brazos"
