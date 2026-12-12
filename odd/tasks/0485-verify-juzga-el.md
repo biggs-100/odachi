@@ -13,11 +13,12 @@ R1 · "verify juzga el paso que cierra y no la feature entera, el veredicto guar
 - ## Unreleased names it, minor (0485)
 
 ## Steps
-- [ ] T1 · verify --step Tn juzga solo ese paso y su requisito; sin --step, la feature de hoy   R1 · route:delegated/odachi-worker
-- [ ] T2 · un verify refutado bloquea check en todo modo, con razon y next   R1 · route:delegated/odachi-worker
-- [ ] T3 · review --attach estampa el modelo nombrado en cada lente que lo omite   R1 · route:delegated/odachi-worker
-- [ ] T4 · review --fill --exec completa solo las filas de cobertura faltantes   R1 · route:delegated/odachi-worker
+- [ ] T1 · verify --step Tn juzga solo ese paso y su requisito; sin --step, la feature de hoy   R1 · route:delegated/odachi-worker · skills:tests
+- [ ] T2 · un verify refutado bloquea check en todo modo, con razon y next   R1 · route:delegated/odachi-worker · skills:tests
+- [ ] T3 · review --attach estampa el modelo nombrado en cada lente que lo omite   R1 · route:delegated/odachi-worker · skills:tests
+- [ ] T4 · review --fill --exec completa solo las filas de cobertura faltantes   R1 · route:delegated/odachi-worker · skills:tests
 - [ ] T5 · registrar la feature en Unreleased del changelog, minor (0485)   R1 · route:inline
 
 ## History
 L1 · "verify juzga el paso que cierra y no la feature entera, el veredicto guardado estampa quien juzgo cada lente al guardarse, y una revision con filas de cobertura faltantes se completa repreguntando solo esas filas"
+L2 · OFICIO · "partir el reporte de 15 fricciones en tres features: 0485 los graves de verify y review, despues mensajes y plataforma" (porque un solo feature seria un PR de miles de lineas sin corte revisable; tres conserva el orden sugerido del reporte y cada cierre se puede juzgar solo)
