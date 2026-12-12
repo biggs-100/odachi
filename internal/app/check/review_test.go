@@ -1578,8 +1578,8 @@ func TestRequireReviewWithoutAVerdictBlocks(t *testing.T) {
 	if want := "no review for this tree (review mode: --require-review)"; result.Message != want {
 		t.Errorf("message = %q, want %q", result.Message, want)
 	}
-	if result.Next != "odachi review" {
-		t.Errorf("next = %q, want odachi review", result.Next)
+	if want := `odachi review --exec "<your reviewer command>"`; result.Next != want {
+		t.Errorf("next = %q, want %q", result.Next, want)
 	}
 	if len(files.writes) != 0 {
 		t.Fatalf("writes = %v, want none: the gate writes nothing", files.writes)
@@ -1633,8 +1633,8 @@ func TestRequireReviewRefusesReceiptsForOtherBytes(t *testing.T) {
 	if !strings.Contains(result.Message, "internal/app/check/check.go") {
 		t.Errorf("message = %q, want the file whose answer is dead", result.Message)
 	}
-	if result.Next != "odachi review" {
-		t.Errorf("next = %q, want odachi review", result.Next)
+	if want := `odachi review --exec "<your reviewer command>"`; result.Next != want {
+		t.Errorf("next = %q, want %q", result.Next, want)
 	}
 	rel := filepath.ToSlash(reviewPath(currentTree))
 	for _, want := range []string{"delete", rel} {
@@ -1665,8 +1665,8 @@ func TestRequireReviewNamesAnOldVerdictUncomputable(t *testing.T) {
 	if !strings.Contains(result.Message, "before content receipts") {
 		t.Errorf("message = %q, want the old-format diagnosis", result.Message)
 	}
-	if result.Next != "odachi review" {
-		t.Errorf("next = %q, want odachi review", result.Next)
+	if want := `odachi review --exec "<your reviewer command>"`; result.Next != want {
+		t.Errorf("next = %q, want %q", result.Next, want)
 	}
 }
 
