@@ -258,23 +258,23 @@ func TestTUIEveryScreenPutsItsKeysInTheSameHelpLine(t *testing.T) {
 		keys string
 	}
 	screens := []screen{
-		{"hub", newTUIModel(wizard()).View(), "↑↓ elegir · enter abrir · q salir"},
-		{"summary", toSummary(t, newTUIModel(wizard())).View(), "enter aplicar · q salir"},
+		{"hub", newTUIModel(wizard()).View(), "↑↓ elegir · enter abrir · q salir · ? ayuda"},
+		{"summary", toSummary(t, newTUIModel(wizard())).View(), "enter aplicar · q salir · ? ayuda"},
 	}
 	choice := newTUIModel(wizard())
 	choice.step = stepClients
-	screens = append(screens, screen{"choice", choice.View(), "↑↓ elegir · enter seguir · esc volver · q salir"})
-	screens = append(screens, screen{"review", toReview(t, newTUIModel(wizard())).View(), "enter elegir · tab seguir · esc volver · q salir"})
-	screens = append(screens, screen{"models", toModels(t, newTUIModel(wizard())).View(), "enter cambiar · esc volver · se aplican en el resumen"})
+	screens = append(screens, screen{"choice", choice.View(), "↑↓ elegir · enter seguir · esc volver · q salir · ? ayuda"})
+	screens = append(screens, screen{"review", toReview(t, newTUIModel(wizard())).View(), "enter elegir · tab seguir · esc volver · q salir · ? ayuda"})
+	screens = append(screens, screen{"models", toModels(t, newTUIModel(wizard())).View(), "enter cambiar · esc volver · al aplicar · ? ayuda"})
 
 	profile := newTUIModel(wizard())
 	profile.menu = 1
 	profile = advance(t, profile)
-	screens = append(screens, screen{"profile", profile.View(), "↑↓ elegir · enter cambiar · esc volver · q salir"})
+	screens = append(screens, screen{"profile", profile.View(), "↑↓ elegir · enter cambiar · esc volver · q salir · ? ayuda"})
 
 	apply := newTUIModel(wizard())
 	apply.step = stepApply
-	screens = append(screens, screen{"apply", apply.View(), "q salir"})
+	screens = append(screens, screen{"apply", apply.View(), "q salir · ? ayuda"})
 
 	for _, s := range screens {
 		if want := tuiLook.helpLine(s.keys); !strings.HasSuffix(s.view, want) {
@@ -291,9 +291,9 @@ func TestTUIFooterFollowsTheOpenControl(t *testing.T) {
 	plainTUI(t)
 
 	const (
-		profileKeys = "↑↓ elegir · enter cambiar · esc volver · q salir"
-		sectionKeys = "enter cambiar · esc volver · se aplican en el resumen"
-		pickerKeys  = "↑↓ elegir · enter cambiar · esc volver"
+		profileKeys = "↑↓ elegir · enter cambiar · esc volver · q salir · ? ayuda"
+		sectionKeys = "enter cambiar · esc volver · al aplicar · ? ayuda"
+		pickerKeys  = "↑↓ elegir · enter cambiar · esc volver · ? ayuda"
 		// The model picker filters as its keys are typed, so its footer names
 		// the filter keys instead of the profile picker's (0481).
 		modelPickerKeys = "escribir filtra · ↑↓ · enter · ctrl+u limpia · esc"
@@ -433,7 +433,7 @@ func TestTUIShortListIsUnchanged(t *testing.T) {
 		"  › ambos (opencode y claude)\n" +
 		"    opencode\n" +
 		"    claude\n" +
-		"\n  ↑↓ elegir · enter seguir · esc volver · q salir\n"
+		"\n  ↑↓ elegir · enter seguir · esc volver · q salir · ? ayuda\n"
 	if got := m.View(); got != want {
 		t.Errorf("the short list changed:\nwant %q\ngot  %q", want, got)
 	}

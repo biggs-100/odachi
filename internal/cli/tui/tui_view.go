@@ -44,16 +44,24 @@ const modelPickerHelp = "escribir filtra · ↑↓ · enter · ctrl+u limpia · 
 // footer names the filter keys instead of the profile picker's.
 func (m tuiModel) helpKeys(section string) string {
 	switch {
+	case m.helpOpen:
+		return "esc o ? volver · ctrl+c salir"
 	case m.pickingModel:
 		return modelPickerHelp
 	case m.picking:
-		return "↑↓ elegir · enter cambiar · esc volver"
+		return "↑↓ elegir · enter cambiar · esc volver · ? ayuda"
 	case m.editing:
 		return "escribir · enter cambiar · esc volver"
 	case m.checkOpen:
-		return "↑↓ campo · enter editar · esc cerrar"
+		return "↑↓ campo · enter editar · esc cerrar · ? ayuda"
+	case m.applying:
+		return "aplicando… esc y q no salen"
 	default:
-		return section
+		// Navigation names the help key beside its own. The sections whose
+		// line ends "se aplican en el resumen" are reworded to "al aplicar"
+		// here -their call sites pass that long phrase- so the named key
+		// still fits the sixty columns the frames are saved at (0482).
+		return strings.Replace(section, "se aplican en el resumen", "al aplicar", 1) + " · ? ayuda"
 	}
 }
 
@@ -68,6 +76,9 @@ func (m tuiModel) View() string {
 }
 
 func (m tuiModel) screen() string {
+	if m.helpOpen {
+		return m.viewHelp()
+	}
 	switch m.step {
 	case stepScope:
 		return m.viewChoices("Qué configurar", scopeLabels(), m.scope)
@@ -96,6 +107,39 @@ func (m tuiModel) screen() string {
 	}
 }
 
+// viewHelp is the complete key list ? opens in navigation: the real keymap
+// grouped by context, inventoried from the Update handlers -the global quit,
+// the wizard's navigation, the sections and their controls, the filtering
+// model picker, the line editor, the checks fields and the apply block. It
+// is composed for the smallest designed size, 60x20: header, sixteen body
+// lines and its own one-row footer, with no folder subtitle under the title,
+// so nothing scrolls away at twenty rows (0482).
+func (m tuiModel) viewHelp() string {
+	var out strings.Builder
+	out.WriteString(tuiLook.titleLine("odachi "+m.state.Version+" · teclas") + "\n\n")
+	header := func(text string) { out.WriteString(tuiLook.mutedLine(text)) }
+	line := func(text string) { out.WriteString("  " + text + "\n") }
+
+	header("global")
+	line("ctrl+c salir siempre · q salir al navegar")
+	header("navegación")
+	line("↑↓ o j/k elegir · enter seguir/abrir · esc volver")
+	line("tab: voz ámbito · review: tab resumen, enter alterna")
+	header("perfil · modelos · límites")
+	line("↑↓ o j/k elegir · enter abre o elige · esc cierra/vuelve")
+	header("filtro de modelos")
+	line("escribir filtra (j/k/q incluidos) · ↑↓ · enter confirma")
+	line("ctrl+u limpia · backspace borra · esc limpia o cierra")
+	header("editor")
+	line("escribir inserta · ←→ mueven · inicio/fin · enter guarda")
+	line("backspace borra antes · supr borra · esc descarta")
+	header("checks")
+	line("↑↓ o j/k campo · enter abre o edita · esc cierra o vuelve")
+	out.WriteString("  " + tuiLook.factLabel.Render("al aplicar:") + " ni esc ni q abandonan a mitad\n")
+	out.WriteString(tuiLook.helpLine("esc o ? volver · ctrl+c salir"))
+	return out.String()
+}
+
 // viewState is the hub: where the project is, and the sections a person can
 // open. It is the screen the wizard comes back to, which is what makes a change of
 // mind possible at all (0336).
@@ -107,7 +151,7 @@ func (m tuiModel) viewState() string {
 	out.WriteString(tuiLook.windowLines(windowFor(m.menu, len(tuiMenu), m.listRows()), func(i int) string {
 		return tuiLook.row(i == m.menu, middleTruncate(tuiMenu[i].label, m.termWidth()-4))
 	}))
-	out.WriteString(tuiLook.helpLine("↑↓ elegir · enter abrir · q salir"))
+	out.WriteString(tuiLook.helpLine("↑↓ elegir · enter abrir · q salir · ? ayuda"))
 	return out.String()
 }
 
@@ -265,7 +309,7 @@ func shownAxis(value string) string {
 
 // viewSummary is the last screen before the apply: the choices as they will be.
 func (m tuiModel) viewSummary() string {
-	return m.header("resumen") + m.facts() + tuiLook.helpLine("enter aplicar · q salir")
+	return m.header("resumen") + m.facts() + tuiLook.helpLine("enter aplicar · q salir · ? ayuda")
 }
 
 // viewApply renders the outcome of every planned operation. While the chain
@@ -313,7 +357,7 @@ func (m tuiModel) viewApply() string {
 	if m.checkNotice != "" {
 		out.WriteString(tuiLook.warningLine(m.checkNotice))
 	}
-	footer := "q salir"
+	footer := "q salir · ? ayuda"
 	if m.applying {
 		footer = "aplicando… esc y q no salen"
 	}
@@ -328,7 +372,7 @@ func (m tuiModel) viewChoices(title string, options []string, cursor int) string
 	out.WriteString(tuiLook.windowLines(windowFor(cursor, len(options), m.listRows()), func(i int) string {
 		return tuiLook.row(i == cursor, middleTruncate(options[i], m.termWidth()-4))
 	}))
-	out.WriteString(tuiLook.helpLine("↑↓ elegir · enter seguir · esc volver · q salir"))
+	out.WriteString(tuiLook.helpLine("↑↓ elegir · enter seguir · esc volver · q salir · ? ayuda"))
 	return out.String()
 }
 
@@ -591,10 +635,14 @@ func (m tuiModel) viewReview() string {
 	}
 	// The review screen draws its own footer instead of helpKeys, so the
 	// model picker open here names its filter keys the same way the models
-	// section does; every other state keeps this screen's footer (0481).
-	footer := "enter elegir · tab seguir · esc volver · q salir"
+	// section does; while the editor owns the keys the footer keeps today's
+	// words without naming ? ayuda, because there ? writes text; every other
+	// state names the help key (0481, 0482).
+	footer := "enter elegir · tab seguir · esc volver · q salir · ? ayuda"
 	if m.pickingModel {
 		footer = modelPickerHelp
+	} else if m.editing {
+		footer = "enter elegir · tab seguir · esc volver · q salir"
 	}
 	out.WriteString(tuiLook.helpLine(footer))
 	return out.String()

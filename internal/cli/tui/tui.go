@@ -512,7 +512,11 @@ type tuiModel struct {
 	// it and an explicit edit is the last word (0336).
 	edited  map[string]string
 	editing bool
-	buffer  string
+	// helpOpen overlays the key list on whatever screen stands: it is not a
+	// step, so the step and every cursor and buffer under it stay untouched
+	// and closing the overlay redraws the exact prior frame (0482).
+	helpOpen bool
+	buffer   string
 	// editCursor is the editor's cursor as a rune index into buffer: every
 	// editor opens with it at the end of the buffer, so typing appends as it
 	// always did until an arrow moves it (0481).
@@ -600,11 +604,27 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// finish, and enter does nothing (0482).
 			return m, nil
 		}
+		if m.helpOpen {
+			// The overlay owns the keyboard without owning any state: esc
+			// and ? close it, every other key is ignored, and ctrl+c above
+			// kept its global precedence (0482).
+			if msg.String() == "esc" || msg.String() == "?" {
+				m.helpOpen = false
+			}
+			return m, nil
+		}
 		if m.pickingModel {
 			return m.modelPickKey(msg)
 		}
 		if m.editing {
 			return m.editKey(msg), nil
+		}
+		if msg.String() == "?" {
+			// Help opens only where ? writes no text: the applying block
+			// above, the filter picker and the editor have already taken
+			// the key by the time this runs (0482).
+			m.helpOpen = true
+			return m, nil
 		}
 		if m.step == stepProfile {
 			return m.profileKey(msg)

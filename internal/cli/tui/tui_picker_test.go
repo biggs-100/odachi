@@ -344,12 +344,12 @@ func frameText(view string) string {
 // the footer in the stream while the screen still puts it above (0343, 0386).
 func TestTheFrameEndsWithTheFooterAcrossNestedStates(t *testing.T) {
 	const (
-		profileKeys = "↑↓ elegir · enter cambiar · esc volver · q salir"
-		sectionKeys = "enter cambiar · esc volver · se aplican en el resumen"
-		pickerKeys  = "↑↓ elegir · enter cambiar · esc volver"
+		profileKeys = "↑↓ elegir · enter cambiar · esc volver · q salir · ? ayuda"
+		sectionKeys = "enter cambiar · esc volver · al aplicar · ? ayuda"
+		pickerKeys  = "↑↓ elegir · enter cambiar · esc volver · ? ayuda"
 		editorKeys  = "escribir · enter cambiar · esc volver"
-		checksKeys  = "enter editar · esc volver · se aplican en el resumen"
-		fieldKeys   = "↑↓ campo · enter editar · esc cerrar"
+		checksKeys  = "enter editar · esc volver · al aplicar · ? ayuda"
+		fieldKeys   = "↑↓ campo · enter editar · esc cerrar · ? ayuda"
 	)
 	cases := []struct {
 		name        string
