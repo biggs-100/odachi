@@ -13,7 +13,7 @@ R1 · "la TUI nombra lo que no se puede tocar, muestra el progreso al aplicar y 
 - go test ./... es verde y odachi check --run "go test ./..." es verde, con la feature nombrada en Unreleased
 
 ## Steps
-- [ ] T1 · nombrar lo inerte: la severidad del check atenuada con su motivo en texto   R1 · route:delegated/odachi-worker · skills:tests,tui-design
+- [x] T1 · nombrar lo inerte: la severidad del check atenuada con su motivo en texto   R1 · route:delegated/odachi-worker · skills:tests,tui-design · tree:06e455c153aebd2d4f8405fa2e94c84bea800e3c
 - [ ] T2 · mostrar el progreso al aplicar paso a paso sin abandonar a mitad de una aplicación   R1 · route:delegated/odachi-worker · skills:tests,tui-design
 - [ ] T3 · listar todas las teclas con ? en navegación y nombrarlas en el footer   R1 · route:delegated/odachi-worker · skills:tests,tui-design
 - [ ] T4 · registrar la feature en Unreleased del changelog   R1 · route:inline
