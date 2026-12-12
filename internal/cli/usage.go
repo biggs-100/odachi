@@ -82,6 +82,9 @@ verify flags:
                   odd/review.toml, then the model of the session odachi runs in)
   --feature N     the feature number whose words the verifier reads (default: the newest),
                   for the close that lands after a newer feature opened
+  --step Tn       judge only that step and its tied requirement, not the whole
+                  feature (default: the whole feature); --feature picks the
+                  document the step is read from
   --timeout n     seconds the verifier may take (default 1800)
 
 plan flags:
