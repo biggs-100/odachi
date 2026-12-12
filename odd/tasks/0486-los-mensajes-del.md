@@ -14,7 +14,7 @@ R1 · "los mensajes del gate dicen como salir: los enums de start se listan al f
 - ## Unreleased names it, minor (0486)
 
 ## Steps
-- [ ] T1 · start sin flags nombra cada flag faltante con sus valores aceptados   R1 · route:delegated/odachi-worker · skills:tests
+- [x] T1 · start sin flags nombra cada flag faltante con sus valores aceptados   R1 · route:delegated/odachi-worker · skills:tests · tree:61bc56737c839fd34e8d15944580d57f6c21bf2c
 - [ ] T2 · start dice como parseo cada exclusion y la ayuda muestra un ejemplo de cada forma   R1 · route:delegated/odachi-worker · skills:tests
 - [ ] T3 · el next sin review trae el --exec resuelto y el de veredicto guardado nombra el comando exacto   R1 · route:delegated/odachi-worker · skills:tests
 - [ ] T4 · las lineas de jerga del gate llevan su why: archivos nuevos, undo y conteo   R1 · route:delegated/odachi-worker · skills:tests
