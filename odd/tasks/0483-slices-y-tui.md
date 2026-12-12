@@ -12,7 +12,7 @@ R1 · "slices y tui-design tienen examen definido y pagado, y doctor deja de con
 - go test ./... es verde y odachi check --run "go test ./..." es verde, con la feature nombrada en Unreleased
 
 ## Steps
-- [ ] T1 · crear el examen de slices: corpus completo y test sintético de separación en verde   R1 · route:delegated/odachi-worker · skills:tests,slices
+- [x] T1 · crear el examen de slices: corpus completo y test sintético de separación en verde   R1 · route:delegated/odachi-worker · skills:tests,slices · tree:1595066324e66910eb6a10b7a7932687515ea173
 - [ ] T2 · crear el examen de tui-design: corpus con frames y test sintético en verde   R1 · route:delegated/odachi-worker · skills:tests,tui-design
 - [ ] T3 · pagar ambos exámenes con tres tiradas por brazo y publicar los resultados   R1 · route:inline
 - [ ] T4 · registrar la feature en Unreleased del changelog   R1 · route:inline
