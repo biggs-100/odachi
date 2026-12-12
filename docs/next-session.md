@@ -1,18 +1,18 @@
 # Next session
 
-Handover written on 2026-12-12. `main` carries 0479 and 0480 merged
-(PR #871). This branch (`feat/0481-el-picker-de`) carries 0481 closed,
-pending its PR. `## Unreleased` in the changelog names 0479 through 0481
-for the next release.
+Handover written on 2026-12-12. `main` carries through 0481 merged
+(PRs #871 and #872). This branch (`feat/0482-la-tui-nombra`) carries 0482
+closed, pending its PR. `## Unreleased` in the changelog names 0479
+through 0482 for the next release.
 
-total: 478 features · 1146 steps done of 1176 · 0 open questions
+total: 479 features · 1150 steps done of 1180 · 0 open questions
 
 ## The decision that waits
 
-1. **Open the PR for 0481.** The branch authors about 900 lines against
-   `main` (the filter and cursor tests are most of it), past the 400-line
-   PR budget — and step T1 alone passes it, so chaining does not avoid the
-   `size:exception` label either. Push and PR are the human's call.
+1. **Open the PR for 0482.** The branch authors about 1500 lines against
+   `main`, past the 400-line PR budget — and steps T2 and T3 each pass it
+   alone, so chaining does not avoid the `size:exception` label either.
+   Push and PR are the human's call.
 2. **Choose the next feature after that.** Candidates, in the order this
    session left them:
    - **Pay down part of the exam debt.** 19 of 27 shipped skills have no
@@ -29,7 +29,7 @@ total: 478 features · 1146 steps done of 1176 · 0 open questions
      rasterizing is another decision and another cost);
    - split the head of the size baseline, `internal/app/review/review.go`.
 
-## What this branch delivers (0481)
+## What this branch delivers (0482)
 
 - **0481, phase two of the TUI comparison:** the model picker filters while
   typing and every editor gained a real cursor. The filter owns the
@@ -42,6 +42,18 @@ total: 478 features · 1146 steps done of 1176 · 0 open questions
   inserts in place, and one helper draws it at its position in all four
   editors. Enter's validations and esc's cancel are unchanged, and the
   saved frames are byte-identical.
+- **0482, phase three of the TUI comparison:** what is fixed is named, the
+  apply shows its progress, and `?` lists the keys. A check's severity now
+  draws muted with its reason in text (`CRITICAL · fijo`) instead of in
+  the editable value style — the only read-only value drawn as editable.
+  Confirming runs the apply as a chain of one-step BubbleTea commands
+  (done / in-progress / failed marks, esc and q blocked mid-flight),
+  dispatched through the new shared `configure.Normalized` + `ApplyOne`
+  so the TUI and `configure.Apply` keep one normalization and one
+  dispatch. `?` in navigation opens the complete key list by context
+  (esc or `?` restores the exact prior frame); inside the editor and
+  the picker filter `?` still writes text. Navigation footers name
+  `? ayuda` and the 20 frames changed on that line only.
 
 ## What was measured, and what it said
 
@@ -63,7 +75,15 @@ total: 478 features · 1146 steps done of 1176 · 0 open questions
   800-line archtest cap. The new filter and editor tests moved to their
   own files with assertions unchanged; splitting by behavior kept every
   file under the cap without a baseline exception.
-- **Proofs paid this branch:** `go test ./...` green for the 0481 close
-  tree (undo row `noticed`, after the size split), verdict approved on the
-  reliability lens (base `2108559`, tree `1845e8f7`) judged by
+- **The size cap caught two more files on 0482.** `tui_test.go` reached
+  962 lines with the apply-progress tests and `tui_view_test.go` 978 with
+  the help tests; both split by behavior (`tui_apply_test.go`,
+  `tui_help_test.go`) with assertions unchanged, the same remedy as 0481.
+  The T2 design also earned an extraction instead of a replication: the
+  step chain starts from `configure.Normalized` and dispatches through
+  the new `configure.ApplyOne`, one normalization and one dispatch for
+  `configure.Apply` and the TUI alike.
+- **Proofs paid this branch:** `go test ./...` green for the 0482 close
+  tree (undo row `noticed`, after both size splits), verdict approved on
+  the reliability lens (base `16b89d7`, tree `81aa47d3`) judged by
   `opencode-go/deepseek-v4.1-flash` through `review --exec`.
