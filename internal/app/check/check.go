@@ -2944,7 +2944,7 @@ func (r *runner) addedNote() string {
 	if len(deps) > 0 {
 		parts = append(parts, "dependency files changed: "+pathNote(deps))
 	}
-	return strings.Join(parts, "; ") + "; name the reason in the PR"
+	return strings.Join(parts, "; ") + "; name the reason in the PR; why: the gate names the scaffolding but cannot know the requirement, so the reason goes with the commit or PR that adds the files"
 }
 
 // verdictNote names the tree the verdict judged, beside the proof. At a close the
@@ -3366,7 +3366,7 @@ func (r *runner) applyUndo(state *gate.State, e undone.Evidence) {
 	case undone.Unknown:
 		r.undoNote = "could not be judged: " + e.Note
 	case undone.NotOwed:
-		r.undoNote = "not owed: " + e.Note
+		r.undoNote = "not owed: " + cmp.Or(strings.TrimSpace(e.Note), "the change adds no production behavior") + "; why: there is no production file to revert, so the revert question does not apply and there is nothing to do"
 	}
 }
 

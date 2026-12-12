@@ -8,6 +8,7 @@ import (
 
 	"github.com/biggs-100/odachi/internal/app/check"
 	"github.com/biggs-100/odachi/internal/domain/gate"
+	"github.com/biggs-100/odachi/internal/domain/undone"
 )
 
 // closeWithUndo builds a closed feature whose proof this run writes, and returns
@@ -133,7 +134,7 @@ func TestACloseWithNothingToUndoClosesAndSaysSo(t *testing.T) {
 	}
 	found := false
 	for _, line := range got.Lines {
-		if strings.Contains(line, "undo: not owed") {
+		if strings.Contains(line, "undo: not owed") && strings.Contains(line, "why: there is no production file to revert") {
 			found = true
 		}
 	}
@@ -142,6 +143,35 @@ func TestACloseWithNothingToUndoClosesAndSaysSo(t *testing.T) {
 	}
 	if git.archived != "" {
 		t.Fatalf("the row copied a tree it did not need: %q", git.archived)
+	}
+}
+
+// TestAStoredNotOwedRowWithNoNoteStillSaysWhyTheRowDoesNotApply: a stored row
+// whose note is empty must not print a bare "not owed:" -the why says what
+// not-owed means and that there is nothing to do (0486 T4).
+func TestAStoredNotOwedRowWithNoNoteStillSaysWhyTheRowDoesNotApply(t *testing.T) {
+	files := storedClose(t)
+	files.files[filepath.Join(dir, "proof", "0007-turnos.undone.txt")] =
+		[]byte(undone.Render(undone.Evidence{
+			Tree:    currentTree,
+			Command: "go test ./...",
+			Verdict: undone.NotOwed,
+		}))
+
+	got := check.Run(check.Options{Dir: dir, Store: store, Base: "HEAD"},
+		files, &fakeGit{tree: currentTree}, &fakeShell{})
+
+	if got.Code != int(gate.Ready) {
+		t.Fatalf("a stored not-owed row blocked the close: %d %s %q", got.Code, got.Reason, got.Message)
+	}
+	found := false
+	for _, line := range got.Lines {
+		if strings.Contains(line, "undo: not owed") && strings.Contains(line, "why:") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("the not-owed line carries no why: %v", got.Lines)
 	}
 }
 

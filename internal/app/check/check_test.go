@@ -1571,7 +1571,7 @@ func TestTheReadyOutputNamesWhatTheChangeAdds(t *testing.T) {
 		"internal/new.go",
 		"dependency files changed",
 		"go.mod",
-		"name the reason in the PR",
+		"name the reason in the PR; why: the gate names the scaffolding",
 	} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("the ready output does not say %q:\n%s", want, joined)

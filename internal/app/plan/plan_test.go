@@ -437,8 +437,8 @@ func TestAPlanWithNoBaseIsNotMeasured(t *testing.T) {
 // records no base, or a caller that wired no repository. Neither invents a
 // number, and neither stops the step from closing (0339).
 const (
-	notCountedNoBase = " · the count was not taken: this task doc records no base"
-	notCountedNoRepo = " · the count was not taken: no repository is wired"
+	notCountedNoBase = " · the count was not taken: this task doc records no base; why: there is no readable base tree to count from, and inventing a number would claim a diff nobody made, so the step closes without one"
+	notCountedNoRepo = " · the count was not taken: no repository is wired; why: there is no readable base tree to count from, and inventing a number would claim a diff nobody made, so the step closes without one"
 	// stagedClose is the guidance a close with a repository appends: the doc is
 	// staged, so the one command it names is the proof that stands.
 	stagedClose = " · the task doc is staged, so one proof run on this tree suffices · next: odachi check --run \"<command>\""
@@ -538,7 +538,7 @@ func TestAPlanCloseWithNoBaseInventsNoCount(t *testing.T) {
 	if res.Code != plan.CodeOK {
 		t.Fatalf("Code = %d, want %d (message: %s)", res.Code, plan.CodeOK, res.Message)
 	}
-	if clause, want := closeClause(res.Message), "the count was not taken: this task doc records no base"; clause != want {
+	if clause, want := closeClause(res.Message), "the count was not taken: this task doc records no base; why: there is no readable base tree to count from, and inventing a number would claim a diff nobody made, so the step closes without one"; clause != want {
 		t.Errorf("clause = %q, want %q", clause, want)
 	}
 	if strings.ContainsAny(closeClause(res.Message), "0123456789") {
@@ -564,7 +564,7 @@ func TestAPlanCloseWithNoRepositoryInventsNoCount(t *testing.T) {
 	if res.Code != plan.CodeOK {
 		t.Fatalf("Code = %d, want %d (message: %s)", res.Code, plan.CodeOK, res.Message)
 	}
-	if clause, want := closeClause(res.Message), "the count was not taken: no repository is wired"; clause != want {
+	if clause, want := closeClause(res.Message), "the count was not taken: no repository is wired; why: there is no readable base tree to count from, and inventing a number would claim a diff nobody made, so the step closes without one"; clause != want {
 		t.Errorf("clause = %q, want %q", clause, want)
 	}
 	if strings.ContainsAny(closeClause(res.Message), "0123456789") {
@@ -586,7 +586,7 @@ func TestAPlanCloseThatCannotReadTheDiffSaysSo(t *testing.T) {
 	if res.Code != plan.CodeOK {
 		t.Fatalf("Code = %d, want %d (message: %s)", res.Code, plan.CodeOK, res.Message)
 	}
-	if clause, want := closeClause(res.Message), "the count was not taken: bad object abc1234"; clause != want {
+	if clause, want := closeClause(res.Message), "the count was not taken: bad object abc1234; why: there is no readable base tree to count from, and inventing a number would claim a diff nobody made, so the step closes without one"; clause != want {
 		t.Errorf("clause = %q, want %q", clause, want)
 	}
 	if strings.Contains(res.Message, "authored lines") {
