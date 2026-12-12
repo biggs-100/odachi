@@ -14,4 +14,4 @@ odachi 9.9.9 · instalación y configuración
     límites
     checks
 
-  ↑↓ elegir · enter abrir · q salir
+  ↑↓ elegir · enter abrir · q salir · ? ayuda

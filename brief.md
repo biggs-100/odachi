@@ -3384,3 +3384,27 @@
 - There is no sensitive data in the first version.
 - First usable version: this week.
 - Wants to learn: a filtrar una lista larga sin perder el cursor de vista.
+
+## 0482 · la-tui-nombra
+
+## What must exist
+- la TUI nombra lo que no se puede tocar, muestra el progreso al aplicar y lista todas sus teclas con ?
+
+## Done when
+- la severidad de un check se dibuja atenuada con su motivo en texto, nunca solo con color, y no se confunde con un campo editable
+- al aplicar cada paso se marca en vivo como terminado, en curso o fallido con su error deteniendo el resto, y ni esc ni q abandonan a mitad de una aplicación
+- con ? en navegación se abre la lista completa de teclas por contexto y esc vuelve conservando el cursor; dentro del editor y del filtro ? sigue escribiendo texto
+- los footers de navegación nombran ? ayuda, los frames guardados se regeneran con ese cambio y ninguna línea supera su ancho a 60 columnas ni con la ayuda abierta
+- el filtro del picker, el cursor del editor y las validaciones se comportan como en 0481
+- go test ./... es verde y odachi check --run "go test ./..." es verde, con la feature nombrada en Unreleased
+
+## Not included (first version)
+- palette de comandos, mouse y status bar persistente: back when el hub crezca o los frames muestren la necesidad
+- barra porcentual o spinner animado al aplicar: back when una aplicación dure lo bastante para medirlo
+- ayuda abrible desde el editor o el filtro del picker: back when esos contextos dejen de escribir texto al pulsar ?
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
+- Wants to learn: a mostrar progreso por pasos sin animacion en una TUI.

@@ -214,6 +214,14 @@ func normalize(s State) (State, []string) {
 	return s, problems
 }
 
+// Normalized returns the state in the form Apply runs it, with every problem
+// found. A caller that runs the plan one operation at a time -the TUI apply
+// screen, which draws each step while it lands- starts from this same form
+// instead of re-deriving it (0482).
+func Normalized(s State) (State, []string) {
+	return normalize(s)
+}
+
 // Validate reports every problem in the state, in the order the screens ask.
 func Validate(s State) []string {
 	_, problems := normalize(s)
@@ -299,6 +307,13 @@ func Apply(s State, run Runner) Result {
 		result.Message = "la configuración quedó aplicada"
 	}
 	return result
+}
+
+// ApplyOne runs one planned operation through the runner: the single-step
+// form of Apply's loop, for callers that draw progress between operations.
+// The state is expected normalized -Normalized- or already in kept form (0482).
+func ApplyOne(s State, id string, run Runner) error {
+	return applyOne(s, id, run)
 }
 
 // applyOne runs one operation through the runner.

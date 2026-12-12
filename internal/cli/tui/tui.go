@@ -512,7 +512,11 @@ type tuiModel struct {
 	// it and an explicit edit is the last word (0336).
 	edited  map[string]string
 	editing bool
-	buffer  string
+	// helpOpen overlays the key list on whatever screen stands: it is not a
+	// step, so the step and every cursor and buffer under it stay untouched
+	// and closing the overlay redraws the exact prior frame (0482).
+	helpOpen bool
+	buffer   string
 	// editCursor is the editor's cursor as a rune index into buffer: every
 	// editor opens with it at the end of the buffer, so typing appends as it
 	// always did until an arrow moves it (0481).
@@ -521,6 +525,12 @@ type tuiModel struct {
 	run        tuiRun
 	applied    bool
 	result     configure.Result
+	// applying is true while the apply chain runs: the step in flight is
+	// applyCurrent, the ones behind it wait in applyQueue, and neither esc
+	// nor q abandons the apply partway (0482).
+	applying     bool
+	applyCurrent applyTask
+	applyQueue   []applyTask
 }
 
 // newTUIModel is the model a run starts with, positioned on what the project
@@ -581,15 +591,40 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.probe = catalogFailed
 		}
 		return m, nil
+	case applyStepMsg:
+		// One apply step finished off the key loop: record it and hand back
+		// the next step's command, until the chain runs out (0482).
+		return m.applyStepResult(msg.err)
 	case tea.KeyMsg:
 		if msg.String() == "ctrl+c" {
 			return m, tea.Quit
+		}
+		if m.applying {
+			// Mid-apply no key leaves: esc and q wait for the chain to
+			// finish, and enter does nothing (0482).
+			return m, nil
+		}
+		if m.helpOpen {
+			// The overlay owns the keyboard without owning any state: esc
+			// and ? close it, every other key is ignored, and ctrl+c above
+			// kept its global precedence (0482).
+			if msg.String() == "esc" || msg.String() == "?" {
+				m.helpOpen = false
+			}
+			return m, nil
 		}
 		if m.pickingModel {
 			return m.modelPickKey(msg)
 		}
 		if m.editing {
 			return m.editKey(msg), nil
+		}
+		if msg.String() == "?" {
+			// Help opens only where ? writes no text: the applying block
+			// above, the filter picker and the editor have already taken
+			// the key by the time this runs (0482).
+			m.helpOpen = true
+			return m, nil
 		}
 		if m.step == stepProfile {
 			return m.profileKey(msg)

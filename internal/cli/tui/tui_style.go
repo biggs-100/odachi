@@ -136,6 +136,23 @@ func (s tuiStyle) rowValues(selected bool, label string, values ...string) strin
 	return out.String()
 }
 
+// rowFixed renders a label followed by a value no key can change -a check's
+// severity, which the project declared-. It keeps the row shape and the label
+// column, but tones the value with the muted fact style instead of the value
+// style, so a fixed fact never dresses as an editable field; the caller names
+// the reason in the text itself, because tone alone would not say it (0482).
+func (s tuiStyle) rowFixed(selected bool, label, value string) string {
+	var out strings.Builder
+	out.WriteString(s.cursorPrefix(selected))
+	out.WriteString(s.cell(selected, fmt.Sprintf("%-*s", rowWidth, label)))
+	out.WriteString(" ")
+	if value != "" {
+		out.WriteString(s.factLabel.Render(value))
+	}
+	out.WriteString("\n")
+	return out.String()
+}
+
 // rowNotice is a value that is not a value: a missing model or a file that could
 // not be read. It keeps the row shape and the label column, and tones the value
 // as a warning instead of as a fact.

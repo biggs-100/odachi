@@ -5,4 +5,4 @@ odachi 9.9.9 · modelos
     Claude       (ninguno)
   ! no se pudo leer la lista de modelos del host: escribe e…
 
-  enter cambiar · esc volver · se aplican en el resumen
+  enter cambiar · esc volver · al aplicar · ? ayuda

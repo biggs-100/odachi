@@ -8,4 +8,4 @@ odachi 9.9.9 · perfil novato
     explain      why          why none
   ↓ más
 
-  ↑↓ elegir · enter cambiar · esc volver · q salir
+  ↑↓ elegir · enter cambiar · esc volver · q salir · ? ayuda

@@ -203,6 +203,49 @@ func TestTUINoModelReadsAsAWarning(t *testing.T) {
 	}
 }
 
+// TestTUITheCheckSeverityIsNamedFixedAndMuted: a check's severity is the
+// project's declared gate, so no key in this screen can change it. It is drawn
+// muted -never in the value style the editable fields carry- and it names its
+// reason in text, so fixed and editable never differ by colour alone (0482).
+func TestTUITheCheckSeverityIsNamedFixedAndMuted(t *testing.T) {
+	colouredTUI(t)
+
+	const fixed = "severity CRITICAL · fijo"
+	m := toChecks(t, newTUIModel(checkedState()))
+	view := m.View()
+	if text := frameText(view); !strings.Contains(text, fixed) {
+		t.Errorf("the severity does not name why it cannot be touched %q:\n%s", fixed, text)
+	}
+	if !strings.Contains(view, tuiLook.factLabel.Render(fixed)) {
+		t.Errorf("the severity is not drawn muted:\n%q", view)
+	}
+	if strings.Contains(view, tuiLook.value.Render(fixed)) {
+		t.Errorf("the severity is drawn like an editable value:\n%q", view)
+	}
+
+	// At sixty columns the reason survives and no line passes the width: the
+	// name's truncation budget already pays for the severity text (0482).
+	narrow := frameAfter(t, m, tea.WindowSizeMsg{Width: 60, Height: 20})
+	for i, line := range strings.Split(frameText(narrow.View()), "\n") {
+		if n := lipgloss.Width(line); n > 60 {
+			t.Errorf("narrow line %d is %d cells, wider than 60: %q", i+1, n, line)
+		}
+	}
+	if text := frameText(narrow.View()); !strings.Contains(text, fixed) {
+		t.Errorf("the narrow frame lost the severity's reason %q:\n%s", fixed, text)
+	}
+
+	// There is still no severity field to land on: the cursor walks the three
+	// editable fields and stops at the last one.
+	m, _ = press(t, m, enterKey) // open the check's fields
+	for i := 0; i < checkFieldCount; i++ {
+		m, _ = press(t, m, downKey)
+	}
+	if m.checkField != checkFieldCount-1 {
+		t.Errorf("checkField after walking past the end = %d, want the last editable field %d", m.checkField, checkFieldCount-1)
+	}
+}
+
 // TestTUIEveryScreenPutsItsKeysInTheSameHelpLine: every screen ends with the
 // footer the layer renders, so the keys are one piece of the design and not a
 // sentence each screen invents (0338).
@@ -215,23 +258,23 @@ func TestTUIEveryScreenPutsItsKeysInTheSameHelpLine(t *testing.T) {
 		keys string
 	}
 	screens := []screen{
-		{"hub", newTUIModel(wizard()).View(), "↑↓ elegir · enter abrir · q salir"},
-		{"summary", toSummary(t, newTUIModel(wizard())).View(), "enter aplicar · q salir"},
+		{"hub", newTUIModel(wizard()).View(), "↑↓ elegir · enter abrir · q salir · ? ayuda"},
+		{"summary", toSummary(t, newTUIModel(wizard())).View(), "enter aplicar · q salir · ? ayuda"},
 	}
 	choice := newTUIModel(wizard())
 	choice.step = stepClients
-	screens = append(screens, screen{"choice", choice.View(), "↑↓ elegir · enter seguir · esc volver · q salir"})
-	screens = append(screens, screen{"review", toReview(t, newTUIModel(wizard())).View(), "enter elegir · tab seguir · esc volver · q salir"})
-	screens = append(screens, screen{"models", toModels(t, newTUIModel(wizard())).View(), "enter cambiar · esc volver · se aplican en el resumen"})
+	screens = append(screens, screen{"choice", choice.View(), "↑↓ elegir · enter seguir · esc volver · q salir · ? ayuda"})
+	screens = append(screens, screen{"review", toReview(t, newTUIModel(wizard())).View(), "enter elegir · tab seguir · esc volver · q salir · ? ayuda"})
+	screens = append(screens, screen{"models", toModels(t, newTUIModel(wizard())).View(), "enter cambiar · esc volver · al aplicar · ? ayuda"})
 
 	profile := newTUIModel(wizard())
 	profile.menu = 1
 	profile = advance(t, profile)
-	screens = append(screens, screen{"profile", profile.View(), "↑↓ elegir · enter cambiar · esc volver · q salir"})
+	screens = append(screens, screen{"profile", profile.View(), "↑↓ elegir · enter cambiar · esc volver · q salir · ? ayuda"})
 
 	apply := newTUIModel(wizard())
 	apply.step = stepApply
-	screens = append(screens, screen{"apply", apply.View(), "q salir"})
+	screens = append(screens, screen{"apply", apply.View(), "q salir · ? ayuda"})
 
 	for _, s := range screens {
 		if want := tuiLook.helpLine(s.keys); !strings.HasSuffix(s.view, want) {
@@ -248,9 +291,9 @@ func TestTUIFooterFollowsTheOpenControl(t *testing.T) {
 	plainTUI(t)
 
 	const (
-		profileKeys = "↑↓ elegir · enter cambiar · esc volver · q salir"
-		sectionKeys = "enter cambiar · esc volver · se aplican en el resumen"
-		pickerKeys  = "↑↓ elegir · enter cambiar · esc volver"
+		profileKeys = "↑↓ elegir · enter cambiar · esc volver · q salir · ? ayuda"
+		sectionKeys = "enter cambiar · esc volver · al aplicar · ? ayuda"
+		pickerKeys  = "↑↓ elegir · enter cambiar · esc volver · ? ayuda"
 		// The model picker filters as its keys are typed, so its footer names
 		// the filter keys instead of the profile picker's (0481).
 		modelPickerKeys = "escribir filtra · ↑↓ · enter · ctrl+u limpia · esc"
@@ -390,7 +433,7 @@ func TestTUIShortListIsUnchanged(t *testing.T) {
 		"  › ambos (opencode y claude)\n" +
 		"    opencode\n" +
 		"    claude\n" +
-		"\n  ↑↓ elegir · enter seguir · esc volver · q salir\n"
+		"\n  ↑↓ elegir · enter seguir · esc volver · q salir · ? ayuda\n"
 	if got := m.View(); got != want {
 		t.Errorf("the short list changed:\nwant %q\ngot  %q", want, got)
 	}
@@ -500,7 +543,7 @@ func TestTUIValuePickerScrollsItsOwnWindow(t *testing.T) {
 func openModelsSection(t *testing.T, m tuiModel) (tuiModel, tea.Cmd) {
 	t.Helper()
 	m.menu = 2
-	next, cmd := press(t, m, enterKey)
+	next, cmd := rawPress(t, m, enterKey)
 	if next.step != stepModels {
 		t.Fatalf("step = %d, want the models section", next.step)
 	}

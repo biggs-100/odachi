@@ -162,11 +162,11 @@ func TestTUIFramesSaveEveryHubScreenAtEveryDesignedSize(t *testing.T) {
 		state  func() tuiState
 		footer string
 	}{
-		{"hub", 0, wizard, "↑↓ elegir · enter abrir · q salir"},
-		{"profile", 1, wizard, "↑↓ elegir · enter cambiar · esc volver · q salir"},
-		{"models", 2, wizard, "enter cambiar · esc volver · se aplican en el resumen"},
-		{"limits", 3, limitedState, "enter cambiar · esc volver · se aplican en el resumen"},
-		{"checks", 4, checkedState, "enter editar · esc volver · se aplican en el resumen"},
+		{"hub", 0, wizard, "↑↓ elegir · enter abrir · q salir · ? ayuda"},
+		{"profile", 1, wizard, "↑↓ elegir · enter cambiar · esc volver · q salir · ? ayuda"},
+		{"models", 2, wizard, "enter cambiar · esc volver · al aplicar · ? ayuda"},
+		{"limits", 3, limitedState, "enter cambiar · esc volver · al aplicar · ? ayuda"},
+		{"checks", 4, checkedState, "enter editar · esc volver · al aplicar · ? ayuda"},
 	}
 	sizes := []struct{ cols, rows int }{
 		{180, 50},
@@ -263,7 +263,7 @@ func TestTUILongValuesMiddleTruncateAtNarrowWidth(t *testing.T) {
 		m.dir = longPath
 
 		got := frameText(m.View())
-		assertSizedFrame(t, got, 60, 20, "enter cambiar · esc volver · se aplican en el resumen")
+		assertSizedFrame(t, got, 60, 20, "enter cambiar · esc volver · al aplicar · ? ayuda")
 		for _, want := range []string{"…", "proveedora-muy-larga", "variante-muy-larga", `C:\Users\alguien`, "subcarpeta"} {
 			if !strings.Contains(got, want) {
 				t.Errorf("the narrow frame lost %q of a middle-truncated value:\n%s", want, got)
@@ -323,7 +323,7 @@ func TestTUIListsGrowWithHeightAndKeepFooterAt20Rows(t *testing.T) {
 
 	in := wizard()
 	in.Axes = axesForTest(30)
-	const footer = "↑↓ elegir · enter cambiar · esc volver · q salir"
+	const footer = "↑↓ elegir · enter cambiar · esc volver · q salir · ? ayuda"
 	countAt := func(cols, rows int) (string, int) {
 		m := newTUIModel(in)
 		m.run = &fakeRun{}
@@ -364,12 +364,12 @@ func TestTUITerminalResizeKeepsNavigationAndEditing(t *testing.T) {
 
 	m = frameAfter(t, m, tea.WindowSizeMsg{Width: 180, Height: 50})
 	wide := frameText(m.View())
-	assertSizedFrame(t, wide, 180, 50, "↑↓ elegir · enter cambiar · esc volver · q salir")
+	assertSizedFrame(t, wide, 180, 50, "↑↓ elegir · enter cambiar · esc volver · q salir · ? ayuda")
 	wideRows := strings.Count(wide, "eje-")
 
 	m = frameAfter(t, m, tea.WindowSizeMsg{Width: 60, Height: 20})
 	narrow := frameText(m.View())
-	assertSizedFrame(t, narrow, 60, 20, "↑↓ elegir · enter cambiar · esc volver · q salir")
+	assertSizedFrame(t, narrow, 60, 20, "↑↓ elegir · enter cambiar · esc volver · q salir · ? ayuda")
 	if got := strings.Count(narrow, "eje-"); got >= wideRows {
 		t.Errorf("shrinking to 20 rows drew %d list rows, no fewer than the %d at 50:\n%s", got, wideRows, narrow)
 	}
