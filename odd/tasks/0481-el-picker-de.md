@@ -15,7 +15,7 @@ R1 · "el picker de modelos filtra al escribir y el editor de la TUI mueve un cu
 ## Steps
 - [x] T1 · filtrar el picker de modelos al escribir, con estado vacío y salida manual siempre alcanzable   R1 · route:delegated/odachi-worker · skills:tests,tui-design · tree:3f3b88eaf24bd15411aee86b2695886646c234ee
 - [x] T2 · mover un cursor real en el editor: flechas, Home, End y Delete con el cursor dibujado   R1 · route:delegated/odachi-worker · skills:tests,tui-design · tree:b86d52cff6db5e32eb2598a7c19e9d1c65dfe4b3
-- [ ] T3 · registrar la feature en Unreleased del changelog   R1 · route:inline
+- [x] T3 · registrar la feature en Unreleased del changelog   R1 · route:inline · tree:cd1351486c814da4f68d3f8f5726d627f42448a7
 
 ## History
 L1 · "el picker de modelos filtra al escribir y el editor de la TUI mueve un cursor real sobre el texto"
