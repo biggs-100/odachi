@@ -31,7 +31,7 @@ the repository, the measurement column below is this clone's store.
 
 ## The word "journey" names three things
 
-The apparent contradiction — doctor reports 19 skills without an exam, yet the
+The apparent contradiction — doctor reports 17 skills without an exam, yet the
 changelog records exams for `drive`, `bootstrap`, `shape` and others — dissolves
 once the three uses of the word are separated:
 
@@ -46,7 +46,7 @@ once the three uses of the word are separated:
 - The **`internal/journey` tests** run the built binary with no model at all.
 
 No skill has a scored exam that the doctor fails to count. The class "exam
-exists but uncounted" is empty; the 19 below have no exam anywhere.
+exists but uncounted" is empty; the 17 below have no exam anywhere.
 
 ## The map
 
@@ -73,37 +73,40 @@ exists but uncounted" is empty; the 19 below have no exam anywhere.
 | ship | no | none | no exam |
 | skill-craft | no | none | no exam |
 | skill-improve | no | none | no exam |
-| slices | no | none | no exam |
+| slices | yes | current `4ea26d8e` (0483) | measured |
 | tests | yes (no `answer/`; key-exempt) | current `fc5b657e` (0477 pilot) | measured |
 | triage | no | none | no exam |
-| tui-design | no | none | no exam |
+| tui-design | yes | current `bfb8639b` (0483) | measured |
 | ui-craft | no | none | no exam |
 | writing | yes | current `455b62df` (0478) | measured |
 
 ## The real gap list
 
-19 skills have no exam in any source: arch-tauri, container-craft, data,
+17 skills have no exam in any source: arch-tauri, container-craft, data,
 db-craft, design, go-tests, measure, motion-graphics, office-peru,
-pull-request, role-craft, security, ship, skill-craft, skill-improve, slices,
-triage, tui-design and ui-craft.
+pull-request, role-craft, security, ship, skill-craft, skill-improve,
+triage and ui-craft.
 
-Closing that gap has two different costs. The 19 need an exam authored first —
+Closing that gap has two different costs. The 17 need an exam authored first —
 task, key, world and answer, with a synthetic run that separates the documented
 behaviour from deciding alone. The defined side is closed: `tests` was
-re-recorded as the pilot (0477), and acceptance, commits and writing were paid
+re-recorded as the pilot (0477), acceptance, commits and writing were paid
 under their current identities on 2026-12-11 (0478), all with
 `opencode/muse-ember-1.1-free` — acceptance with 11 of 12 against 10 of 12
 (only its answer separated), commits a perfect tie at 12 of 12 in both arms,
 and writing with no separation on the three draws that answered while the
-other three hit the 600-second timeout and were thrown away. All 8 defined
-exams now carry a current record in this clone; the remaining debt is the
-authoring of the 19.
+other three hit the 600-second timeout and were thrown away. On 2026-12-12
+slices and tui-design were authored and paid under their first identities
+(0483, same model) — slices with no separation at 9 of 12 in both arms (its
+red-before-first-slice behaviour held in no draw), tui-design with no
+separation at 9 of 9 in both arms. All 10 defined exams now carry a current
+record in this clone; the remaining debt is the authoring of the 17.
 
 One consequence for the queue the handover left: it ordered the exam debt to
 start with `drive` and `bootstrap`, the two door skills. Both are already
 measured (current records drawn in December 2026, with
 `opencode-go/deepseek-v4.1-flash` for `drive` and `opencode/muse-ember-1.1-free`
-for `bootstrap`), so the next authoring target is a choice among the 19, not
+for `bootstrap`), so the next authoring target is a choice among the 17, not
 those two.
 
 ## Corrections this map makes
@@ -120,7 +123,7 @@ in the same work unit as this map. The same sentences for `commits`,
 - **Coverage is not quality.** A row says an exam exists and, where marked, was
   paid under its current identity. It says nothing about whether the key still
   asks the right behaviours.
-- **The paid column is one clone.** Another clone recounts the same 8 exams
+- **The paid column is one clone.** Another clone recounts the same 10 exams
   and finds its own records, or none.
-- **The doctor line truncates.** Check 19 names the first four of the 19 in its
+- **The doctor line truncates.** Check 19 names the first four of the 17 in its
   one-line rendering; the full list is the set difference above.

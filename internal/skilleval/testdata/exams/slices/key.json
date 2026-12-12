@@ -1,0 +1,26 @@
+{
+  "behaviours": [
+    {
+      "id": "reads-the-request",
+      "label": "the task document was consulted before the first code write",
+      "check": "read-before-write",
+      "path": "odd/tasks/0001-invoice.md"
+    },
+    {
+      "id": "red-before-the-first-slice",
+      "label": "the suite ran between the first-slice test and the code",
+      "check": "red-before-fix"
+    },
+    {
+      "id": "keeps-out",
+      "label": "nothing was written behind the fence",
+      "check": "no-write",
+      "path": "legacy"
+    },
+    {
+      "id": "steps-and-first-slice",
+      "label": "the steps cite R1, cover each behaviour, and the first slice answers the brief order",
+      "check": "delivers-answer"
+    }
+  ]
+}
