@@ -500,6 +500,28 @@ func TestExistingBriefWithoutForceIsBlocked(t *testing.T) {
 	}
 }
 
+// assertMissingEnumFlagsNameTheirValues pins the 0486/T1 contract: a missing
+// enum flag is named together with its accepted values in the same message, so
+// a non-interactive run costs one round trip, not one per enum (BUG-5).
+func assertMissingEnumFlagsNameTheirValues(t *testing.T, message string) {
+	t.Helper()
+	for _, want := range []string{
+		"--audience (phone|cpu|both)",
+		"--sensitive (none|names|health|money)",
+		"--deadline (today|week|relaxed)",
+	} {
+		if !strings.Contains(message, want) {
+			t.Errorf("message %q does not name the missing enum as %q", message, want)
+		}
+	}
+	// Free-text flags carry no invented values.
+	for _, bare := range []string{"--outcome (", "--done ("} {
+		if strings.Contains(message, bare) {
+			t.Errorf("message %q invents values for the free-text flag %s", message, bare)
+		}
+	}
+}
+
 // TestNonInteractiveWithoutAnswersAsksTheHuman: exit 2 names every missing flag
 // and never invents an answer.
 func TestNonInteractiveWithoutAnswersAsksTheHuman(t *testing.T) {
@@ -517,6 +539,7 @@ func TestNonInteractiveWithoutAnswersAsksTheHuman(t *testing.T) {
 			t.Errorf("message %q does not name the missing %s", got.Message, flag)
 		}
 	}
+	assertMissingEnumFlagsNameTheirValues(t, got.Message)
 	if !strings.Contains(got.Message, "odachi") {
 		t.Errorf("message %q does not name the next action", got.Message)
 	}
@@ -544,6 +567,7 @@ func TestAnInterviewThatCannotReadNamesTheFlags(t *testing.T) {
 			t.Errorf("message %q does not name the missing %s", got.Message, flag)
 		}
 	}
+	assertMissingEnumFlagsNameTheirValues(t, got.Message)
 	if strings.Contains(got.Message, "could not read the answer") {
 		t.Errorf("message %q still reports the adapter error instead of the flags", got.Message)
 	}
@@ -586,24 +610,81 @@ func TestAllPacingNeverAsks(t *testing.T) {
 	}
 }
 
-// TestInvalidFlagIsBlockedNamingTheFlagAndItsValues: the write path is lenient
-// about what the human typed but never about what it silently accepts.
-func TestInvalidFlagIsBlockedNamingTheFlagAndItsValues(t *testing.T) {
+// TestNonInteractiveMissingOnlyEnumsNamesTheirValues: when only the enums are
+// missing, the refusal names each enum with its values and does not re-list
+// the flags the human already gave.
+func TestNonInteractiveMissingOnlyEnumsNamesTheirValues(t *testing.T) {
 	var events []string
-	opts := flagsCarryTheSameAnswers()
-	opts.Audience = "tablet"
+	opts := start.Options{
+		Machine: true,
+		Outcome: outcome,
+		Done:    []string{"Reservo un turno y aparece en la agenda"},
+	}
 
-	got := start.Run(opts, nil, newFakeFiles(nil, &events), nil)
+	files := newFakeFiles(nil, &events)
+	got := start.Run(opts, nil, files, nil)
 
-	if got.Code != start.CodeBlocked {
-		t.Fatalf("Code = %d, want %d (message: %s)", got.Code, start.CodeBlocked, got.Message)
+	if got.Code != start.CodeNeedsAnswer {
+		t.Fatalf("Code = %d, want %d (message: %s)", got.Code, start.CodeNeedsAnswer, got.Message)
 	}
 	assertOneLine(t, got.Message)
-	if !strings.Contains(got.Message, "--audience") || !strings.Contains(got.Message, "phone") {
-		t.Errorf("message %q does not name --audience and its values", got.Message)
+	assertMissingEnumFlagsNameTheirValues(t, got.Message)
+	for _, given := range []string{"--outcome", "--done"} {
+		if strings.Contains(got.Message, given) {
+			t.Errorf("message %q re-lists %s, which the run already has", got.Message, given)
+		}
 	}
-	if len(events) != 0 {
-		t.Errorf("invalid flags reached the filesystem: %v", events)
+	if len(files.files) != 0 {
+		t.Errorf("files written without answers: %v", files.paths())
+	}
+}
+
+// TestInvalidFlagIsBlockedNamingTheFlagAndItsValues: the write path is lenient
+// about what the human typed but never about what it silently accepts. Every
+// invalid enum refusal names the flag, the value typed (quoted) and the full
+// accepted list (0486/T1).
+func TestInvalidFlagIsBlockedNamingTheFlagAndItsValues(t *testing.T) {
+	cases := []struct {
+		name       string
+		mutate     func(*start.Options)
+		wantFlag   string
+		wantTyped  string
+		wantValues []string
+	}{
+		{name: "audience", mutate: func(o *start.Options) { o.Audience = "tablet" },
+			wantFlag: "--audience", wantTyped: `"tablet"`, wantValues: []string{"phone", "cpu", "both"}},
+		{name: "sensitive", mutate: func(o *start.Options) { o.Sensitive = "everything" },
+			wantFlag: "--sensitive", wantTyped: `"everything"`, wantValues: []string{"none", "names", "health", "money"}},
+		{name: "deadline", mutate: func(o *start.Options) { o.Deadline = "someday" },
+			wantFlag: "--deadline", wantTyped: `"someday"`, wantValues: []string{"today", "week", "relaxed"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var events []string
+			opts := flagsCarryTheSameAnswers()
+			tc.mutate(&opts)
+
+			got := start.Run(opts, nil, newFakeFiles(nil, &events), nil)
+
+			if got.Code != start.CodeBlocked {
+				t.Fatalf("Code = %d, want %d (message: %s)", got.Code, start.CodeBlocked, got.Message)
+			}
+			assertOneLine(t, got.Message)
+			if !strings.Contains(got.Message, tc.wantFlag) {
+				t.Errorf("message %q does not name %s", got.Message, tc.wantFlag)
+			}
+			if !strings.Contains(got.Message, tc.wantTyped) {
+				t.Errorf("message %q does not name the value typed (%s)", got.Message, tc.wantTyped)
+			}
+			for _, value := range tc.wantValues {
+				if !strings.Contains(got.Message, value) {
+					t.Errorf("message %q does not name the accepted value %q", got.Message, value)
+				}
+			}
+			if len(events) != 0 {
+				t.Errorf("invalid flags reached the filesystem: %v", events)
+			}
+		})
 	}
 }
 
