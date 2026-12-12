@@ -16,7 +16,7 @@ R1 · "verify juzga el paso que cierra y no la feature entera, el veredicto guar
 - [x] T1 · verify --step Tn juzga solo ese paso y su requisito; sin --step, la feature de hoy   R1 · route:delegated/odachi-worker · skills:tests · tree:87b2153b96d22e7c574a889ac525e70139121b17
 - [x] T2 · un verify refutado bloquea check en todo modo, con razon y next   R1 · route:delegated/odachi-worker · skills:tests · tree:e98a366774507815afd73690e4d30da5087d0cd6
 - [x] T3 · review --attach estampa el modelo nombrado en cada lente que lo omite   R1 · route:delegated/odachi-worker · skills:tests · tree:90bc8073372ce60772fa051967a526a561734667
-- [ ] T4 · review --fill --exec completa solo las filas de cobertura faltantes   R1 · route:delegated/odachi-worker · skills:tests
+- [x] T4 · review --fill --exec completa solo las filas de cobertura faltantes   R1 · route:delegated/odachi-worker · skills:tests · tree:48e63cb1c29f4222bd1991bd6e9b436d7e53544f
 - [ ] T5 · registrar la feature en Unreleased del changelog, minor (0485)   R1 · route:inline
 
 ## History
