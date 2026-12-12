@@ -73,4 +73,14 @@ func TestARefutedRecordOfADocumentsOnlyTreeStillBlocks(t *testing.T) {
 	if !strings.Contains(result.Message, "naming the tree it read") {
 		t.Errorf("the refusal does not carry the note that refuted it: %s", result.Message)
 	}
+
+	// The same refutation blocks with review mode off too: paperwork never
+	// turns it into an approval, and neither does the mode (0485).
+	plain := run(t, files, git, check.Options{})
+	if plain.Code == 0 {
+		t.Fatalf("code = 0, want a refusal with review mode off: a reused refutation is still a refutation (%s)", plain.Message)
+	}
+	if !strings.Contains(plain.Message, "naming the tree it read") {
+		t.Errorf("the mode-off refusal does not carry the note that refuted it: %s", plain.Message)
+	}
 }
