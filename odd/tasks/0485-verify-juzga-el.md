@@ -1,0 +1,23 @@
+# verify-juzga-el
+Base: 1ae19587ad484be83733708254166f8faede94ab
+
+## Requirements (verbatim, from the user)
+R1 · "verify juzga el paso que cierra y no la feature entera, el veredicto guardado estampa quien juzgo cada lente al guardarse, y una revision con filas de cobertura faltantes se completa repreguntando solo esas filas"
+
+## Done when
+- odachi verify --step T2 --exec command writes a prompt that names the T2 step and its requirement and no other step, and a verify without --step keeps the whole-feature words of today
+- a refuted verify record blocks odachi check with its reason and next line, in every mode; a missing record keeps the mode rule of today
+- odachi review --attach file stamps the model the run names (--model or the session) into every lens answer that omits it, and refuses at save time, when no model can be named, naming the stamp
+- a verdict refused for missing coverage rows is completed by odachi review --fill --exec command, which re-asks only the missing rows and merges them into the kept answer with no hand JSON
+- go test ./... is green and odachi check --run go test is green
+- ## Unreleased names it, minor (0485)
+
+## Steps
+- [ ] T1 · verify --step Tn juzga solo ese paso y su requisito; sin --step, la feature de hoy   R1 · route:delegated/odachi-worker
+- [ ] T2 · un verify refutado bloquea check en todo modo, con razon y next   R1 · route:delegated/odachi-worker
+- [ ] T3 · review --attach estampa el modelo nombrado en cada lente que lo omite   R1 · route:delegated/odachi-worker
+- [ ] T4 · review --fill --exec completa solo las filas de cobertura faltantes   R1 · route:delegated/odachi-worker
+- [ ] T5 · registrar la feature en Unreleased del changelog, minor (0485)   R1 · route:inline
+
+## History
+L1 · "verify juzga el paso que cierra y no la feature entera, el veredicto guardado estampa quien juzgo cada lente al guardarse, y una revision con filas de cobertura faltantes se completa repreguntando solo esas filas"
