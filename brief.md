@@ -3408,3 +3408,26 @@
 - There is no sensitive data in the first version.
 - First usable version: this week.
 - Wants to learn: a mostrar progreso por pasos sin animacion en una TUI.
+
+## 0483 · slices-y-tui
+
+## What must exist
+- slices y tui-design tienen examen definido y pagado, y doctor deja de contarlas entre las 19
+
+## Done when
+- el corpus de slices existe con task, key, project y answer, y su test sintético de separación es verde: con la skill puntúa donde sin ella no
+- el corpus de tui-design existe con task, key, project y answer puntuando contra frames reales, y su test sintético de separación es verde
+- ambos exámenes están pagados con tres tiradas por brazo en el modelo de la sesión, con registro vigente por identidad y resultado publicado en docs/skill-evals.md sin afirmar de más si no separan
+- docs/skill-exam-coverage.md marca ambas skills como medidas y doctor deja de contarlas entre las 19
+- go test ./... es verde y odachi check --run "go test ./..." es verde, con la feature nombrada en Unreleased
+
+## Not included (first version)
+- examenes para las otras 17 skills sin examen: back when se abra otra tirada de medición
+- redefinir o re-pagar los ocho examenes existentes: back when la identidad de uno cambie por su skill, task, key o world
+- cambiar el texto de las skills slices y tui-design: back when un examen muestre que una regla no se entiende
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
+- Wants to learn: a definir un examen que separa con skill de uno que no.
