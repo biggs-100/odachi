@@ -12,7 +12,7 @@ R1 · "security y ship tienen examen definido y pagado, y doctor deja de contarl
 - go test ./... es verde y odachi check --run "go test ./..." es verde, con la feature nombrada en Unreleased
 
 ## Steps
-- [ ] T1 · crear el examen de security: corpus con patrón inseguro sembrado y separación sintética   R1 · route:delegated/odachi-worker · skills:tests,security
+- [x] T1 · crear el examen de security: corpus con patrón inseguro sembrado y separación sintética   R1 · route:delegated/odachi-worker · skills:tests,security · tree:e833c7a9acf5c41ada39ed61a34332534313b218
 - [ ] T2 · crear el examen de ship: corpus con instalador roto fuera del checkout y separación   R1 · route:delegated/odachi-worker · skills:tests,ship
 - [ ] T3 · pagar ambos exámenes con tres tiradas por brazo y publicar los resultados   R1 · route:inline
 - [ ] T4 · registrar la feature en Unreleased del changelog   R1 · route:inline
