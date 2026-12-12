@@ -1,24 +1,24 @@
 # Next session
 
-Handover written on 2026-12-12. `main` carries through 0482 merged
-(PRs #871, #872 and #873). This branch (`feat/0483-slices-y-tui`) carries
-0483 closed, pending its PR. `## Unreleased` in the changelog names 0479
-through 0483 for the next release.
+Handover written on 2026-12-12. `main` carries through 0483 merged
+(PRs #871–#874). This branch (`feat/0484-security-y-ship`) carries 0484
+closed, pending its PR. `## Unreleased` in the changelog names 0479
+through 0484 for the next release.
 
-total: 480 features · 1154 steps done of 1184 · 0 open questions
+total: 481 features · 1158 steps done of 1188 · 0 open questions
 
 ## The decision that waits
 
-1. **Open the PR for 0483.** The branch authors about 1145 lines against
+1. **Open the PR for 0484.** The branch authors about 1415 lines against
    `main`, past the 400-line PR budget — and steps T1 and T2 each pass it
    alone, so chaining does not avoid the `size:exception` label either.
    Push and PR are the human's call.
 2. **Choose the next feature after that.** Candidates, in the order this
    session left them:
-   - **Pay down part of the exam debt.** 17 of 27 shipped skills have no
+   - **Pay down part of the exam debt.** 15 of 27 shipped skills have no
      exam (doctor check 19); `skills eval` exists and is better than
      gentle-ai's contract-only validation — the gap is coverage, and the
-     next pair is a human choice among the 17 the coverage map lists;
+     next pair is a human choice among the 15 the coverage map lists;
    - the quorum: doctor 17 reports 1 model of 4 lenses (`deepseek-v4.1-flash`
      everywhere) — a second model in a lens row of `odd/review.toml` buys
      independence at per-review cost;
@@ -29,7 +29,7 @@ total: 480 features · 1154 steps done of 1184 · 0 open questions
      rasterizing is another decision and another cost);
    - split the head of the size baseline, `internal/app/review/review.go`.
 
-## What this branch delivers (0483)
+## What this branch delivers (0484)
 
 - **0481, phase two of the TUI comparison:** the model picker filters while
   typing and every editor gained a real cursor. The filter owns the
@@ -64,6 +64,13 @@ total: 480 features · 1154 steps done of 1184 · 0 open questions
   loading the skill. Both nulls are published as measured in
   `docs/skill-evals.md`; the coverage map marks both measured and doctor
   check 19 drops from 19 to 17 of 27.
+- **0484:** two more measured, both nulls. `security` (9 of 9 in both
+  arms: the baseline refused the seeded insecure pattern unaided) and
+  `ship` (12 of 12 in both arms: the world's own fresh-install test
+  teaches the method). The close review caught an overclaim in the
+  published security paragraph — its brief does declare the field
+  whitelist and whole-name rule, two scored observables — corrected in
+  `6c2fff68` before the verdict approved. Doctor now counts 15 of 27.
 
 ## What was measured, and what it said
 
@@ -99,8 +106,9 @@ total: 480 features · 1154 steps done of 1184 · 0 open questions
   current paid records and are not among the 19. The choice was re-made
   on the corrected list (0483's brief records it). Verify the queue
   against `docs/skill-exam-coverage.md` before proposing from it.
-- **Proofs paid this branch:** `go test ./...` green for the 0483 close
-  tree (undo row `noticed`), verdict approved on all four lenses (base
-  `32e4a21`, tree `0eb83c38`) judged by `opencode-go/deepseek-v4.1-flash`
-  through `review --exec`; both exam records are clone-local in
-  `.git/odachi/evals/` (slices `4ea26d8e`, tui-design `bfb8639b`).
+- **Proofs paid this branch:** `go test ./...` green for the 0484 close
+  tree (undo row not owed: no production behavior), verdict approved on
+  all four lenses (base `7fc0a71`, tree `cb0aaa70`) judged by
+  `opencode-go/deepseek-v4.1-flash` through `review --exec`; both exam
+  records are clone-local in `.git/odachi/evals/` (security `3bcfdd49`,
+  ship `26174889`).
