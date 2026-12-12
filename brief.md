@@ -3359,3 +3359,28 @@
 - There is no sensitive data in the first version.
 - First usable version: this week.
 - Wants to learn: como se mide una TUI con frames antes de rediseñarla.
+
+## 0481 · el-picker-de
+
+## What must exist
+- el picker de modelos filtra al escribir y el editor de la TUI mueve un cursor real sobre el texto
+
+## Done when
+- al escribir en el picker de modelos la lista del catálogo se filtra en vivo, backspace borra del filtro y ctrl+u lo limpia, con el cursor siempre visible
+- sin coincidencias el picker muestra un estado vacío que nombra la salida de escribir el id a mano, y la entrada manual sigue alcanzable
+- en el editor la flecha izquierda y la derecha mueven el cursor, Home y End van a los extremos, Delete borra en el cursor y el cursor se dibuja en su posición
+- enter sigue validando como hoy con el rechazo manteniendo el editor abierto, y esc sigue cancelando el borrador
+- a 60 columnas ninguna línea supera su ancho tampoco con el filtro o el editor abiertos
+- go test ./... es verde y odachi check --run "go test ./..." es verde, con la feature nombrada en Unreleased
+
+## Not included (first version)
+- filtro en los pickers de perfil y de checks: back when una segunda lista larga pida filtrado
+- editor multilinea o dependencia nueva de inputs: back when un formulario multilinea lo exija
+- palette de comandos, mouse, status bar persistente y overlay de ayuda: back when el hub crezca o los frames muestren la necesidad
+- atajos de teclado mas alla del filtro y del cursor definidos: back when un uso diario los pida con evidencia
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
+- Wants to learn: a filtrar una lista larga sin perder el cursor de vista.

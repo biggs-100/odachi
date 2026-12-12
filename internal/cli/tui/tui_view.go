@@ -28,15 +28,25 @@ func (m tuiModel) move(delta int) tuiModel {
 	return m
 }
 
+// modelPickerHelp names the model picker's keys while it is open: typing
+// filters -backspace and ctrl+u edit that filter-, the arrows move inside
+// the filtered subset, and esc first clears the filter and only then closes
+// (0481).
+const modelPickerHelp = "escribir filtra · ↑↓ · enter · ctrl+u limpia · esc"
+
 // helpKeys is the one decision that names the keys in the footer. While a picker
 // or an editor owns the keyboard, its keys replace the section's: arrows move the
 // nested list, typing fills the buffer, enter keeps the value and esc closes the
 // control. With no control open, the section keeps its own keys. The open control
 // is state of the machine, not of the screen, so profile, models and limits share
-// this one helper instead of each repeating the conditional (0343).
+// this one helper instead of each repeating the conditional (0343). The model
+// picker is its own case since 0481: it is the one picker that filters, so its
+// footer names the filter keys instead of the profile picker's.
 func (m tuiModel) helpKeys(section string) string {
 	switch {
-	case m.picking || m.pickingModel:
+	case m.pickingModel:
+		return modelPickerHelp
+	case m.picking:
 		return "↑↓ elegir · enter cambiar · esc volver"
 	case m.editing:
 		return "escribir · enter cambiar · esc volver"
@@ -449,11 +459,11 @@ func (m tuiModel) viewReview() string {
 				value = "(la sesión)"
 			}
 			if m.editing && i == m.reviewCursor {
-				value = m.buffer + "_"
+				value = m.bufferWithCursor()
 			}
 			// A model id is one token: it is middle-truncated to the width
-			// its row leaves, keeping both ends -and, while editing, the
-			// cursor at the tail (0479).
+			// its row leaves, keeping both ends of the cursor-bearing
+			// value while editing (0479, 0481).
 			value = middleTruncate(value, m.termWidth()-rowColumns)
 		}
 		var row strings.Builder
@@ -471,7 +481,14 @@ func (m tuiModel) viewReview() string {
 		out.WriteString("\n")
 		out.WriteString(tuiLook.failureLine(m.editErr))
 	}
-	out.WriteString(tuiLook.helpLine("enter elegir · tab seguir · esc volver · q salir"))
+	// The review screen draws its own footer instead of helpKeys, so the
+	// model picker open here names its filter keys the same way the models
+	// section does; every other state keeps this screen's footer (0481).
+	footer := "enter elegir · tab seguir · esc volver · q salir"
+	if m.pickingModel {
+		footer = modelPickerHelp
+	}
+	out.WriteString(tuiLook.helpLine(footer))
 	return out.String()
 }
 

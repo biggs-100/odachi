@@ -420,6 +420,9 @@ type catalogMsg struct {
 const (
 	manualModelRow   = "escribir a mano"
 	detectingCatalog = "detectando…"
+	// pickerNoMatches is the muted line a filter with no matches earns: it
+	// names the manual door that stays reachable under it (0481).
+	pickerNoMatches = "sin coincidencias: escribe el id a mano"
 )
 
 // The sentences a probe that produced no list earns. They are two because they are
@@ -498,16 +501,26 @@ type tuiModel struct {
 	catalog         []string
 	pickingModel    bool
 	modelPickCursor int
+	// modelFilter is the text typed into the open picker: it owns the
+	// keyboard from the moment the list opens, and an empty filter is the
+	// unfiltered list the picker always drew. Opening, closing or
+	// confirming the picker resets it, so a reopened picker never inherits
+	// a stale search (0481).
+	modelFilter string
 	// edited is every axis the editor wrote in this run, by name: the voice op
 	// recomputes the whole profile from the builtin, so these are re-applied after
 	// it and an explicit edit is the last word (0336).
 	edited  map[string]string
 	editing bool
 	buffer  string
-	editErr string
-	run     tuiRun
-	applied bool
-	result  configure.Result
+	// editCursor is the editor's cursor as a rune index into buffer: every
+	// editor opens with it at the end of the buffer, so typing appends as it
+	// always did until an arrow moves it (0481).
+	editCursor int
+	editErr    string
+	run        tuiRun
+	applied    bool
+	result     configure.Result
 }
 
 // newTUIModel is the model a run starts with, positioned on what the project

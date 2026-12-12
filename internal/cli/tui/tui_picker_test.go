@@ -277,7 +277,7 @@ func TestTUITheLensRowOffersTheHostsList(t *testing.T) {
 	if !m.pickingModel {
 		t.Fatal("the lens row did not open the host's list")
 	}
-	m, _ = press(t, m, jKey) // a/one -> b/two
+	m, _ = press(t, m, downKey) // a/one -> b/two; j is filter text since 0481
 	m, _ = press(t, m, enterKey)
 
 	if m.pickingModel || m.editing {
@@ -704,3 +704,6 @@ func TestChecksApplyNoticeIsQuietForARemedyOnlyEdit(t *testing.T) {
 		t.Errorf("a remedy-only edit asked for a new approval:\n%s", view)
 	}
 }
+
+// ctrlUKey is the combo that clears the picker filter (0481).
+var ctrlUKey = tea.KeyMsg{Type: tea.KeyCtrlU}

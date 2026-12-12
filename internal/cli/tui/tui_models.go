@@ -15,6 +15,7 @@ func (m tuiModel) openModelRow() (tea.Model, tea.Cmd) {
 		value := m.pickedValue()
 		m.pickingModel = true
 		m.modelPickCursor = indexOf(m.modelChoices(value), value)
+		m.modelFilter = ""
 		m.editErr = ""
 		return m, nil
 	}
@@ -24,8 +25,16 @@ func (m tuiModel) openModelRow() (tea.Model, tea.Cmd) {
 // openModelEditor is the door that stays: the buffer the screen has always had,
 // opened on the value in force, checked on enter by the rule of the row (0337).
 func (m tuiModel) openModelEditor() tuiModel {
+	return m.openEditor(m.pickedValue())
+}
+
+// openEditor opens the shared line editor on a buffer, with the cursor at its
+// end: every door -model, limit, review lens and check field- starts there, so
+// typing appends until an arrow moves the cursor (0481).
+func (m tuiModel) openEditor(buffer string) tuiModel {
 	m.editing = true
-	m.buffer = m.pickedValue()
+	m.buffer = buffer
+	m.editCursor = len([]rune(buffer))
 	m.editErr = ""
 	return m
 }
@@ -107,32 +116,91 @@ func (m tuiModel) pickedValue() string {
 	return m.state.Models[tuiLenses[m.reviewCursor-1]]
 }
 
-// modelPickKey drives the host's list: the cursor, enter keeping the entry, and
-// esc dropping the whole thing -nothing is written before the apply (0338).
-func (m tuiModel) modelPickKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	if msg.String() == "q" {
-		return m, tea.Quit
+// withModelFilter is a changed filter: the highlighted index resets to the
+// first match, because a position in the filtered list says nothing about
+// the position it held before the narrowing (0481).
+func (m tuiModel) withModelFilter(filter string) tuiModel {
+	if filter == m.modelFilter {
+		return m
 	}
-	choices := m.modelChoices(m.pickedValue())
-	switch msg.String() {
-	case "esc":
+	m.modelFilter = filter
+	m.modelPickCursor = 0
+	return m
+}
+
+// filteredModelChoices is what the picker shows while a filter is typed: the
+// choices whose shown text carries the filter -case-insensitive, because the
+// text a person types is not the case the host answers in-, with the manual
+// door always last and always there, matched or not. With no filter it is
+// the unfiltered list, byte for byte (0481).
+func (m tuiModel) filteredModelChoices(value string) []string {
+	choices := m.modelChoices(value)
+	if m.modelFilter == "" {
+		return choices
+	}
+	needle := strings.ToLower(m.modelFilter)
+	matches := make([]string, 0, len(choices))
+	for _, choice := range choices {
+		if choice == manualModelRow {
+			continue
+		}
+		if strings.Contains(strings.ToLower(shownModel(choice)), needle) {
+			matches = append(matches, choice)
+		}
+	}
+	return append(matches, manualModelRow)
+}
+
+// modelPickKey drives the host's list. The filter owns the keyboard as soon
+// as the list opens: printable runes -j, k and q included- are filter text,
+// backspace deletes from it and ctrl+u clears it, while the arrows alone
+// navigate the filtered subset. Enter confirms the highlighted entry, which
+// the filtered cursor maps back to its real choice. Esc is two-stage: with a
+// filter it clears the filter and resets the cursor, and only on an empty
+// filter does it close the list -nothing is written before the apply (0338,
+// 0481). Ctrl+C remains the global quit, handled in Update before this path.
+func (m tuiModel) modelPickKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	switch msg.Type {
+	case tea.KeyCtrlU:
+		return m.withModelFilter(""), nil
+	case tea.KeyBackspace, tea.KeyCtrlH:
+		runes := []rune(m.modelFilter)
+		if len(runes) > 0 {
+			m = m.withModelFilter(string(runes[:len(runes)-1]))
+		}
+		return m, nil
+	case tea.KeyEsc:
+		if m.modelFilter != "" {
+			return m.withModelFilter(""), nil
+		}
 		m.pickingModel = false
-	case "up", "k":
+		m.modelFilter = ""
+	case tea.KeyUp:
+		choices := m.filteredModelChoices(m.pickedValue())
 		m.modelPickCursor = clamp(m.modelPickCursor-1, len(choices))
-	case "down", "j":
+	case tea.KeyDown:
+		choices := m.filteredModelChoices(m.pickedValue())
 		m.modelPickCursor = clamp(m.modelPickCursor+1, len(choices))
-	case "enter":
+	case tea.KeyEnter:
+		choices := m.filteredModelChoices(m.pickedValue())
 		choice := choices[clamp(m.modelPickCursor, len(choices))]
 		if choice == manualModelRow {
 			m.pickingModel = false
+			m.modelFilter = ""
 			return m.openModelEditor(), nil
 		}
 		m = m.keepPickedModel(choice)
 		// A refused choice -a client's row kept empty- leaves the list open with
 		// the sentence on the screen, so the refusal is not swallowed (0338).
+		// Only a kept choice closes -and resets the filter with it (0481).
 		if m.editErr == "" {
 			m.pickingModel = false
+			m.modelFilter = ""
 		}
+	case tea.KeySpace:
+		m = m.withModelFilter(m.modelFilter + " ")
+	case tea.KeyRunes:
+		m = m.withModelFilter(m.modelFilter + string(msg.Runes))
 	}
 	return m, nil
 }
@@ -161,30 +229,95 @@ func modelCount(n int) string {
 // other list uses, the entries in the nested row shape, and the line that explains
 // the list. A host list carries its count in the muted voice; a list that is not
 // the host's carries the sentence that says what it is. Either line is furniture,
-// not a row: it is not selectable (0338).
+// not a row: it is not selectable. While a filter is typed, its row leads the
+// list and a filter with no matches earns the line that names the manual door
+// (0338, 0481).
 func (m tuiModel) modelPicker(value string) string {
 	list, note := m.modelList(m.pickerRow())
-	choices := m.modelChoices(value)
+	choices := m.filteredModelChoices(value)
+	cursor := clamp(m.modelPickCursor, len(choices))
 	var out strings.Builder
-	out.WriteString(tuiLook.windowLines(windowFor(m.modelPickCursor, len(choices), m.nestedRows()), func(i int) string {
-		return tuiLook.subRow(i == m.modelPickCursor, middleTruncate(shownModel(choices[i]), m.termWidth()-nestedGutter))
-	}))
+	// The filter row is drawn only while there is a filter, so an unfiltered
+	// picker keeps the bytes it always drew. Its text is middle-truncated
+	// keeping both ends, which keeps the trailing cursor in view however
+	// long the typing gets (0481).
+	if m.modelFilter != "" {
+		out.WriteString(tuiLook.mutedLine(middleTruncate("filtro: "+m.modelFilter+"_", m.termWidth()-2)))
+	}
+	if m.modelFilter != "" && len(choices) == 1 {
+		// No matches: only the manual door remains, and the muted line above
+		// it names that exit instead of leaving an empty list unexplained
+		// (0481).
+		out.WriteString(tuiLook.mutedLine(middleTruncate(pickerNoMatches, m.termWidth()-2)))
+		out.WriteString(tuiLook.subRow(cursor == 0, middleTruncate(shownModel(choices[0]), m.termWidth()-nestedGutter)))
+	} else {
+		out.WriteString(tuiLook.windowLines(windowFor(cursor, len(choices), m.nestedRows()), func(i int) string {
+			return tuiLook.subRow(i == cursor, middleTruncate(shownModel(choices[i]), m.termWidth()-nestedGutter))
+		}))
+	}
 	if note != "" {
 		out.WriteString(tuiLook.mutedLine(note))
+	} else if m.modelFilter != "" {
+		// While filtering, the count is the matches over the host total -
+		// the manual door is not a match (0481).
+		out.WriteString(tuiLook.mutedLine(fmt.Sprintf("%d de %s", len(choices)-1, modelCount(len(list)))))
 	} else {
 		out.WriteString(tuiLook.mutedLine(modelCount(len(list))))
 	}
 	return out.String()
 }
 
+// editPos is the editor cursor clamped into the buffer it indexes, so a
+// buffer a test or a keeper shortened under the cursor can never index past
+// its end (0481).
+func (m tuiModel) editPos() int {
+	if m.editCursor < 0 {
+		return 0
+	}
+	if n := len([]rune(m.buffer)); m.editCursor > n {
+		return n
+	}
+	return m.editCursor
+}
+
+// bufferWithCursor draws the edited value with "_" at the cursor: at the end
+// that is exactly the trailing cursor every editor drew before, and mid-text
+// it is the same glyph where the arrows put it (0481).
+func (m tuiModel) bufferWithCursor() string {
+	runes := []rune(m.buffer)
+	pos := m.editPos()
+	return string(runes[:pos]) + "_" + string(runes[pos:])
+}
+
+// insertAtCursor writes runes where the cursor is and leaves the cursor right
+// after them, so typing corrects the text in place instead of at the tail
+// (0481).
+func (m tuiModel) insertAtCursor(insert []rune) tuiModel {
+	if len(insert) == 0 {
+		return m
+	}
+	runes := []rune(m.buffer)
+	pos := m.editPos()
+	merged := make([]rune, 0, len(runes)+len(insert))
+	merged = append(merged, runes[:pos]...)
+	merged = append(merged, insert...)
+	merged = append(merged, runes[pos:]...)
+	m.buffer = string(merged)
+	m.editCursor = pos + len(insert)
+	return m
+}
+
 // editKey edits the row the editor was opened on. The buffer keys are one for
 // both editors; what the value means belongs to the screen, so enter hands it to
-// the keeper of that screen (0336, 0337).
+// the keeper of that screen (0336, 0337). The arrows, Home, End and Delete
+// move or erase at the real cursor; a keeper that refuses leaves buffer and
+// cursor exactly as they were (0481).
 func (m tuiModel) editKey(msg tea.KeyMsg) tuiModel {
 	switch msg.Type {
 	case tea.KeyEsc:
 		m.editing = false
 		m.buffer = ""
+		m.editCursor = 0
 		m.editErr = ""
 	case tea.KeyEnter:
 		if m.step == stepModels {
@@ -197,15 +330,34 @@ func (m tuiModel) editKey(msg tea.KeyMsg) tuiModel {
 			return m.keepCheckField()
 		}
 		return m.keepLens(m.buffer)
+	case tea.KeyLeft:
+		if pos := m.editPos(); pos > 0 {
+			m.editCursor = pos - 1
+		}
+	case tea.KeyRight:
+		if pos := m.editPos(); pos < len([]rune(m.buffer)) {
+			m.editCursor = pos + 1
+		}
+	case tea.KeyHome:
+		m.editCursor = 0
+	case tea.KeyEnd:
+		m.editCursor = len([]rune(m.buffer))
+	case tea.KeyDelete:
+		runes := []rune(m.buffer)
+		if pos := m.editPos(); pos < len(runes) {
+			m.buffer = string(append(runes[:pos], runes[pos+1:]...))
+			m.editCursor = pos
+		}
 	case tea.KeyBackspace:
 		runes := []rune(m.buffer)
-		if len(runes) > 0 {
-			m.buffer = string(runes[:len(runes)-1])
+		if pos := m.editPos(); pos > 0 {
+			m.buffer = string(append(runes[:pos-1], runes[pos:]...))
+			m.editCursor = pos - 1
 		}
 	case tea.KeySpace:
-		m.buffer += " "
+		m = m.insertAtCursor([]rune{' '})
 	case tea.KeyRunes:
-		m.buffer += string(msg.Runes)
+		m = m.insertAtCursor(msg.Runes)
 	}
 	return m
 }
@@ -248,6 +400,7 @@ func (m tuiModel) keepModelValue(row, value string) tuiModel {
 	m.modelPending[row] = value
 	m.editing = false
 	m.buffer = ""
+	m.editCursor = 0
 	m.editErr = ""
 	return m
 }
@@ -262,6 +415,7 @@ func (m tuiModel) keepLens(value string) tuiModel {
 		delete(m.state.Models, lens)
 		m.editing = false
 		m.buffer = ""
+		m.editCursor = 0
 		m.editErr = ""
 		return m
 	}
@@ -273,6 +427,7 @@ func (m tuiModel) keepLens(value string) tuiModel {
 	m.state.Models[lens] = checked
 	m.editing = false
 	m.buffer = ""
+	m.editCursor = 0
 	m.editErr = ""
 	return m
 }
@@ -363,11 +518,11 @@ func (m tuiModel) viewModels() string {
 			notice = true
 		}
 		if m.editing && i == cursor {
-			value = m.buffer + "_"
+			value = m.bufferWithCursor()
 			notice = false
 		}
 		// A model id is one token: middle-truncated to what its row leaves,
-		// keeping both ends -and, while editing, the cursor at the tail (0479).
+		// keeping both ends of the cursor-bearing value while editing (0479, 0481).
 		value = middleTruncate(value, m.termWidth()-rowColumns)
 		var line strings.Builder
 		// One cursor at a time: while the picker is open under this row, the
@@ -483,7 +638,7 @@ func (m tuiModel) viewLimits() string {
 		row := rows[i]
 		value := strconv.Itoa(m.limitValue(row))
 		if m.editing && i == cursor {
-			value = m.buffer + "_"
+			value = m.bufferWithCursor()
 		}
 		return tuiLook.rowValues(i == cursor, limitLabel(row), middleTruncate(value, m.termWidth()-rowColumns))
 	}))

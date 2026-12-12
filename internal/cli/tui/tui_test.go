@@ -54,6 +54,11 @@ var (
 	downKey      = tea.KeyMsg{Type: tea.KeyDown}
 	upKey        = tea.KeyMsg{Type: tea.KeyUp}
 	escKey       = tea.KeyMsg{Type: tea.KeyEsc}
+	leftKey      = tea.KeyMsg{Type: tea.KeyLeft}
+	rightKey     = tea.KeyMsg{Type: tea.KeyRight}
+	homeKey      = tea.KeyMsg{Type: tea.KeyHome}
+	endKey       = tea.KeyMsg{Type: tea.KeyEnd}
+	deleteKey    = tea.KeyMsg{Type: tea.KeyDelete}
 	qKey         = tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("q")}
 	tabKey       = tea.KeyMsg{Type: tea.KeyTab}
 	backspaceKey = tea.KeyMsg{Type: tea.KeyBackspace}
