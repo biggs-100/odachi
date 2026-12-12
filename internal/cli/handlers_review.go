@@ -43,7 +43,7 @@ func RunReview(dir string, args []string, stdout, stderr io.Writer) int {
 	)
 
 	flags.StringVar(&opts.Exec, "exec", "", "run this command with the prompt on stdin (and {prompt} as a path to it) and save the verdict it answers, or the file it writes when it names {verdict}")
-	flags.StringVar(&opts.Model, "model", "", "model that replaces {model} in --exec (default: the session's, or ODACHI_MODEL)")
+	flags.StringVar(&opts.Model, "model", "", "model that replaces {model} in --exec and stamps an --attach answer that omits its model (default: the session's, or ODACHI_MODEL)")
 	flags.StringVar(&opts.Attach, "attach", "", "save a verdict or a refutation already written in this file")
 	flags.BoolVar(&opts.Show, "show", false, "which verdict exists for this tree, or that there is none (also prices the next review)")
 	flags.BoolVar(&opts.All, "all", false, "list every verdict the clone's store holds, newest first")

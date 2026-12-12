@@ -194,6 +194,7 @@ func TestExecStoresNoVerdictWhenTheFrozenCandidateMovesAfterTheRounds(t *testing
 // claim into the tool's own measurement.
 func TestAnAttachedVerdictSealsNoSnapshotItDidNotMeasure(t *testing.T) {
 	p := newProject()
+	p.host.model = "host/default"
 	p.git.blobs = map[string]string{"a.go": gitBlob}
 	p.files.files[fullPath("veredicto.json")] = []byte(`{"reviewer":"humano","snapshot":"` + forgedFrozenSnapshot +
 		`","inspection":{"status":"completed","paths":["a.go"]},"findings":[],"passes":[{"path":"a.go","lens":"reliability"}]}`)
@@ -306,6 +307,7 @@ func TestExecRestoresThePreRunVerdictWhenTheFrozenCandidateMovesBetweenRounds(t 
 // merged verdict carries none, never a digest of bytes it did not judge.
 func TestACorrectionVerdictDoesNotInheritThePredecessorsSnapshot(t *testing.T) {
 	p := newProject()
+	p.host.model = "host/default"
 	p.git.changed = []string{"b.go"}
 	p.git.diff = "diff --git a/b.go b/b.go\n--- a/b.go\n+++ b/b.go\n@@ -1 +1 @@\n-viejo\n+nuevo\n"
 	p.git.blobs = map[string]string{"a.go": gitBlob, "b.go": gitBlob}

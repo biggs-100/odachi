@@ -277,6 +277,7 @@ func TestShowWithLensAsksAboutThatLens(t *testing.T) {
 // and the instant.
 func TestStoredVerdictRecordsTheLensesTheToolAsked(t *testing.T) {
 	p := newLensProject()
+	p.host.model = "host/default"
 	p.files.files[fullPath("veredicto.json")] = []byte(`{"reviewer":"humano","inspection":{"status":"completed","paths":["a.go"]},"findings":[]}`)
 
 	result := p.run(review.Options{Attach: "veredicto.json", Lens: "risk", Because: "the test asks for a wider scope"})
@@ -290,11 +291,12 @@ func TestStoredVerdictRecordsTheLensesTheToolAsked(t *testing.T) {
 	}
 }
 
-// TestAnAttachedVerdictNamesTheModelThatAnswered: --model only goes with --exec,
-// because it replaces {model} inside a command, so an answer attached by hand left
-// the store with no model for its lenses and a reader fell back to the lens table -
-// naming the model the project configured instead of the one that read the bytes.
-// The answer already says who judged; the store keeps it.
+// TestAnAttachedVerdictNamesTheModelThatAnswered: an answer attached by hand
+// used to leave the store with no model for its lenses, and a reader fell back
+// to the lens table - naming the model the project configured instead of the
+// one that read the bytes. The answer already says who judged; the store keeps
+// it per lens. (--model beside --attach, and the session behind it, stamp the
+// lenses an answer leaves unnamed: model_test.go.)
 func TestAnAttachedVerdictNamesTheModelThatAnswered(t *testing.T) {
 	p := newLensProject()
 	p.files.files[fullPath("veredicto.json")] = []byte(`{"reviewer":"humano","model":"opencode-go/glm-5.3","inspection":{"status":"completed","paths":["a.go"]},"findings":[]}`)

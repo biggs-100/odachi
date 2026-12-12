@@ -111,8 +111,9 @@ type Options struct {
 	// model the session is using, so the reviewer judges with the same one the
 	// human is talking to.
 	Exec string
-	// Model is the raw --model value: the identity that replaces {model}.
-	// Empty means the host's answer.
+	// Model is the raw --model value: the identity that replaces {model} in an
+	// --exec command, or the stamp an --attach answer that omits its model is
+	// saved with. Empty means the host's answer.
 	Model string
 	// Runs is how many draws each lens answers, from one to MaxRuns. Zero is the
 	// caller that chose no count and means one: the zero value of an int cannot
@@ -310,10 +311,12 @@ func Run(opts Options, files Files, git Git, shell Shell, lenses Lenses, host Ho
 		return blocked("odachi review saves its verdict in the clone's store, and this folder has none: run it inside a git repository")
 	}
 
-	// --model only exists for {model} in --exec. In any other form it would be
-	// accepted and silently ignored, which is the same lie as a missing answer.
-	if strings.TrimSpace(opts.Model) != "" && opts.Exec == "" {
-		return blocked("--model only means something with --exec: it replaces " + modelToken + " in the reviewer command")
+	// --model exists for --exec, where it replaces {model} in the reviewer
+	// command, and for --attach, where it stamps an answer that omits its
+	// model. In any other form it would be accepted and silently ignored,
+	// which is the same lie as a missing answer.
+	if strings.TrimSpace(opts.Model) != "" && opts.Exec == "" && opts.Attach == "" {
+		return blocked("--model only means something with --exec or --attach: it replaces " + modelToken + " in the reviewer command or stamps an attached answer that omits its model")
 	}
 
 	// A draw is one answer, and a run may not buy more than the ceiling: past ten
@@ -938,6 +941,12 @@ func (r *runner) attach() Result {
 	// later -when the verdict is stored and nothing can be done about it-. The
 	// attach refuses it here, before the write (0184).
 	if _, err := domain.NormalizeModel(parsed.Model); err != nil {
+		return refused(r.opts.Attach, err.Error())
+	}
+	// The --model flag beside --attach is checked the same way, before the
+	// write: it is stamped into the verdict, so a display name with spaces
+	// would be stored as an identity nobody can compare.
+	if _, err := domain.NormalizeModel(r.opts.Model); err != nil {
 		return refused(r.opts.Attach, err.Error())
 	}
 
@@ -2558,11 +2567,26 @@ func (r *runner) storeIn(parsed domain.Verdict, work *worktree, base string, jud
 		}
 	}
 
-	// The verdict names who answered, lens by lens: --model only exists for --exec,
-	// so an answer attached by hand said who judged once and the per-lens map
-	// stayed empty -and a reader fell back to the project's lens table, naming a
-	// model that never read these bytes.
+	// The verdict names who answered, lens by lens: an answer attached by hand
+	// said who judged once and the per-lens map stayed empty -and a reader fell
+	// back to the project's lens table, naming a model that never read these
+	// bytes.
 	stamped = stampModels(stamped)
+
+	// An attached answer that omits its model gets the one this run names — the
+	// --model flag, then the session's — stamped in here, at save time. The
+	// attach lane is the one that judged nothing (`judged == nil`, the store
+	// entry `attach` alone takes): --exec already stamped its group's model
+	// before this point, and what it stored is never re-attributed. With no
+	// model to name, the save is refused and nothing is written, instead of
+	// storing a verdict check would refuse for saying nobody judged it.
+	if judged == nil {
+		var problem *Result
+		stamped, problem = r.stampAttachModel(stamped)
+		if problem != nil {
+			return *problem
+		}
+	}
 
 	// The snapshot digest is stamped here, like the tree and the instant: the
 	// reviewer's answer never carries it, because the measurement is the
@@ -2986,9 +3010,65 @@ func (r *runner) stampLenses(verdict domain.Verdict, base string, class domain.T
 	return stamped, nil
 }
 
+// stampAttachModel stamps the model this run names into every lens of an
+// attached answer that omits one, and refuses the save when no model can be
+// named. The resolution is the one --exec uses for its default — the --model
+// flag, then the session's model (ODACHI_MODEL, then the host's session) —
+// asked here, where an answer exists to be attributed. The project's lens
+// table is not a source: it names who should judge, not who did, and stamping
+// it would put a name in the receipt that never read these bytes. A lens that
+// declares a model — its own entry or the shared one — is left alone, and a
+// verdict with no lenses claims no judge and needs no stamp. Only the lenses
+// being saved are judged: a merged answer keeps what its other halves said.
+func (r *runner) stampAttachModel(verdict domain.Verdict) (domain.Verdict, *Result) {
+	declared := make(map[string]bool, len(verdict.Models))
+	for key, model := range verdict.Models {
+		if strings.TrimSpace(model) != "" {
+			declared[strings.ToLower(strings.TrimSpace(key))] = true
+		}
+	}
+	var omitted []string
+	for _, lens := range verdict.Lenses {
+		name := strings.ToLower(strings.TrimSpace(lens))
+		if name == "" {
+			continue
+		}
+		if declared[name] || strings.TrimSpace(verdict.Model) != "" {
+			continue
+		}
+		omitted = append(omitted, name)
+	}
+	if len(omitted) == 0 {
+		return verdict, nil
+	}
+
+	stamp := strings.TrimSpace(r.opts.Model)
+	if stamp == "" {
+		stamp = r.hostModelFor()
+	}
+	checked, err := domain.NormalizeModel(stamp)
+	if err != nil {
+		problem := refused(r.opts.Attach, err.Error())
+		return domain.Verdict{}, &problem
+	}
+	if checked == "" {
+		problem := refused(r.opts.Attach, fmt.Sprintf("the answer for %s does not say who judged it, and no model can be named to stamp: pass --model <provider/model> or let the session name one (ODACHI_MODEL or the session would also fill it): run odachi review --attach %s --model <id> to stamp the model that judged it",
+			strings.Join(omitted, ", "), r.opts.Attach))
+		return domain.Verdict{}, &problem
+	}
+
+	stamped := verdict
+	if stamped.Models == nil {
+		stamped.Models = make(map[string]string, len(omitted))
+	}
+	for _, lens := range omitted {
+		stamped.Models[lens] = checked
+	}
+	return stamped, nil
+}
+
 // stampModels gives every lens this answer claims the model the answer names, and
-// leaves a lens that already has one alone. --model exists only for --exec, because
-// it replaces {model} inside a command, so an attached answer said who judged once
+// leaves a lens that already has one alone. An attached answer said who judged once
 // and its per-lens map stayed empty; a reader then fell back to the project's table
 // and named a model that never read the candidate. What the answer says is the
 // only first-hand account of who answered.

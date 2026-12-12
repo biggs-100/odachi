@@ -45,8 +45,8 @@ review flags:
   --exec s        run this command with the prompt on stdin (and {prompt} as the path to that
                   same file) and save the verdict it answers; a command that names
                   {verdict} writes its answer in that file and stdout is diagnosis
-  --model s       model that replaces {model} in --exec (default: the session's, or
-                  ODACHI_MODEL)
+  --model s       model that replaces {model} in --exec and stamps an --attach
+                  answer that omits its model (default: the session's, or ODACHI_MODEL)
   --attach path   save a verdict or a refutation that is already written (agent or human)
   --show          which verdict exists for this tree, or that there is none; also prices the review it would run
   --all           every verdict the clone's store holds, newest first: the tree a
