@@ -1,5 +1,5 @@
 odachi 9.9.9 · checks
 
-  › lint         severity CRITICAL
+  › lint         severity CRITICAL · fijo
 
   enter editar · esc volver · se aplican en el resumen

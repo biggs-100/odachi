@@ -174,9 +174,10 @@ func (m tuiModel) keepCheckField() tuiModel {
 }
 
 // viewChecks renders one row per declared check, with the severity it keeps as a
-// read-only value beside the name. Opening a row reveals its three editable
-// fields as a nested list; the help line follows whichever control owns the keys
-// (0346).
+// read-only value beside the name: muted and named fixed, because it comes from
+// the file and no key here can touch it (0482). Opening a row reveals its three
+// editable fields as a nested list; the help line follows whichever control owns
+// the keys (0346).
 func (m tuiModel) viewChecks() string {
 	var out strings.Builder
 	out.WriteString(m.header("checks"))
@@ -192,10 +193,12 @@ func (m tuiModel) viewChecks() string {
 				name = edit.Name
 			}
 			// The name is one token beside the severity it keeps: it is
-			// middle-truncated to what the row leaves for it (0479).
-			severity := "severity " + string(check.Severity)
+			// middle-truncated to what the row leaves for it (0479). The
+			// severity names its reason -fijo- in the same text, muted, so
+			// it cannot be mistaken for one of the editable fields (0482).
+			severity := "severity " + string(check.Severity) + " · fijo"
 			name = middleTruncate(name, m.termWidth()-4-1-visibleWidth(severity))
-			return tuiLook.rowValues(i == cursor && !m.checkOpen, name, severity)
+			return tuiLook.rowFixed(i == cursor && !m.checkOpen, name, severity)
 		}))
 	}
 	if m.checkOpen {
