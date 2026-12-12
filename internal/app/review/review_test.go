@@ -1936,8 +1936,14 @@ func TestTheRefusalAsksTheReviewerForTheRows(t *testing.T) {
 	if !strings.Contains(lines, "rows missing: a.go (reliability)") {
 		t.Errorf("the refusal lost the rows it names:\n%s", lines)
 	}
-	if !strings.Contains(lines, "next: odachi review --attach") {
-		t.Errorf("the refusal lost the command that attaches it again:\n%s", lines)
+	// The next step is now the fill: re-asking only the missing rows is
+	// cheaper than attaching a hand-completed answer, which stays named
+	// as the manual fallback.
+	if !strings.Contains(lines, "next: odachi review --fill --exec") {
+		t.Errorf("the refusal lost the fill command that completes it:\n%s", lines)
+	}
+	if !strings.Contains(lines, "odachi review --attach") {
+		t.Errorf("the refusal lost the manual attach fallback:\n%s", lines)
 	}
 }
 

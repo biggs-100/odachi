@@ -152,6 +152,12 @@ type Options struct {
 	By string
 	// Attach is a verdict someone already wrote.
 	Attach string
+	// Fill completes the kept answer this tree's coverage refusal stored:
+	// with Exec it re-asks only the missing (path, lens) rows and merges
+	// the partial answer into the kept one; without Exec it prints the
+	// fill prompt and stores nothing. The kept answer is the record a
+	// refused answer already paid for, so a fill never starts from zero.
+	Fill bool
 	// Show reads this tree's verdict instead of producing one.
 	Show bool
 	// All lists every verdict the clone's store holds, newest first. The store is
@@ -316,6 +322,9 @@ func Run(opts Options, files Files, git Git, shell Shell, lenses Lenses, host Ho
 	// model. In any other form it would be accepted and silently ignored,
 	// which is the same lie as a missing answer.
 	if strings.TrimSpace(opts.Model) != "" && opts.Exec == "" && opts.Attach == "" {
+		if opts.Fill {
+			return blocked("--model only means something with --fill --exec: it replaces " + modelToken + " in the reviewer command or stamps a fill answer that omits its model; plain --fill prints the prompt and stamps nothing")
+		}
 		return blocked("--model only means something with --exec or --attach: it replaces " + modelToken + " in the reviewer command or stamps an attached answer that omits its model")
 	}
 
@@ -332,6 +341,22 @@ func Run(opts Options, files Files, git Git, shell Shell, lenses Lenses, host Ho
 	// flag would be accepted and ignored, which is the lie --model already refuses.
 	if opts.Runs > 1 && strings.TrimSpace(opts.Exec) == "" {
 		return blocked("--runs " + strconv.Itoa(opts.Runs) + " has nothing to count without --exec: each draw is an answer, and this form asks nobody")
+	}
+
+	// A fill answers the kept answer's missing rows exactly once per lens:
+	// a draw count would be accepted and silently unpaid, which is the lie
+	// the --runs guard above refuses. And a fill belongs to the tree its
+	// kept answer judged -- a --since correction reads a different
+	// candidate and would merge into the predecessor, not into the kept
+	// answer -- so the two forms never combine.
+	if opts.Fill && opts.Runs > 1 {
+		return blocked("--runs " + strconv.Itoa(opts.Runs) + " has nothing to count with --fill: a fill re-asks each missing lens once")
+	}
+	if opts.Fill && strings.TrimSpace(opts.Since) != "" {
+		return blocked("--fill completes the kept answer for this tree; it does not go with --since: a correction is answered with a new review of the delta, and that review's own refusal keeps its answer for the tree it judged")
+	}
+	if opts.Fill && (opts.Attach != "" || opts.Show || opts.All || opts.Refute != "" || opts.Dismiss != "") {
+		return blocked("--fill completes the kept answer with --exec, or prints what to ask without it; it does not go with --attach, --show, --all, --refute or --dismiss")
 	}
 
 	// The lanes that write into the clone's store take the lock; --show and --all
@@ -359,6 +384,8 @@ func Run(opts Options, files Files, git Git, shell Shell, lenses Lenses, host Ho
 		result = r.retire()
 	case opts.Refute != "":
 		result = r.refute()
+	case opts.Fill:
+		result = r.fill()
 	case opts.Attach != "":
 		result = r.attach()
 	case opts.Exec != "":
@@ -3052,8 +3079,12 @@ func (r *runner) stampAttachModel(verdict domain.Verdict) (domain.Verdict, *Resu
 		return domain.Verdict{}, &problem
 	}
 	if checked == "" {
-		problem := refused(r.opts.Attach, fmt.Sprintf("the answer for %s does not say who judged it, and no model can be named to stamp: pass --model <provider/model> or let the session name one (ODACHI_MODEL or the session would also fill it): run odachi review --attach %s --model <id> to stamp the model that judged it",
-			strings.Join(omitted, ", "), r.opts.Attach))
+		remedy := fmt.Sprintf("run odachi review --attach %s --model <id> to stamp the model that judged it", r.opts.Attach)
+		if r.opts.Fill {
+			remedy = fmt.Sprintf("run odachi review --fill --exec %q --model <id> to stamp the model that judged it", r.opts.Exec)
+		}
+		problem := refused(r.opts.Attach, fmt.Sprintf("the answer for %s does not say who judged it, and no model can be named to stamp: pass --model <provider/model> or let the session name one (ODACHI_MODEL or the session would also fill it): %s",
+			strings.Join(omitted, ", "), remedy))
 		return domain.Verdict{}, &problem
 	}
 
@@ -3268,8 +3299,9 @@ func (r *runner) refuse(sealed domain.Verdict, gaps []domain.Gap, rel string) Re
 		Lines: []string{
 			message,
 			"rows missing: " + strings.Join(rows, ", "),
-			"the answer is kept in " + kept + ": ask the reviewer for these rows and attach the answer again - a verdict is not edited to pass the gate",
-			"next: odachi review --attach " + kept,
+			"the answer is kept in " + kept + ": ask the reviewer for these rows with odachi review --fill --exec \"<command>\" - a verdict is not edited to pass the gate",
+			"next: odachi review --fill --exec \"<command>\"",
+			"or attach a completed answer by hand: odachi review --attach " + kept,
 		},
 	}
 }
