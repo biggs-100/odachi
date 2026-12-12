@@ -543,7 +543,7 @@ func TestTUIValuePickerScrollsItsOwnWindow(t *testing.T) {
 func openModelsSection(t *testing.T, m tuiModel) (tuiModel, tea.Cmd) {
 	t.Helper()
 	m.menu = 2
-	next, cmd := press(t, m, enterKey)
+	next, cmd := rawPress(t, m, enterKey)
 	if next.step != stepModels {
 		t.Fatalf("step = %d, want the models section", next.step)
 	}

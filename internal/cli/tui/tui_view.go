@@ -268,7 +268,9 @@ func (m tuiModel) viewSummary() string {
 	return m.header("resumen") + m.facts() + tuiLook.helpLine("enter aplicar · q salir")
 }
 
-// viewApply renders the outcome of every planned operation.
+// viewApply renders the outcome of every planned operation. While the chain
+// runs, the step in flight carries the cursor glyph and a muted ellipsis -one
+// static mark, no animation- and the steps behind it stay plain (0482).
 func (m tuiModel) viewApply() string {
 	var out strings.Builder
 	out.WriteString(m.header("aplicar"))
@@ -293,6 +295,13 @@ func (m tuiModel) viewApply() string {
 			out.WriteString("  " + tuiLook.subtitle.Render(line) + "\n")
 		}
 	}
+	if m.applying {
+		out.WriteString("  " + tuiLook.cursor.Render(cursorGlyph) + " " +
+			tuiLook.subtitle.Render(m.applyCurrent.op.Label+" …") + "\n")
+		for _, task := range m.applyQueue {
+			out.WriteString("  " + tuiLook.subtitle.Render("· "+task.op.Label) + "\n")
+		}
+	}
 	if m.applied {
 		out.WriteString("\n")
 		if m.result.Code == configure.CodeBlocked {
@@ -304,7 +313,11 @@ func (m tuiModel) viewApply() string {
 	if m.checkNotice != "" {
 		out.WriteString(tuiLook.warningLine(m.checkNotice))
 	}
-	out.WriteString(tuiLook.helpLine("q salir"))
+	footer := "q salir"
+	if m.applying {
+		footer = "aplicando… esc y q no salen"
+	}
+	out.WriteString(tuiLook.helpLine(footer))
 	return out.String()
 }
 
@@ -319,14 +332,44 @@ func (m tuiModel) viewChoices(title string, options []string, cursor int) string
 	return out.String()
 }
 
-// apply runs the chosen configuration through the runner and shows every
-// operation with its outcome. Nothing runs until the human presses enter on the
-// summary: q before it leaves the tree alone.
+// applyKind is which flow one apply step belongs to. The flows keep the stop
+// and continue behaviour the synchronous apply had: a core failure stops the
+// core plan, a field failure stops nothing, and the limits and checks writes
+// run only while the result is still clean (0482).
+type applyKind int
+
+const (
+	applyCore applyKind = iota
+	applyField
+	applyLimits
+	applyChecks
+)
+
+// applyTask is one step of the apply chain: the operation it draws, the flow
+// it belongs to, and the one runner call it makes when its command runs.
+type applyTask struct {
+	kind         applyKind
+	op           configure.Operation
+	gateOK       bool // limits and checks: skip while the result is blocked
+	needsApprove bool // checks only: a name or command change asks for a fresh approval
+	do           func(run tuiRun) error
+}
+
+// applyStepMsg is one step's answer, delivered off the key loop the way the
+// catalog probe is: the screen never blocks on the runner (0482).
+type applyStepMsg struct {
+	err error
+}
+
+// apply builds the chain the confirm on the summary starts: the configure plan
+// first, then the field reaffirm, the limits and the checks writes, in the
+// order the synchronous apply ran them. Nothing runs until enter: q before it
+// leaves the tree alone, and the first step runs only when its command does.
 func (m tuiModel) apply() (tea.Model, tea.Cmd) {
 	if m.run == nil {
 		return m, nil
 	}
-	m.result = configure.Apply(configure.State{
+	state := configure.State{
 		Clients:      m.state.Clients,
 		Skills:       m.state.Skills,
 		Voice:        m.state.Voice,
@@ -336,7 +379,25 @@ func (m tuiModel) apply() (tea.Model, tea.Cmd) {
 		Verify:       m.verifyChoice(),
 		ClientModels: m.clientModelChoices(),
 		Project:      m.init,
-	}, m.run)
+	}
+	m.step = stepApply
+	m.applied = false
+
+	var tasks []applyTask
+	normalized, problems := configure.Normalized(state)
+	if len(problems) > 0 {
+		// As configure.Apply left it: no core steps, the problems as the
+		// message, and the flows behind the plan still judged by the code.
+		m.result = configure.Result{Code: configure.CodeBlocked, Message: strings.Join(problems, "; ")}
+	} else {
+		m.result = configure.Result{Code: configure.CodeOK}
+		for _, op := range configure.Plan(normalized) {
+			op := op
+			tasks = append(tasks, applyTask{kind: applyCore, op: op, do: func(run tuiRun) error {
+				return configure.ApplyOne(normalized, op.ID, run)
+			}})
+		}
+	}
 	// The voice op recomputes every field from the builtin, whatever order the run
 	// took, so the axes the human wrote here are re-applied after it: an explicit
 	// edit is the last word, and a write that landed before a failure is defended
@@ -346,67 +407,114 @@ func (m tuiModel) apply() (tea.Model, tea.Cmd) {
 		if !ok {
 			continue
 		}
-		err := m.run.Field(axis.Name, value)
-		step := configure.Step{
-			Operation: configure.Operation{ID: "field:" + axis.Name, Label: "reafirmar " + axis.Name + "=" + value},
-			Status:    configure.Done,
-			Err:       err,
-		}
-		if err != nil {
-			step.Status = configure.Failed
-			m.result.Code = configure.CodeBlocked
-			m.result.Message = step.Label + ": " + err.Error()
-		}
-		m.result.Steps = append(m.result.Steps, step)
+		name, value := axis.Name, value
+		tasks = append(tasks, applyTask{
+			kind: applyField,
+			op:   configure.Operation{ID: "field:" + name, Label: "reafirmar " + name + "=" + value},
+			do:   func(run tuiRun) error { return run.Field(name, value) },
+		})
 	}
 	// The limits section writes through the same review app the models section
 	// uses: SetConfig changes only the named scalars and renders the rest, so the
 	// [[check]] array keeps the gate severity the project declared. A section
 	// opened and left alone sends no choice, so nothing is written; a plan that
 	// already failed writes nothing either (0342).
-	if m.result.Code == configure.CodeOK {
-		if choice := m.limitsChoice(); choice != nil {
-			err := m.run.Limits(*choice)
-			step := configure.Step{
-				Operation: configure.Operation{ID: "limits", Label: "fijar los límites de la revisión"},
-				Status:    configure.Done,
-				Err:       err,
-			}
-			if err != nil {
-				step.Status = configure.Failed
-				m.result.Code = configure.CodeBlocked
-				m.result.Message = step.Label + ": " + err.Error()
-			}
-			m.result.Steps = append(m.result.Steps, step)
-		}
+	if choice := m.limitsChoice(); choice != nil {
+		tasks = append(tasks, applyTask{
+			kind:   applyLimits,
+			gateOK: true,
+			op:     configure.Operation{ID: "limits", Label: "fijar los límites de la revisión"},
+			do:     func(run tuiRun) error { return run.Limits(*choice) },
+		})
 	}
 	// The checks section writes through the same review app the other sections
 	// use: SetConfig changes only the named entries and keeps each severity the
 	// file declared. A name or command is part of the approval fingerprint, so the
 	// apply says the clone must approve the list again; a remedy-only edit stays
 	// quiet (0346).
-	if m.result.Code == configure.CodeOK {
-		edits := m.checksChoice()
-		if len(edits) > 0 {
-			err := m.run.Checks(edits)
-			step := configure.Step{
-				Operation: configure.Operation{ID: "checks", Label: "editar los checks de la revisión"},
-				Status:    configure.Done,
-				Err:       err,
+	if edits := m.checksChoice(); len(edits) > 0 {
+		tasks = append(tasks, applyTask{
+			kind:         applyChecks,
+			gateOK:       true,
+			needsApprove: m.checksNeedApproval(edits),
+			op:           configure.Operation{ID: "checks", Label: "editar los checks de la revisión"},
+			do:           func(run tuiRun) error { return run.Checks(edits) },
+		})
+	}
+	m.applyQueue = tasks
+	m.applying = true
+	return m.nextApplyTask()
+}
+
+// nextApplyTask puts the next runnable step in flight and returns its command,
+// skipping the gated writes a blocked result has already ruled out. With no
+// step left the chain is finished: the applied state stands as the synchronous
+// apply left it (0482).
+func (m tuiModel) nextApplyTask() (tea.Model, tea.Cmd) {
+	for len(m.applyQueue) > 0 {
+		task := m.applyQueue[0]
+		m.applyQueue = m.applyQueue[1:]
+		if task.gateOK && m.result.Code != configure.CodeOK {
+			continue
+		}
+		m.applyCurrent = task
+		run := m.run
+		return m, func() tea.Msg { return applyStepMsg{err: task.do(run)} }
+	}
+	m.applying = false
+	m.applied = true
+	m.applyCurrent = applyTask{}
+	return m, nil
+}
+
+// applyStepResult records the step that just finished and hands back the next
+// step's command. A core failure ends the core plan -the steps behind it are
+// drawn pending and never invoked- while the field reaffirm behind it still
+// runs and a field failure stops nothing: the per-flow behaviour the
+// synchronous apply had (0482).
+func (m tuiModel) applyStepResult(err error) (tea.Model, tea.Cmd) {
+	if !m.applying {
+		return m, nil
+	}
+	task := m.applyCurrent
+	step := configure.Step{Operation: task.op, Status: configure.Done, Err: err}
+	if err != nil {
+		step.Status = configure.Failed
+		m.result.Code = configure.CodeBlocked
+		m.result.Message = task.op.Label + ": " + err.Error()
+	}
+	m.result.Steps = append(m.result.Steps, step)
+	switch task.kind {
+	case applyCore:
+		if err != nil {
+			var rest []applyTask
+			for _, queued := range m.applyQueue {
+				if queued.kind == applyCore {
+					m.result.Steps = append(m.result.Steps, configure.Step{Operation: queued.op, Status: configure.Pending})
+				} else {
+					rest = append(rest, queued)
+				}
 			}
-			if err != nil {
-				step.Status = configure.Failed
-				m.result.Code = configure.CodeBlocked
-				m.result.Message = step.Label + ": " + err.Error()
-			} else if m.checksNeedApproval(edits) {
-				m.checkNotice = "nombre o comando cambiados: vuelve a ejecutar odachi review checks approve"
-			}
-			m.result.Steps = append(m.result.Steps, step)
+			m.applyQueue = rest
+		} else if !hasCoreTask(m.applyQueue) {
+			m.result.Message = "la configuración quedó aplicada"
+		}
+	case applyChecks:
+		if err == nil && task.needsApprove {
+			m.checkNotice = "nombre o comando cambiados: vuelve a ejecutar odachi review checks approve"
 		}
 	}
-	m.applied = true
-	m.step = stepApply
-	return m, nil
+	return m.nextApplyTask()
+}
+
+// hasCoreTask reports whether the plan still has a step to run.
+func hasCoreTask(tasks []applyTask) bool {
+	for _, task := range tasks {
+		if task.kind == applyCore {
+			return true
+		}
+	}
+	return false
 }
 
 // verifyChoice is the verifier's row as the plan reads it: the value the human

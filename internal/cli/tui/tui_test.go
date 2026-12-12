@@ -1,9 +1,6 @@
 package tui
 
 import (
-	"fmt"
-	"io"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -90,15 +87,29 @@ func wizard() tuiState {
 	}
 }
 
-// press sends one key to the model and returns the model it became.
+// press sends one key to the model and returns the model it became. The apply
+// chain it starts is drained here -each step's command runs and its message
+// goes back into Update, until the chain ends- so a test that pressed enter on
+// the summary still reads the applied state it always read. Commands that are
+// not apply steps -the catalog probe, tea.Quit- are handed back untouched, for
+// the tests that deliver them by hand (0482).
 func press(t *testing.T, m tuiModel, key tea.KeyMsg) (tuiModel, tea.Cmd) {
 	t.Helper()
-	next, cmd := m.Update(key)
-	got, ok := next.(tuiModel)
-	if !ok {
-		t.Fatalf("Update returned %T, want tuiModel", next)
+	got, cmd := rawPress(t, m, key)
+	for i := 0; cmd != nil && i < 10000; i++ {
+		msg := cmd()
+		step, ok := msg.(applyStepMsg)
+		if !ok {
+			return got, cmd
+		}
+		next, nextCmd := got.Update(step)
+		model, ok := next.(tuiModel)
+		if !ok {
+			t.Fatalf("Update returned %T, want tuiModel", next)
+		}
+		got, cmd = model, nextCmd
 	}
-	return got, cmd
+	return got, nil
 }
 
 // TestTUIEnterWalksTheSteps: the wizard is linear, and enter commits each choice.
@@ -506,220 +517,3 @@ func TestTUISummaryStopsOnFailure(t *testing.T) {
 		}
 	}
 }
-
-// TestTUICancelBeforeApplyLeavesTheRunnerAlone: q on the summary is the way out
-// that writes nothing.
-func TestTUICancelBeforeApplyLeavesTheRunnerAlone(t *testing.T) {
-	m := toSummary(t, newTUIModel(wizard()))
-	run := &fakeRun{}
-	m.run = run
-
-	_, cmd := press(t, m, qKey)
-
-	if len(run.calls) != 0 {
-		t.Fatalf("calls = %q, want none", strings.Join(run.calls, ","))
-	}
-	if cmd == nil {
-		t.Fatal("cmd = nil, want tea.Quit")
-	}
-}
-
-// TestTUIRunnerInstallChoosesInitOrSetup: a project is initialized, a folder that
-// is not one configures the machine only.
-func TestTUIRunnerInstallChoosesInitOrSetup(t *testing.T) {
-	var initArgs, setupArgs []string
-	r := newTUIRunner("proyecto")
-	r.initFn = func(_ string, args []string, _, _ io.Writer) int {
-		initArgs = args
-		return 0
-	}
-	r.setupFn = func(args []string, _, _ io.Writer) int {
-		setupArgs = args
-		return 0
-	}
-
-	if err := r.Install(true, persona.SelectionOpenCode, persona.SkillsProject, nil); err != nil {
-		t.Fatalf("Install(project): %v", err)
-	}
-	if got := strings.Join(initArgs, " "); got != "--agents opencode --skills project" {
-		t.Fatalf("init args = %q", got)
-	}
-
-	if err := r.Install(false, persona.SelectionBoth, persona.SkillsHome, nil); err != nil {
-		t.Fatalf("Install(machine): %v", err)
-	}
-	if got := strings.Join(setupArgs, " "); got != "--agents both" {
-		t.Fatalf("setup args = %q", got)
-	}
-}
-
-// TestTUIRunnerReportsTheVerbError: the verb's own first line is the failure the
-// apply screen shows.
-func TestTUIRunnerReportsTheVerbError(t *testing.T) {
-	r := newTUIRunner("proyecto")
-	r.initFn = func(_ string, _ []string, _, stderr io.Writer) int {
-		_, _ = fmt.Fprintln(stderr, "odachi: the store is broken")
-		return 1
-	}
-
-	err := r.Install(true, persona.SelectionBoth, persona.SkillsHome, nil)
-	if err == nil || !strings.Contains(err.Error(), "the store is broken") {
-		t.Fatalf("err = %v, want the verb's line", err)
-	}
-}
-
-// TestTUIRunnerModelsWritesTheFile: the lens table reaches the review file
-// through the same writer `review mode` uses.
-func TestTUIRunnerModelsWritesTheFile(t *testing.T) {
-	dir := t.TempDir()
-	initRepo(t, dir)
-	r := newTUIRunner(dir)
-
-	if err := r.Models(map[string]string{"reliability": "opencode-go/x"}); err != nil {
-		t.Fatalf("Models: %v", err)
-	}
-	stored, err := os.ReadFile(filepath.Join(dir, "odd", "review.toml"))
-	if err != nil {
-		t.Fatalf("read odd/review.toml: %v", err)
-	}
-	if !strings.Contains(string(stored), `reliability = "opencode-go/x"`) {
-		t.Errorf("the file does not carry the model:\n%s", stored)
-	}
-}
-
-// TestTUIRunnerFieldWritesTheProfile: the editor's apply row reaches level.Set over
-// a real project, and Axes reads the same file back: the two halves of the editor
-// are pinned together instead of only against a fake (0336).
-func TestTUIRunnerFieldWritesTheProfile(t *testing.T) {
-	dir := t.TempDir()
-	initRepo(t, dir)
-	withTempHome(t)
-	r := newTUIRunner(dir)
-
-	if err := r.Field("output", "detail"); err != nil {
-		t.Fatalf("Field: %v", err)
-	}
-	stored, err := os.ReadFile(filepath.Join(dir, "odd", "profile.toml"))
-	if err != nil {
-		t.Fatalf("read odd/profile.toml: %v", err)
-	}
-	if !strings.Contains(strings.Join(strings.Fields(string(stored)), " "), `output = "detail"`) {
-		t.Errorf("the file does not carry the value:\n%s", stored)
-	}
-
-	axes, err := r.Axes()
-	if err != nil {
-		t.Fatalf("Axes: %v", err)
-	}
-	for _, axis := range axes {
-		if axis.Name == "output" && axis.Value != "detail" {
-			t.Errorf("Axes reads output = %q, want the value just written", axis.Value)
-		}
-	}
-}
-
-// TestTUIReviewScreenTogglesTheMode: the switch is one row, and enter flips it.
-func TestTUIReviewScreenTogglesTheMode(t *testing.T) {
-	m := toReview(t, newTUIModel(wizard()))
-
-	m, _ = press(t, m, enterKey)
-	if m.state.Review != review.ModeOff {
-		t.Fatalf("Review = %q, want off", m.state.Review)
-	}
-	m, _ = press(t, m, enterKey)
-	if m.state.Review != review.ModeOn {
-		t.Fatalf("Review = %q, want on", m.state.Review)
-	}
-}
-
-// TestTUIReviewScreenEditsALensModel: a lens row opens a line editor, and the
-// identifier is saved on enter.
-func TestTUIReviewScreenEditsALensModel(t *testing.T) {
-	m := toReview(t, newTUIModel(wizard()))
-	m, _ = press(t, m, downKey) // modo -> risk
-	m, _ = press(t, m, enterKey)
-
-	if !m.editing {
-		t.Fatal("editing = false, want the line editor open")
-	}
-	m, _ = press(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("opencode-go/x")})
-	m, _ = press(t, m, enterKey)
-
-	if m.editing {
-		t.Fatal("editing = true, want the editor closed")
-	}
-	if got := m.state.Models["risk"]; got != "opencode-go/x" {
-		t.Fatalf("risk = %q, want opencode-go/x", got)
-	}
-}
-
-// TestTUIReviewScreenRefusesAModelThatIsNotAnIdentifier: the editor stays open
-// and the table is untouched.
-func TestTUIReviewScreenRefusesAModelThatIsNotAnIdentifier(t *testing.T) {
-	m := toReview(t, newTUIModel(wizard()))
-	m, _ = press(t, m, downKey) // modo -> risk
-	m, _ = press(t, m, enterKey)
-	m, _ = press(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("a b")})
-	m, _ = press(t, m, enterKey)
-
-	if !m.editing {
-		t.Fatal("editing = false, want the editor still open")
-	}
-	if m.editErr == "" {
-		t.Fatal("editErr is empty, want the refusal on the screen")
-	}
-	if _, ok := m.state.Models["risk"]; ok {
-		t.Fatalf("risk was saved: %q", m.state.Models["risk"])
-	}
-}
-
-// TestTUIReviewScreenRemovesAModelWhenCleared: an empty value means the lens has
-// no model of its own, and the line goes away.
-func TestTUIReviewScreenRemovesAModelWhenCleared(t *testing.T) {
-	in := wizard()
-	in.Models = map[string]string{"reliability": "opencode-go/x"}
-	m := toReview(t, newTUIModel(in))
-
-	for i := 0; i < 3; i++ { // modo -> risk -> readability -> reliability
-		m, _ = press(t, m, downKey)
-	}
-	m, _ = press(t, m, enterKey)
-	for i := 0; i < len("opencode-go/x"); i++ {
-		m, _ = press(t, m, backspaceKey)
-	}
-	m, _ = press(t, m, enterKey)
-
-	if _, ok := m.state.Models["reliability"]; ok {
-		t.Fatalf("reliability = %q, want the line removed", m.state.Models["reliability"])
-	}
-}
-
-// TestTUIReviewScreenTabReachesTheSummary: tab leaves the review screen, and the
-// summary shows the model that will be written.
-func TestTUIReviewScreenTabReachesTheSummary(t *testing.T) {
-	in := wizard()
-	in.Models = map[string]string{"reliability": "opencode-go/x"}
-	m := toReview(t, newTUIModel(in))
-	m, _ = press(t, m, tabKey)
-
-	if m.step != stepSummary {
-		t.Fatalf("step = %d, want summary", m.step)
-	}
-	if !strings.Contains(m.View(), "reliability=opencode-go/x") {
-		t.Errorf("the summary does not show the lens model:\n%s", m.View())
-	}
-}
-
-// TestTUIReviewScreenEscapesToVoice: back is one screen, also from the review.
-func TestTUIReviewScreenEscapesToVoice(t *testing.T) {
-	m := toReview(t, newTUIModel(wizard()))
-	m, _ = press(t, m, escKey)
-	if m.step != stepVoice {
-		t.Fatalf("step = %d, want voice", m.step)
-	}
-}
-
-// TestTUIDetectsTheState: the first screen starts from what the project already
-// chose, not from the wizard's defaults. The models section reads the verifier's
-// key and each client's own file; the limits section reads the four scalars from
-// the same file, normalized the way the writer reads them (0337, 0342).

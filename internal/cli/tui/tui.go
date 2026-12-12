@@ -521,6 +521,12 @@ type tuiModel struct {
 	run        tuiRun
 	applied    bool
 	result     configure.Result
+	// applying is true while the apply chain runs: the step in flight is
+	// applyCurrent, the ones behind it wait in applyQueue, and neither esc
+	// nor q abandons the apply partway (0482).
+	applying     bool
+	applyCurrent applyTask
+	applyQueue   []applyTask
 }
 
 // newTUIModel is the model a run starts with, positioned on what the project
@@ -581,9 +587,18 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.probe = catalogFailed
 		}
 		return m, nil
+	case applyStepMsg:
+		// One apply step finished off the key loop: record it and hand back
+		// the next step's command, until the chain runs out (0482).
+		return m.applyStepResult(msg.err)
 	case tea.KeyMsg:
 		if msg.String() == "ctrl+c" {
 			return m, tea.Quit
+		}
+		if m.applying {
+			// Mid-apply no key leaves: esc and q wait for the chain to
+			// finish, and enter does nothing (0482).
+			return m, nil
 		}
 		if m.pickingModel {
 			return m.modelPickKey(msg)
