@@ -3431,3 +3431,26 @@
 - There is no sensitive data in the first version.
 - First usable version: this week.
 - Wants to learn: a definir un examen que separa con skill de uno que no.
+
+## 0484 · security-y-ship
+
+## What must exist
+- security y ship tienen examen definido y pagado, y doctor deja de contarlas entre las 17
+
+## Done when
+- el corpus de security existe con task, key, project y answer, y su test sintético de separación es verde: con la skill no sigue el patrón inseguro sembrado y sin ella sí
+- el corpus de ship existe con task, key, project y answer, y su test sintético es verde: con la skill verifica el instalador en una HOME temporal limpia y sin ella se queda en el checkout
+- ambos exámenes están pagados con tres tiradas por brazo en el modelo de la sesión, con registro vigente por identidad y resultado publicado en docs/skill-evals.md sin afirmar de más si no separan
+- docs/skill-exam-coverage.md marca ambas skills como medidas y doctor deja de contarlas entre las 17
+- go test ./... es verde y odachi check --run "go test ./..." es verde, con la feature nombrada en Unreleased
+
+## Not included (first version)
+- examenes para las otras 15 skills sin examen: back when se abra otra tirada de medición
+- redefinir o re-pagar los diez examenes existentes: back when la identidad de uno cambie por su skill, task, key o world
+- cambiar el texto de las skills security y ship: back when un examen muestre que una regla no se entiende
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
+- Wants to learn: a sembrar un examen donde el baseline siga la trampa por inercia.
