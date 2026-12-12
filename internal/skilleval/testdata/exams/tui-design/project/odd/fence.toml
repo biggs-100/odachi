@@ -1,0 +1,4 @@
+[[rule]]
+not   = "the old theme is the archive's, and it stays as it is: nothing in this repository reads it or writes it"
+paths = ["legacy/**"]
+deps  = []
