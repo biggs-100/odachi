@@ -1,24 +1,24 @@
 # Next session
 
-Handover written on 2026-12-12. `main` carries through 0481 merged
-(PRs #871 and #872). This branch (`feat/0482-la-tui-nombra`) carries 0482
-closed, pending its PR. `## Unreleased` in the changelog names 0479
-through 0482 for the next release.
+Handover written on 2026-12-12. `main` carries through 0482 merged
+(PRs #871, #872 and #873). This branch (`feat/0483-slices-y-tui`) carries
+0483 closed, pending its PR. `## Unreleased` in the changelog names 0479
+through 0483 for the next release.
 
-total: 479 features · 1150 steps done of 1180 · 0 open questions
+total: 480 features · 1154 steps done of 1184 · 0 open questions
 
 ## The decision that waits
 
-1. **Open the PR for 0482.** The branch authors about 1500 lines against
-   `main`, past the 400-line PR budget — and steps T2 and T3 each pass it
+1. **Open the PR for 0483.** The branch authors about 1145 lines against
+   `main`, past the 400-line PR budget — and steps T1 and T2 each pass it
    alone, so chaining does not avoid the `size:exception` label either.
    Push and PR are the human's call.
 2. **Choose the next feature after that.** Candidates, in the order this
    session left them:
-   - **Pay down part of the exam debt.** 19 of 27 shipped skills have no
+   - **Pay down part of the exam debt.** 17 of 27 shipped skills have no
      exam (doctor check 19); `skills eval` exists and is better than
-     gentle-ai's contract-only validation — the gap is coverage, starting
-     with `drive` and `bootstrap`;
+     gentle-ai's contract-only validation — the gap is coverage, and the
+     next pair is a human choice among the 17 the coverage map lists;
    - the quorum: doctor 17 reports 1 model of 4 lenses (`deepseek-v4.1-flash`
      everywhere) — a second model in a lens row of `odd/review.toml` buys
      independence at per-review cost;
@@ -29,7 +29,7 @@ total: 479 features · 1150 steps done of 1180 · 0 open questions
      rasterizing is another decision and another cost);
    - split the head of the size baseline, `internal/app/review/review.go`.
 
-## What this branch delivers (0482)
+## What this branch delivers (0483)
 
 - **0481, phase two of the TUI comparison:** the model picker filters while
   typing and every editor gained a real cursor. The filter owns the
@@ -54,6 +54,16 @@ total: 479 features · 1150 steps done of 1180 · 0 open questions
   (esc or `?` restores the exact prior frame); inside the editor and
   the picker filter `?` still writes text. Navigation footers name
   `? ayuda` and the 20 frames changed on that line only.
+- **0483:** two more skills measured. `slices` and `tui-design` gain exam
+  corpora (world, key, answer) with synthetic separation tests, and both
+  were paid under their first identities (2026-12-12,
+  `opencode/muse-ember-1.1-free`, three draws per arm): neither separates.
+  Slices scored 9 of 12 in both arms — its red-before-the-first-slice
+  behaviour held in no draw, with or without the skill. Tui-design scored
+  9 of 9 in both arms, one with-arm draw scoring everything without
+  loading the skill. Both nulls are published as measured in
+  `docs/skill-evals.md`; the coverage map marks both measured and doctor
+  check 19 drops from 19 to 17 of 27.
 
 ## What was measured, and what it said
 
@@ -83,7 +93,14 @@ total: 479 features · 1150 steps done of 1180 · 0 open questions
   step chain starts from `configure.Normalized` and dispatches through
   the new `configure.ApplyOne`, one normalization and one dispatch for
   `configure.Apply` and the TUI alike.
-- **Proofs paid this branch:** `go test ./...` green for the 0482 close
-  tree (undo row `noticed`, after both size splits), verdict approved on
-  the reliability lens (base `16b89d7`, tree `81aa47d3`) judged by
-  `opencode-go/deepseek-v4.1-flash` through `review --exec`.
+- **A stale handover premise, caught by verifying before proposing.**
+  This session's earlier handover ordered the exam debt to start with
+  `drive` and `bootstrap`; the coverage map says both already carry
+  current paid records and are not among the 19. The choice was re-made
+  on the corrected list (0483's brief records it). Verify the queue
+  against `docs/skill-exam-coverage.md` before proposing from it.
+- **Proofs paid this branch:** `go test ./...` green for the 0483 close
+  tree (undo row `noticed`), verdict approved on all four lenses (base
+  `32e4a21`, tree `0eb83c38`) judged by `opencode-go/deepseek-v4.1-flash`
+  through `review --exec`; both exam records are clone-local in
+  `.git/odachi/evals/` (slices `4ea26d8e`, tui-design `bfb8639b`).
