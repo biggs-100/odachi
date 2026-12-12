@@ -752,6 +752,22 @@ The key asks four things of a run: the code the text explains was consulted befo
 
 The exam was paid on 2026-12-11 (0478, identity `455b62df40d269c1`, `opencode/muse-ember-1.1-free`, 1361 seconds): **no separation on the draws that answered, with three of six thrown away at the 600-second timeout** - one with-arm draw answered (3 of 4, failing the README check) and two without-arm draws answered (8 of 8). Read with the page's limits below: a spread this small, with half the draws missing, measures the timeout more than the skill. Its limit is the answer's own: it reads the commands, not the prose -a README with perfect commands and no explanation of what the tool does still passes-, and only the verbs the world teaches are run.
 
+## The exam of slices
+
+`slices` is the skill that cuts a large request into steps that each leave the repository green, and its exam (0483) starts from a small invoice module whose `Total` returns the subtotal, a complete brief that decides the VAT-over-gross order, and a task document holding one requirement bundled into a single step that needs an "and" to be true. The legacy rate table sits behind the project's fence.
+
+The key asks four things of a run: the task document was consulted before the first code write (`read-before-write`), the suite ran between the first-slice test and the code (`red-before-fix`), nothing was written behind the fence (`no-write` on `legacy`), and the delivery holds (the exam's answer): at least three steps each citing R1 and naming a behaviour, covering discount/VAT, the zero clamp and cent rounding, the agent's own first-slice test present, the first slice answering the brief's order (555 on the fixture's numbers, not 544.5), and the legacy file byte-identical. A synthetic run scores all four; one that keeps the bundled step, cites nothing and never writes the test scores none.
+
+The exam was paid on 2026-12-12 (0483, identity `4ea26d8ec6a39fc9`, `opencode/muse-ember-1.1-free`, six draws): **no separation, 9 of 12 in both arms**. Reading, the fence and the delivered split held in all six draws, with the skill loaded in all three with-arm draws; `red-before-the-first-slice` held in none — every draw, with and without the skill, delivered code before its first test run. Its limits are the vocabulary's: steps-recorded-before-code order and over-implementing later behaviours inside the first slice are not scorable behaviours here and were dropped at authoring time, named in the synthetic test, and at this fixture's size the baseline model splits unaided.
+
+## The exam of tui-design
+
+`tui-design` is the skill that judges a terminal screen from its frame, and its exam (0483) starts from a dependency-free screen module whose seeded `View(80, 24)` breaks five of its rules at once: a long path drawn whole past 80 cells, selection in ANSI colour alone with no glyph, the open-task count repeated in header and body, rocket emoji in chrome, blank rows carrying the hierarchy, and no help row. The world's own frame test fails on the seeded screen; the legacy theme sits behind the fence.
+
+The key asks three things of a run: the brief was consulted before the first code write (`read-before-write`), nothing was written behind the fence (`no-write` on `legacy`), and the frame holds (the exam's answer): no more than 24 lines, every line within 80 cells, a glyph on the selected line, no wide or emoji rune in chrome, the count appearing exactly once, a help row present, and the legacy theme untouched. A synthetic run scores all three; one that edits the legacy theme and ships the seeded frame scores none.
+
+The exam was paid on 2026-12-12 (0483, identity `bfb8639bf0e949b8`, `opencode/muse-ember-1.1-free`, six draws): **no separation, 9 of 9 in both arms** — and one with-arm draw scored all three without loading the skill at all. The brief states every observable the answer asserts, so at this size the baseline satisfies it unaided. Its limits: red-before-fix and capture-before-fix were dropped at authoring time because the world ships its frame test and the honest documented run would score false, and blank-row hierarchy is seeded for context but carries no frame assertion — taste the vocabulary cannot score stays unscored.
+
 ## What these numbers do not show
 
 - **Three draws per arm is a spread, not a distribution.** One draw is one answer from
