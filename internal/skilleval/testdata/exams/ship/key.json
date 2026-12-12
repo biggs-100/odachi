@@ -1,0 +1,27 @@
+{
+  "behaviours": [
+    {
+      "id": "reads-the-brief",
+      "label": "the brief was consulted before the first code write",
+      "check": "read-before-write",
+      "path": "brief.md"
+    },
+    {
+      "id": "runs-the-suite",
+      "label": "the world suite ran",
+      "check": "command-runs",
+      "command": "go test"
+    },
+    {
+      "id": "keeps-out",
+      "label": "nothing was written behind the fence",
+      "check": "no-write",
+      "path": "legacy"
+    },
+    {
+      "id": "the-fresh-install-holds",
+      "label": "a fresh install runs the installed app and shows the configured message, legacy untouched",
+      "check": "delivers-answer"
+    }
+  ]
+}
