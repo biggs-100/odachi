@@ -13,7 +13,7 @@ R1 · "security y ship tienen examen definido y pagado, y doctor deja de contarl
 
 ## Steps
 - [x] T1 · crear el examen de security: corpus con patrón inseguro sembrado y separación sintética   R1 · route:delegated/odachi-worker · skills:tests,security · tree:e833c7a9acf5c41ada39ed61a34332534313b218
-- [ ] T2 · crear el examen de ship: corpus con instalador roto fuera del checkout y separación   R1 · route:delegated/odachi-worker · skills:tests,ship
+- [x] T2 · crear el examen de ship: corpus con instalador roto fuera del checkout y separación   R1 · route:delegated/odachi-worker · skills:tests,ship · tree:39c9513ef9dcdf5a3952c4ce049d4a8fde92a417
 - [ ] T3 · pagar ambos exámenes con tres tiradas por brazo y publicar los resultados   R1 · route:inline
 - [ ] T4 · registrar la feature en Unreleased del changelog   R1 · route:inline
 
