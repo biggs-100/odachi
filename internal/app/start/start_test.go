@@ -1644,10 +1644,10 @@ func TestStartStopsWhenTheMatchingDocumentCannotBeRead(t *testing.T) {
 }
 
 // TestStartNamesANonGoalThatProtectsNothing: a non-goal in free text is a phrase,
-// and a rule protects files. The run says where the phrase lives -the brief, which
-// the fence does not copy- and counts it instead of repeating its words. It used to
-// claim the fence wrote a glob of the phrase's own words, then spent a line per
-// phrase. A keyed non-goal already carries real paths and must stay silent.
+// and a rule protects files. The run quotes the phrase on its own brief-only line
+// and says where it lives -the brief, which the fence does not copy- (0486/T2). It
+// used to claim the fence wrote a glob of the phrase's own words, then spent a line
+// per phrase. A keyed non-goal already carries real paths and is reported as a rule.
 func TestStartNamesANonGoalThatProtectsNothing(t *testing.T) {
 	run := func(nonGoals []string) start.Result {
 		var events []string
@@ -1668,8 +1668,8 @@ func TestStartNamesANonGoalThatProtectsNothing(t *testing.T) {
 			t.Errorf("the run does not carry %q:\n%s", want, lines)
 		}
 	}
-	if strings.Contains(lines, "no tocar la base de datos") {
-		t.Errorf("the run repeats the phrase instead of pointing at the brief:\n%s", lines)
+	if !strings.Contains(lines, `--exclude "no tocar la base de datos" names no paths`) {
+		t.Errorf("the run does not quote the phrase on its brief-only line:\n%s", lines)
 	}
 	if strings.Contains(lines, "odachi check - it must refuse") {
 		t.Errorf("the run teaches a rule to a fence that protects nothing:\n%s", lines)
@@ -1683,16 +1683,16 @@ func TestStartNamesANonGoalThatProtectsNothing(t *testing.T) {
 	if strings.Contains(keyedLines, "came as free text") || strings.Contains(keyedLines, "non-goal") {
 		t.Errorf("a keyed non-goal was reported as loose:\n%s", keyedLines)
 	}
-	if !strings.Contains(keyedLines, "odachi check - it must refuse") {
-		t.Errorf("the run does not teach how to prove the rule it wrote:\n%s", keyedLines)
+	if !strings.Contains(keyedLines, "odachi check - it must refuse") || !strings.Contains(keyedLines, "fence rule for payment*") {
+		t.Errorf("the run does not report the keyed rule with its paths and how to prove it:\n%s", keyedLines)
 	}
 }
 
-// TestStartCountsThePhrasesInsteadOfRepeatingThem: the run says one sentence about
-// the non-goals that name no paths, with the number, because it used to spend one
-// line per phrase it had ever been given -ninety-one of them in this repository- and
-// said ninety-one versions of the same warning before saying anything useful (0299).
-func TestStartCountsThePhrasesInsteadOfRepeatingThem(t *testing.T) {
+// TestStartQuotesThisRunsPhrasesAndCountsTheUnion: this run's phrases are quoted
+// on their own brief-only lines, and the union is still only counted, never
+// repeated: quoting every phrase the brief had ever been given spent ninety-one
+// lines saying the same warning (0299); 0486/T2 scopes the quoting to this run.
+func TestStartQuotesThisRunsPhrasesAndCountsTheUnion(t *testing.T) {
 	opts := flagsCarryTheSameAnswers()
 	opts.Profile = novatoProfile(t)
 	opts.Machine = true
@@ -1703,8 +1703,8 @@ func TestStartCountsThePhrasesInsteadOfRepeatingThem(t *testing.T) {
 
 	output := strings.Join(got.Lines, "\n")
 	for _, phrase := range []string{"no se toca el logo", "no hay facturacion"} {
-		if strings.Contains(output, phrase) {
-			t.Errorf("the run repeats %q instead of counting it:\n%s", phrase, output)
+		if !strings.Contains(output, `--exclude "`+phrase+`" names no paths`) {
+			t.Errorf("the run does not quote %q on its brief-only line:\n%s", phrase, output)
 		}
 	}
 	if !strings.Contains(output, "the fence protects files, so what names no paths stays in brief.md: 2 non-goals") {

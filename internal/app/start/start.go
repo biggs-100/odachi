@@ -289,9 +289,10 @@ func (r *runner) runFromInterview() Result {
 		return *problem
 	}
 	return r.writeArtifacts(artifactInput{
-		title:      taskSlug(r.answers.outcome),
-		nonGoals:   r.answers.exclude,
-		writeBrief: true,
+		title:         taskSlug(r.answers.outcome),
+		nonGoals:      r.answers.exclude,
+		excludeReport: r.answers.exclude,
+		writeBrief:    true,
 	})
 }
 

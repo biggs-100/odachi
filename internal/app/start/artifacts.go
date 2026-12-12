@@ -56,10 +56,14 @@ func presetFor(selection string) (preset, bool) {
 
 // rulesFor turns the selected non-goals into fence rules, one per selection that
 // carries paths, in the order the human chose them. A preset brings its catalog
-// paths and deps. A phrase brings nothing: a rule protects files, and a glob of the
-// phrase's own words matches files named like the phrase and protects nothing -the
-// fence's own header says so, and `renderFence` carries the phrase as a template
-// for the human to complete instead.
+// paths and deps and wins over extraction: a slug-equal selection is the preset,
+// never a phrase to mine. Any other selection brings the path-like tokens it
+// names (pathTokens -normalized so a directory token becomes the `dir/**` glob
+// that actually matches its contents-), as a rule named by the whole sentence
+// with control characters folded away (fenceNot, so the fence always parses)
+// -a phrase naming paths brings those paths-. A phrase naming no path brings
+// nothing, because a rule protects files and a glob of the phrase's own words
+// would protect nothing; that phrase stays in the brief (0299).
 func rulesFor(selections []string) []fence.Rule {
 	rules := []fence.Rule{}
 	seen := map[string]bool{}
@@ -70,24 +74,34 @@ func rulesFor(selections []string) []fence.Rule {
 			continue
 		}
 
-		p, ok := presetFor(text)
-		if !ok {
+		if p, ok := presetFor(text); ok {
+			if seen[p.key] {
+				continue
+			}
+			seen[p.key] = true
+			rules = append(rules, fence.Rule{Not: p.key, Paths: p.paths, Deps: p.deps})
 			continue
 		}
-		if seen[p.key] {
+
+		paths := pathTokens(text)
+		if len(paths) == 0 {
 			continue
 		}
-		seen[p.key] = true
-		rules = append(rules, fence.Rule{Not: p.key, Paths: p.paths, Deps: p.deps})
+		not := fenceNot(text)
+		key := not + "\x00" + strings.Join(paths, "\x00")
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		rules = append(rules, fence.Rule{Not: not, Paths: paths})
 	}
 
 	return rules
 }
 
-// looseNonGoals is the non-goals that arrived as free text. A rule protects files,
-// so a phrase becomes a commented template with the paths left to fill: writing it
-// as a glob of its own words would be a rule that protects nothing and passes for a
-// promise.
+// looseNonGoals is the non-goals that brought no paths at all: neither a preset
+// nor a path-like token. They stay in the brief, which already carries each
+// sentence verbatim; the fence does not copy them (0299).
 func looseNonGoals(selections []string) []string {
 	var loose []string
 	for _, selection := range selections {
@@ -98,9 +112,74 @@ func looseNonGoals(selections []string) []string {
 		if _, ok := presetFor(text); ok {
 			continue
 		}
+		if len(pathTokens(text)) > 0 {
+			continue
+		}
 		loose = append(loose, text)
 	}
 	return loose
+}
+
+// exclusionLines reports how THIS run's exclusions were parsed, one line per
+// exclusion in the order they arrived (0486/T2): a catalog key or a phrase
+// naming paths became a fence rule naming the exact paths that landed in it,
+// and anything else names no paths, so it stays in the brief as a non-goal. The
+// report is scoped to this run on purpose: the union the fence is built from
+// carries every phrase older runs left behind, and quoting all of them is the
+// ninety-one-line warning 0299 removed. The caller scopes it: on the --brief
+// path nobody flagged these phrases this run, so it receives nothing.
+func exclusionLines(nonGoals []string, rules []fence.Rule) []string {
+	var lines []string
+	seen := map[string]bool{}
+	for _, selection := range nonGoals {
+		text := strings.TrimSpace(selection)
+		if text == "" {
+			continue
+		}
+		key := strings.ToLower(text)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+
+		if p, ok := presetFor(text); ok {
+			lines = append(lines, fmt.Sprintf("--exclude %s became a fence rule for %s",
+				truncatedQuote(text), strings.Join(landedPaths(rules, p.key, p.paths), ", ")))
+			continue
+		}
+		if paths := pathTokens(text); len(paths) > 0 {
+			lines = append(lines, fmt.Sprintf("--exclude %s became a fence rule for %s",
+				truncatedQuote(text), strings.Join(landedPaths(rules, fenceNot(text), paths), ", ")))
+			continue
+		}
+		lines = append(lines, fmt.Sprintf("--exclude %s names no paths, so it stays in %s as a non-goal",
+			truncatedQuote(text), briefFile))
+	}
+	return lines
+}
+
+// landedPaths is the exact paths list the rule named not carries in the merged
+// fence -a rule the fence already had wins over this run's parse, as mergeFence
+// decides-, or the fallback this run extracted when no such rule landed.
+func landedPaths(rules []fence.Rule, not string, fallback []string) []string {
+	for _, rule := range rules {
+		if rule.Not == not {
+			return rule.Paths
+		}
+	}
+	return fallback
+}
+
+// truncatedQuote quotes a human-typed exclusion on one sane line: whitespace
+// folded by oneLine, and a long sentence cut at a fixed rune count with an
+// ellipsis, because the brief carries it whole and the report only names it.
+func truncatedQuote(text string) string {
+	text = oneLine(text)
+	const longestQuoted = 80
+	if runes := []rune(text); len(runes) > longestQuoted {
+		text = string(runes[:longestQuoted]) + "…"
+	}
+	return quote(text)
 }
 
 // RenderProfile writes the resolved profile, one field per line, name first and
@@ -132,9 +211,15 @@ func RenderProfile(p profile.Profile) string {
 // path: the project title, the non-goals to fence, whether the human's brief.md
 // may be written, and -when --brief read a draft- the brief to record.
 type artifactInput struct {
-	title      string
-	nonGoals   []string
-	writeBrief bool
+	title    string
+	nonGoals []string
+	// excludeReport is the subset of nonGoals this run actually received as
+	// --exclude values (the interview/flags path), and the only ones the
+	// per-exclusion report lines name. The --brief path leaves it nil: its
+	// non-goals came from a draft nobody flagged this run, and printing a line
+	// per accumulated phrase is the noise 0299 removed.
+	excludeReport []string
+	writeBrief    bool
 	// briefDoc is the parsed brief a draft carried. When it is set, that is what
 	// brief.md holds: the run records the vision it read, not a second rendering
 	// of the answers. Nil means the interview built it from the answers.
@@ -252,6 +337,7 @@ func (r *runner) writeArtifacts(in artifactInput) Result {
 			"the fence protects files, so what names no paths stays in "+briefFile+": "+
 				tasks.Plural(len(loose), "non-goal", "non-goals"))
 	}
+	lines = append(lines, exclusionLines(in.excludeReport, rules)...)
 	if len(rules) > 0 {
 		lines = append(lines, "to prove a rule works: touch a path it protects and run odachi check - it must refuse")
 	}
