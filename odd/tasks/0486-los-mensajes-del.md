@@ -15,7 +15,7 @@ R1 · "los mensajes del gate dicen como salir: los enums de start se listan al f
 
 ## Steps
 - [x] T1 · start sin flags nombra cada flag faltante con sus valores aceptados   R1 · route:delegated/odachi-worker · skills:tests · tree:61bc56737c839fd34e8d15944580d57f6c21bf2c
-- [ ] T2 · start dice como parseo cada exclusion y la ayuda muestra un ejemplo de cada forma   R1 · route:delegated/odachi-worker · skills:tests
+- [x] T2 · start dice como parseo cada exclusion y la ayuda muestra un ejemplo de cada forma   R1 · route:delegated/odachi-worker · skills:tests · tree:83ef1562f62cd98954351ca748dbb53802fb9385
 - [ ] T3 · el next sin review trae el --exec resuelto y el de veredicto guardado nombra el comando exacto   R1 · route:delegated/odachi-worker · skills:tests
 - [ ] T4 · las lineas de jerga del gate llevan su why: archivos nuevos, undo y conteo   R1 · route:delegated/odachi-worker · skills:tests
 - [ ] T5 · el clasificador de lentes nombra el archivo y el termino que disparo la senal de contenido   R1 · route:delegated/odachi-worker · skills:tests
@@ -23,3 +23,4 @@ R1 · "los mensajes del gate dicen como salir: los enums de start se listan al f
 
 ## History
 L1 · "los mensajes del gate dicen como salir: los enums de start se listan al faltar, cada exclusion dice como se parseo, el next de review trae el --exec ya resuelto, la jerga trae su why y el clasificador de lentes nombra el termino que disparo"
+L2 · OFICIO · "una exclusion de texto libre que nombra tokens-ruta se vuelve regla de fence con esas rutas" (porque el humano nombro archivos y la cerca protege archivos; dejarlo en plantilla comentada era no proteger en silencio, y el reporte solo lo anunciaba)
