@@ -45,6 +45,17 @@ func newBaseRepo(t *testing.T, withCommit bool) string {
 	return root
 }
 
+// newSha256Repo builds a commit-less repository hashing with sha256: its
+// empty tree is a 64-hex sha no sha1 constant names.
+func newSha256Repo(t *testing.T) string {
+	t.Helper()
+	root := t.TempDir()
+	baseGit(t, root, "init", "--object-format=sha256")
+	baseGit(t, root, "config", "user.name", "odachi test")
+	baseGit(t, root, "config", "user.email", "test@odachi.local")
+	return root
+}
+
 // startBaseArgs are the flags a machine start needs: every answer, so no
 // human has to be asked.
 func startBaseArgs() []string {
@@ -324,6 +335,54 @@ func TestPlanDoneOnTheFirstCommitCountsAgainstTheEmptyTree(t *testing.T) {
 	}
 	if doc := onlyTaskDoc(t, root); doc.Base != gitx.EmptyTree {
 		t.Errorf("Base = %q, want the placeholder kept until the next add restamps it", doc.Base)
+	}
+}
+
+// TestPlanDoneOnTheFirstCommitCountsAgainstTheSha256EmptyTree: the
+// verifier's sha256 probe end to end, sibling of the sha1 test above. A
+// sha256 repository stamps its own 64-hex empty tree at start; the close
+// of the first commit counts against it instead of forking from an
+// unborn HEAD by merge-base and reporting the count was not taken.
+func TestPlanDoneOnTheFirstCommitCountsAgainstTheSha256EmptyTree(t *testing.T) {
+	root := newSha256Repo(t)
+
+	code, stdout, stderr := runStartForBase(t, root, []string{"--light", "--json", "saludar a la manana"})
+	if code != 0 {
+		t.Fatalf("start --light code = %d, want 0 (stdout: %s, stderr: %s)", code, stdout, stderr)
+	}
+	doc := onlyTaskDoc(t, root)
+	if len(doc.Base) != 64 || doc.Base == gitx.EmptyTree {
+		t.Fatalf("Base = %q, want this repo's 64-hex empty tree", doc.Base)
+	}
+	if kind := baseGit(t, root, "cat-file", "-t", doc.Base); kind != "tree" {
+		t.Fatalf("cat-file -t Base = %q, want tree", kind)
+	}
+	base := doc.Base
+
+	if err := os.WriteFile(filepath.Join(root, "agenda.txt"), []byte("uno\ndos\ntres\n"), 0o644); err != nil {
+		t.Fatalf("write agenda: %v", err)
+	}
+	baseGit(t, root, "add", "-A")
+	baseGit(t, root, "commit", "-m", "first commit")
+
+	wantLines := authorship.Lines(baseGit(t, root, "diff", base, "HEAD"))
+	if wantLines < 3 {
+		t.Fatalf("first tree counts %d authored lines, want at least the agenda file", wantLines)
+	}
+
+	var planOut, planErr bytes.Buffer
+	if code = RunPlan(root, []string{"--done", "T1"}, &planOut, &planErr); code != 0 {
+		t.Fatalf("plan --done code = %d, want 0 (stdout: %s, stderr: %s)", code, planOut.String(), planErr.String())
+	}
+	want := fmt.Sprintf("%d authored lines since base %s", wantLines, base[:7])
+	if !strings.Contains(planOut.String(), want) {
+		t.Errorf("plan --done output %q does not name %q", planOut.String(), want)
+	}
+	if strings.Contains(planOut.String(), "the count was not taken") {
+		t.Errorf("plan --done output %q says the count was not taken over the sha256 empty tree", planOut.String())
+	}
+	if got := onlyTaskDoc(t, root); got.Base != base {
+		t.Errorf("Base after done = %q, want the sha256 placeholder kept", got.Base)
 	}
 }
 
