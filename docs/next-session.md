@@ -1,25 +1,26 @@
 # Next session
 
-Handover written on 2026-12-13. `main` carries through 0484 merged
-(PR #875). Three stacked branches carry the fifteen-friction report
-(odachi 0.72.0, Windows + PowerShell) closed, pending the human's PR
-decisions: `feat/0485-verify-juzga-el` (5 steps), then
-`feat/0486-los-mensajes-del` branched from its tip (6 steps), then
-`feat/0487-el-inicio-y` branched from that tip (7 steps). Each branch
-tip carries its feature's verdict, step-scoped verifications and a
-green full-suite proof; `## Unreleased` in the changelog names 0485,
-0486 and 0487 for the next release.
+Handover written on 2026-12-13. `main` carries the fifteen-friction
+report (odachi 0.72.0, Windows + PowerShell) merged and released:
+0485, 0486 and 0487 landed as PRs #876-#878 in stack order, and
+**v0.73.0** was tagged from the release PR merge (#879) the same day
+— binaries signed and attested, notes verbatim from the changelog
+section. `## Unreleased` is empty again (the rename left no heading;
+the next feature writes a fresh one).
 
 total: 484 features · 1176 steps done of 1206 · 0 open questions
 
 ## The decision that waits
 
-1. **Push and open the PRs, in stack order.** 0485 first (against
-   `main`), then 0486 against 0485, then 0487 against 0486 — or one
-   PR for the whole stack if the human prefers. Authored lines per
-   feature from its base: 0485 ~2244, 0486 ~1815, 0487 ~4283; every
-   one is past the 400-line PR budget, chained or not. Push and PR
-   are the human's call.
+1. **Nothing pending from the friction report.** All three PRs merged
+   with the `size:exception` label (reason in each body), v0.73.0
+   tagged and published, feature branches deleted. Verified on the
+   downloaded Windows binary: checksum match, `--version` prints
+   `odachi 0.73.0`, `doctor` 20 checks, `--fill` and `verify --step`
+   present in its help. Not executed: the `install.ps1`/`install.sh`
+   scripts themselves and the linux/macOS binaries (built, signed
+   and attested by the workflow; the suite ran on all three OSes in
+   the gate).
 2. **Choose the next feature after that.** Candidates carried over,
    in the order previous sessions left them:
    - pay down part of the exam debt (15 of 27 shipped skills have no
