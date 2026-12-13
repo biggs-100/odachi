@@ -16,7 +16,7 @@ R1 · "el chore del cierre no entra en loop: el veredicto sella su base resuelta
 
 ## Steps
 - [x] T1 · el veredicto sella la base resuelta a sha, nunca el literal HEAD   R1 · route:delegated/odachi-worker · skills:tests · tree:1d8f954e40b7573887a9818249374c24c0f3c607
-- [ ] T2 · la sugerencia --since nombra el veredicto de esta feature, no uno viejo   R1 · route:delegated/odachi-worker · skills:tests
+- [x] T2 · la sugerencia --since nombra el veredicto de esta feature, no uno viejo   R1 · route:delegated/odachi-worker · skills:tests · tree:362a163741346421ea357cfe6edc3094b4e1e4c7
 - [ ] T3 · la correccion de solo documentos acarrea el veredicto sin exigir lentes   R1 · route:delegated/odachi-worker · skills:tests
 - [ ] T4 · repagar con otra base es otra pregunta: alreadyStored la distingue y nombra el pago   R1 · route:delegated/odachi-worker · skills:tests
 - [ ] T5 · fill completa una declaracion de rutas equivocada sin unionar el error   R1 · route:delegated/odachi-worker · skills:tests
