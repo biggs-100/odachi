@@ -18,7 +18,7 @@ R1 · "los mensajes del gate dicen como salir: los enums de start se listan al f
 - [x] T2 · start dice como parseo cada exclusion y la ayuda muestra un ejemplo de cada forma   R1 · route:delegated/odachi-worker · skills:tests · tree:83ef1562f62cd98954351ca748dbb53802fb9385
 - [x] T3 · el next sin review trae el --exec resuelto y el de veredicto guardado nombra el comando exacto   R1 · route:delegated/odachi-worker · skills:tests · tree:a75c41dc88cff018f19f73d1d6eaf7a3e858172c
 - [x] T4 · las lineas de jerga del gate llevan su why: archivos nuevos, undo y conteo   R1 · route:delegated/odachi-worker · skills:tests · tree:d1b37779ecfcd922b326984cf2c1af1ac7f6343a
-- [ ] T5 · el clasificador de lentes nombra el archivo y el termino que disparo la senal de contenido   R1 · route:delegated/odachi-worker · skills:tests
+- [x] T5 · el clasificador de lentes nombra el archivo y el termino que disparo la senal de contenido   R1 · route:delegated/odachi-worker · skills:tests · tree:e84eeb7d6b47cd2b73b1215cfcf2854e8c080a55
 - [ ] T6 · registrar la feature en Unreleased del changelog, minor (0486)   R1 · route:inline
 
 ## History
