@@ -13,7 +13,7 @@ R1 · "la plataforma no bloquea ni repite: un lock con pid muerto se toma con av
 - ## Unreleased names it, minor (0489)
 
 ## Steps
-- [ ] T1 · un lock con pid muerto se toma al instante nombrando el pid   R1 · route:delegated/odachi-worker · skills:tests
+- [x] T1 · un lock con pid muerto se toma al instante nombrando el pid   R1 · route:delegated/odachi-worker · skills:tests · tree:62b5683d53ccc7f2e85d269ef6c6546b7a197dde
 - [ ] T2 · el descarte resiste nietos del revisor y el barrido llega antes   R1 · route:delegated/odachi-worker · skills:tests
 - [ ] T3 · los warnings de check se nombran una vez por arbol y no se repiten   R1 · route:delegated/odachi-worker · skills:tests
 - [ ] T4 · una lente que expira en el presupuesto por defecto reintenta una vez al doble   R1 · route:delegated/odachi-worker · skills:tests
