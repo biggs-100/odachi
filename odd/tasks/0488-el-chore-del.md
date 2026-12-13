@@ -20,7 +20,7 @@ R1 · "el chore del cierre no entra en loop: el veredicto sella su base resuelta
 - [x] T3 · la correccion de solo documentos acarrea el veredicto sin exigir lentes   R1 · route:delegated/odachi-worker · skills:tests · tree:15144daee23d7c99a3ae1cf6f38a0439098b2c01
 - [x] T4 · repagar con otra base es otra pregunta: alreadyStored la distingue y nombra el pago   R1 · route:delegated/odachi-worker · skills:tests · tree:f00645e1302c4ae100c7f9db33e8c377686c7aa5
 - [x] T5 · fill completa una declaracion de rutas equivocada sin unionar el error   R1 · route:delegated/odachi-worker · skills:tests · tree:bb2d079b03d69b60ec2fc0739c738d4e90688460
-- [ ] T6 · sin --base la review de una feature abierta juzga desde la base del doc   R1 · route:delegated/odachi-worker · skills:tests
+- [x] T6 · sin --base la review de una feature abierta juzga desde la base del doc   R1 · route:delegated/odachi-worker · skills:tests · tree:e656aec9c468c93c6d007725fabbd33b85e7fa81
 - [ ] T7 · registrar la feature en Unreleased del changelog, minor (0488)   R1 · route:inline
 
 ## History
