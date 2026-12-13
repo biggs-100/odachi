@@ -5,11 +5,52 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/biggs-100/odachi/internal/app/lock"
 )
+
+// pidAlive is the liveness probe Acquire asks about the lock's pid: a variable
+// so a test can fake the answer the way the lock tests fake the port. The real
+// probe is per-OS — pidalive_windows.go and pidalive_unix.go beside this file,
+// the same build-tagged-sibling convention detach.go uses.
+var pidAlive = probePidAlive
+
+// PidAlive reports whether pid names a living process on this machine — the
+// same probe the lock's dead-pid rule relies on, exported so a caller (and the
+// end-to-end lock tests) can ask the identical question instead of a
+// look-alike. It is namespace-local by nature: a pid from another namespace
+// answers about this one, which is why Acquire never acts on a gone answer
+// until the lock has also outlived the heartbeat grace.
+func PidAlive(pid int) bool { return pidAlive(pid) }
+
+// hostnameOf is this machine's hostname as the lock line records it: a seam so
+// a test can stage recorded-host, hostless and lookup-failed runs the way it
+// fakes the probe. An empty result — including a failed lookup — writes the
+// legacy three-field line; Acquire's decision never reads it either way.
+var hostnameOf = func() string {
+	host, err := os.Hostname()
+	if err != nil || host == "" {
+		return ""
+	}
+	return strings.Map(func(r rune) rune {
+		if unicode.IsSpace(r) {
+			return -1
+		}
+		return r
+	}, host)
+}
+
+// HostToken is this machine's hostname as the lock line records it — the one
+// implementation of the token rule (lookup, whitespace stripped, empty when
+// the machine cannot name itself). The write path asks it through hostnameOf's
+// seam; exported so a caller staging a lock by hand records the identical
+// token instead of re-deriving a look-alike rule.
+func HostToken() string { return hostnameOf() }
 
 // Lock is the Lock adapter: the `lock` file inside the clone's store, created
 // with O_EXCL so two runs
@@ -97,7 +138,7 @@ func (l *Lock) stopRefresher() {
 
 // Acquire takes the lock at path, or reports the one that is already there.
 func (l *Lock) Acquire(path, owner string) (bool, string, error) {
-	line := []byte(lock.NewLine(owner, os.Getpid(), time.Now()))
+	line := []byte(lock.NewLine(owner, os.Getpid(), time.Now(), HostToken()))
 
 	// Two passes at most: the second one exists for the race where the other run
 	// released (or was taken over) between the exclusive create and the stat.
@@ -121,21 +162,44 @@ func (l *Lock) Acquire(path, owner string) (bool, string, error) {
 			return false, lock.Refusal(path, lock.Owner{}, lock.UnknownAge), nil
 		}
 
-		// The modification time decides staleness, never the content: a lock
-		// written by another version, or cut in half by a crash, still says how
-		// long it has been there.
+		// The decision, by the facts only this adapter can measure — the lock's
+		// age and whether its pid names a living process here:
+		//
+		//   pid alive, reused, unparsable or zero → the age rule: refuse until
+		//     StaleAfter, then take over announcing the age.
+		//   pid proven gone (a positive parsed pid the probe cannot find) →
+		//     refuse until GoneGrace, then take over announcing the dead pid.
+		//
+		// "Gone" is proven only for THIS pid namespace, and no recorded host
+		// proves sharing one — WSL inherits the Windows computer name — so the
+		// host token never shortens anything; it is evidence for the human.
+		// What decides across namespaces is the heartbeat travelling through
+		// the filesystem: a writer alive in any namespace keeps dating its
+		// lock, so a lock older than GoneGrace (two heartbeats) belongs to a
+		// writer that has stopped beating. That is the safety property, and it
+		// holds for a matching host, a foreign one and a legacy lock alike.
 		age := time.Since(info.ModTime())
 		who, known := readOwner(path)
 		if !known {
 			who = lock.Owner{}
 		}
+		gone := false
+		if pid, err := strconv.Atoi(who.PID); err == nil && pid > 0 && !pidAlive(pid) {
+			gone = true
+		}
 
-		// Exactly ten minutes is still a live lock: when the age is the boundary,
-		// waiting one more second costs nothing and refusing a live run costs an
-		// incoherent project.
-		if age <= lock.StaleAfter {
+		if gone {
+			if age <= lock.GoneGrace {
+				return false, lock.GoneRefusal(path, who, age), nil
+			}
+		} else if age <= lock.StaleAfter {
+			// Exactly ten minutes is still a live lock: when the age is the
+			// boundary, waiting one more second costs nothing and refusing a
+			// live run costs an incoherent project.
 			return false, lock.Refusal(path, who, age), nil
 		}
+		// Past the relevant threshold — grace for a gone pid, StaleAfter for a
+		// living or unreadable one — the lock below is taken over.
 
 		// Abandoned. Taking it over is remove-then-exclusive-create, so two runs
 		// that find the same old lock cannot both win: the one that loses the
@@ -150,6 +214,9 @@ func (l *Lock) Acquire(path, owner string) (bool, string, error) {
 			return false, "", err
 		}
 		l.take(path, line)
+		if gone {
+			return true, lock.GoneLine(path, who), nil
+		}
 		return true, lock.StaleLine(path, who, age), nil
 	}
 

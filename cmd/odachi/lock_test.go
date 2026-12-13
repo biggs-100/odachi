@@ -1,7 +1,9 @@
 package main
 
 import (
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -11,6 +13,7 @@ import (
 	"time"
 
 	"github.com/biggs-100/odachi/internal/app/lock"
+	"github.com/biggs-100/odachi/internal/cli"
 )
 
 // lockRel is the lock, relative to the project root. Contract XI pins the name.
@@ -97,6 +100,9 @@ func TestTheLockIsOneLineAndGoesAway(t *testing.T) {
 	}
 	if _, err := time.Parse(time.RFC3339, owner.Instant); err != nil {
 		t.Errorf("lock instant = %q, want an RFC3339 date: %v", owner.Instant, err)
+	}
+	if host := lockHostToken(t); owner.Host != host {
+		t.Errorf("lock host = %q, want this machine's %q", owner.Host, host)
 	}
 
 	if err := guard.Release(); err != nil {
@@ -379,8 +385,25 @@ func TestStartLeavesNoLockBehind(t *testing.T) {
 	}
 }
 
+// lockHostToken is this machine's hostname token, asked of the one
+// implementation the lock writer uses (cli.HostToken) — a test that
+// re-derived the rule could agree with a broken writer. A machine that cannot
+// name itself cannot stage the host-naming cases; the skip names the
+// condition and what unblocks it.
+func lockHostToken(t *testing.T) string {
+	t.Helper()
+	host := cli.HostToken()
+	if host == "" {
+		t.Skipf("os.Hostname unavailable: the host-naming lock cases need a hostname token; unblocks on a machine that can name itself")
+	}
+	return host
+}
+
 // TestStartIsRefusedByALiveLockAndTouchesNothing: the run stops before reading
-// an artifact, and every byte in the project is exactly as it was.
+// an artifact, and every byte in the project is exactly as it was. The planted
+// writer is this test process: runDir drives the CLI in-process, so its pid is
+// provably alive for the whole run — an invented pid would prove nothing about
+// a live lock now that a dead one is taken over.
 func TestStartIsRefusedByALiveLockAndTouchesNothing(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -388,7 +411,7 @@ func TestStartIsRefusedByALiveLockAndTouchesNothing(t *testing.T) {
 	if code, _, stderr := runDir(t, dir, startArgs(), ""); code != 0 {
 		t.Fatalf("first start: exit %d, stderr=%s", code, stderr)
 	}
-	handLock(t, dir, "start 4242 2026-10-21T15:47:03Z\n", 30*time.Second)
+	handLock(t, dir, fmt.Sprintf("start %d 2026-10-21T15:47:03Z %s\n", os.Getpid(), lockHostToken(t)), 30*time.Second)
 	before := tree(t, dir)
 
 	code, stdout, stderr := runDir(t, dir, startArgs("--force"), "")
@@ -397,7 +420,7 @@ func TestStartIsRefusedByALiveLockAndTouchesNothing(t *testing.T) {
 	}
 	for _, want := range []string{
 		"another odachi run is writing to this project",
-		"start, pid 4242",
+		"start, pid " + strconv.Itoa(os.Getpid()),
 		" ago",
 		lockPath(dir),
 	} {
@@ -426,6 +449,104 @@ func TestStartIsRefusedByALiveLockAndTouchesNothing(t *testing.T) {
 	}
 	if !strings.Contains(stdout, "another odachi run is writing to this project") {
 		t.Errorf("--json = %q, want the same refusal", stdout)
+	}
+}
+
+// TestLockPidHelperProcess is the child half of deadChildPid: under the test
+// binary's own -test.run it returns at once, leaving a pid that no longer
+// exists. It must return normally, never os.Exit: the child's TestMain
+// cleanup (its temp home and git template dirs) runs only after m.Run
+// returns, and an exit here would leak both dirs on every spawn. Without the
+// env flag it does nothing, which is its whole job in the parent suite.
+func TestLockPidHelperProcess(t *testing.T) {
+	if os.Getenv("ODACHI_TEST_LOCK_PID_HELPER") != "1" {
+		return
+	}
+}
+
+// deadChildPid returns a pid the lock adapter's own probe proves dead right
+// now: spawn the helper, reap it, ask the probe. The OS may recycle the pid
+// into a living process before the probe looks, so a bounded number of fresh
+// children are tried — a respawn costs a process, a flake costs trust.
+func deadChildPid(t *testing.T) int {
+	t.Helper()
+	const attempts = 6
+	for attempt := 1; attempt <= attempts; attempt++ {
+		cmd := exec.Command(os.Args[0], "-test.run=^TestLockPidHelperProcess$")
+		cmd.Env = append(os.Environ(), "ODACHI_TEST_LOCK_PID_HELPER=1")
+		if err := cmd.Start(); err != nil {
+			t.Fatalf("starting the helper child: %v", err)
+		}
+		pid := cmd.Process.Pid
+		if err := cmd.Wait(); err != nil {
+			t.Fatalf("reaping the helper child: %v", err)
+		}
+		if !cli.PidAlive(pid) {
+			return pid
+		}
+	}
+	t.Fatalf("no reaped child's pid stayed dead across %d attempts (recycled each time?)", attempts)
+	return 0
+}
+
+// TestStartTakesOverALockWhosePidIsGone: a run killed a while ago left a lock
+// naming this machine and a pid that no longer exists, untouched past the
+// grace — the heartbeat's silence is the proof no namespace trick can fake.
+// Through the real adapter wiring, start proceeds, the notice names the dead
+// pid, and the project gets its artifacts with no lock left behind.
+func TestStartTakesOverALockWhosePidIsGone(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	initRepo(t, dir)
+	pid := deadChildPid(t)
+	handLock(t, dir, fmt.Sprintf("start %d 2026-10-21T15:47:03Z %s\n", pid, lockHostToken(t)), lock.GoneGrace+time.Minute)
+
+	code, stdout, stderr := runDir(t, dir, startArgs(), "")
+	if code != 0 {
+		t.Fatalf("start with a dead pid's lock past the grace: exit %d, stderr=%s", code, stderr)
+	}
+	for _, want := range []string{"pid " + strconv.Itoa(pid) + " is gone", "I took it"} {
+		if !strings.Contains(stdout, want) {
+			t.Errorf("stdout = %q, want it to contain %q", stdout, want)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, "brief.md")); err != nil {
+		t.Errorf("start did not write brief.md after taking over: %v", err)
+	}
+	if lockExists(t, dir) {
+		t.Error("start left the store lock behind after taking over a dead pid's lock")
+	}
+}
+
+// TestStartRefusedByAFreshDeadPidLockInsideTheGrace: a seconds-old lock whose
+// pid is gone here still refuses while inside the grace — the pid proves
+// nothing across namespaces, and a live foreign writer's heartbeat keeps its
+// lock this young. The refusal names the dead pid, this machine's recorded
+// host and when the takeover opens; the lock stays where it was.
+func TestStartRefusedByAFreshDeadPidLockInsideTheGrace(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	initRepo(t, dir)
+	pid := deadChildPid(t)
+	host := lockHostToken(t)
+	handLock(t, dir, fmt.Sprintf("start %d 2026-10-21T15:47:03Z %s\n", pid, host), 3*time.Second)
+
+	code, _, stderr := runDir(t, dir, startArgs(), "")
+	if code != 1 {
+		t.Fatalf("start with a fresh dead-pid lock: exit %d, want 1 (stderr=%s)", code, stderr)
+	}
+	for _, want := range []string{
+		"pid " + strconv.Itoa(pid),
+		"is gone on this machine",
+		"on " + host,
+		lock.Age(lock.GoneGrace),
+	} {
+		if !strings.Contains(stderr, want) {
+			t.Errorf("stderr = %q, want it to contain %q", stderr, want)
+		}
+	}
+	if !lockExists(t, dir) {
+		t.Error("the grace refusal deleted the dead pid's lock")
 	}
 }
 
