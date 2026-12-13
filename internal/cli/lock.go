@@ -6,10 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
-	"unicode"
 
 	"github.com/biggs-100/odachi/internal/app/lock"
 )
@@ -27,30 +25,6 @@ var pidAlive = probePidAlive
 // answers about this one, which is why Acquire never acts on a gone answer
 // until the lock has also outlived the heartbeat grace.
 func PidAlive(pid int) bool { return pidAlive(pid) }
-
-// hostnameOf is this machine's hostname as the lock line records it: a seam so
-// a test can stage recorded-host, hostless and lookup-failed runs the way it
-// fakes the probe. An empty result — including a failed lookup — writes the
-// legacy three-field line; Acquire's decision never reads it either way.
-var hostnameOf = func() string {
-	host, err := os.Hostname()
-	if err != nil || host == "" {
-		return ""
-	}
-	return strings.Map(func(r rune) rune {
-		if unicode.IsSpace(r) {
-			return -1
-		}
-		return r
-	}, host)
-}
-
-// HostToken is this machine's hostname as the lock line records it — the one
-// implementation of the token rule (lookup, whitespace stripped, empty when
-// the machine cannot name itself). The write path asks it through hostnameOf's
-// seam; exported so a caller staging a lock by hand records the identical
-// token instead of re-deriving a look-alike rule.
-func HostToken() string { return hostnameOf() }
 
 // Lock is the Lock adapter: the `lock` file inside the clone's store, created
 // with O_EXCL so two runs
@@ -138,7 +112,7 @@ func (l *Lock) stopRefresher() {
 
 // Acquire takes the lock at path, or reports the one that is already there.
 func (l *Lock) Acquire(path, owner string) (bool, string, error) {
-	line := []byte(lock.NewLine(owner, os.Getpid(), time.Now(), HostToken()))
+	line := []byte(lock.NewLine(owner, os.Getpid(), time.Now()))
 
 	// Two passes at most: the second one exists for the race where the other run
 	// released (or was taken over) between the exclusive create and the stat.
@@ -170,9 +144,9 @@ func (l *Lock) Acquire(path, owner string) (bool, string, error) {
 		//   pid proven gone (a positive parsed pid the probe cannot find) →
 		//     refuse until GoneGrace, then take over announcing the dead pid.
 		//
-		// "Gone" is proven only for THIS pid namespace, and no recorded host
-		// proves sharing one — WSL inherits the Windows computer name — so the
-		// host token never shortens anything; it is evidence for the human.
+		// "Gone" is proven only for THIS pid namespace, and nothing in the line
+		// proves sharing one — a hostname does not (WSL inherits the Windows
+		// computer name) — so the pid evidence never shortens anything.
 		// What decides across namespaces is the heartbeat travelling through
 		// the filesystem: a writer alive in any namespace keeps dating its
 		// lock, so a lock older than GoneGrace (two heartbeats) belongs to a

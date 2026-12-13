@@ -101,8 +101,8 @@ func TestTheLockIsOneLineAndGoesAway(t *testing.T) {
 	if _, err := time.Parse(time.RFC3339, owner.Instant); err != nil {
 		t.Errorf("lock instant = %q, want an RFC3339 date: %v", owner.Instant, err)
 	}
-	if host := lockHostToken(t); owner.Host != host {
-		t.Errorf("lock host = %q, want this machine's %q", owner.Host, host)
+	if fields := strings.Fields(content); len(fields) != 3 {
+		t.Errorf("lock content = %q, want exactly three fields (verb, pid, instant)", content)
 	}
 
 	if err := guard.Release(); err != nil {
@@ -385,20 +385,6 @@ func TestStartLeavesNoLockBehind(t *testing.T) {
 	}
 }
 
-// lockHostToken is this machine's hostname token, asked of the one
-// implementation the lock writer uses (cli.HostToken) — a test that
-// re-derived the rule could agree with a broken writer. A machine that cannot
-// name itself cannot stage the host-naming cases; the skip names the
-// condition and what unblocks it.
-func lockHostToken(t *testing.T) string {
-	t.Helper()
-	host := cli.HostToken()
-	if host == "" {
-		t.Skipf("os.Hostname unavailable: the host-naming lock cases need a hostname token; unblocks on a machine that can name itself")
-	}
-	return host
-}
-
 // TestStartIsRefusedByALiveLockAndTouchesNothing: the run stops before reading
 // an artifact, and every byte in the project is exactly as it was. The planted
 // writer is this test process: runDir drives the CLI in-process, so its pid is
@@ -411,7 +397,7 @@ func TestStartIsRefusedByALiveLockAndTouchesNothing(t *testing.T) {
 	if code, _, stderr := runDir(t, dir, startArgs(), ""); code != 0 {
 		t.Fatalf("first start: exit %d, stderr=%s", code, stderr)
 	}
-	handLock(t, dir, fmt.Sprintf("start %d 2026-10-21T15:47:03Z %s\n", os.Getpid(), lockHostToken(t)), 30*time.Second)
+	handLock(t, dir, fmt.Sprintf("start %d 2026-10-21T15:47:03Z\n", os.Getpid()), 30*time.Second)
 	before := tree(t, dir)
 
 	code, stdout, stderr := runDir(t, dir, startArgs("--force"), "")
@@ -490,7 +476,7 @@ func deadChildPid(t *testing.T) int {
 }
 
 // TestStartTakesOverALockWhosePidIsGone: a run killed a while ago left a lock
-// naming this machine and a pid that no longer exists, untouched past the
+// naming a pid that no longer exists, untouched past the
 // grace — the heartbeat's silence is the proof no namespace trick can fake.
 // Through the real adapter wiring, start proceeds, the notice names the dead
 // pid, and the project gets its artifacts with no lock left behind.
@@ -499,7 +485,7 @@ func TestStartTakesOverALockWhosePidIsGone(t *testing.T) {
 	dir := t.TempDir()
 	initRepo(t, dir)
 	pid := deadChildPid(t)
-	handLock(t, dir, fmt.Sprintf("start %d 2026-10-21T15:47:03Z %s\n", pid, lockHostToken(t)), lock.GoneGrace+time.Minute)
+	handLock(t, dir, fmt.Sprintf("start %d 2026-10-21T15:47:03Z\n", pid), lock.GoneGrace+time.Minute)
 
 	code, stdout, stderr := runDir(t, dir, startArgs(), "")
 	if code != 0 {
@@ -521,15 +507,14 @@ func TestStartTakesOverALockWhosePidIsGone(t *testing.T) {
 // TestStartRefusedByAFreshDeadPidLockInsideTheGrace: a seconds-old lock whose
 // pid is gone here still refuses while inside the grace — the pid proves
 // nothing across namespaces, and a live foreign writer's heartbeat keeps its
-// lock this young. The refusal names the dead pid, this machine's recorded
-// host and when the takeover opens; the lock stays where it was.
+// lock this young. The refusal names the dead pid and when the takeover opens;
+// the lock stays where it was.
 func TestStartRefusedByAFreshDeadPidLockInsideTheGrace(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	initRepo(t, dir)
 	pid := deadChildPid(t)
-	host := lockHostToken(t)
-	handLock(t, dir, fmt.Sprintf("start %d 2026-10-21T15:47:03Z %s\n", pid, host), 3*time.Second)
+	handLock(t, dir, fmt.Sprintf("start %d 2026-10-21T15:47:03Z\n", pid), 3*time.Second)
 
 	code, _, stderr := runDir(t, dir, startArgs(), "")
 	if code != 1 {
@@ -538,7 +523,6 @@ func TestStartRefusedByAFreshDeadPidLockInsideTheGrace(t *testing.T) {
 	for _, want := range []string{
 		"pid " + strconv.Itoa(pid),
 		"is gone on this machine",
-		"on " + host,
 		lock.Age(lock.GoneGrace),
 	} {
 		if !strings.Contains(stderr, want) {
