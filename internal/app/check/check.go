@@ -783,6 +783,11 @@ type runner struct {
 	// mutateNote is the same for the mutation row: a copy that did not build, a
 	// command that did not run. Only a guard that did not fire blocks (0297).
 	mutateNote string
+	// coversCache memoizes verdictBaseCovers per stored verdict base within
+	// one run: repairing a symbolic base is show-ref probes plus a
+	// whole-history log, and the suggestion's two loops (and a second
+	// suggestion pass) must not pay it per verdict per pass (0488 correction F1).
+	coversCache map[string]bool
 }
 
 // worktree is one read of the candidate: the content tree that names the proof,
@@ -1928,6 +1933,23 @@ func (r *runner) featureVerdictTree(verdicts []reviewdomain.Verdict, base string
 // base no commit can be named for covers nothing, and the empty tree a
 // root anchor repairs to covers every range there is.
 func (r *runner) verdictBaseCovers(verdict reviewdomain.Verdict, base string) bool {
+	// One repair per stored base per run: the suggestion asks this predicate
+	// in its membership loop, again in its tip loop, and sometimes in a
+	// second pass entirely -each answer identical, each repair a history
+	// walk for a symbolic base (0376's cost class, 0488 correction F1).
+	key := strings.TrimSpace(verdict.Tree) + "|" + strings.TrimSpace(verdict.Base) + "|" + strings.TrimSpace(base)
+	if covers, asked := r.coversCache[key]; asked {
+		return covers
+	}
+	covers := r.verdictBaseCoversUncached(verdict, base)
+	if r.coversCache == nil {
+		r.coversCache = make(map[string]bool)
+	}
+	r.coversCache[key] = covers
+	return covers
+}
+
+func (r *runner) verdictBaseCoversUncached(verdict reviewdomain.Verdict, base string) bool {
 	repaired, ok := r.git.RepairedBase(r.opts.Dir, verdict.Tree, verdict.Base)
 	if !ok {
 		return false

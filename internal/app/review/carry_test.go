@@ -1,6 +1,7 @@
 package review_test
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -280,5 +281,31 @@ func TestADocumentsOnlyCarryDoesNotBurnACorrectionRound(t *testing.T) {
 	stored := storedVerdictAt(t, p, fixedTree)
 	if stored.Corrects != currentTree {
 		t.Errorf("corrects = %q, want the tree the real correction completes %q", stored.Corrects, currentTree)
+	}
+}
+
+// TestACarryFailureNamesTheFrozenCopyThatStayed: ArchiveRun already copied
+// the worktree before measuring fails, so a cleanup failure on the way out
+// leaves that copy behind. The refusal names the leftover the way the
+// success path does - "I wrote nothing" must not hide a copy that stayed
+// (0488 correction F5).
+func TestACarryFailureNamesTheFrozenCopyThatStayed(t *testing.T) {
+	p := docsCarryProject(t)
+	seedCarryPredecessor(t, p, approvedPredecessor(), correctedBase)
+	discardErr := errors.New("cannot remove the frozen run: still in use")
+	p.git.discardErr = discardErr
+	p.git.snapshotErr = errors.New("the frozen candidate cannot be read")
+	p.git.snapshotFailNow = true
+
+	result := p.run(review.Options{Since: correctedTree})
+
+	if result.Code != review.CodeBlocked {
+		t.Fatalf("code = %d, want %d for a carry whose frozen candidate cannot be measured (%s)", result.Code, review.CodeBlocked, result.Message)
+	}
+	if n := countLine(result.Lines, cleanupLine(p.git.run, discardErr)); n != 1 {
+		t.Errorf("Lines = %q, want exactly one cleanup line %q beside the refusal", result.Lines, cleanupLine(p.git.run, discardErr))
+	}
+	if _, stored := p.files.files[storePath(currentTree)]; stored {
+		t.Error("a verdict was stored for a carry that refused")
 	}
 }

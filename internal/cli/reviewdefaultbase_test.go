@@ -73,13 +73,14 @@ func TestReviewWithoutBaseJudgesFromTheFeatureDocumentBase(t *testing.T) {
 }
 
 // TestReviewUsageNamesTheDocumentBaseDefault: the review --base line may
-// no longer promise HEAD unqualified -the default is the newest feature's
-// recorded base, and HEAD only when no document records one (0488).
+// no longer promise HEAD unqualified -the default keeps this tree's stored
+// verdict base, else the newest feature's recorded base, and HEAD only when
+// neither stands (0488, precedence corrected by the feature-close review).
 func TestReviewUsageNamesTheDocumentBaseDefault(t *testing.T) {
 	var out bytes.Buffer
 	Usage(&out)
 	text := out.String()
-	want := "what to compare the candidate against (default: the newest feature's recorded base, else HEAD; empty: against nothing)"
+	want := "what to compare the candidate against (default: this tree's stored verdict base, else the newest feature's recorded base, else HEAD; empty: against nothing)"
 	if !strings.Contains(text, want) {
 		t.Errorf("usage does not carry %q", want)
 	}

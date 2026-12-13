@@ -25,15 +25,19 @@ func (Git) FeatureBase(root string) (string, error) { return gitx.FeatureBase(ro
 // CommitWithTree method Git already carries for progress.
 func (Git) EmptyTreeBase(root string) (string, error) { return gitx.EmptyTreeBase(root) }
 
-// EmptyTree is this repository's empty-tree placeholder, asked by review's
-// correction lane when the commit that landed its predecessor's tree is a
-// root: the predecessor judged from the empty tree, and the repository -
-// not a constant typed in the caller - says which sha that is here.
+// EmptyTree is this repository's empty-tree placeholder. The correction
+// lane reaches it through gitx.RepairedBase -its anchored repair asks for
+// the placeholder when the commit that landed a predecessor's tree is a
+// root, because the predecessor judged from the empty tree- never through
+// a port method of its own: the repository, not a constant typed in the
+// caller, says which sha that is here (0488 correction F6/F8).
 func (Git) EmptyTree(root string) (string, error) { return gitx.EmptyTreeOf(root) }
 
-// HasRef is review's correction-lane probe "does this spelling name a
-// ref": an all-hex branch is a ref, not a sha, and resolving it would
-// seal today's tip as a predecessor's base (0488 F2).
+// HasRef asks whether a spelling names a ref. gitx.RepairedBase probes it
+// internally before trusting a spelling's shape -an all-hex branch is a
+// ref, not a sha, and resolving it would seal today's tip as a
+// predecessor's base (0488 F2)-; the review port itself no longer carries
+// the probe (0488 correction F8).
 func (Git) HasRef(root, name string) bool { return gitx.HasRef(root, name) }
 
 // IsEmptyTree answers whether a recorded base is this repository's empty

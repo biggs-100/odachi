@@ -143,7 +143,7 @@ func RepairedBase(root, tree, base string) (string, bool) {
 	if IsEmptyTree(root, trimmed) {
 		return trimmed, true
 	}
-	if HasRef(root, trimmed) || !hexSpelling(trimmed) {
+	if HasRef(root, trimmed) || !IsHexSpelling(trimmed) {
 		return anchoredBase(root, tree)
 	}
 	if isFullHexSHA(trimmed) {
@@ -188,13 +188,15 @@ func anchoredBase(root, tree string) (string, bool) {
 	return strings.TrimSpace(parent), true
 }
 
-// hexSpelling reports whether a base spelling is made only of hex
+// IsHexSpelling reports whether a base spelling is made only of hex
 // characters: a sha in full or abbreviated by shape. Shape alone cannot
 // tell a sha from an all-hex ref name -the repository can, and
-// RepairedBase probes refs before trusting it (0488). Four characters is
-// git's shortest useful abbreviation; below that a spelling is a name,
-// not a sha.
-func hexSpelling(s string) bool {
+// RepairedBase probes refs (HasRef) before trusting it (0488). This
+// package is the one home for spelling classification: RepairedBase
+// decides anchor-vs-resolve through it and HasRef, and callers must not
+// fork a second copy (0488 correction F8). Four characters is git's
+// shortest useful abbreviation; below that a spelling is a name, not a sha.
+func IsHexSpelling(s string) bool {
 	if len(s) < 4 || len(s) > 64 {
 		return false
 	}

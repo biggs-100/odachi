@@ -21,7 +21,7 @@ R1 · "el chore del cierre no entra en loop: el veredicto sella su base resuelta
 - [x] T4 · repagar con otra base es otra pregunta: alreadyStored la distingue y nombra el pago   R1 · route:delegated/odachi-worker · skills:tests · tree:f00645e1302c4ae100c7f9db33e8c377686c7aa5
 - [x] T5 · fill completa una declaracion de rutas equivocada sin unionar el error   R1 · route:delegated/odachi-worker · skills:tests · tree:bb2d079b03d69b60ec2fc0739c738d4e90688460
 - [x] T6 · sin --base la review de una feature abierta juzga desde la base del doc   R1 · route:delegated/odachi-worker · skills:tests · tree:e656aec9c468c93c6d007725fabbd33b85e7fa81
-- [ ] T7 · registrar la feature en Unreleased del changelog, minor (0488)   R1 · route:inline
+- [x] T7 · registrar la feature en Unreleased del changelog, minor (0488)   R1 · route:inline · tree:bc276b5ede6d249bf9984d20ebe0e2c79d0e8ed0
 
 ## History
 L1 · "el chore del cierre no entra en loop: el veredicto sella su base resuelta y nunca el literal HEAD, el --since sugiere el veredicto de la feature, la correccion de solo documentos acarrea el veredicto sin exigir lentes, repagar con otra base nombra su comando, una declaracion de rutas equivocada se completa con --fill y la review de una feature abierta juzga desde su base"

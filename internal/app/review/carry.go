@@ -44,7 +44,7 @@ func (r *runner) carrySince(cand candidate) Result {
 		}
 	}
 
-	repairedBase, problem := r.anchoredCorrectionBase(predecessor, r.correctionBase(predecessor))
+	repairedBase, problem := r.sealedCorrectionBase(predecessor, r.correctionBase(predecessor))
 	if problem != nil {
 		return *problem
 	}
@@ -61,8 +61,11 @@ func (r *runner) carrySince(cand candidate) Result {
 	}
 	r.frozen = frozen
 	if problem := r.measureFrozen(); problem != nil {
-		_ = r.git.Discard(run)
-		return *problem
+		result := *problem
+		if note := discardNote(r.git, run); note != "" {
+			result.Lines = append(result.Lines, note)
+		}
+		return result
 	}
 
 	carried := predecessor
@@ -100,13 +103,19 @@ func (r *runner) carrySince(cand candidate) Result {
 
 	sealed, err := domain.Seal(carried, cand.tree, repairedBase, r.opts.Now)
 	if err != nil {
-		_ = r.git.Discard(run)
-		return blocked(oneLine(err.Error()) + "; run odachi review --since " + predecessor.Tree + " again; I wrote nothing")
+		result := blocked(oneLine(err.Error()) + "; run odachi review --since " + predecessor.Tree + " again; I wrote nothing")
+		if note := discardNote(r.git, run); note != "" {
+			result.Lines = append(result.Lines, note)
+		}
+		return result
 	}
 	if err := r.files.Write(r.storePath(rel), domain.Render(sealed)); err != nil {
-		_ = r.git.Discard(run)
-		return blocked(fmt.Sprintf("could not write the verdict %s: %s; check the permissions and run odachi review --since %s again",
+		result := blocked(fmt.Sprintf("could not write the verdict %s: %s; check the permissions and run odachi review --since %s again",
 			rel, oneLine(err.Error()), predecessor.Tree))
+		if note := discardNote(r.git, run); note != "" {
+			result.Lines = append(result.Lines, note)
+		}
+		return result
 	}
 	r.dropRefused(cand.tree)
 	pruneNote := r.prunePrompts()
@@ -130,8 +139,20 @@ func (r *runner) carrySince(cand candidate) Result {
 		Lenses:  sealed.Lenses,
 		Files:   []string{r.storeLabel(rel)},
 	}
-	if err := r.git.Discard(run); err != nil {
-		result.Lines = append(result.Lines, "the frozen candidate stayed in "+run+": "+oneLine(err.Error()))
+	if note := discardNote(r.git, run); note != "" {
+		result.Lines = append(result.Lines, note)
 	}
 	return result
+}
+
+// discardNote removes the frozen run and, when the removal fails, answers
+// the cleanup line the success path has always printed: the copy ArchiveRun
+// made stayed behind, and a refusal that says it wrote nothing must name
+// that leftover instead of discarding the cleanup error in silence
+// (0488 correction F5).
+func discardNote(git Git, run string) string {
+	if err := git.Discard(run); err != nil {
+		return "the frozen candidate stayed in " + run + ": " + oneLine(err.Error())
+	}
+	return ""
 }

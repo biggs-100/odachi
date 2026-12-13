@@ -187,11 +187,12 @@ func TestAnEmptyTreePlaceholderBaseSealsUnchanged(t *testing.T) {
 	}
 }
 
-// RepairedBase mirrors the port's repair over this fake's history, through
-// the same primitives the lane asked before (0488 T2): a symbolic spelling
-// anchors to the parent of the commit that landed the tree, a root anchor
-// repairs to the empty tree this fake answers, and any other spelling
-// resolves as a sha.
+// RepairedBase mirrors the port's repair over this fake's history (0488
+// T2, correction F8): a symbolic spelling -a ref in refs, or not hex by
+// shape- anchors to the parent of the commit that landed the tree (the
+// lookups recorded in commitTrees/parentAsks, as the port calls that once
+// recorded them), a root anchor repairs to the empty tree this fake
+// answers, and any other spelling resolves as a sha.
 func (g *fakeGit) RepairedBase(root, tree, base string) (string, bool) {
 	trimmed := strings.TrimSpace(base)
 	if trimmed == "" {
@@ -200,23 +201,25 @@ func (g *fakeGit) RepairedBase(root, tree, base string) (string, bool) {
 	if g.IsEmptyTree(root, trimmed) {
 		return trimmed, true
 	}
-	if g.HasRef(root, trimmed) || !sealHexShape(trimmed) {
-		anchor, err := g.CommitWithTree(root, tree)
-		if err != nil || strings.TrimSpace(anchor) == "" {
+	if g.refs[trimmed] || !sealHexShape(trimmed) {
+		g.commitTrees = append(g.commitTrees, tree)
+		anchor := g.commitsByTree[tree]
+		if strings.TrimSpace(anchor) == "" {
 			return "", false
 		}
-		parent, isRoot, err := g.Parent(root, anchor)
-		if err != nil {
+		g.parentAsks = append(g.parentAsks, anchor)
+		if g.unreadableParents[anchor] {
 			return "", false
 		}
-		if isRoot {
-			empty, err := g.EmptyTree(root)
-			if err != nil || strings.TrimSpace(empty) == "" {
-				return "", false
+		if g.roots[anchor] {
+			empty := g.emptyTreeAns
+			if empty == "" {
+				empty = review.EmptyTree
 			}
 			return strings.TrimSpace(empty), true
 		}
-		if strings.TrimSpace(parent) == "" {
+		parent, ok := g.parents[anchor]
+		if !ok || strings.TrimSpace(parent) == "" {
 			return "", false
 		}
 		return strings.TrimSpace(parent), true

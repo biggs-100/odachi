@@ -2,6 +2,7 @@ package review_test
 
 import (
 	"errors"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -148,11 +149,14 @@ func TestADefaultReviewJudgesFromAnEmptyTreeDocumentBase(t *testing.T) {
 	}
 }
 
-// TestADefaultReviewWithAnUnreadableDocumentFallsBackToHead: a document
-// that cannot be read records no base the run may trust, so the default
-// candidate is HEAD as it was -and the vision lane still refuses by name
-// instead of judging against a brief nobody chose (0488).
-func TestADefaultReviewWithAnUnreadableDocumentFallsBackToHead(t *testing.T) {
+// TestADefaultReviewWithAnUnreadableDocumentRefusesBeforeTheCandidate: a
+// document that cannot be read records no base the run may trust, and an
+// unknown base is not HEAD: the run refuses by name before any candidate is
+// read, with the same words the vision lane gave this failure -never
+// judging against a guessed HEAD candidate or a brief nobody chose (0488,
+// flipped by correction F3: the fallback this test first pinned could seal
+// a verdict against the wrong question in lanes that ask no vision).
+func TestADefaultReviewWithAnUnreadableDocumentRefusesBeforeTheCandidate(t *testing.T) {
 	p := newProject()
 	p.files.files[fullPath("odd/tasks/0167-three-tests-pin.md")] = []byte(lightDocument)
 	p.files.failRead = func(path string) error {
@@ -170,8 +174,8 @@ func TestADefaultReviewWithAnUnreadableDocumentFallsBackToHead(t *testing.T) {
 	if !strings.Contains(result.Message, "0167-three-tests-pin.md") {
 		t.Errorf("message %q does not name the document that could not be read", result.Message)
 	}
-	if len(p.git.bases) != 1 || p.git.bases[0] != review.DefaultBase {
-		t.Errorf("candidate bases = %v, want only HEAD %s", p.git.bases, review.DefaultBase)
+	if len(p.git.bases) != 0 {
+		t.Errorf("candidate bases = %v, want none read before the refusal", p.git.bases)
 	}
 }
 
@@ -228,6 +232,68 @@ func TestADefaultShowPricesFromTheOpenFeatureBase(t *testing.T) {
 	}
 	if !strings.Contains(strings.Join(result.Lines, "\n"), domainreview.Reliability) {
 		t.Errorf("show lines do not price the %s lens:\n%s", domainreview.Reliability, strings.Join(result.Lines, "\n"))
+	}
+}
+
+// TestAnAttachRefusesWhenTheTaskFolderCannotBeRead: an unreadable task
+// folder is not "no document": the attach lane asks no vision question, so
+// it used to fall back to HEAD, validate against the HEAD delta and seal a
+// verdict that cannot cover the feature. The folder failure refuses the
+// attach by name and stores nothing (0488 correction F3).
+func TestAnAttachRefusesWhenTheTaskFolderCannotBeRead(t *testing.T) {
+	p := newProject()
+	p.host.model = "host/original"
+	p.git.blobs = map[string]string{"a.go": gitBlob}
+	p.files.files[fullPath("odd/tasks/0167-three-tests-pin.md")] = []byte(lightDocument)
+	p.files.failList = func(path string) error {
+		if strings.Contains(filepath.ToSlash(path), "odd/tasks") {
+			return errors.New("permission denied")
+		}
+		return nil
+	}
+	p.files.files[fullPath("veredicto.json")] = []byte(`{"reviewer":"agente","inspection":{"status":"completed","paths":["a.go"]},"findings":[],"passes":[{"path":"a.go","lens":"reliability"}]}`)
+
+	result := p.run(review.Options{Attach: "veredicto.json", Base: review.DefaultBase})
+
+	if result.Code != review.CodeBlocked {
+		t.Fatalf("code = %d, want %d: an attach over an unreadable task folder must refuse (%s)", result.Code, review.CodeBlocked, result.Message)
+	}
+	said := result.Message + "\n" + strings.Join(result.Lines, "\n")
+	if !strings.Contains(said, "odd/tasks") {
+		t.Errorf("the refusal does not name the unreadable task folder:\n%s", said)
+	}
+	if _, stored := p.files.files[storePath(currentTree)]; stored {
+		t.Error("a verdict was stored against a guessed HEAD base")
+	}
+	if len(p.git.bases) != 0 {
+		t.Errorf("candidate bases = %v, want none read before the refusal", p.git.bases)
+	}
+}
+
+// TestAShowDoesNotPriceAgainstHeadWhenTheTaskFolderCannotBeRead: --show
+// prices the next review from the default candidate; with the task folder
+// unreadable that candidate cannot be resolved, so pricing against a guessed
+// HEAD delta would quote lenses for a question nobody will judge. The
+// candidate is never read and no price is printed (0488 correction F3).
+func TestAShowDoesNotPriceAgainstHeadWhenTheTaskFolderCannotBeRead(t *testing.T) {
+	p := newProject()
+	p.git.blobs = map[string]string{"a.go": gitBlob}
+	p.files.files[fullPath("odd/tasks/0167-three-tests-pin.md")] = []byte(lightDocument)
+	p.files.failList = func(path string) error {
+		if strings.Contains(filepath.ToSlash(path), "odd/tasks") {
+			return errors.New("permission denied")
+		}
+		return nil
+	}
+
+	result := p.run(review.Options{Show: true, Base: review.DefaultBase})
+
+	if len(p.git.bases) != 0 {
+		t.Errorf("candidate bases = %v, want none read: --show priced against a guessed base", p.git.bases)
+	}
+	lines := strings.Join(result.Lines, "\n")
+	if strings.Contains(lines, "required: ") {
+		t.Errorf("--show printed a lens price resolved against a guessed base:\n%s", lines)
 	}
 }
 

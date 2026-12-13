@@ -29,6 +29,9 @@ type sinceGit struct {
 	rootCommits    map[string]bool
 	refNames       map[string]bool
 	emptyTreeAns   string
+	// repairedAsks counts RepairedBase questions when a test wires it: the
+	// closing suggestion must repair each stored base once, never per loop.
+	repairedAsks *int
 }
 
 func (g sinceGit) CommitTrees(root, base string) ([]string, error) {
@@ -45,6 +48,9 @@ func (g sinceGit) IsEmptyTree(root, base string) bool {
 // tree, a root anchor repairs to the empty tree, and a hex spelling
 // resolves as the sha it names.
 func (g sinceGit) RepairedBase(root, tree, base string) (string, bool) {
+	if g.repairedAsks != nil {
+		*g.repairedAsks++
+	}
 	trimmed := strings.TrimSpace(base)
 	if trimmed == "" {
 		return "", false
@@ -156,12 +162,14 @@ const (
 	sinceCorrectedTree = "cccccccccccccccccccccccccccccccccccccccc"
 )
 
-// closingSinceRun seeds a closed feature whose closing tree (currentTree)
-// has no verdict, and runs check against a fake git whose feature range
-// carries featureTrees. The store holds exactly the verdicts the caller
-// adds, stamped by their modTimes through add.
+// newClosingSince seeds a closed feature whose closing tree (currentTree)
+// has no verdict; its run method executes check against a fake git whose
+// feature range carries featureTrees. The store holds exactly the verdicts
+// the caller adds, stamped by their modTimes through addVerdict.
 type closingSince struct {
 	files *fakeFiles
+	// repairedAsks counts the RepairedBase questions one run asked git.
+	repairedAsks int
 }
 
 func newClosingSince(t *testing.T) *closingSince {
@@ -195,6 +203,7 @@ func (c *closingSince) run(t *testing.T, featureTrees []string, commitsByTree, p
 		featureTrees:   featureTrees,
 		commitByTree:   commitsByTree,
 		parentByCommit: parents,
+		repairedAsks:   &c.repairedAsks,
 	}
 	got := check.Run(check.Options{
 		Dir: dir, Store: store, Base: "HEAD", TimeoutSeconds: 120, ReviewMode: true,
@@ -367,5 +376,35 @@ func TestTheClosingRefusalSuggestsTheCorrectionChainTip(t *testing.T) {
 	}
 	if strings.Contains(lines, "--since "+sinceStepTree) {
 		t.Errorf("the refusal suggests the corrected step verdict instead of its correction:\n%s", lines)
+	}
+}
+
+// TestTheClosingSuggestionRepairsEachInFeatureBaseOnce: the suggestion asks
+// whether each in-feature verdict's repaired base covers the feature -for a
+// symbolic stored base that repair is show-ref probes plus a whole-history
+// log-. Asking it in the membership loop and again in the tip loop pays the
+// repair twice per verdict on every check, hook included: each in-feature
+// verdict is repaired exactly once (0488 correction F1).
+func TestTheClosingSuggestionRepairsEachInFeatureBaseOnce(t *testing.T) {
+	closing := newClosingSince(t)
+	closing.addVerdict(t, sinceOlderTree, sinceAncestorBase, "", sinceT2)
+	closing.addVerdict(t, sinceStepTree, "HEAD", "", sinceT1)
+	closing.addVerdict(t, sinceCorrectedTree, sinceFeatureBase, sinceStepTree, sinceT0)
+
+	got := closing.run(t,
+		[]string{currentTree, sinceCorrectedTree, sinceStepTree},
+		map[string]string{sinceStepTree: sinceStepCommit},
+		map[string]string{sinceStepCommit: sinceFeatureBase},
+	)
+
+	lines := strings.Join(got.Lines, "\n")
+	if want := "or correct it: odachi review --since " + sinceCorrectedTree; !strings.Contains(lines, want) {
+		t.Errorf("the refusal does not suggest the chain tip %q:\n%s", want, lines)
+	}
+	// Two verdicts stand in the feature range (the step and its correction);
+	// the older feature's verdict is out of range and its base is never
+	// repaired. One repair per in-feature verdict, two in all.
+	if closing.repairedAsks != 2 {
+		t.Errorf("the suggestion repaired stored bases %d time(s), want 2 (once per in-feature verdict)", closing.repairedAsks)
 	}
 }

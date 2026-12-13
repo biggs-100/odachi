@@ -550,48 +550,12 @@ func (g *fakeGit) Resolve(root, ref string) (string, error) {
 	return ref, nil
 }
 
-// CommitWithTree answers the commit that landed a tree, or "" when no
-// commit in this fake's history carries those bytes.
-func (g *fakeGit) CommitWithTree(root, tree string) (string, error) {
-	g.commitTrees = append(g.commitTrees, tree)
-	return g.commitsByTree[tree], nil
-}
-
 // IsEmptyTree reports whether a spelling is this repository's empty tree in
 // either object format, the way gitx answers it for a placeholder base.
 func (g *fakeGit) IsEmptyTree(root, base string) bool {
 	trimmed := strings.TrimSpace(base)
 	return trimmed == review.EmptyTree || trimmed == emptyTreeSHA256
 }
-
-// Parent answers the three states gitx distinguishes: a readable parent, a
-// true root, and a parent commit git cannot read here. A commit no fixture
-// describes is unreadable, the way git refuses a commit it has no object for.
-func (g *fakeGit) Parent(root, commit string) (string, bool, error) {
-	g.parentAsks = append(g.parentAsks, commit)
-	if g.unreadableParents[commit] {
-		return "", false, fmt.Errorf("the parent of %s is not readable in this repository", commit)
-	}
-	if g.roots[commit] {
-		return "", true, nil
-	}
-	if parent, ok := g.parents[commit]; ok {
-		return parent, false, nil
-	}
-	return "", false, fmt.Errorf("unknown commit %s", commit)
-}
-
-// EmptyTree answers this repository's empty tree: the fixture's spelling
-// when a test sets one, else the sha1 constant a default repository answers.
-func (g *fakeGit) EmptyTree(root string) (string, error) {
-	if g.emptyTreeAns != "" {
-		return g.emptyTreeAns, nil
-	}
-	return review.EmptyTree, nil
-}
-
-// HasRef reports whether a spelling names an existing ref in this fake.
-func (g *fakeGit) HasRef(root, name string) bool { return g.refs[name] }
 
 // fakeHost is the Host port: the model the session says it is using, or none,
 // and the catalog it serves, or none.
@@ -3946,19 +3910,7 @@ func (g *flakyGit) SnapshotDigest(dir string) (string, error) { return g.inner.S
 
 func (g *flakyGit) Resolve(root, ref string) (string, error) { return g.inner.Resolve(root, ref) }
 
-func (g *flakyGit) CommitWithTree(root, tree string) (string, error) {
-	return g.inner.CommitWithTree(root, tree)
-}
-
 func (g *flakyGit) IsEmptyTree(root, base string) bool { return g.inner.IsEmptyTree(root, base) }
-
-func (g *flakyGit) Parent(root, commit string) (string, bool, error) {
-	return g.inner.Parent(root, commit)
-}
-
-func (g *flakyGit) EmptyTree(root string) (string, error) { return g.inner.EmptyTree(root) }
-
-func (g *flakyGit) HasRef(root, name string) bool { return g.inner.HasRef(root, name) }
 
 // TestNothingOutsideTheStoreIsWritten: the whole surface of this verb is the
 // store's reviews/ and the directory it owns for the reviewer, which it removes

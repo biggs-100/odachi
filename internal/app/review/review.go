@@ -46,9 +46,11 @@ const (
 	CodeBlocked = 1
 )
 
-// DefaultBase is the spelling the flag carries when --base is not given: a
-// default invocation judges from the newest feature document's recorded
-// base when one stands, and from this spelling only when none does (0488).
+// DefaultBase is the spelling the flag carries when --base is not given.
+// The precedence every lane resolves through it (invocationBase): an
+// explicit --base wins byte-for-byte; otherwise this tree's stored verdict
+// base; otherwise the newest feature document's recorded base; otherwise
+// this spelling, HEAD (0488).
 const DefaultBase = "HEAD"
 
 // EmptyTree is git's hash of the empty tree: a project with no commit yet is
@@ -255,23 +257,9 @@ type Git interface {
 	// Resolve names the commit a spelling points at, in full: the seal
 	// stores what git resolves, never the spelling the human typed (0488).
 	Resolve(root, ref string) (string, error)
-	// CommitWithTree is the oldest commit carrying a tree: how a correction
-	// anchors a predecessor's symbolic base to the epoch it judged (0488).
-	CommitWithTree(root, tree string) (string, error)
 	// IsEmptyTree reports whether a base is the repository's empty-tree
 	// placeholder, which seals as the resolved content sha it already is.
 	IsEmptyTree(root, base string) bool
-	// Parent answers a commit's parent in the three states the correction
-	// lane keeps apart: a readable parent, a true root, and a parent git
-	// cannot read here (an error deeper than "no parent").
-	Parent(root, commit string) (string, bool, error)
-	// EmptyTree answers this repository's empty-tree placeholder: what a
-	// correction seals when its anchor commit is a root.
-	EmptyTree(root string) (string, error)
-	// HasRef reports whether a spelling names an existing ref -a branch,
-	// tag or remote-tracking ref- which a correction must anchor, never
-	// resolve to today's tip, however hex its name looks.
-	HasRef(root, name string) bool
 	// RepairedBase answers the commit a stored verdict base judged from,
 	// in its own epoch (0488): a symbolic spelling anchors to the parent
 	// of the commit that landed the verdict's tree, a hex spelling
@@ -337,6 +325,10 @@ type Result struct {
 	Refutation *domain.Refutation
 	// Files are the files this run wrote, relative to the project.
 	Files []string
+	// inspectionKind is the declaration refusal this result carries, when it
+	// carries one (see inspectionRefusal): callers recognize the refusal by
+	// this identity, never by matching its message prose.
+	inspectionKind inspectionKind
 }
 
 // Run performs one `odachi review`.
@@ -474,6 +466,11 @@ type runner struct {
 	// store lookup it may cost is paid once, not per lane (0488).
 	invBase    string
 	invBaseSet bool
+	// invBaseProblem is the memoized failure to resolve that base -a task
+	// folder that could not be read is not "no document"-: lanes that would
+	// otherwise proceed on the HEAD fallback refuse with it instead
+	// (0488 correction F3).
+	invBaseProblem *Result
 	// roots is the paths this feature introduced from its root base: the range a
 	// carried row's causality is measured against. It is read once per candidate,
 	// beside work, because every inherited row asks the same question.
@@ -555,7 +552,11 @@ func (r *runner) prompt() Result {
 		if problem != nil {
 			return *problem
 		}
-		if len(selected) == 0 && len(r.evidenceLenses(cand.base, cand.paths, cand.diff)) == 0 {
+		// selectLenses is the evidence selection plus what the flags added,
+		// so an empty selection already proves the evidence asked for no
+		// lens -re-asking evidenceLenses here would re-walk the commits'
+		// messages for an answer this run already computed (0488 correction F9).
+		if len(selected) == 0 {
 			return r.carrySince(cand)
 		}
 	}
@@ -1090,7 +1091,11 @@ func (r *runner) attach() Result {
 		return refused(r.opts.Attach, err.Error())
 	}
 
-	change, problem := r.resolveChange(r.invocationBase(), r.opts.ChangeBase)
+	invokedBase, problem := r.invocationBase()
+	if problem != nil {
+		return *problem
+	}
+	change, problem := r.resolveChange(invokedBase, r.opts.ChangeBase)
 	if problem != nil {
 		return *problem
 	}
@@ -3001,8 +3006,8 @@ func (r *runner) storeIn(parsed domain.Verdict, work *worktree, base string, jud
 		if len(allowed) == 0 {
 			allowed = work.paths
 		}
-		if message, detail, ok := inspectionRefusal(stamped, work.paths, allowed); !ok {
-			return r.refuseInspection(stamped, rel, message, detail)
+		if outcome, ok := inspectionRefusal(stamped, work.paths, allowed); !ok {
+			return r.refuseInspection(stamped, rel, outcome)
 		}
 	}
 
@@ -3527,6 +3532,32 @@ func (r *runner) promptTooBig(prompts []string) *Result {
 	return nil
 }
 
+// inspectionKind is the stable identity of a declaration refusal. Callers
+// that must recognize the refusal -the fill lane deciding its next line-
+// match this kind, never the message's prose: a reworded sentence in
+// inspectionRefusal must not silently change what a caller decides.
+type inspectionKind int
+
+const (
+	inspectionOK inspectionKind = iota
+	inspectionMissingDeclaration
+	inspectionUnavailable
+	inspectionIncomplete
+	inspectionForeign
+)
+
+// inspectionOutcome is a declaration refusal with its identity attached:
+// kind is what a caller matches on, message is the full sentence a human
+// reads (byte-identical to what this verb has always printed), core is that
+// same sentence without the refusal tail a prompt must not echo, and detail
+// is the lines under it.
+type inspectionOutcome struct {
+	kind    inspectionKind
+	message string
+	core    string
+	detail  []string
+}
+
 // inspectionRefusal says why an answer's declaration does not describe the
 // candidate it judges, or ok when it does. It is the half of coverage a row
 // cannot carry: the rows say what was answered, and this says who read the tree
@@ -3537,55 +3568,71 @@ func (r *runner) promptTooBig(prompts []string) *Result {
 // run is where the two differ: the reviewer of a part reads the frozen candidate,
 // which holds every changed file, so judging the invention against the slice
 // refused an answer --attach accepted for the very same bytes.
-func inspectionRefusal(verdict domain.Verdict, mustCover, allowed []string) (message string, detail []string, ok bool) {
+func inspectionRefusal(verdict domain.Verdict, mustCover, allowed []string) (inspectionOutcome, bool) {
 	declared := verdict.Inspection
 	if declared == nil {
-		return "the answer does not say what its reviewer inspected: it carries no \"inspection\"; no verdict was written",
-			[]string{"the candidate changed: " + strings.Join(allowed, ", ")},
-			false
+		core := "the answer does not say what its reviewer inspected: it carries no \"inspection\""
+		return inspectionOutcome{
+			kind:    inspectionMissingDeclaration,
+			message: core + "; no verdict was written",
+			core:    core,
+			detail:  []string{"the candidate changed: " + strings.Join(allowed, ", ")},
+		}, false
 	}
 
 	if declared.Status == domain.InspectionUnavailable {
-		return "the reviewer could not inspect the candidate: " + oneLine(declared.Reason) + "; no verdict was written",
-			[]string{"ask the reviewer to read the candidate and answer again when it can"},
-			false
+		core := "the reviewer could not inspect the candidate: " + oneLine(declared.Reason)
+		return inspectionOutcome{
+			kind:    inspectionUnavailable,
+			message: core + "; no verdict was written",
+			core:    core,
+			detail:  []string{"ask the reviewer to read the candidate and answer again when it can"},
+		}, false
 	}
 
 	missing, _ := verdict.InspectionCoverage(mustCover)
 	if len(missing) > 0 {
-		return fmt.Sprintf("the declaration leaves %d changed path(s) out: %s; no verdict was written",
-				len(missing), strings.Join(missing, ", ")),
-			[]string{"ask the reviewer to declare the paths it read - a verdict is not edited to pass the gate"},
-			false
+		core := fmt.Sprintf("the declaration leaves %d changed path(s) out: %s", len(missing), strings.Join(missing, ", "))
+		return inspectionOutcome{
+			kind:    inspectionIncomplete,
+			message: core + "; no verdict was written",
+			core:    core,
+			detail:  []string{"ask the reviewer to declare the paths it read - a verdict is not edited to pass the gate"},
+		}, false
 	}
 	_, foreign := verdict.InspectionCoverage(allowed)
 	if len(foreign) > 0 {
-		return fmt.Sprintf("the declaration names %d path(s) the candidate does not change: %s; no verdict was written",
-				len(foreign), strings.Join(foreign, ", ")),
-			[]string{"the declaration is the reviewer's account of this candidate: list the changed paths, nothing else"},
-			false
+		core := fmt.Sprintf("the declaration names %d path(s) the candidate does not change: %s", len(foreign), strings.Join(foreign, ", "))
+		return inspectionOutcome{
+			kind:    inspectionForeign,
+			message: core + "; no verdict was written",
+			core:    core,
+			detail:  []string{"the declaration is the reviewer's account of this candidate: list the changed paths, nothing else"},
+		}, false
 	}
-	return "", nil, true
+	return inspectionOutcome{}, true
 }
 
 // refuseInspection keeps the answer and says where it is, like refuse does for a
 // missing row. The reviewer was paid for those bytes, and the next reader is the
 // reviewer: the caller attaching the file is not the one who read the candidate.
-func (r *runner) refuseInspection(sealed domain.Verdict, rel, message string, detail []string) Result {
+func (r *runner) refuseInspection(sealed domain.Verdict, rel string, outcome inspectionOutcome) Result {
+	message := outcome.message
 	kept, problem := r.keepRefused(sealed, rel)
 	if problem != nil {
 		message += "; I could not keep it: " + problem.Message
 		return blocked(message)
 	}
 
-	lines := append([]string{message}, detail...)
+	lines := append([]string{message}, outcome.detail...)
 	lines = append(lines,
 		"the answer is kept in "+kept+": ask the reviewer for the declaration and attach the answer again - a verdict is not edited to pass the gate",
 		"next: odachi review --attach "+kept)
 	return Result{
-		Code:    CodeBlocked,
-		Message: message,
-		Lines:   lines,
+		Code:           CodeBlocked,
+		Message:        message,
+		Lines:          lines,
+		inspectionKind: outcome.kind,
 	}
 }
 
@@ -4526,23 +4573,28 @@ func (r *runner) baseExplicit() bool {
 // judged -a fill completes that verdict and a top-up finishes it, and
 // neither may re-derive a different question- and otherwise judges from
 // the newest feature document's recorded base, so declarations and
-// coverage match the diff check covers at the close. No document, no
-// recorded base, or a document that cannot be read leaves HEAD exactly as
-// it was; the vision lane still names an unreadable document itself.
-func (r *runner) invocationBase() string {
+// coverage match the diff check covers at the close. No document and no
+// recorded base leaves HEAD exactly as it was. A task folder that cannot
+// be read is a different fact -the base is unknown, not absent-, so the
+// resolution carries that failure as its problem and lanes refuse on it
+// instead of silently judging from HEAD (0488 correction F3).
+func (r *runner) invocationBase() (string, *Result) {
 	if r.invBaseSet {
-		return r.invBase
+		return r.invBase, r.invBaseProblem
 	}
 	resolved := r.base()
+	var problem *Result
 	if !r.baseExplicit() && strings.TrimSpace(r.opts.Since) == "" {
 		if stored := r.storedBaseForTree(); stored != "" {
 			resolved = stored
-		} else if docBase := r.defaultFeatureBase(); docBase != "" {
+		} else if docBase, docProblem := r.defaultFeatureBase(); docProblem != nil {
+			problem = docProblem
+		} else if docBase != "" {
 			resolved = docBase
 		}
 	}
-	r.invBase, r.invBaseSet = resolved, true
-	return resolved
+	r.invBase, r.invBaseSet, r.invBaseProblem = resolved, true, problem
+	return resolved, problem
 }
 
 // storedBaseForTree is the base the verdict stored for this tree sealed,
@@ -4565,14 +4617,20 @@ func (r *runner) storedBaseForTree() string {
 // the same document gateDocument picks for a default run, open or closed -
 // the closing verdict judges the feature diff either way. An empty-tree
 // placeholder is a recorded base like any other: judging from it is the
-// commit-less project's semantics (0487). No document, a baseless one, or
-// one that cannot be read answers "" and the default stays HEAD.
-func (r *runner) defaultFeatureBase() string {
+// commit-less project's semantics (0487). No document or a baseless one
+// answers "" and the default stays HEAD; a folder that cannot be read
+// answers the refusal gateDocument would give for the same failure, so no
+// lane reads the failure as an absent base (0488 correction F3).
+func (r *runner) defaultFeatureBase() (string, *Result) {
 	docs, err := tasks.All(r.files, r.opts.Dir)
-	if err != nil || len(docs) == 0 {
-		return ""
+	if err != nil {
+		problem := blocked(oneLine(err.Error()) + "; check the permissions and run odachi review again")
+		return "", &problem
 	}
-	return strings.TrimSpace(docs[len(docs)-1].Doc.Base)
+	if len(docs) == 0 {
+		return "", nil
+	}
+	return strings.TrimSpace(docs[len(docs)-1].Doc.Base), nil
 }
 
 // resolveChange reads the trailer range before any candidate snapshot. Review
@@ -4587,8 +4645,12 @@ func (r *runner) resolveChange(base, changeBase string) (*changecontext.Context,
 	changeBase = strings.TrimSpace(changeBase)
 	// Direct app callers historically supplied the range through --base alone.
 	// The CLI now supplies ChangeBase explicitly; this fallback preserves that
-	// contract without giving bare HEAD a second remote-base path.
-	if changeBase == "" && base != "" && base != DefaultBase && base != EmptyTree {
+	// contract without giving bare HEAD a second remote-base path. It promotes
+	// only a base the human typed: a derived base -the stored verdict's, the
+	// newest document's- is nobody's word for a trailer range, and promoting
+	// it would reopen trailer handling check never runs, so review and check
+	// could disagree about the candidate (0488 correction F4).
+	if changeBase == "" && r.baseExplicit() && base != "" && base != DefaultBase && base != EmptyTree {
 		changeBase = base
 	}
 	context := changecontext.Context{Base: base, ChangeBase: changeBase}
@@ -4821,62 +4883,29 @@ func (r *runner) sealedBase(base string) (string, *Result) {
 // sealedCorrectionBase resolves the base a correction seals (0488). This
 // is the CORRECTION lane, where epoch decides: a spelling naming an
 // existing ref is symbolic however hex it looks -a branch called deadbeef
-// resolves to today's tip, the wrong epoch, silently- so refs are probed
-// first and anchored like HEAD. Only a spelling that is no ref and parses
-// as hex resolves as a sha, because a sha names one commit in every
-// epoch. (The fresh lane in sealedBase keeps git's precedence instead:
-// there, git's resolution is what this run judged.) A predecessor no
-// commit anchors refuses the save rather than sealing a literal or a
-// guess.
+// resolves to today's tip, the wrong epoch, silently- so the repair
+// anchors symbolic spellings to the epoch their tree judged (the parent
+// of the commit that landed it; the empty tree for a root) and resolves
+// a sha as the one commit it names in every epoch. That classification
+// and persist decision live in the port's RepairedBase alone -the same
+// repair check reads covering through (0488 T2)-: this lane's whole job
+// is to call it and wrap its refusal. A predecessor no commit anchors
+// refuses the save rather than sealing a literal or a guess. (The fresh
+// lane in sealedBase keeps git's precedence instead: there, git's
+// resolution is what this run judged.)
 func (r *runner) sealedCorrectionBase(predecessor domain.Verdict, base string) (string, *Result) {
 	base = strings.TrimSpace(base)
 	if base == "" {
 		base = r.correctionBase(predecessor)
 	}
-	if base != "" && !r.git.IsEmptyTree(r.opts.Dir, base) && (r.git.HasRef(r.opts.Dir, base) || !hexSpelling(base)) {
-		return r.anchoredCorrectionBase(predecessor, base)
-	}
-	return r.sealedBase(base)
-}
-
-// anchoredCorrectionBase repairs a symbolic predecessor base (0488 F1)
-// through the port's RepairedBase -the same repair check reads covering
-// through (0488 T2)-: the commit that landed the predecessor's tree is its
-// candidate commit, so the base it judged from is that commit's PARENT -
-// sealing the anchor itself would name the feature's own first commit, a
-// diff check refuses at close. A root anchor judged from the empty tree,
-// which seals as-is; a tree no commit anchors with a readable parent is
-// unknown -not a root, not the anchor- and refuses the save naming the
-// predecessor base.
-func (r *runner) anchoredCorrectionBase(predecessor domain.Verdict, base string) (string, *Result) {
 	repaired, ok := r.git.RepairedBase(r.opts.Dir, predecessor.Tree, base)
 	if !ok {
 		problem := blocked(fmt.Sprintf(
-			"the base %q of the verdict this correction completes (%s) could not be resolved to a commit: no commit in this repository carries that tree with a readable parent, and sealing the spelling would name today's commit instead of the epoch it judged; review the whole candidate instead with odachi review --base <ref>; I wrote nothing",
+			"the base %q of the verdict this correction completes (%s) could not be resolved to a commit in the epoch it judged: sealing the spelling would name today's commit instead of the epoch it judged; review the whole candidate instead with odachi review --base <ref>; I wrote nothing",
 			base, predecessor.Tree))
 		return "", &problem
 	}
 	return repaired, nil
-}
-
-// hexSpelling reports whether a base spelling is made only of hex
-// characters: a sha in full or abbreviated by SHAPE. Shape alone cannot
-// tell a sha from an all-hex ref name -the repository can, and the
-// correction lane probes refs before trusting this (0488 F2). Four
-// characters is git's shortest useful abbreviation; below that a spelling
-// is a name, not a sha.
-func hexSpelling(s string) bool {
-	if len(s) < 4 || len(s) > 64 {
-		return false
-	}
-	for _, c := range s {
-		switch {
-		case c >= '0' && c <= '9', c >= 'a' && c <= 'f', c >= 'A' && c <= 'F':
-		default:
-			return false
-		}
-	}
-	return true
 }
 
 // correctionBase is the base a correction keeps: the one its predecessor judged,
@@ -4980,7 +5009,10 @@ func (r *runner) worktree() (*worktree, *Result) {
 	// from the newest feature document's recorded base -so paths committed
 	// mid-feature stay in the candidate check will cover at the close
 	// (0488). HEAD remains only when no document records a base.
-	base := r.invocationBase()
+	base, problem := r.invocationBase()
+	if problem != nil {
+		return nil, problem
+	}
 	change, problem := r.resolveChange(base, r.opts.ChangeBase)
 	if problem != nil {
 		return nil, problem
@@ -5012,7 +5044,7 @@ func (r *runner) worktree() (*worktree, *Result) {
 // prompt named, and the run stops if the worktree moved.
 func (r *runner) afterReviewer() {
 	r.work = nil
-	r.invBase, r.invBaseSet = "", false
+	r.invBase, r.invBaseSet, r.invBaseProblem = "", false, nil
 	r.roots = nil
 	r.rootsReady = false
 	r.rootsErr = nil

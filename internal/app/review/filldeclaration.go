@@ -27,20 +27,23 @@ import (
 // still combine the declarations of paid halves.
 
 // declarationFault is a declaration inspectionRefusal would refuse for this
-// candidate, in the refusal's own words.
+// candidate: its kind is the refusal's identity, core its sentence without
+// the refusal tail, detail the lines under it.
 type declarationFault struct {
+	kind    inspectionKind
 	message string
+	core    string
 	detail  []string
 }
 
 // declarationFaultFor is the declaration half of a fill gap, or nil when the
 // declaration already describes the candidate exactly.
 func declarationFaultFor(verdict domain.Verdict, changed []string) *declarationFault {
-	message, detail, ok := inspectionRefusal(verdict, changed, changed)
+	outcome, ok := inspectionRefusal(verdict, changed, changed)
 	if ok {
 		return nil
 	}
-	return &declarationFault{message: message, detail: detail}
+	return &declarationFault{kind: outcome.kind, message: outcome.message, core: outcome.core, detail: outcome.detail}
 }
 
 // fillGroups is the lens groups a fill pays for, plus the one declaration-only
@@ -166,7 +169,7 @@ func fillAskSection(gaps []domain.Gap, fault *declarationFault, changed []string
 	}
 	if fault != nil {
 		out.WriteString("## The inspection declaration\n\n")
-		out.WriteString(strings.TrimSuffix(fault.message, "; no verdict was written") + "\n")
+		out.WriteString(fault.core + "\n")
 		for _, line := range fault.detail {
 			out.WriteString(line + "\n")
 		}
@@ -195,9 +198,10 @@ func fillPlainMessage(tree string, rows int, fault *declarationFault) string {
 // finishFillStore closes a fill's store-in. A landing that was declaration-
 // only and carried a replacement declaration says the declaration was
 // replaced. A refusal that is the inspection validation -- recognized by
-// the fault the merged answer still carries, in the refusal's own words --
-// keeps the merged answer the store already kept and names --fill next
-// instead of the --attach loop a fillable defect would otherwise spin in.
+// the refusal kind the store-in stamped on its result, never by matching
+// message prose -- keeps the merged answer the store already kept and names
+// --fill next instead of the --attach loop a fillable defect would
+// otherwise spin in.
 func (r *runner) finishFillStore(result Result, merged domain.Verdict, changed []string, declarationOnly, replaced bool, notes []string) Result {
 	if result.Code == CodeOK {
 		result.Lines = append(result.Lines, notes...)
@@ -208,7 +212,7 @@ func (r *runner) finishFillStore(result Result, merged domain.Verdict, changed [
 	}
 
 	fault := declarationFaultFor(merged, changed)
-	if fault == nil || !strings.HasPrefix(result.Message, fault.message) {
+	if fault == nil || result.inspectionKind == inspectionOK {
 		return result
 	}
 	named := false
