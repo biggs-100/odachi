@@ -133,13 +133,16 @@ const (
 	ReasonContextBackstop Reason = "context-backstop"
 	// ReasonPerActionVerification launches one read-only review or verification.
 	ReasonPerActionVerification Reason = "per-action-verification-review"
+	// ReasonBoundedStep launches a writer for an ordinary sequential step
+	// handed over bounded, neither parallel nor emergency.
+	ReasonBoundedStep Reason = "bounded-step"
 )
 
 // Valid reports whether the reason is in the closed vocabulary.
 func (reason Reason) Valid() bool {
 	switch reason {
 	case ReasonMappingExploration, ReasonIndependentParallelism,
-		ReasonContextBackstop, ReasonPerActionVerification:
+		ReasonContextBackstop, ReasonPerActionVerification, ReasonBoundedStep:
 		return true
 	default:
 		return false
@@ -147,9 +150,10 @@ func (reason Reason) Valid() bool {
 }
 
 // writer reports whether the reason may launch a writer. Only independent
-// parallelism and the long-session context backstop may.
+// parallelism, the long-session context backstop and an ordinary sequential
+// bounded step may.
 func (reason Reason) writer() bool {
-	return reason == ReasonIndependentParallelism || reason == ReasonContextBackstop
+	return reason == ReasonIndependentParallelism || reason == ReasonContextBackstop || reason == ReasonBoundedStep
 }
 
 // RouteKind is how the work runs.
@@ -207,7 +211,7 @@ func (route Route) Validate() error {
 			return err
 		}
 		if route.Mission.Role == RoleWorker && !route.Reason.writer() {
-			return fmt.Errorf("%w: a writer needs %s or %s, not %q", ErrWriterReasonRequired, ReasonIndependentParallelism, ReasonContextBackstop, route.Reason)
+			return fmt.Errorf("%w: a writer needs %s, %s or %s, not %q", ErrWriterReasonRequired, ReasonIndependentParallelism, ReasonContextBackstop, ReasonBoundedStep, route.Reason)
 		}
 		if !route.Reason.Valid() {
 			return fmt.Errorf("%w: reason %q", ErrInvalidRouting, route.Reason)
@@ -220,6 +224,10 @@ func (route Route) Validate() error {
 		case ReasonPerActionVerification:
 			if route.Mission.Role != RoleReviewer && route.Mission.Role != RoleVerifier {
 				return fmt.Errorf("%w: %s launches a reviewer or verifier, not %s", ErrInvalidMission, route.Reason, route.Mission.Role)
+			}
+		case ReasonBoundedStep:
+			if route.Mission.Role != RoleWorker {
+				return fmt.Errorf("%w: %s launches a writer, not %s", ErrInvalidMission, route.Reason, route.Mission.Role)
 			}
 		}
 	}
@@ -273,13 +281,16 @@ func (m Mission) Validate() error {
 	if len(m.Surfaces) == 0 {
 		return fmt.Errorf("%w: no exact surface", ErrInvalidMission)
 	}
+	seenSurfaces := make([]string, 0, len(m.Surfaces))
 	for i, surface := range m.Surfaces {
 		if err := canonicalMissionSurface(surface); err != nil {
 			return fmt.Errorf("%w: surface %d: %w", ErrInvalidMission, i, err)
 		}
-		if slices.Contains(m.Surfaces[:i], surface) {
+		normalized := NormalizedSurface(surface)
+		if slices.Contains(seenSurfaces, normalized) {
 			return fmt.Errorf("%w: surface %q appears twice", ErrInvalidMission, surface)
 		}
+		seenSurfaces = append(seenSurfaces, normalized)
 	}
 	if len(m.Commands) == 0 {
 		return fmt.Errorf("%w: no verification command", ErrInvalidMission)
@@ -323,7 +334,7 @@ func (m Mission) clone() Mission {
 func (m Mission) same(other Mission) bool {
 	return m.Role == other.Role &&
 		m.ReturnBound == other.ReturnBound &&
-		slices.Equal(m.Surfaces, other.Surfaces) &&
+		equalSurfaces(m.Surfaces, other.Surfaces) &&
 		slices.Equal(m.Commands, other.Commands) &&
 		slices.Equal(m.Skills, other.Skills)
 }
@@ -403,16 +414,66 @@ func (r Routing) clone() Routing {
 	return next
 }
 
-// canonicalMissionSurface accepts an exact repository-relative path: no glob,
-// no root, no traversal and no absolute path.
+// Directory surfaces: the lease fences a surface itself and everything below
+// surface+"/", so the directory form it honors is a clean repository-relative
+// path named as a tree - with a trailing slash ("src/domain/") or bare with
+// no file-looking suffix ("src/domain", no dot in the last segment). Delegate
+// validation accepts exactly that grammar minus globs, and NormalizedSurface
+// strips the one trailing slash: the trimmed spelling is the storage form
+// the lease prefix match, the authority check and the grant binding read.
 func canonicalMissionSurface(value string) error {
-	if err := canonicalRepoPath(value); err != nil {
+	if strings.ContainsAny(value, "*?[{}]") {
+		return fmt.Errorf("surface %q is a glob, not an exact path: name a file exactly, or name a directory with a trailing slash (src/domain/) for any path under it", value)
+	}
+	if err := canonicalRepoPath(NormalizedSurface(value)); err != nil {
 		return err
 	}
-	if strings.ContainsAny(value, "*?[{}]") {
-		return fmt.Errorf("surface %q is a glob, not an exact path", value)
-	}
 	return nil
+}
+
+// NormalizedSurface returns the storage spelling of a surface: one trailing
+// slash stripped, every other byte unchanged.
+func NormalizedSurface(value string) string {
+	return strings.TrimSuffix(value, "/")
+}
+
+// IsDirectorySurface reports whether a surface names a tree under the lease
+// rule: spelled with a trailing slash, or with no file-looking suffix.
+func IsDirectorySurface(value string) bool {
+	trimmed := NormalizedSurface(value)
+	if trimmed == "" {
+		return false
+	}
+	if strings.HasSuffix(value, "/") {
+		return true
+	}
+	final := trimmed[strings.LastIndex(trimmed, "/")+1:]
+	return !strings.Contains(final, ".")
+}
+
+// equalSurfaces compares two surface lists in their normalized spelling, so
+// "src/domain/" and "src/domain" are the same surface.
+func equalSurfaces(left, right []string) bool {
+	if len(left) != len(right) {
+		return false
+	}
+	for i := range left {
+		if NormalizedSurface(left[i]) != NormalizedSurface(right[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+// containsSurface reports whether list names surface, in either spelling.
+func containsSurface(list []string, surface string) bool {
+	normalized := NormalizedSurface(surface)
+	for _, candidate := range list {
+		if NormalizedSurface(candidate) == normalized {
+			return true
+		}
+	}
+	return false
 }
 
 // canonicalSkillPath accepts a resolved SKILL.md path, absolute or

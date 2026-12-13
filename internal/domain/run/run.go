@@ -334,7 +334,7 @@ func (r Run) validateMissionWithinAuthority() error {
 		return nil
 	}
 	for _, surface := range mission.Surfaces {
-		if !slices.Contains(r.Authority.Surfaces, surface) {
+		if !containsSurface(r.Authority.Surfaces, surface) {
 			return fmt.Errorf("%w: surface %q", ErrMissionOutsideAuthority, surface)
 		}
 	}
@@ -384,7 +384,7 @@ func (r Run) MissionFor(role Role) (Mission, error) {
 func (r Run) validateAttemptMissions() error {
 	for i, attempt := range r.Attempts {
 		for _, surface := range attempt.Mission.Surfaces {
-			if !slices.Contains(r.Authority.Surfaces, surface) {
+			if !containsSurface(r.Authority.Surfaces, surface) {
 				return fmt.Errorf("%w: attempt %d mission surface %q: %w", ErrInvalidRun, i, surface, ErrMissionOutsideAuthority)
 			}
 		}

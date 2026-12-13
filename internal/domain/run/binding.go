@@ -173,13 +173,16 @@ func (a Authority) Validate() error {
 	if len(a.Surfaces) == 0 {
 		return fmt.Errorf("%w: no authorized edit surface", ErrInvalidAuthority)
 	}
+	seenSurfaces := make([]string, 0, len(a.Surfaces))
 	for i, surface := range a.Surfaces {
-		if err := canonicalRepoPath(surface); err != nil {
+		if err := canonicalRepoPath(NormalizedSurface(surface)); err != nil {
 			return fmt.Errorf("%w: surface %d: %w", ErrInvalidAuthority, i, err)
 		}
-		if slices.Contains(a.Surfaces[:i], surface) {
+		normalized := NormalizedSurface(surface)
+		if slices.Contains(seenSurfaces, normalized) {
 			return fmt.Errorf("%w: surface %q appears twice", ErrInvalidAuthority, surface)
 		}
+		seenSurfaces = append(seenSurfaces, normalized)
 	}
 	if len(a.Commands) == 0 {
 		return fmt.Errorf("%w: no authorized command", ErrInvalidAuthority)

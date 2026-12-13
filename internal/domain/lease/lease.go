@@ -256,21 +256,24 @@ func validateOwner(value string) error {
 
 // canonicalSurfaces validates and copies the edit surfaces. Each is a clean,
 // repository-relative, slash-separated path: no root, no traversal, no absolute
-// path, no backslash, no drive letter and no control character. A surface set is
-// what the worker may edit, so a duplicate is refused rather than collapsed.
+// path, no backslash, no drive letter and no control character. A trailing
+// slash names a directory and is normalized away, so the stored spelling is
+// the one fences matches against. A surface set is what the worker may edit,
+// so a duplicate is refused rather than collapsed.
 func canonicalSurfaces(surfaces []string) ([]string, error) {
 	if len(surfaces) == 0 {
 		return nil, fmt.Errorf("%w: the lease names no edit surface", ErrInvalidSurface)
 	}
 	owned := make([]string, len(surfaces))
 	for i, surface := range surfaces {
-		if err := validateSurface(surface); err != nil {
+		normalized := run.NormalizedSurface(surface)
+		if err := validateSurface(normalized); err != nil {
 			return nil, fmt.Errorf("%w: surface %d: %w", ErrInvalidSurface, i, err)
 		}
-		if slices.Contains(surfaces[:i], surface) {
+		if slices.Contains(owned[:i], normalized) {
 			return nil, fmt.Errorf("%w: surface %q appears twice", ErrInvalidSurface, surface)
 		}
-		owned[i] = surface
+		owned[i] = normalized
 	}
 	return owned, nil
 }

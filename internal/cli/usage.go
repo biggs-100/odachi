@@ -266,11 +266,14 @@ delegate:
       is refused before any prompt is printed.
 
 delegate flags:
-  --reason s        why this step leaves the parent: independent-parallelism | context-backstop
-                    only; a writer hand-off never takes an explorer or per-action reason
+  --reason s        why this step leaves the parent: independent-parallelism | context-backstop |
+                    bounded-step; bounded-step is an ordinary sequential step handed over bounded
+                    (surfaces, commands, return bound), neither parallel nor emergency; a writer
+                    hand-off never takes an explorer or per-action reason
   --trigger s       required: the evidence that launched this delegation
   --return-bound n  required: approximate tokens the worker may return, 1..8192
-  --surface path    required: exact repository-relative path the worker may edit (repeatable)
+  --surface path    required: exact repository-relative path the worker may edit (repeatable);
+                    name a directory with a trailing slash (src/domain/) for any path under it
   --command s       required: verification command the worker runs (repeatable) and reports
                     as <command>: <observed result>
 

@@ -19,12 +19,12 @@ type craftResolver struct{ dir string }
 func (r craftResolver) Path(name string) (string, bool) { return CraftPath(r.dir, name) }
 func (r craftResolver) Names() []string                 { return CraftNames(r.dir) }
 
-// DelegateReasonHelp names the two reasons a writer delegation accepts. This verb
+// DelegateReasonHelp names the writer reasons a delegation accepts. This verb
 // prepares a writer, so the explorer and per-action reasons its sibling roles take
 // can never apply, and a help that offered them would send a parent into a refusal.
 // The text is derived from the domain names so the two cannot drift apart.
 const DelegateReasonHelp = "named delegation reason: " +
-	string(rundomain.ReasonIndependentParallelism) + "|" + string(rundomain.ReasonContextBackstop)
+	string(rundomain.ReasonIndependentParallelism) + "|" + string(rundomain.ReasonContextBackstop) + "|" + string(rundomain.ReasonBoundedStep)
 
 // RunDelegate composes the prompt a parent hands a delegated worker and the
 // mission the run records. The task doc and the step are the input; the skills

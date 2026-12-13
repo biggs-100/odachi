@@ -2,6 +2,7 @@ package lease_test
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	domain "github.com/biggs-100/odachi/internal/domain/lease"
@@ -151,5 +152,42 @@ func TestPolicyNamesTheRefusalOfEveryViolation(t *testing.T) {
 func TestNewPolicyRefusesAnEmptySurfaceSet(t *testing.T) {
 	if _, err := domain.NewPolicy(nil); !errors.Is(err, domain.ErrInvalidSurface) {
 		t.Fatalf("NewPolicy(nil) error = %v, want ErrInvalidSurface", err)
+	}
+}
+
+// TestPolicyHonorsADirectorySurfaceSpelledWithATrailingSlash: delegate names
+// a tree as "src/domain/", and the lease must fence it as the tree it is:
+// the slash is normalized away so the surface+"/" prefix match behaves, and
+// a sibling sharing the prefix stays outside.
+func TestPolicyHonorsADirectorySurfaceSpelledWithATrailingSlash(t *testing.T) {
+	built := policy(t, "src/domain/")
+
+	for _, path := range []string{"src/domain", "src/domain/new_file.go", "src/domain/sub/deep.go"} {
+		change := domain.Change{Path: path, Kind: domain.ChangeAdded, Mode: "100644"}
+		if !built.Allows(change) {
+			t.Errorf("Allows(%q) = false, want the directory tree allowed", path)
+		}
+	}
+	change := domain.Change{Path: "src/domainx/file.go", Kind: domain.ChangeAdded, Mode: "100644"}
+	if built.Allows(change) {
+		t.Error("Allows(sibling) = true, want the prefix sibling refused")
+	}
+}
+
+// TestNewDraftRecordsADirectorySurfaceWithoutItsTrailingSlash: the record a
+// lease publishes carries the normalized surface, so every later comparison
+// (grant binding, abort, enforcement) reads the same spelling.
+func TestNewDraftRecordsADirectorySurfaceWithoutItsTrailingSlash(t *testing.T) {
+	runID, attempt := identity(1)
+	draft, err := domain.NewDraft(runID, attempt, "odachi-worker", []string{"src/domain/"})
+	if err != nil {
+		t.Fatalf("NewDraft() error = %v, want none", err)
+	}
+	record, err := draft.Record(strings.Repeat("a", 40), strings.Repeat("b", 40), "2026-11-29T10:00:00Z")
+	if err != nil {
+		t.Fatalf("Record() error = %v, want none", err)
+	}
+	if len(record.Surfaces) != 1 || record.Surfaces[0] != "src/domain" {
+		t.Errorf("record surfaces = %v, want [src/domain]", record.Surfaces)
 	}
 }
