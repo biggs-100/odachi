@@ -532,6 +532,19 @@ func (r *runner) prompt() Result {
 		return *problem
 	}
 
+	// A correction over a documents-only delta asks for no lens, so there is
+	// no prompt to print: the predecessor's verdict is carried to this tree
+	// instead (0488 T3).
+	if strings.TrimSpace(r.opts.Since) != "" {
+		selected, problem := r.selectLenses(cand)
+		if problem != nil {
+			return *problem
+		}
+		if len(selected) == 0 && len(r.evidenceLenses(cand.base, cand.paths, cand.diff)) == 0 {
+			return r.carrySince(cand)
+		}
+	}
+
 	text, tree, selected, problem := r.promptText(cand)
 	if problem != nil {
 		return *problem
@@ -1334,6 +1347,12 @@ func (r *runner) exec() (result Result) {
 		// has no lens at all, and claiming a verdict exists would send the human
 		// looking for a file nobody wrote.
 		if len(selected) == 0 {
+			// A correction over a documents-only delta carries the
+			// predecessor's verdict to this tree instead of refusing for
+			// a lens nobody owes (0488 T3).
+			if strings.TrimSpace(r.opts.Since) != "" && len(required) == 0 {
+				return r.carrySince(cand)
+			}
 			return nothingDue(domain.Reason(cand.paths, cand.diff))
 		}
 		return r.nothingOwed(r.storeLabel(rel), selected, stored, r.opts.Runs)
