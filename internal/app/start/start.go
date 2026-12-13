@@ -88,10 +88,12 @@ type Options struct {
 	Force     bool
 	Machine   bool
 
-	// Base is the commit this feature starts from, as the caller read it from
-	// the repository. The task doc records it so the closing gate can name the
-	// review of the feature instead of the commit that closes it. Empty in a
-	// repository with no commit yet.
+	// Base is where this feature starts from, as the caller read it from the
+	// repository: HEAD's commit, or git's empty tree when the repository has
+	// no commit yet -written into its object database, so a diff can read
+	// it (0487). The task doc records it so the closing gate can name the
+	// review of the feature instead of the commit that closes it. Empty
+	// only when no repository answered.
 	Base string
 
 	// WaiveReview writes the human's decision that this feature lands without a

@@ -6,10 +6,18 @@ import (
 	"strings"
 )
 
-// EmptyTree is git's hash of the empty tree. It lives here because gitx is what
-// decides that "no base" means "everything is new": a caller passes "" or this
-// hash and both render the same candidate.
+// EmptyTree is git's hash of the empty tree under sha1. It lives here because
+// gitx is what decides that "no base" means "everything is new": a caller
+// passes "" or this hash and both render the same candidate.
 const EmptyTree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+
+// emptyTreeSHA256 is git's hash of the empty tree under the sha256 object
+// format -the value `git hash-object -t tree --stdin` computes in such a
+// repository, pinned by the sha256 tests in base_test.go. IsEmptyTree
+// recognizes both constants without asking git, so the common paths pay
+// no extra git process; any other spelling is compared against the sha
+// git computes for the repository at hand.
+const emptyTreeSHA256 = "6ef19b41225c5369f1c104d45d8d85efa9b057b53b14b4b9b939dd74decc5321"
 
 // compareBase is what "against this base" means: the merge-base of HEAD and
 // base, not base itself. Two dots (`git diff base`) report every commit the
@@ -19,9 +27,14 @@ const EmptyTree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 //
 // "" and the empty tree are the project's first day: there is no commit to fork
 // from, and the caller wants "everything is new". The answer "" means that.
+// "The empty tree" is asked of the repository (IsEmptyTree), never typed
+// as the sha1 constant alone: a sha256 repository's placeholder is a
+// 64-hex tree, and forking from it by merge-base would fail on an unborn
+// HEAD -or call a tree "not a commit" on a born one- where comparing
+// against nothing is the whole point (0487 sha256 correction).
 func compareBase(root, base string) (string, error) {
 	target := strings.TrimSpace(base)
-	if target == "" || target == EmptyTree {
+	if target == "" || IsEmptyTree(root, target) {
 		return "", nil
 	}
 
@@ -63,7 +76,13 @@ func Diff(root, base string) (string, error) {
 		return "", err
 	}
 	if target == "" {
-		target = EmptyTree
+		// This repository's own empty tree, written so git can diff
+		// against it -never the sha1 constant, which a sha256
+		// repository cannot read at all.
+		target, err = ensureEmptyTree(root)
+		if err != nil {
+			return "", err
+		}
 	}
 
 	if err := stageWorktree(root, env); err != nil {

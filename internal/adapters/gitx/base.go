@@ -59,22 +59,51 @@ func EmptyTreeBase(root string) (string, error) {
 }
 
 // IsEmptyTree reports whether base names this repository's empty tree.
-// The caller decides what an empty-tree base means -a placeholder to
-// restamp once a commit exists (0487 correction)- so the adapter answers
-// the question in the repository's own hash: the well-known sha1 empty
-// tree answers true without asking git, and any other spelling is compared
-// against the sha git computes for this repository, which is what a
-// sha256 repository's placeholder carries. "" and garbage answer false.
+// This is the one recognition every empty-tree path in gitx routes
+// through -compareBase, the diff-target substitutions, Messages,
+// CommitTrees- so they cannot disagree about a placeholder (0487 sha256
+// correction). The caller decides what an empty-tree base means -a
+// placeholder to restamp once a commit exists- so the adapter answers in
+// the repository's own hash: git's two empty-tree constants (sha1 and
+// sha256, diff.go) answer true without asking git, a full sha in either
+// format that is neither constant cannot be an empty tree and answers
+// false the same way, and any other spelling is compared against the
+// sha git computes for this repository (`hash-object -t tree` on empty
+// input, no write needed for the comparison; ensureEmptyTree is the
+// writing form, used where git must diff against the object). "" and
+// garbage answer false.
 func IsEmptyTree(root, base string) bool {
 	trimmed := strings.TrimSpace(base)
 	if trimmed == "" {
 		return false
 	}
-	if trimmed == EmptyTree {
+	if trimmed == EmptyTree || trimmed == emptyTreeSHA256 {
 		return true
+	}
+	if isFullHexSHA(trimmed) {
+		return false
 	}
 	computed, err := emptyTreeObject(root, false)
 	return err == nil && trimmed == computed
+}
+
+// isFullHexSHA reports whether s has the shape of a full object name in
+// either object format git computes here: 40 or 64 hex characters. It is
+// only a gate on asking git -a full sha that is neither empty-tree
+// constant is some other object in whichever format this repository
+// uses, so the comparison can answer without a git process.
+func isFullHexSHA(s string) bool {
+	if len(s) != 40 && len(s) != 64 {
+		return false
+	}
+	for _, r := range s {
+		switch {
+		case r >= '0' && r <= '9', r >= 'a' && r <= 'f', r >= 'A' && r <= 'F':
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 // ErrParentUnreadable marks Parent's third state: the commit object

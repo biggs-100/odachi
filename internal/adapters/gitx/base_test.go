@@ -3,6 +3,7 @@ package gitx_test
 import (
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/biggs-100/odachi/internal/adapters/gitx"
@@ -196,5 +197,147 @@ func TestParentReportsAnUnreadableParentInAShallowClone(t *testing.T) {
 	}
 	if got != "" || isRoot {
 		t.Errorf("Parent(shallow tip) = %q, root=%v; want \"\", false -unknown, not root, not a sha", got, isRoot)
+	}
+}
+
+// newSha256Repo builds a temporary repository hashing with sha256: the
+// object format whose empty tree is not the well-known sha1 constant.
+func newSha256Repo(t *testing.T) string {
+	t.Helper()
+	root := t.TempDir()
+	git(t, root, "init", "--object-format=sha256")
+	git(t, root, "config", "user.name", "odachi test")
+	git(t, root, "config", "user.email", "test@odachi.local")
+	return root
+}
+
+// addedLines counts the authored additions in a diff: every + line that
+// is not a +++ header.
+func addedLines(diff string) int {
+	n := 0
+	for _, line := range strings.Split(diff, "\n") {
+		if strings.HasPrefix(line, "+") && !strings.HasPrefix(line, "+++") {
+			n++
+		}
+	}
+	return n
+}
+
+// TestDiffAgainstTheSha256EmptyTreeInAnUnbornRepository: the verifier's
+// probe. A sha256 repository with no commit stamps its own 64-hex empty
+// tree; diffing against it must not fork from HEAD -there is none- by
+// way of merge-base, which is what the sha1-constant check alone did
+// ("Not a valid object name HEAD"). The diff is takeable: every seeded
+// line is an addition.
+func TestDiffAgainstTheSha256EmptyTreeInAnUnbornRepository(t *testing.T) {
+	root := newSha256Repo(t)
+	write(t, filepath.Join(root, "agenda.txt"), "uno\ndos\ntres\n")
+
+	stamped, err := gitx.EmptyTreeBase(root)
+	if err != nil {
+		t.Fatalf("EmptyTreeBase(sha256, unborn): %v", err)
+	}
+	if len(stamped) != 64 || stamped == gitx.EmptyTree {
+		t.Fatalf("stamped base = %q, want this repo's 64-hex empty tree", stamped)
+	}
+	if kind := git(t, root, "cat-file", "-t", stamped); kind != "tree" {
+		t.Fatalf("cat-file -t stamped = %q, want tree", kind)
+	}
+
+	diff, err := gitx.Diff(root, stamped)
+	if err != nil {
+		t.Fatalf("Diff(sha256 empty tree, unborn HEAD): %v", err)
+	}
+	if got := addedLines(diff); got != 3 {
+		t.Errorf("Diff added %d lines, want the 3 seeded", got)
+	}
+}
+
+// TestCandidateAgainstTheSha256EmptyTreeInAnUnbornRepository: Candidate
+// rests on the same compareBase fork decision as Diff, so the sha256
+// placeholder must take the "compare against nothing" branch there too.
+func TestCandidateAgainstTheSha256EmptyTreeInAnUnbornRepository(t *testing.T) {
+	root := newSha256Repo(t)
+	write(t, filepath.Join(root, "agenda.txt"), "uno\ndos\ntres\n")
+	stamped, err := gitx.EmptyTreeBase(root)
+	if err != nil {
+		t.Fatalf("EmptyTreeBase(sha256, unborn): %v", err)
+	}
+
+	_, paths, diff, err := gitx.Candidate(root, stamped)
+	if err != nil {
+		t.Fatalf("Candidate(sha256 empty tree, unborn HEAD): %v", err)
+	}
+	if len(paths) != 1 || paths[0] != "agenda.txt" {
+		t.Errorf("Candidate paths = %v, want [agenda.txt]", paths)
+	}
+	if got := addedLines(diff); got != 3 {
+		t.Errorf("Candidate diff added %d lines, want the 3 seeded", got)
+	}
+}
+
+// TestCandidateWithNoBaseInASha256Repository: the "" base substitutes
+// this repository's empty tree for the diff target -never the sha1
+// constant, which no git command in a sha256 repository can read.
+func TestCandidateWithNoBaseInASha256Repository(t *testing.T) {
+	root := newSha256Repo(t)
+	write(t, filepath.Join(root, "agenda.txt"), "uno\ndos\ntres\n")
+
+	_, paths, diff, err := gitx.Candidate(root, "")
+	if err != nil {
+		t.Fatalf("Candidate(\"\", sha256 repo): %v", err)
+	}
+	if len(paths) != 1 || paths[0] != "agenda.txt" {
+		t.Errorf("Candidate paths = %v, want [agenda.txt]", paths)
+	}
+	if got := addedLines(diff); got != 3 {
+		t.Errorf("Candidate diff added %d lines, want the 3 seeded", got)
+	}
+}
+
+// TestSha256EmptyTreeAfterACommitStillDiffsAndRanges: the control. Once
+// the sha256 repository has a commit, its stamped empty tree still names
+// "everything is new" to Diff, Messages and CommitTrees -the range from
+// the beginning- and a real HEAD base is untouched.
+func TestSha256EmptyTreeAfterACommitStillDiffsAndRanges(t *testing.T) {
+	root := newSha256Repo(t)
+	stamped, err := gitx.EmptyTreeBase(root)
+	if err != nil {
+		t.Fatalf("EmptyTreeBase(sha256, unborn): %v", err)
+	}
+	write(t, filepath.Join(root, "agenda.txt"), "uno\ndos\ntres\n")
+	git(t, root, "add", "-A")
+	git(t, root, "commit", "-m", "first commit")
+	head := git(t, root, "rev-parse", "HEAD")
+
+	if !gitx.IsEmptyTree(root, stamped) {
+		t.Errorf("IsEmptyTree(sha256 stamped) = false, want true")
+	}
+	if gitx.IsEmptyTree(root, head) {
+		t.Errorf("IsEmptyTree(HEAD) = true, want false")
+	}
+
+	diff, err := gitx.Diff(root, stamped)
+	if err != nil {
+		t.Fatalf("Diff(sha256 empty tree, committed): %v", err)
+	}
+	if got := addedLines(diff); got != 3 {
+		t.Errorf("Diff added %d lines, want the 3 committed", got)
+	}
+
+	messages, err := gitx.Messages(root, stamped)
+	if err != nil {
+		t.Fatalf("Messages(sha256 empty tree): %v", err)
+	}
+	if len(messages) != 1 || messages[0] != "first commit" {
+		t.Errorf("Messages = %v, want [first commit]", messages)
+	}
+
+	trees, err := gitx.CommitTrees(root, stamped)
+	if err != nil {
+		t.Fatalf("CommitTrees(sha256 empty tree): %v", err)
+	}
+	if len(trees) != 1 {
+		t.Errorf("CommitTrees = %v, want the one committed tree", trees)
 	}
 }
