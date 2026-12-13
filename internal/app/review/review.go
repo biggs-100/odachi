@@ -759,6 +759,59 @@ func owing(selected []string, owed map[string]int) []string {
 	return todo
 }
 
+// baseDiffersFromStored reports whether an invocation's base names a different
+// judging question than the one a stored verdict answered (0488 T4): the
+// invocation's resolved base against the stored verdict's repaired base -
+// never spellings, so "HEAD" and its sha, a short sha and its full commit,
+// or the empty tree in either object format are one base. An identical
+// spelling is the same base (the default HEAD run already kept the stored
+// base in spellings); a side that cannot be resolved or repaired answers
+// false, which keeps today's behaviour instead of guessing a new question
+// nobody can name.
+func (r *runner) baseDiffersFromStored(stored *domain.Verdict, invocationBase string) bool {
+	if stored == nil {
+		return false
+	}
+	storedBase := strings.TrimSpace(stored.Base)
+	invoked := strings.TrimSpace(invocationBase)
+	if storedBase == "" || invoked == "" || invoked == storedBase {
+		return false
+	}
+	repaired, ok := r.git.RepairedBase(r.opts.Dir, stored.Tree, storedBase)
+	if !ok || strings.TrimSpace(repaired) == "" {
+		return false
+	}
+	resolved, ok := r.resolvedBase(invoked)
+	if !ok {
+		return false
+	}
+	invokedEmpty := r.git.IsEmptyTree(r.opts.Dir, resolved)
+	storedEmpty := r.git.IsEmptyTree(r.opts.Dir, repaired)
+	if invokedEmpty || storedEmpty {
+		return invokedEmpty != storedEmpty
+	}
+	return !strings.EqualFold(resolved, strings.TrimSpace(repaired))
+}
+
+// resolvedBase answers the commit a fresh invocation base names today: the
+// empty-tree placeholder as-is -there is no commit to resolve it to- and
+// any other spelling through git, the same resolution sealedBase seals
+// with. false names no commit.
+func (r *runner) resolvedBase(base string) (string, bool) {
+	trimmed := strings.TrimSpace(base)
+	if trimmed == "" {
+		return "", false
+	}
+	if r.git.IsEmptyTree(r.opts.Dir, trimmed) {
+		return trimmed, true
+	}
+	resolved, err := r.git.Resolve(r.opts.Dir, trimmed)
+	if err != nil || strings.TrimSpace(resolved) == "" {
+		return "", false
+	}
+	return strings.TrimSpace(resolved), true
+}
+
 // unanswered is the lenses a run still has to judge: the ones the evidence asks
 // for minus the ones this tree's verdict already answered.
 func unanswered(required, covered []string) []string {
@@ -1337,6 +1390,16 @@ func (r *runner) exec() (result Result) {
 	}
 	covered := storedLenses(stored)
 	owed := owedDraws(selected, stored, r.opts.Runs)
+	// A different base is a new judging question (0488 T4): the selected lenses
+	// owe the draws this invocation asks, whatever the old base paid, and the
+	// answers union into the stored verdict under the new base. MaxRuns caps
+	// one invocation's --runs, not the count accumulated across bases, so a
+	// lens at the ceiling still pays its new-base draws and the count grows.
+	if r.baseDiffersFromStored(stored, cand.base) {
+		for _, lens := range selected {
+			owed[strings.ToLower(strings.TrimSpace(lens))] = r.opts.Runs
+		}
+	}
 	todo := owing(selected, owed)
 	if len(todo) == 0 {
 		rel, err := domain.Path(cand.tree)
@@ -2472,8 +2535,13 @@ func (r *runner) show() Result {
 	// to pay again, and the amount is one more than the smallest count held.
 	if assessed && len(required) > 0 && len(parsed.Missing(required)) == 0 {
 		held := leastPaid(parsed, required)
-		if held >= 0 && held < MaxRuns {
+		switch {
+		case held >= 0 && held < MaxRuns:
 			lines = append(lines, "next: "+r.payingNext(nil, held))
+		case held >= MaxRuns && r.baseDiffersFromStored(&parsed, work.base):
+			// At the ceiling the --runs form pays nothing at this base, but a
+			// different base is a new question the lens form pays (0488 T4).
+			lines = append(lines, "next: "+r.payingNext([]string{required[0]}, 0))
 		}
 	}
 	// The human's judgments are part of what this tree's review says: a row they
@@ -2804,20 +2872,36 @@ func (r *runner) storeIn(parsed domain.Verdict, work *worktree, base string, jud
 			return *problem
 		}
 		if lens := collision(sealed.Lenses, existing.Lenses, landed); lens != "" {
-			// A part of the same run answers a lens the run itself already
-			// landed: it adds the rows of the paths it carries, it does not pay
-			// for the lens twice. Any other run landed nothing here, and a run
-			// that re-answers a lens is the double payment this refusal exists to
-			// prevent - the candidate being split says nothing about what this run
-			// has stored.
-			required := r.requiredLenses(work)
-			held := leastPaid(existing, required)
-			if held < 0 {
-				held = existing.PaidFor(lens)
+			if r.baseDiffersFromStored(&existing, sealBase) {
+				// A different sealed base is a new judging question (0488 T4),
+				// not a double payment: this answer merges into the stored
+				// verdict -old rows stand- and counts as a draw for the
+				// lenses it answers, instead of the collision refusal.
+				if sealed.Draws == nil {
+					sealed.Draws = map[string]int{}
+				}
+				for _, name := range sealed.Lenses {
+					key := strings.ToLower(strings.TrimSpace(name))
+					if sealed.Draws[key] < 1 {
+						sealed.Draws[key] = 1
+					}
+				}
+			} else {
+				// A part of the same run answers a lens the run itself already
+				// landed: it adds the rows of the paths it carries, it does not pay
+				// for the lens twice. Any other run landed nothing here, and a run
+				// that re-answers a lens is the double payment this refusal exists to
+				// prevent - the candidate being split says nothing about what this run
+				// has stored.
+				required := r.requiredLenses(work)
+				held := leastPaid(existing, required)
+				if held < 0 {
+					held = existing.PaidFor(lens)
+				}
+				refusal := r.alreadyStored(r.storeLabel(rel), existing.Missing(required), held)
+				refusal.Lines = append(refusal.Lines, "the lens already paid for: "+lens)
+				return refusal
 			}
-			refusal := r.alreadyStored(r.storeLabel(rel), existing.Missing(required), held)
-			refusal.Lines = append(refusal.Lines, "the lens already paid for: "+lens)
-			return refusal
 		}
 		sealed = mergeVerdicts(existing, sealed)
 		// A measured pass or failure owns the current tool state. An unmeasured

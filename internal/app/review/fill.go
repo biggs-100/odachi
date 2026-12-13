@@ -131,6 +131,13 @@ func (r *runner) fillFromStored(cand candidate, work *worktree, stored domain.Ve
 		next := "next: there is nothing to fill for this tree"
 		if asked := domain.Add(required, stored.Lenses); len(asked) > 0 {
 			next = fmt.Sprintf("next: odachi review --lens %s --exec \"<command>\" re-pays that lens; --fill only completes what is missing", asked[0])
+			if r.baseDiffersFromStored(&stored, cand.base) {
+				base := r.explicitFeatureBase()
+				if base == "" {
+					base = strings.TrimSpace(cand.base)
+				}
+				next = fmt.Sprintf("next: odachi review --base %s --lens %s --exec \"<command>\" re-pays that lens at that base; --fill only completes what is missing", base, asked[0])
+			}
 		}
 		message := fmt.Sprintf("this tree already has a complete verdict in %s: every required lens and coverage row is answered, so there is nothing to fill", label)
 		return Result{
