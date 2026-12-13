@@ -12,7 +12,7 @@ internal/app/doctor/doctor_test.go 1768
 internal/app/doctor/doctor.go 1812
 internal/app/evidence/evidence.go 936
 internal/app/init/init_test.go 870
-internal/app/init/init.go 979
+internal/app/init/init.go 983
 internal/app/lease/recover_test.go 1625
 internal/app/pack/pack_test.go 1199
 internal/app/plan/plan_test.go 990

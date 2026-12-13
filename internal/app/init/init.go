@@ -290,6 +290,10 @@ func Run(opts Options, files Files, skills Skills) Result {
 		problem.Files = append([]string{}, r.changed...)
 		return *problem
 	}
+	if problem := r.writeAttributes(); problem != nil {
+		problem.Files = append([]string{}, r.changed...)
+		return *problem
+	}
 	if problem := r.installHook(opts.Exe); problem != nil {
 		// The rules block may already be written: report it, so the human knows
 		// exactly how much of the job is done.
@@ -776,7 +780,7 @@ func (r *runner) result() Result {
 	files := append(append(append([]string{}, r.changed...), r.skillFiles...), r.personaFiles...)
 
 	if len(r.changed) == 0 && len(r.skillFiles) == 0 && len(r.personaFiles) == 0 {
-		message := "unchanged: " + agentsFile + ", " + ignoreFile + ", the hook " + hookPath + " and the native agent were already up to date"
+		message := "unchanged: " + agentsFile + ", " + ignoreFile + ", " + attributesFile + ", the hook " + hookPath + " and the native agent were already up to date"
 		if len(r.skillLabels) > 0 {
 			message += "; the skills of " + humanList(r.skillLabels) + " as well"
 		}

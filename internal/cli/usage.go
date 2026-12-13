@@ -163,7 +163,7 @@ init flags:
   --json          machine output, with the destinations of the skills and of the agent
 
 adopting odachi in a repository that already lives: a project with a commit and no copy of the
-craft at .agents/skills gets the minimal footprint -AGENTS.md, .gitignore and the hook here, the
+craft at .agents/skills gets the minimal footprint -AGENTS.md, .gitignore, .gitattributes and the hook here, the
 craft refreshed in the machine (~/.agents/skills) and no project agent, and the run says so.
 --skills project and --agents put the copies back in the project and are stored; a plain init
 afterwards honours them, and naming a client does not decide where the craft goes. A project that
@@ -197,6 +197,7 @@ what init leaves written, in one command (the skills default is the stored choic
 copy already here, then home; --skills project|home names it):
   AGENTS.md              the rules block the agent reads, with the voice at the end
   .gitignore             /proof/, /.odachi/reviews/ and *.bak-* do not dirty the tree
+  .gitattributes         * text=auto eol=lf when the project has none; an existing one is kept
   .git/hooks/commit-msg  no commit without odachi check --message green
   .agents/skills         with --skills project, or when this project already carries it:
                          this project's own copy of the craft

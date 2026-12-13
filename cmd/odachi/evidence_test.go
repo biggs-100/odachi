@@ -65,7 +65,7 @@ func TestInitKeepsTheProofValidAcrossAReview(t *testing.T) {
 	}
 
 	outside := t.TempDir()
-	writeFile(t, outside, "veredicto.json", `{"reviewer":"humano",`+declared(t, dir)+`"findings":[],"passes":[{"path":"internal/app/turnos.go","lens":"reliability"},{"path":".gitignore","lens":"reliability"},{"path":"odd/review.toml","lens":"reliability"}]}`)
+	writeFile(t, outside, "veredicto.json", `{"reviewer":"humano",`+declared(t, dir)+`"findings":[],"passes":[{"path":"internal/app/turnos.go","lens":"reliability"},{"path":".gitignore","lens":"reliability"},{"path":".gitattributes","lens":"reliability"},{"path":"odd/review.toml","lens":"reliability"}]}`)
 	attach := filepath.Join(outside, "veredicto.json")
 
 	if code, out, errOut := runDir(t, dir, []string{"check", "--run", "echo ok", "--no-review"}, ""); code != 0 {
