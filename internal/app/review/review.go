@@ -2903,7 +2903,7 @@ func (r *runner) storeIn(parsed domain.Verdict, work *worktree, base string, jud
 				return refusal
 			}
 		}
-		sealed = mergeVerdicts(existing, sealed)
+		sealed = r.mergeForStore(existing, sealed)
 		// A measured pass or failure owns the current tool state. An unmeasured
 		// result keeps the existing evidence and may add its own blocking row.
 		sealed.Findings, checkRows, authorityNote = r.reconcileCheckFindings(tree, sealed.Findings, checkRows, r.opts.Checks, checkResults)
