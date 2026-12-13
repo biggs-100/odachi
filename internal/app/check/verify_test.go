@@ -543,10 +543,11 @@ func TestAMissingVerificationIsANoteUnlessTheHumanAsks(t *testing.T) {
 	}
 }
 
-// TestTheRefutedRecordIsAlsoANoteUnlessTheHumanAsks: the same rule for the answer
-// that exists and says no. Who wrote it and that it did not pass stay readable; the
-// exit code stays the human's decision.
-func TestTheRefutedRecordIsAlsoANoteUnlessTheHumanAsks(t *testing.T) {
+// TestTheRefutedRecordIsANoteUnderNoReview: the answer that exists and says no
+// blocks in every mode (0485) -the one exception is the explicit one-run
+// --no-review bypass, whose only job is bypassing one run. Who wrote it and
+// that it did not pass stay readable in the note.
+func TestTheRefutedRecordIsANoteUnderNoReview(t *testing.T) {
 	files, git := closedRiskFixture()
 	files.files[verifyPath(currentTree)] = []byte(verificationFile(t, currentTree, "otro/modelo", domainverify.Refuted,
 		[]string{"the gate closes a tree with no record"}))
@@ -554,10 +555,53 @@ func TestTheRefutedRecordIsAlsoANoteUnlessTheHumanAsks(t *testing.T) {
 	result := run(t, files, git, check.Options{NoReview: true})
 
 	if result.Code != 0 {
-		t.Fatalf("code = %d, want 0: a refuted record stopped the tree without being asked (%s)", result.Code, result.Message)
+		t.Fatalf("code = %d, want 0: --no-review did not bypass a refuted record for one run (%s)", result.Code, result.Message)
 	}
 	if !strings.Contains(strings.Join(result.Lines, "\n"), "the gate closes a tree with no record") {
 		t.Errorf("the note does not carry what the verifier said:\n%s", strings.Join(result.Lines, "\n"))
+	}
+}
+
+// TestARefutedRecordBlocksWhenReviewModeIsOff: a verifier already ran and said
+// no, so the refusal blocks in every mode -mode off included- with its reason
+// and next. Silence about a refutation in a ready line is the defect (0485).
+func TestARefutedRecordBlocksWhenReviewModeIsOff(t *testing.T) {
+	files, git := closedRiskFixture()
+	files.files[verifyPath(currentTree)] = []byte(verificationFile(t, currentTree, "otro/modelo", domainverify.Refuted,
+		[]string{"the gate closes a tree with no record"}))
+
+	result := run(t, files, git, check.Options{})
+
+	if result.Code != 1 {
+		t.Fatalf("code = %d, want 1: a refuted record passed with review mode off (%s)", result.Code, result.Message)
+	}
+	if result.Reason != gate.ReasonVerifyRefuted {
+		t.Fatalf("reason = %q, want %q (%s)", result.Reason, gate.ReasonVerifyRefuted, result.Message)
+	}
+	if !strings.Contains(result.Message, "the gate closes a tree with no record") {
+		t.Errorf("the refusal does not carry what the verifier said: %s", result.Message)
+	}
+	if !strings.HasPrefix(strings.TrimSpace(result.Next), "odachi ") || !strings.Contains(result.Next, "odachi verify") {
+		t.Errorf("next = %q, want the command that writes the record for this tree", result.Next)
+	}
+}
+
+// TestAMissingRecordIsStillANoteWhenReviewModeIsOff: a missing record keeps
+// today's mode rule -a note when neither mode nor flag asks for it- unlike a
+// refutation, which always blocks (0485).
+func TestAMissingRecordIsStillANoteWhenReviewModeIsOff(t *testing.T) {
+	files, git := closedRiskFixture()
+
+	result := run(t, files, git, check.Options{})
+
+	if result.Code != 0 {
+		t.Fatalf("code = %d, want 0: a missing record stopped the tree with review mode off (%s)", result.Code, result.Message)
+	}
+	lines := strings.Join(result.Lines, "\n")
+	for _, want := range []string{"verify:", "contract", "odachi verify"} {
+		if !strings.Contains(lines, want) {
+			t.Errorf("the ready line does not name %q:\n%s", want, lines)
+		}
 	}
 }
 

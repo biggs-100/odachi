@@ -34,6 +34,7 @@ func scopeOf(t *testing.T, p *project) domainreview.Scope {
 // the caller wrote it.
 func TestARunThatAddsALensFilesTheScopeBesideTheVerdict(t *testing.T) {
 	p := newLensProject()
+	p.host.model = "host/default"
 	p.files.files[fullPath("veredicto.json")] = []byte(`{"reviewer":"humano","inspection":{"status":"completed","paths":["a.go"]},"findings":[]}`)
 
 	result := p.run(review.Options{Attach: "veredicto.json", Lens: "risk", Because: "the change touches the gate"})
@@ -62,6 +63,7 @@ func TestARunThatAddsALensFilesTheScopeBesideTheVerdict(t *testing.T) {
 // and it writes nothing at all.
 func TestAWidenedScopeWithoutWordsIsRefused(t *testing.T) {
 	p := newLensProject()
+	p.host.model = "host/default"
 	p.files.files[fullPath("veredicto.json")] = []byte(`{"reviewer":"humano","inspection":{"status":"completed","paths":["a.go"]},"findings":[]}`)
 
 	result := p.run(review.Options{Attach: "veredicto.json", Lens: "risk"})
@@ -107,6 +109,7 @@ func TestTheReviewerIsNotStartedForAScopeWithoutWords(t *testing.T) {
 // to explain - the record is the memory, not the ceremony.
 func TestATreeThatAlreadyExplainedItsScopeKeepsWorking(t *testing.T) {
 	p := newLensProject()
+	p.host.model = "host/default"
 	p.files.files[fullPath("veredicto.json")] = []byte(`{"reviewer":"humano","inspection":{"status":"completed","paths":["a.go"]},"findings":[]}`)
 
 	rel, err := domainreview.ScopePath(currentTree)
@@ -132,6 +135,7 @@ func TestATreeThatAlreadyExplainedItsScopeKeepsWorking(t *testing.T) {
 // a file that says "nothing was raised" would be noise in the store.
 func TestARunThatAddedNothingWritesNoScope(t *testing.T) {
 	p := newLensProject()
+	p.host.model = "host/default"
 	p.files.files[fullPath("veredicto.json")] = []byte(`{"reviewer":"humano","inspection":{"status":"completed","paths":["a.go"]},"findings":[]}`)
 
 	if result := p.run(review.Options{Attach: "veredicto.json"}); result.Code != review.CodeOK {
@@ -152,6 +156,7 @@ func TestARunThatAddedNothingWritesNoScope(t *testing.T) {
 // that asks the same thing has nothing to add.
 func TestASecondRunKeepsTheFirstScope(t *testing.T) {
 	p := newLensProject()
+	p.host.model = "host/default"
 	p.files.files[fullPath("veredicto.json")] = []byte(`{"reviewer":"humano","inspection":{"status":"completed","paths":["a.go"]},"findings":[]}`)
 
 	rel, err := domainreview.ScopePath(currentTree)

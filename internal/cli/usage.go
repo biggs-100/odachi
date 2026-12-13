@@ -45,9 +45,14 @@ review flags:
   --exec s        run this command with the prompt on stdin (and {prompt} as the path to that
                   same file) and save the verdict it answers; a command that names
                   {verdict} writes its answer in that file and stdout is diagnosis
-  --model s       model that replaces {model} in --exec (default: the session's, or
-                  ODACHI_MODEL)
+  --model s       model that replaces {model} in --exec and stamps an --attach
+                  or --fill answer that omits its model (default: the session's,
+                  or ODACHI_MODEL)
   --attach path   save a verdict or a refutation that is already written (agent or human)
+  --fill          complete the kept answer a coverage refusal stored for this tree
+                  by re-asking only its missing rows: with --exec it merges the
+                  answer and saves the verdict; alone it prints the fill prompt
+                  and replaces nothing
   --show          which verdict exists for this tree, or that there is none; also prices the review it would run
   --all           every verdict the clone's store holds, newest first: the tree a
                   correction is named after comes from here
@@ -82,6 +87,9 @@ verify flags:
                   odd/review.toml, then the model of the session odachi runs in)
   --feature N     the feature number whose words the verifier reads (default: the newest),
                   for the close that lands after a newer feature opened
+  --step Tn       judge only that step and its tied requirement, not the whole
+                  feature (default: the whole feature); --feature picks the
+                  document the step is read from
   --timeout n     seconds the verifier may take (default 1800)
 
 plan flags:
@@ -311,6 +319,9 @@ after start:
   odachi review --exec "agent {prompt}"         the same, but the reviewer receives the prompt path
   odachi review --exec "agent --write {verdict}"  the answer comes from that file, and stdout is diagnosis
   odachi review --attach <file>                 save a verdict or a refutation that is already written
+  odachi review --fill --exec "<command>"       re-ask only the missing coverage rows of the kept
+                                                  answer and merge them into the saved verdict
+  odachi review --fill                          print that fill prompt and store nothing
   odachi review --since <tree>                  correct that verdict: the prompt is only what moved,
                                                  and the stored verdict keeps its rows
   odachi review --show                          which verdict exists for this tree, and what it would cost

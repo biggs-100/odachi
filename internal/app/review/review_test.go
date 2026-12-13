@@ -1733,6 +1733,7 @@ func TestNothingChangedMeansNoReview(t *testing.T) {
 // carrying what the tool stamped and what the author said.
 func TestAttachStoresTheVerdictUnderTheTree(t *testing.T) {
 	p := newProject()
+	p.host.model = "host/default"
 	p.files.files[fullPath("veredicto.json")] = []byte(`{"reviewer":"humano","inspection":{"status":"completed","paths":["a.go"]},"findings":[]}`)
 
 	result := p.run(review.Options{Base: "HEAD", Attach: "veredicto.json"})
@@ -1776,6 +1777,7 @@ func TestARefusedAnswerThatCannotBeKeptIsReported(t *testing.T) {
 
 	t.Run("the store cannot be checked", func(t *testing.T) {
 		p := newProject()
+		p.host.model = "host/default"
 		p.git.blobs = map[string]string{"a.go": gitBlob}
 		p.files.files[fullPath("veredicto.json")] = answer
 		p.git.ignored = true
@@ -1793,6 +1795,7 @@ func TestARefusedAnswerThatCannotBeKeptIsReported(t *testing.T) {
 
 	t.Run("the store cannot be written", func(t *testing.T) {
 		p := newProject()
+		p.host.model = "host/default"
 		p.git.blobs = map[string]string{"a.go": gitBlob}
 		p.files.files[fullPath("veredicto.json")] = answer
 		p.git.ignored = true
@@ -1831,6 +1834,7 @@ func assertKeepFailure(t *testing.T, result review.Result) {
 // in the ignored store go away.
 func TestARefusedAnswerIsKeptOnceAndDroppedWhenOneLands(t *testing.T) {
 	p := newProject()
+	p.host.model = "host/default"
 	p.git.blobs = map[string]string{"a.go": gitBlob}
 
 	// Two different refusals, then the same one again.
@@ -1868,6 +1872,7 @@ func TestARefusedAnswerIsKeptOnceAndDroppedWhenOneLands(t *testing.T) {
 // and the litter stays where it is.
 func TestAVerdictStillLandsWhenTheRefusedAnswersCannotBeDropped(t *testing.T) {
 	p := newProject()
+	p.host.model = "host/default"
 	p.git.blobs = map[string]string{"a.go": gitBlob}
 
 	// An answer an earlier run refused, and a listing that answers the read of the
@@ -1909,6 +1914,7 @@ func TestAVerdictStillLandsWhenTheRefusedAnswersCannotBeDropped(t *testing.T) {
 // paying for the missing rows again.
 func TestTheRefusalAsksTheReviewerForTheRows(t *testing.T) {
 	p := newProject()
+	p.host.model = "host/default"
 	p.git.blobs = map[string]string{"a.go": gitBlob}
 	p.files.files[fullPath("veredicto.json")] = []byte(`{"reviewer":"agente","inspection":{"status":"completed","paths":["a.go"]},"findings":[],"passes":[]}`)
 
@@ -1930,8 +1936,14 @@ func TestTheRefusalAsksTheReviewerForTheRows(t *testing.T) {
 	if !strings.Contains(lines, "rows missing: a.go (reliability)") {
 		t.Errorf("the refusal lost the rows it names:\n%s", lines)
 	}
-	if !strings.Contains(lines, "next: odachi review --attach") {
-		t.Errorf("the refusal lost the command that attaches it again:\n%s", lines)
+	// The next step is now the fill: re-asking only the missing rows is
+	// cheaper than attaching a hand-completed answer, which stays named
+	// as the manual fallback.
+	if !strings.Contains(lines, "next: odachi review --fill --exec") {
+		t.Errorf("the refusal lost the fill command that completes it:\n%s", lines)
+	}
+	if !strings.Contains(lines, "odachi review --attach") {
+		t.Errorf("the refusal lost the manual attach fallback:\n%s", lines)
 	}
 }
 
@@ -1942,6 +1954,7 @@ func TestTheRefusalAsksTheReviewerForTheRows(t *testing.T) {
 // the rows it left out; the caller attaches the fuller answer, it does not fill it.
 func TestARefusedAnswerIsKeptAndNamed(t *testing.T) {
 	p := newProject()
+	p.host.model = "host/default"
 	p.git.blobs = map[string]string{"a.go": gitBlob}
 	p.files.files[fullPath("veredicto.json")] = []byte(`{"reviewer":"agente","inspection":{"status":"completed","paths":["a.go"]},"findings":[],"passes":[]}`)
 
@@ -2202,6 +2215,7 @@ const gitBlob = "c1a0f9e8d7b6a5c4d3e2f1a0b9c8d7e6f5a4b3c2"
 // hash is a fact about bytes, and facts are measured, not declared.
 func TestTheVerdictStampsTheBlobGitComputes(t *testing.T) {
 	p := newProject()
+	p.host.model = "host/default"
 	p.git.blobs = map[string]string{"a.go": gitBlob}
 	p.files.files[fullPath("veredicto.json")] = []byte(`{
   "reviewer": "agente",
@@ -2263,6 +2277,7 @@ func TestThePromptCarriesTheCandidateSFloor(t *testing.T) {
 // earned, and the tool applies the rule, not the reviewer's confidence.
 func TestTheStoreDowngradesTheUncitedFinding(t *testing.T) {
 	p := newProject()
+	p.host.model = "host/default"
 	p.git.blobs = map[string]string{"a.go": gitBlob}
 	p.files.files[fullPath("veredicto.json")] = []byte(`{
   "reviewer": "agente",
@@ -2324,6 +2339,7 @@ func TestTheSelectionReadsTheDiffContent(t *testing.T) {
 // asked under, computed from the same assessment the prompt used.
 func TestTheStoredVerdictKeepsTheRaisedClass(t *testing.T) {
 	p := newProject()
+	p.host.model = "host/default"
 	p.git.diff = concurrentDiff
 	p.files.files[fullPath("veredicto.json")] = []byte(`{"reviewer":"humano","inspection":{"status":"completed","paths":["a.go"]},"findings":[]}`)
 
@@ -2346,6 +2362,7 @@ func TestTheStoredVerdictKeepsTheRaisedClass(t *testing.T) {
 // later has no implicit coverage to pretend.
 func TestAPathGitCannotHashCarriesNoBlob(t *testing.T) {
 	p := newProject()
+	p.host.model = "host/default"
 	p.files.files[fullPath("veredicto.json")] = []byte(`{
   "reviewer": "agente",
   "inspection": {"status": "completed", "paths": ["a.go"]},
@@ -3024,6 +3041,7 @@ func TestARepeatedFindingIsFiledOnce(t *testing.T) {
 // only one specialist could have found.
 func TestWhenOneLensRunsItOwnsEveryFinding(t *testing.T) {
 	p := newProject()
+	p.host.model = "host/default"
 	p.git.blobs = map[string]string{"a.go": gitBlob}
 	p.files.files[fullPath("veredicto.json")] = []byte(`{
   "reviewer": "agente",
@@ -3084,6 +3102,7 @@ func TestAHashFailureBlocksTheStoring(t *testing.T) {
 // administers the verdict; the finding decides it.
 func TestAttachDerivesChangesRequested(t *testing.T) {
 	p := newProject()
+	p.host.model = "host/default"
 	p.files.files[fullPath("internal/app/check/check.go")] = []byte("package check\n")
 	p.files.files[fullPath("veredicto.json")] = []byte(`{
   "reviewer": "claude",
@@ -3111,6 +3130,7 @@ func TestAttachDerivesChangesRequested(t *testing.T) {
 // attempt says so and leaves the first verdict's bytes untouched.
 func TestASecondVerdictIsReportedNotApplied(t *testing.T) {
 	p := newProject()
+	p.host.model = "host/default"
 	p.files.files[fullPath("primero.json")] = []byte(`{"reviewer":"humano","inspection":{"status":"completed","paths":["a.go"]},"findings":[]}`)
 	p.files.files[fullPath("segundo.json")] = []byte(`{"reviewer":"otro","inspection":{"status":"completed","paths":["a.go"]},"findings":[]}`)
 
@@ -3139,6 +3159,7 @@ func TestASecondVerdictIsReportedNotApplied(t *testing.T) {
 // never by overwriting what a run already judged.
 func TestTheStoreRefusesToReplaceOneAnsweredLens(t *testing.T) {
 	p := newProject()
+	p.host.model = "host/default"
 	p.git.changed = []string{"auth/session.go"}
 	p.git.diff = "diff --git a/auth/session.go b/auth/session.go\n--- a/auth/session.go\n+++ b/auth/session.go\n@@ -1 +1 @@\n-viejo\n+nuevo\n"
 	p.files.files[fullPath("segundo.json")] = []byte(`{"reviewer":"humano","inspection":{"status":"completed","paths":["a.go"]},"findings":[]}`)
@@ -3206,6 +3227,7 @@ func TestAttachRefusesABrokenVerdictWithoutWriting(t *testing.T) {
 // attached document for another tree is refused before the store is touched.
 func TestAttachRefusesAVerdictForAnotherTree(t *testing.T) {
 	p := newProject()
+	p.host.model = "host/default"
 	p.files.files[fullPath("veredicto.json")] = []byte(`{"tree":"` + otherTree + `","reviewer":"humano","findings":[]}`)
 
 	result := p.run(review.Options{Base: "HEAD", Attach: "veredicto.json"})
@@ -3237,6 +3259,7 @@ func TestAttachTakesAnAbsolutePath(t *testing.T) {
 	}
 
 	p := newProject()
+	p.host.model = "host/default"
 	p.files.files[shared] = []byte(`{"reviewer":"humano","inspection":{"status":"completed","paths":["a.go"]},"findings":[]}`)
 
 	result := p.run(review.Options{Base: "HEAD", Attach: shared})
@@ -3254,12 +3277,14 @@ func TestAttachTakesAnAbsolutePath(t *testing.T) {
 // argument, asserted on the file name.
 func TestAnotherTreeIsAnotherFile(t *testing.T) {
 	first := newProject()
+	first.host.model = "host/default"
 	first.files.files[fullPath("v.json")] = []byte(`{"reviewer":"humano","inspection":{"status":"completed","paths":["a.go"]},"findings":[]}`)
 	if result := first.run(review.Options{Attach: "v.json"}); result.Code != review.CodeOK {
 		t.Fatalf("first attach failed: %s", result.Message)
 	}
 
 	second := newProject()
+	second.host.model = "host/default"
 	second.git.tree = otherTree
 	second.files.files[fullPath("v.json")] = []byte(`{"reviewer":"humano","inspection":{"status":"completed","paths":["a.go"]},"findings":[]}`)
 	if result := second.run(review.Options{Attach: "v.json"}); result.Code != review.CodeOK {
@@ -3299,6 +3324,7 @@ func TestShowWithoutAVerdictSaysSo(t *testing.T) {
 // included.
 func TestShowReadsThisTreesVerdict(t *testing.T) {
 	p := newProject()
+	p.host.model = "host/default"
 	p.files.files[fullPath("veredicto.json")] = []byte(`{"reviewer":"claude","inspection":{"status":"completed","paths":["a.go"]},"findings":[
 		{"path":"a.go","line":3,"severity":"CRITICAL","causal":true,"proof":["a.go:3"],"why":"pierde el turno"}
 	]}`)
@@ -3501,8 +3527,9 @@ func TestTheExecReadsTheCandidateOnce(t *testing.T) {
 	}
 }
 
-// TestAModelWithoutExecIsRefused: --model outside --exec has nothing to
-// replace, so it is named instead of accepted and silently dropped.
+// TestAModelWithoutExecIsRefused: --model outside --exec and --attach has
+// nothing to replace or stamp, so it is named instead of accepted and silently
+// dropped.
 func TestAModelWithoutExecIsRefused(t *testing.T) {
 	p := newProject()
 

@@ -575,6 +575,7 @@ func TestReviewerNamingACheckThatNeverRanIsRefused(t *testing.T) {
 // again, which is the hole the second door exists to close.
 func TestAttachingACheckClaimTheMeasurementRefuses(t *testing.T) {
 	p := newProject()
+	p.host.model = "host/default"
 	p.approveChecks([]domainreview.Check{lintCheck})
 	p.files.files[fullPath("veredicto.json")] = []byte(`{"reviewer":"humano","findings":[{"check":"lint","severity":"CRITICAL","causal":true,"why":"lint failed"}],"inspection":{"status":"completed","paths":["a.go"]}}`)
 	p.shell.script = []fakeAnswer{{output: "clean\n", exitCode: 0}}
@@ -607,6 +608,7 @@ func TestAttachingACheckClaimTheMeasurementRefuses(t *testing.T) {
 // tool already derived as approved.
 func TestAttachingADismissedRowNeedsNoProof(t *testing.T) {
 	p := newProject()
+	p.host.model = "host/default"
 	p.approveChecks([]domainreview.Check{lintCheck})
 	p.files.files[fullPath("veredicto.json")] = []byte(`{"reviewer":"humano","findings":[{"path":"a.go","line":1,"severity":"CRITICAL","causal":true,"status":"dismissed","reason":"the caller is generated, and a.go:1 is its header","why":"the handler fails when the body is empty"}],"inspection":{"status":"completed","paths":["a.go"]}}`)
 	p.shell.script = []fakeAnswer{{output: "clean\n", exitCode: 0}}
@@ -871,6 +873,7 @@ func TestCheckDismissalAuthorityIsTreeScoped(t *testing.T) {
 		for _, tc := range cases {
 			t.Run(path+"/"+tc.name, func(t *testing.T) {
 				p := newProject()
+				p.host.model = "host/default"
 				check := authorityCheck()
 				p.approveChecks([]domainreview.Check{check})
 				row := authorityFinding(tc.forged)

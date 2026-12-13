@@ -14,6 +14,10 @@ import (
 // read, and does that match the tree it judges.
 func attachInspection(t *testing.T, p *project, answer string) review.Result {
 	t.Helper()
+	// Attribution is not this helper's question: the session names a model, so
+	// an unnamed answer is stamped and reaches the inspection refusal it is
+	// attached to test (0485 T3 made unattributed attaches save-time refusals).
+	p.host.model = "host/default"
 	p.files.files[fullPath("veredicto.json")] = []byte(answer)
 	return p.run(review.Options{Base: "HEAD", Attach: "veredicto.json"})
 }

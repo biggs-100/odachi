@@ -597,11 +597,17 @@ func Run(opts Options, files Files, git Git, shell Shell) Result {
 		verdict.Message = r.storeNote
 		verdict.Next, verdict.Transition.Command = "", ""
 	}
-	// Verification is evidence from the clone. Without the explicit flag or the
-	// project's review mode, a missing, refuted or oversized record is named and the
-	// run stays ready. Strict mode keeps the refusal; --no-review bypasses the mode
-	// for one run. The second evaluation is the same gate without that question.
-	if !r.strictReview() && (verdict.Reason == gate.ReasonVerifyMissing || verdict.Reason == gate.ReasonVerifyRefuted) {
+	// Verification is evidence from the clone. A missing or oversized record
+	// keeps the mode rule: without the explicit flag or the project's review
+	// mode it is named and the run stays ready, and strict mode keeps the
+	// refusal. A refuted record is different -a verifier already ran and said
+	// no- so it blocks in every mode, mode off included, with its reason and
+	// next. Only the explicit one-run --no-review bypass turns it into a note,
+	// and an explicit --require-review still applies over that bypass (0485).
+	// The second evaluation is the same gate without that question.
+	downgradeVerify := (!r.strictReview() && verdict.Reason == gate.ReasonVerifyMissing) ||
+		(verdict.Reason == gate.ReasonVerifyRefuted && r.opts.NoReview && !r.opts.RequireReview)
+	if downgradeVerify {
 		note := verdict.Message
 		if next := strings.TrimSpace(verdict.Next); next != "" {
 			note += "; " + next

@@ -28,6 +28,7 @@ func RunVerify(dir string, args []string, stdout, stderr io.Writer) int {
 		execFlag    string
 		ModelFlag   string
 		featureFlag string
+		stepFlag    string
 		timeout     int
 	)
 
@@ -40,6 +41,7 @@ func RunVerify(dir string, args []string, stdout, stderr io.Writer) int {
 	// a human copies from the task document is zero-padded, and an int flag reads a
 	// leading zero as octal: 0374 would be 252.
 	flags.StringVar(&featureFlag, "feature", "", "the feature number whose words the verifier reads, padded or not (default: the newest)")
+	flags.StringVar(&stepFlag, "step", "", "the step that closes, judged alone with its tied requirement (default: the whole feature)")
 
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -71,6 +73,36 @@ func RunVerify(dir string, args []string, stdout, stderr io.Writer) int {
 		Idle:        shellcmd.IdleTimeout,
 	}
 
+	// The feature's own words. A project with no task document has nothing to
+	// verify, and the verb says so instead of composing a prompt about nothing.
+	// The document is read before the model is resolved so a --step the document
+	// does not declare is refused on the question itself, before anyone is paid
+	// to answer it.
+	current, err := tasks.Feature(Files{}, dir, feature)
+	if err != nil {
+		_, _ = fmt.Fprintln(stderr, "odachi: "+OneLine(err.Error()))
+		return start.CodeBlocked
+	}
+	opts.Document = current.Rel
+	if strings.TrimSpace(stepFlag) != "" {
+		// --step scopes the question to one step of this document (--feature
+		// picked the document above): the verifier reads that step and the
+		// requirement it cites, and the feature's promises are not fed at all.
+		scope, err := verifyStep(current.Doc, stepFlag)
+		if err != nil {
+			_, _ = fmt.Fprintln(stderr, "odachi: "+OneLine(err.Error()))
+			return start.CodeBlocked
+		}
+		opts.StepID = scope.ID
+		opts.StepText = scope.Text
+		opts.StepRequirementID = scope.RequirementID
+		opts.StepRequirement = scope.Requirement
+	} else {
+		opts.Requirement = firstRequirement(current.Doc)
+		opts.DoneWhen = current.Doc.DoneWhen
+	}
+	opts.Risks = declaredRisks(dir, current.Doc.Base)
+
 	// The verifier's model is resolved here, where every other choice an option
 	// carries is read: the flag, then the project's file, then the session. The
 	// verb receives one identity and never asks which of the three answered.
@@ -80,18 +112,6 @@ func RunVerify(dir string, args []string, stdout, stderr io.Writer) int {
 		return start.CodeBlocked
 	}
 	opts.Model = model
-
-	// The feature's own words. A project with no task document has nothing to
-	// verify, and the verb says so instead of composing a prompt about nothing.
-	current, err := tasks.Feature(Files{}, dir, feature)
-	if err != nil {
-		_, _ = fmt.Fprintln(stderr, "odachi: "+OneLine(err.Error()))
-		return start.CodeBlocked
-	}
-	opts.Document = current.Rel
-	opts.Requirement = firstRequirement(current.Doc)
-	opts.DoneWhen = current.Doc.DoneWhen
-	opts.Risks = declaredRisks(dir, current.Doc.Base)
 
 	result := verifyapp.Run(opts, Files{}, Git{}, Shell{})
 
@@ -151,6 +171,12 @@ func firstRequirement(doc taskdoc.TaskDoc) string {
 	if text == "" {
 		return ""
 	}
+	return changedRequirementWords(doc, id, text)
+}
+
+// changedRequirementWords is what the human's requirement became: the last
+// `ask --change` for that id wins, over the words the document still carries.
+func changedRequirementWords(doc taskdoc.TaskDoc, id, text string) string {
 	for _, event := range doc.Events() {
 		if event.Kind != taskdoc.KindChange || !strings.EqualFold(strings.TrimSpace(event.ID), strings.TrimSpace(id)) {
 			continue
@@ -160,6 +186,63 @@ func firstRequirement(doc taskdoc.TaskDoc) string {
 		}
 	}
 	return text
+}
+
+// requirementWords is one requirement's current words: what the document
+// carries, as changed by the human since.
+func requirementWords(doc taskdoc.TaskDoc, id string) string {
+	text := ""
+	for _, requirement := range doc.Requirements {
+		if strings.EqualFold(strings.TrimSpace(requirement.ID), strings.TrimSpace(id)) {
+			text = requirement.Text
+			break
+		}
+	}
+	return changedRequirementWords(doc, id, text)
+}
+
+// verifyStepScope is the one step a scoped verification judges: its own words
+// and the requirement it cites, in the document's spelling.
+type verifyStepScope struct {
+	ID            string
+	Text          string
+	RequirementID string
+	Requirement   string
+}
+
+// verifyStep resolves a --step id inside the document the verifier reads. An
+// id the document does not declare -unknown or malformed- is refused naming
+// the steps it does declare, so the flag can be fixed without opening the file.
+func verifyStep(doc taskdoc.TaskDoc, id string) (verifyStepScope, error) {
+	wanted := strings.TrimSpace(id)
+	for _, step := range doc.Steps {
+		if !strings.EqualFold(strings.TrimSpace(step.ID), wanted) {
+			continue
+		}
+		scope := verifyStepScope{
+			ID:            strings.TrimSpace(step.ID),
+			Text:          strings.TrimSpace(step.Text),
+			RequirementID: strings.TrimSpace(step.Requirement),
+		}
+		if scope.RequirementID != "" {
+			scope.Requirement = requirementWords(doc, scope.RequirementID)
+		}
+		return scope, nil
+	}
+	return verifyStepScope{}, fmt.Errorf("unknown step: %q; steps available: %s", wanted, verifyStepIDs(doc.Steps))
+}
+
+// verifyStepIDs lists a document's step ids for a refusal, or "none" when it
+// declares no step at all.
+func verifyStepIDs(steps []taskdoc.Step) string {
+	if len(steps) == 0 {
+		return "none"
+	}
+	ids := make([]string, 0, len(steps))
+	for _, step := range steps {
+		ids = append(ids, strings.TrimSpace(step.ID))
+	}
+	return strings.Join(ids, ", ")
 }
 
 // declaredRisks is what the feature's commits said they can hurt. A repository

@@ -43,8 +43,9 @@ func RunReview(dir string, args []string, stdout, stderr io.Writer) int {
 	)
 
 	flags.StringVar(&opts.Exec, "exec", "", "run this command with the prompt on stdin (and {prompt} as a path to it) and save the verdict it answers, or the file it writes when it names {verdict}")
-	flags.StringVar(&opts.Model, "model", "", "model that replaces {model} in --exec (default: the session's, or ODACHI_MODEL)")
+	flags.StringVar(&opts.Model, "model", "", "model that replaces {model} in --exec and stamps an --attach or --fill answer that omits its model (default: the session's, or ODACHI_MODEL)")
 	flags.StringVar(&opts.Attach, "attach", "", "save a verdict or a refutation already written in this file")
+	flags.BoolVar(&opts.Fill, "fill", false, "complete the kept answer a coverage refusal stored for this tree by re-asking only its missing rows (with --exec it merges the answer and saves; alone it prints the fill prompt)")
 	flags.BoolVar(&opts.Show, "show", false, "which verdict exists for this tree, or that there is none (also prices the next review)")
 	flags.BoolVar(&opts.All, "all", false, "list every verdict the clone's store holds, newest first")
 	flags.StringVar(&opts.Lens, "lens", "", "explicit lens: risk | readability | reliability | resilience | all (repeatable or comma-separated)")
@@ -108,14 +109,21 @@ func RunReview(dir string, args []string, stdout, stderr io.Writer) int {
 		}
 	}
 	if forms > 1 {
-		_, _ = fmt.Fprintln(stderr, `odachi: --exec, --attach, --show, --all and --refute do not go together: choose a single form (odachi review | odachi review --exec "<command>" | odachi review --attach <file> | odachi review --show | odachi review --all | odachi review --refute <verdict>)`)
+		_, _ = fmt.Fprintln(stderr, `odachi: --exec, --attach, --show, --all and --refute do not go together: choose a single form (odachi review | odachi review --exec "<command>" | odachi review --attach <file> | odachi review --fill [--exec "<command>"] | odachi review --show | odachi review --all | odachi review --refute <verdict>)`)
+		return start.CodeBlocked
+	}
+	// --fill is a modifier of --exec, not a rival form: it completes a kept
+	// answer or prints what to ask, and beside a form that reads or saves a
+	// different document it would be accepted and silently ignored.
+	if opts.Fill && (opts.Attach != "" || opts.Show || opts.All || opts.Refute != "" || opts.Dismiss != "") {
+		_, _ = fmt.Fprintln(stderr, "odachi: --fill does not go with --attach, --show, --all, --refute or --dismiss: it completes the kept answer with --exec, or prints what to ask alone")
 		return start.CodeBlocked
 	}
 
 	// --since corrects a verdict, so it belongs to the forms that produce one: a
 	// correction of a read-only form would be a flag nobody reads.
-	if opts.Since != "" && (opts.Show || opts.All || opts.Refute != "" || opts.Dismiss != "") {
-		_, _ = fmt.Fprintln(stderr, "odachi: --since corrects a verdict; it does not go with --show, --all, --refute or --dismiss")
+	if opts.Since != "" && (opts.Show || opts.All || opts.Refute != "" || opts.Dismiss != "" || opts.Fill) {
+		_, _ = fmt.Fprintln(stderr, "odachi: --since corrects a verdict; it does not go with --show, --all, --refute, --dismiss or --fill")
 		return start.CodeBlocked
 	}
 	// The base of a correction is the one its predecessor judged: a --base beside

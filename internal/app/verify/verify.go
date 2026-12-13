@@ -110,6 +110,18 @@ type Options struct {
 	Requirement string
 	// DoneWhen is what the feature promised, in the order the task document keeps.
 	DoneWhen []string
+	// StepID, when non-empty, scopes the question to one step of the document:
+	// the prompt names that step and its tied requirement and judges its
+	// acceptance only - Requirement and DoneWhen are not read, so work a later
+	// step or the unfinished feature still owes cannot be cited as this step's
+	// defect. Empty is the whole-feature question, exactly as it always was.
+	StepID string
+	// StepText is the scoped step's own words, in the document's spelling.
+	StepText string
+	// StepRequirementID is the requirement the scoped step cites, when it cites
+	// one, and StepRequirement is that requirement in the human's words.
+	StepRequirementID string
+	StepRequirement   string
 	// Risks are the names the commits declared. Empty means the commits said
 	// `none`, and the prompt says so.
 	Risks []string
@@ -298,6 +310,9 @@ func Run(opts Options, files Files, git Git, shell Shell) (result Result) {
 
 	message := fmt.Sprintf("the verifier answered %s: %s", record.Verdict, rel)
 	lines := []string{message, "by: " + record.By, "at: " + record.At, "snapshot: " + record.Snapshot}
+	if stepID := strings.TrimSpace(opts.StepID); stepID != "" {
+		lines = append(lines, "step: "+stepID)
+	}
 	if model != "" {
 		lines = append(lines, "model: "+model)
 	}
@@ -358,15 +373,38 @@ func prompt(opts Options, tree, frozen string) string {
 	if document := strings.TrimSpace(opts.Document); document != "" {
 		b.WriteString("Feature: " + document + "\n\n")
 	}
-	if requirement := strings.TrimSpace(opts.Requirement); requirement != "" {
-		b.WriteString("The requirement, in the human's words:\n" + requirement + "\n\n")
-	}
-	if len(opts.DoneWhen) > 0 {
-		b.WriteString("The feature promised:\n")
-		for _, item := range opts.DoneWhen {
-			b.WriteString("- " + item + "\n")
+	if stepID := strings.TrimSpace(opts.StepID); stepID != "" {
+		// A scoped question replaces the feature's words whole: the step and
+		// the requirement it cites are the only promises in the prompt, so a
+		// later step's unfinished work has no line here to be judged against.
+		b.WriteString("The step being verified:\n")
+		step := "- " + stepID
+		if text := strings.TrimSpace(opts.StepText); text != "" {
+			step += " · " + text
 		}
-		b.WriteString("\n")
+		b.WriteString(step + "\n\n")
+		requirementID := strings.TrimSpace(opts.StepRequirementID)
+		requirement := strings.TrimSpace(opts.StepRequirement)
+		switch {
+		case requirement != "" && requirementID != "":
+			b.WriteString("Its tied requirement, in the human's words (" + requirementID + "):\n" + requirement + "\n\n")
+		case requirement != "":
+			b.WriteString("Its tied requirement, in the human's words:\n" + requirement + "\n\n")
+		case requirementID != "":
+			b.WriteString("Its tied requirement: " + requirementID + "\n\n")
+		}
+		b.WriteString("Judge this step's acceptance only: work belonging to later steps, and the unfinished feature as a whole, are out of scope and must not be cited as a defect.\n\n")
+	} else {
+		if requirement := strings.TrimSpace(opts.Requirement); requirement != "" {
+			b.WriteString("The requirement, in the human's words:\n" + requirement + "\n\n")
+		}
+		if len(opts.DoneWhen) > 0 {
+			b.WriteString("The feature promised:\n")
+			for _, item := range opts.DoneWhen {
+				b.WriteString("- " + item + "\n")
+			}
+			b.WriteString("\n")
+		}
 	}
 	risks := "none: the commits declared no risk, and nothing asks for a verification"
 	if len(opts.Risks) > 0 {

@@ -3454,3 +3454,53 @@
 - There is no sensitive data in the first version.
 - First usable version: this week.
 - Wants to learn: a sembrar un examen donde el baseline siga la trampa por inercia.
+
+## 0485 · verify-juzga-el
+
+## What must exist
+- verify juzga el paso que cierra y no la feature entera, el veredicto guardado estampa quien juzgo cada lente al guardarse, y una revision con filas de cobertura faltantes se completa repreguntando solo esas filas
+
+## Done when
+- odachi verify --step T2 --exec command writes a prompt that names the T2 step and its requirement and no other step, and a verify without --step keeps the whole-feature words of today
+- a refuted verify record blocks odachi check with its reason and next line, in every mode; a missing record keeps the mode rule of today
+- odachi review --attach file stamps the model the run names (--model or the session) into every lens answer that omits it, and refuses at save time, when no model can be named, naming the stamp
+- a verdict refused for missing coverage rows is completed by odachi review --fill --exec command, which re-asks only the missing rows and merges them into the kept answer with no hand JSON
+- go test ./... is green and odachi check --run go test is green
+- ## Unreleased names it, minor (0485)
+
+## Not included (first version)
+- el contenido de los lentes en internal/assets/review/*.md no se toca
+- verify sin --step conserva el juicio de la feature entera de hoy
+- los veredictos ya guardados en los stores no se reescriben: el estampado se ve en los nuevos
+- los BUG-4 a BUG-15 del reporte son los dos features siguientes, no este
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: no rush.
+- Wants to learn: que un verificador que juzga otra cosa que el paso que cierra no verifico nada.
+
+## 0486 · los-mensajes-del
+
+## What must exist
+- los mensajes del gate dicen como salir: los enums de start se listan al faltar, cada exclusion dice como se parseo, el next de review trae el --exec ya resuelto, la jerga trae su why y el clasificador de lentes nombra el termino que disparo
+
+## Done when
+- a start run missing flags names every missing flag with its accepted values in one message, and an invalid enum value is refused naming the accepted values and the value typed
+- start reports how each --exclude was parsed, fence rule with its paths or brief non-goal naming no paths, and the --exclude help shows one example of each form
+- the missing-review next line carries the resolved --exec form with the session model when one is known, and the already-stored next names the exact command that pays the next lens or draw
+- the bare gate lines (new files, undo not owed, count not taken) each carry a why line that says what the phrase means and what to do
+- the lens classifier names the file and term that raised a content signal, so a lens demanded by added lines says which lines
+- go test ./... is green and odachi check --run go test is green
+- ## Unreleased names it, minor (0486)
+
+## Not included (first version)
+- el contenido de los lentes en internal/assets/review/*.md no se toca
+- los sinonimos de enums que hoy no existen no se inventan: este feature lista los valores, no amplia el vocabulario
+- ningun mensaje que ya dice como salir cambia de texto: solo se agregan salidas y why donde faltan
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: no rush.
+- Wants to learn: que un mensaje sin salida no es un error, es un callejon.
