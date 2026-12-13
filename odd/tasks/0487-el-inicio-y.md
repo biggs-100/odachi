@@ -18,7 +18,7 @@ R1 · "el inicio y la plataforma no mienten: el candidato congelado se limpia en
 - [x] T1 · el descarte del candidato reintenta con backoff y la review barre restos viejos nombrados   R1 · route:delegated/odachi-worker · skills:tests · tree:1b1536c5e9fb59369d54bb684e634c3723aca98b
 - [x] T2 · init escribe .gitattributes si el proyecto no tiene uno y no toca uno existente   R1 · route:delegated/odachi-worker · skills:tests · tree:de73a67ef0ddfc17fd1e542323c8220cdf5fa8fe
 - [x] T3 · sin commits la base es el arbol vacio y el conteo del paso se toma   R1 · route:delegated/odachi-worker · skills:tests · tree:ab4ab027c3df7d461f80327669f76c51d4692557
-- [ ] T4 · plan --done nombra su commit chore esperado y drive documenta el segundo commit   R1 · route:delegated/odachi-worker · skills:tests
+- [x] T4 · plan --done nombra su commit chore esperado y drive documenta el segundo commit   R1 · route:delegated/odachi-worker · skills:tests · tree:9d7045cb6aa6a1e05d0929739f8206a783f3ef69
 - [ ] T5 · init avisa quien juzga, siembra filas de lentes comentadas y drive nombra --model y --timeout   R1 · route:delegated/odachi-worker · skills:tests
 - [ ] T6 · delegate acepta superficies de directorio y la razon bounded-step   R1 · route:delegated/odachi-worker · skills:tests
 - [ ] T7 · registrar la feature en Unreleased del changelog, minor (0487)   R1 · route:inline
