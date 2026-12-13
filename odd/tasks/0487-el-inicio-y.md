@@ -21,7 +21,7 @@ R1 · "el inicio y la plataforma no mienten: el candidato congelado se limpia en
 - [x] T4 · plan --done nombra su commit chore esperado y drive documenta el segundo commit   R1 · route:delegated/odachi-worker · skills:tests · tree:9d7045cb6aa6a1e05d0929739f8206a783f3ef69
 - [x] T5 · init avisa quien juzga, siembra filas de lentes comentadas y drive nombra --model y --timeout   R1 · route:delegated/odachi-worker · skills:tests · tree:271e978a515d4bbf8c129188cc5ae292ad663bdc
 - [x] T6 · delegate acepta superficies de directorio y la razon bounded-step   R1 · route:delegated/odachi-worker · skills:tests · tree:458912a9dfbb73aacc234895becec79b46d19707
-- [ ] T7 · registrar la feature en Unreleased del changelog, minor (0487)   R1 · route:inline
+- [x] T7 · registrar la feature en Unreleased del changelog, minor (0487)   R1 · route:inline · tree:46f8bd0a8a938b1c0cb1ef60c1faeb7a827656de
 
 ## History
 L1 · "el inicio y la plataforma no mienten: el candidato congelado se limpia en Windows reintentando y barriendo, init deja .gitattributes y avisa quien juzga, el conteo toma su base aun sin commits, el segundo commit del cierre se nombra en su momento y delegate acepta directorios con una razon de paso acotado"
