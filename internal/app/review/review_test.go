@@ -1998,7 +1998,12 @@ func TestAVerdictStillLandsWhenTheRefusedAnswersCannotBeDropped(t *testing.T) {
 	keptRel := domainreview.Dir + "/" + currentTree + ".refused-deadbeef.json"
 	p.files.files[storeFile(keptRel)] = []byte(`{"reviewer":"antes","findings":[],"passes":[]}`)
 	calls := 0
-	p.files.failList = func(string) error {
+	p.files.failList = func(path string) error {
+		// Only the store listings fail: the run also lists odd/tasks to
+		// resolve its default base (0488), and that read is not this test's.
+		if !strings.Contains(filepath.ToSlash(path), domainreview.Dir) {
+			return nil
+		}
 		calls++
 		if calls > 1 {
 			return errors.New("store unavailable")

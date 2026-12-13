@@ -134,6 +134,12 @@ func RunReview(dir string, args []string, stdout, stderr io.Writer) int {
 		return start.CodeBlocked
 	}
 
+	// Whether --base was typed decides at the app layer whether the
+	// spelling HEAD is the flag's default or the human's word: a typed
+	// base wins byte-for-byte, an untyped one judges from the newest
+	// feature document's recorded base (0488).
+	opts.BaseExplicit = FlagSet(flags, "base")
+
 	// A candidate-bearing review asks the same change-range question as check.
 	// --all only lists stored verdicts, so an unresolved remote cannot change its
 	// answer and must not block it.

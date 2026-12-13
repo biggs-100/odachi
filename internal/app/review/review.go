@@ -46,7 +46,9 @@ const (
 	CodeBlocked = 1
 )
 
-// DefaultBase is what the candidate is compared against when --base is not given.
+// DefaultBase is the spelling the flag carries when --base is not given: a
+// default invocation judges from the newest feature document's recorded
+// base when one stands, and from this spelling only when none does (0488).
 const DefaultBase = "HEAD"
 
 // EmptyTree is git's hash of the empty tree: a project with no commit yet is
@@ -102,6 +104,14 @@ type Options struct {
 	// Base is what the candidate is compared against. Empty means the empty
 	// tree: everything counts as new.
 	Base string
+	// BaseExplicit says the caller typed --base this run, in any spelling
+	// (a bare ref, a short sha, HEAD itself, or empty against nothing). The
+	// CLI knows from its flags what the app cannot see in the value: the
+	// spelling "HEAD" arrived either as the flag's default or as the
+	// human's word, and only the word outranks the feature document's
+	// recorded base (0488). A direct caller that names any other base has
+	// named it, marker or not; the marker only decides the HEAD spelling.
+	BaseExplicit bool
 	// ChangeBase is the ref whose commits name a document-less change. The CLI
 	// selects the same remote default or explicit --base that check uses; empty
 	// keeps the trailer lane closed.
@@ -459,6 +469,11 @@ type runner struct {
 	// may move the worktree, so afterReviewer drops it and the file is read
 	// again; a review's own groups keep the value the prompt named.
 	work *worktree
+	// invBase is the invocation's resolved base, read once: every lane of
+	// this run (candidate, attach, fill) judges the same question, and the
+	// store lookup it may cost is paid once, not per lane (0488).
+	invBase    string
+	invBaseSet bool
 	// roots is the paths this feature introduced from its root base: the range a
 	// carried row's causality is measured against. It is read once per candidate,
 	// beside work, because every inherited row asks the same question.
@@ -1075,7 +1090,7 @@ func (r *runner) attach() Result {
 		return refused(r.opts.Attach, err.Error())
 	}
 
-	change, problem := r.resolveChange(r.base(), r.opts.ChangeBase)
+	change, problem := r.resolveChange(r.invocationBase(), r.opts.ChangeBase)
 	if problem != nil {
 		return *problem
 	}
@@ -4497,6 +4512,69 @@ func (r *runner) base() string {
 	return EmptyTree
 }
 
+// baseExplicit reports whether this invocation named its base. The CLI
+// marker decides the HEAD spelling -typed HEAD is the human's word, the
+// flag's default HEAD is not-; a direct caller naming any other spelling,
+// empty included, has named it (0488).
+func (r *runner) baseExplicit() bool {
+	return r.opts.BaseExplicit || strings.TrimSpace(r.opts.Base) != DefaultBase
+}
+
+// invocationBase is the one resolution of the base every lane judges from
+// (0488): an explicit --base wins byte-for-byte, in every spelling. A
+// default invocation first keeps the base this tree's stored verdict
+// judged -a fill completes that verdict and a top-up finishes it, and
+// neither may re-derive a different question- and otherwise judges from
+// the newest feature document's recorded base, so declarations and
+// coverage match the diff check covers at the close. No document, no
+// recorded base, or a document that cannot be read leaves HEAD exactly as
+// it was; the vision lane still names an unreadable document itself.
+func (r *runner) invocationBase() string {
+	if r.invBaseSet {
+		return r.invBase
+	}
+	resolved := r.base()
+	if !r.baseExplicit() && strings.TrimSpace(r.opts.Since) == "" {
+		if stored := r.storedBaseForTree(); stored != "" {
+			resolved = stored
+		} else if docBase := r.defaultFeatureBase(); docBase != "" {
+			resolved = docBase
+		}
+	}
+	r.invBase, r.invBaseSet = resolved, true
+	return resolved
+}
+
+// storedBaseForTree is the base the verdict stored for this tree sealed,
+// or "" when this tree holds none the run can read. An unreadable verdict
+// answers nothing here: the lanes that report it still refuse in their
+// own reads, and guessing a base would judge a different candidate.
+func (r *runner) storedBaseForTree() string {
+	tree, err := r.git.TreeHash(r.opts.Dir)
+	if err != nil {
+		return ""
+	}
+	stored, problem := r.storedVerdict(tree)
+	if problem != nil || stored == nil {
+		return ""
+	}
+	return strings.TrimSpace(stored.Base)
+}
+
+// defaultFeatureBase is the recorded Base of the newest feature document:
+// the same document gateDocument picks for a default run, open or closed -
+// the closing verdict judges the feature diff either way. An empty-tree
+// placeholder is a recorded base like any other: judging from it is the
+// commit-less project's semantics (0487). No document, a baseless one, or
+// one that cannot be read answers "" and the default stays HEAD.
+func (r *runner) defaultFeatureBase() string {
+	docs, err := tasks.All(r.files, r.opts.Dir)
+	if err != nil || len(docs) == 0 {
+		return ""
+	}
+	return strings.TrimSpace(docs[len(docs)-1].Doc.Base)
+}
+
 // resolveChange reads the trailer range before any candidate snapshot. Review
 // asks the same open-document question as check; an open document keeps the raw
 // base, while a document-less trailer moves the candidate to its merge-base.
@@ -4896,19 +4974,13 @@ func (r *runner) worktree() (*worktree, *Result) {
 		return r.work, nil
 	}
 
-	// A run that completes a verdict already stored for this tree keeps the base
-	// that verdict judged: the default names HEAD, and one commit later the name
-	// points at the close instead of the bytes the first run read. Reading the diff
-	// with the same base is what makes the two runs answer one candidate, and it is
-	// what lets the gate match the verdict to the document's base after the close.
-	base := r.base()
-	if base == DefaultBase {
-		if tree, err := r.git.TreeHash(r.opts.Dir); err == nil {
-			if stored, problem := r.storedVerdict(tree); problem == nil && stored != nil && strings.TrimSpace(stored.Base) != "" {
-				base = stored.Base
-			}
-		}
-	}
+	// The invocation's base is resolved once, in invocationBase: an explicit
+	// --base wins byte-for-byte, a run completing this tree's stored verdict
+	// keeps the base that verdict judged, and a plain default run judges
+	// from the newest feature document's recorded base -so paths committed
+	// mid-feature stay in the candidate check will cover at the close
+	// (0488). HEAD remains only when no document records a base.
+	base := r.invocationBase()
 	change, problem := r.resolveChange(base, r.opts.ChangeBase)
 	if problem != nil {
 		return nil, problem
@@ -4940,6 +5012,7 @@ func (r *runner) worktree() (*worktree, *Result) {
 // prompt named, and the run stops if the worktree moved.
 func (r *runner) afterReviewer() {
 	r.work = nil
+	r.invBase, r.invBaseSet = "", false
 	r.roots = nil
 	r.rootsReady = false
 	r.rootsErr = nil
@@ -5091,12 +5164,17 @@ func (r *runner) gateDocument(base string) (*tasks.Document, *Result) {
 }
 
 // explicitFeatureBase is the base the human named when it can belong to a
-// feature. The default base means HEAD and the empty tree means "nothing here
-// yet": neither is a commit a task document records, so neither may move the
-// vision away from the newest document.
+// feature. HEAD counts only when it was typed (BaseExplicit): the flag's
+// default HEAD and the empty tree -"nothing here yet"- are not commits a
+// task document records, so neither may move the vision away from the
+// newest document; a typed HEAD is the human's word and names the command
+// that re-pays at HEAD (0488).
 func (r *runner) explicitFeatureBase() string {
 	base := strings.TrimSpace(r.opts.Base)
-	if base == "" || base == DefaultBase || base == EmptyTree {
+	if base == "" || base == EmptyTree {
+		return ""
+	}
+	if base == DefaultBase && !r.opts.BaseExplicit {
 		return ""
 	}
 	return base
@@ -5649,6 +5727,10 @@ func (r *runner) payingNext(missing []string, held int) string {
 	line := "odachi review"
 	if base := r.explicitFeatureBase(); base != "" {
 		line += " --base " + base
+	} else if r.opts.BaseExplicit && strings.TrimSpace(r.opts.Base) == "" {
+		// An explicit empty base is a judging question a bare rerun would
+		// not reproduce: the default now derives the document's base (0488).
+		line += ` --base ""`
 	}
 	switch {
 	case len(missing) > 0:

@@ -64,7 +64,7 @@ review flags:
   --timeout n     seconds one reviewer answer may take (default 600): name it for a diff
                   larger than the default
   --refute path   print the refuter's prompt for that verdict
-  --base ref      what to compare the candidate against (default HEAD; empty: against nothing)
+  --base ref      what to compare the candidate against (default: the newest feature's recorded base, else HEAD; empty: against nothing)
   --json          machine output
 
 review mode:
