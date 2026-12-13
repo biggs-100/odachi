@@ -1,0 +1,27 @@
+# el-inicio-y
+Base: 697cebf3f032690189499add0667ef3177d034e2
+
+## Requirements (verbatim, from the user)
+R1 · "el inicio y la plataforma no mienten: el candidato congelado se limpia en Windows reintentando y barriendo, init deja .gitattributes y avisa quien juzga, el conteo toma su base aun sin commits, el segundo commit del cierre se nombra en su momento y delegate acepta directorios con una razon de paso acotado"
+
+## Done when
+- a failed frozen-candidate cleanup retries with backoff and a later review sweeps stale odachi-review leftovers in the temp folder, naming what it removed
+- odachi init writes .gitattributes with text=auto eol=lf when the project has none and leaves an existing file untouched
+- a project with no commit records a base (the empty tree) at start or first plan, and plan --done reports the authored line count instead of the count not taken
+- plan --done names the chore commit that records the step as its next expected commit, and the drive close order documents that second commit
+- init warns when the session model will judge every lens, the seeded review.toml shows commented lens rows for buying independence, and the drive close example names --model and --timeout
+- odachi delegate accepts a directory surface with tree semantics and a bounded-step reason for an ordinary sequential writer step, while globs stay refused
+- go test ./... is green and odachi check --run go test is green
+- ## Unreleased names it, minor (0487)
+
+## Steps
+- [ ] T1 · el descarte del candidato reintenta con backoff y la review barre restos viejos nombrados   R1 · route:delegated/odachi-worker · skills:tests
+- [ ] T2 · init escribe .gitattributes si el proyecto no tiene uno y no toca uno existente   R1 · route:delegated/odachi-worker · skills:tests
+- [ ] T3 · sin commits la base es el arbol vacio y el conteo del paso se toma   R1 · route:delegated/odachi-worker · skills:tests
+- [ ] T4 · plan --done nombra su commit chore esperado y drive documenta el segundo commit   R1 · route:delegated/odachi-worker · skills:tests
+- [ ] T5 · init avisa quien juzga, siembra filas de lentes comentadas y drive nombra --model y --timeout   R1 · route:delegated/odachi-worker · skills:tests
+- [ ] T6 · delegate acepta superficies de directorio y la razon bounded-step   R1 · route:delegated/odachi-worker · skills:tests
+- [ ] T7 · registrar la feature en Unreleased del changelog, minor (0487)   R1 · route:inline
+
+## History
+L1 · "el inicio y la plataforma no mienten: el candidato congelado se limpia en Windows reintentando y barriendo, init deja .gitattributes y avisa quien juzga, el conteo toma su base aun sin commits, el segundo commit del cierre se nombra en su momento y delegate acepta directorios con una razon de paso acotado"
