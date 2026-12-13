@@ -3556,3 +3556,27 @@
 - There is no sensitive data in the first version.
 - First usable version: no rush.
 - Wants to learn: que un literal sin resolver sellado como hecho es una deuda que cobra intereses en cada cierre.
+
+## 0489 · la-plataforma-no
+
+## What must exist
+- la plataforma no bloquea ni repite: un lock con pid muerto se toma con aviso, el candidato congelado no queda retenido por procesos nietos mas alla de lo razonable, los warnings de check se nombran una vez por arbol, y una lente que expira en el presupuesto por defecto reintenta una vez con el doble antes de aterrizar parcial
+
+## Done when
+- a lock whose pid no longer exists is taken over immediately naming the dead pid, while a lock with a live pid keeps the heartbeat stale rule
+- a frozen candidate held by reviewer grandchildren is discarded within a bounded widened window and leftovers become sweepable sooner, with the sweep still naming what it removes
+- the self-judge warning and the slice-size note print once per tree and are not repeated by later checks or hooks on the same tree
+- a lens answer that times out at the default budget is retried once at double budget (capped) in the same run before the verdict lands partial, and an explicitly configured budget is never retried
+- go test ./... is green and odachi check --run go test is green
+- ## Unreleased names it, minor (0489)
+
+## Not included (first version)
+- el contenido de los lentes en internal/assets/review/*.md no se toca
+- el barrido de candidatos sigue solo en los carriles que congelan: check y los verbos de lectura no borran nada
+- un pid reutilizado por otro proceso se acepta como vivo: la guarda sigue siendo el heartbeat, el pid solo acelera la deteccion de muerte
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: no rush.
+- Wants to learn: que una proteccion sin deteccion de muerte se vuelve el bloqueo que decia prevenir.
