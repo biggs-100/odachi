@@ -55,18 +55,31 @@ func presetFor(selection string) (preset, bool) {
 }
 
 // rulesFor turns the selected non-goals into fence rules, one per selection that
-// carries paths, in the order the human chose them. A preset brings its catalog
-// paths and deps and wins over extraction: a slug-equal selection is the preset,
-// never a phrase to mine. Any other selection brings the path-like tokens it
-// names (pathTokens -normalized so a directory token becomes the `dir/**` glob
-// that actually matches its contents-), as a rule named by the whole sentence
-// with control characters folded away (fenceNot, so the fence always parses)
-// -a phrase naming paths brings those paths-. A phrase naming no path brings
-// nothing, because a rule protects files and a glob of the phrase's own words
-// would protect nothing; that phrase stays in the brief (0299).
-func rulesFor(selections []string) []fence.Rule {
+// carries paths, in the order the human chose them. The scoping contract
+// (0486 corrections): catalog presets are mined from the whole union the brief
+// accumulated, exactly as they always were, but path-token extraction applies
+// ONLY to what this run received as its exclusions (thisRun: the --exclude
+// values on the flags lane -the same set the per-exclusion report names- and
+// an external draft's parsed non-goals on the --brief lane, which are this
+// run's own declared input, not accumulated history; a draft that is brief.md
+// itself passes an empty set, because its non-goals are that history). Mining
+// the union for path tokens
+// turned an old feature's prose -"no se toca odd/fence.toml"- into a permanent
+// rule forbidding that very path, in silence, because the report never quoted
+// phrases older runs left behind.
+// A preset brings its catalog paths and deps and wins over extraction: a
+// slug-equal selection is the preset, never a phrase to mine. Any other
+// this-run selection brings the path-like tokens it names (pathTokens
+// -normalized so a directory token becomes the `dir/**` glob that actually
+// matches its contents-), as a rule named by the whole sentence with control
+// characters folded away (fenceNot, so the fence always parses) -a phrase
+// naming paths brings those paths-. A phrase naming no path brings nothing,
+// because a rule protects files and a glob of the phrase's own words would
+// protect nothing; that phrase stays in the brief (0299).
+func rulesFor(selections, thisRun []string) []fence.Rule {
 	rules := []fence.Rule{}
 	seen := map[string]bool{}
+	flagged := selectionSet(thisRun)
 
 	for _, selection := range selections {
 		text := strings.TrimSpace(selection)
@@ -83,6 +96,9 @@ func rulesFor(selections []string) []fence.Rule {
 			continue
 		}
 
+		if !flagged[text] {
+			continue
+		}
 		paths := pathTokens(text)
 		if len(paths) == 0 {
 			continue
@@ -99,11 +115,31 @@ func rulesFor(selections []string) []fence.Rule {
 	return rules
 }
 
-// looseNonGoals is the non-goals that brought no paths at all: neither a preset
-// nor a path-like token. They stay in the brief, which already carries each
-// sentence verbatim; the fence does not copy them (0299).
-func looseNonGoals(selections []string) []string {
+// selectionSet is the trimmed sentences this run flagged, for the extraction
+// scope above: membership is by the sentence as written, whitespace aside,
+// because the union carries the same words the flags carried.
+func selectionSet(selections []string) map[string]bool {
+	set := make(map[string]bool, len(selections))
+	for _, selection := range selections {
+		if text := strings.TrimSpace(selection); text != "" {
+			set[text] = true
+		}
+	}
+	return set
+}
+
+// looseNonGoals is the union non-goals that this run gave no rule: neither a
+// preset from the union nor a path extraction from what this run received as
+// its exclusions. They stay in the brief, which already carries each sentence
+// verbatim; the fence does not copy them (0299). An older brief phrase naming
+// a path is loose by this measure whenever extraction never mined it -the
+// flags lane that did not flag it, and the --brief lane pointed at brief.md
+// itself- and is counted only in the aggregate the run prints, never quoted;
+// a phrase this run's input named paths in is extracted and never loose
+// (0486 corrections).
+func looseNonGoals(selections, thisRun []string) []string {
 	var loose []string
+	flagged := selectionSet(thisRun)
 	for _, selection := range selections {
 		text := strings.TrimSpace(selection)
 		if text == "" {
@@ -112,7 +148,7 @@ func looseNonGoals(selections []string) []string {
 		if _, ok := presetFor(text); ok {
 			continue
 		}
-		if len(pathTokens(text)) > 0 {
+		if flagged[text] && len(pathTokens(text)) > 0 {
 			continue
 		}
 		loose = append(loose, text)
@@ -219,7 +255,16 @@ type artifactInput struct {
 	// non-goals came from a draft nobody flagged this run, and printing a line
 	// per accumulated phrase is the noise 0299 removed.
 	excludeReport []string
-	writeBrief    bool
+	// extract is what this run received as its exclusions, the set path-token
+	// extraction mines: the --exclude values on the interview/flags path, and
+	// an external draft's parsed non-goals on the --brief path -they are this
+	// run's own declared input, not accumulated history. When the draft IS
+	// brief.md itself the caller leaves it nil: its non-goals are the whole
+	// historical union, and mining them would mint rules from old prose
+	// (0486 third correction). Report lines stay scoped to excludeReport
+	// either way; only the mining follows the draft, when it is new.
+	extract    []string
+	writeBrief bool
 	// briefDoc is the parsed brief a draft carried. When it is set, that is what
 	// brief.md holds: the run records the vision it read, not a second rendering
 	// of the answers. Nil means the interview built it from the answers.
@@ -245,12 +290,16 @@ func (r *runner) writeArtifacts(in artifactInput) Result {
 	// the brief accumulates since 0271, and a rule whose sentence survives while the
 	// template it came from disappears would be half a memory. The union is read
 	// before the first write, so a fence or a brief that cannot be read still blocks
-	// with the human's files untouched.
+	// with the human's files untouched. Presets are mined from that union, but
+	// path-token extraction is scoped to what this run received as its
+	// exclusions (in.extract: the --exclude values, or the --brief draft's own
+	// non-goals): rulesFor states the contract, because mining the union
+	// minted permanent rules from old prose.
 	fenceGoals, problem := r.briefAndRunNonGoals(in.nonGoals)
 	if problem != nil {
 		return *problem
 	}
-	rules, loose, kept, hadFence, problem := r.mergeFence(fenceGoals)
+	rules, loose, kept, hadFence, problem := r.mergeFence(fenceGoals, in.extract)
 	if problem != nil {
 		return *problem
 	}
@@ -334,7 +383,7 @@ func (r *runner) writeArtifacts(in artifactInput) Result {
 		// verbatim, and a line per phrase said the same warning ninety-one times
 		// in this repository before the run said anything useful (0299).
 		lines = append(lines,
-			"the fence protects files, so what names no paths stays in "+briefFile+": "+
+			"the fence protects files, so what brought no rule stays in "+briefFile+": "+
 				tasks.Plural(len(loose), "non-goal", "non-goals"))
 	}
 	lines = append(lines, exclusionLines(in.excludeReport, rules)...)
@@ -433,6 +482,10 @@ func (r *runner) writeBriefBlock(number int, title string, content brief.Brief) 
 // mergeFence reads the fence the worktree already has and returns it with the
 // non-goals this run brings appended; kept is how many rules were already there
 // and hadFence is whether there was a file at all, which is what the run reports.
+// nonGoals is the accumulated union (brief sentences plus this run's) and
+// thisRun is what this run received as its exclusions (flags, or the --brief
+// draft): presets are mined from the union, path extraction only from
+// thisRun (rulesFor's contract).
 // A rule already written wins over the same non-goal arriving again, because the
 // rule's name is its identity and a run is not the owner of a policy it found.
 //
@@ -440,7 +493,7 @@ func (r *runner) writeBriefBlock(number int, title string, content brief.Brief) 
 // a merge that writes what the gate cannot parse is the defect this replaces. A
 // file it cannot read blocks instead of being overwritten, because a policy
 // nobody could understand is not this run's to delete.
-func (r *runner) mergeFence(nonGoals []string) (rules []fence.Rule, loose []string, kept int, hadFence bool, problem *Result) {
+func (r *runner) mergeFence(nonGoals, thisRun []string) (rules []fence.Rule, loose []string, kept int, hadFence bool, problem *Result) {
 	existing, hadFence, problem := r.fenceRulesOnDisk()
 	if problem != nil {
 		return nil, nil, 0, false, problem
@@ -452,14 +505,14 @@ func (r *runner) mergeFence(nonGoals []string) (rules []fence.Rule, loose []stri
 	for _, rule := range existing {
 		seen[rule.Not] = true
 	}
-	for _, rule := range rulesFor(nonGoals) {
+	for _, rule := range rulesFor(nonGoals, thisRun) {
 		if seen[rule.Not] {
 			continue
 		}
 		seen[rule.Not] = true
 		rules = append(rules, rule)
 	}
-	for _, text := range looseNonGoals(nonGoals) {
+	for _, text := range looseNonGoals(nonGoals, thisRun) {
 		if seen[text] {
 			continue
 		}

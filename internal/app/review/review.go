@@ -1304,7 +1304,7 @@ func (r *runner) exec() (result Result) {
 		if len(selected) == 0 {
 			return nothingDue(domain.Reason(cand.paths, cand.diff))
 		}
-		return nothingOwed(r.storeLabel(rel), selected, stored, r.opts.Runs)
+		return r.nothingOwed(r.storeLabel(rel), selected, stored, r.opts.Runs)
 	}
 	// The lenses the tree already answered that this run is not paying again: what
 	// a failure counts as saved before the first answer lands.
@@ -2409,14 +2409,9 @@ func (r *runner) show() Result {
 	// to the lens and model lines: --show is where a human decides whether
 	// to pay again, and the amount is one more than the smallest count held.
 	if assessed && len(required) > 0 && len(parsed.Missing(required)) == 0 {
-		held := -1
-		for _, name := range required {
-			if paid := parsed.PaidFor(name); held < 0 || paid < held {
-				held = paid
-			}
-		}
+		held := leastPaid(parsed, required)
 		if held >= 0 && held < MaxRuns {
-			lines = append(lines, "next: "+payingNext(nil, held))
+			lines = append(lines, "next: "+r.payingNext(nil, held))
 		}
 	}
 	// The human's judgments are part of what this tree's review says: a row they
@@ -2525,7 +2520,7 @@ func (r *runner) lensCoverage(work *worktree, verdict domain.Verdict) []string {
 	if len(missing) == 0 {
 		return lines
 	}
-	return append(lines, "missing lenses: "+strings.Join(missing, ", ")+" ("+payingNext(missing, 0)+")")
+	return append(lines, "missing lenses: "+strings.Join(missing, ", ")+" ("+r.payingNext(missing, 0)+")")
 }
 
 // store seals a verdict for the current tree and writes it, unless this tree
@@ -2745,16 +2740,11 @@ func (r *runner) storeIn(parsed domain.Verdict, work *worktree, base string, jud
 			// prevent - the candidate being split says nothing about what this run
 			// has stored.
 			required := r.requiredLenses(work)
-			held := -1
-			for _, name := range required {
-				if paid := existing.PaidFor(name); held < 0 || paid < held {
-					held = paid
-				}
-			}
+			held := leastPaid(existing, required)
 			if held < 0 {
 				held = existing.PaidFor(lens)
 			}
-			refusal := alreadyStored(r.storeLabel(rel), existing.Missing(required), held)
+			refusal := r.alreadyStored(r.storeLabel(rel), existing.Missing(required), held)
 			refusal.Lines = append(refusal.Lines, "the lens already paid for: "+lens)
 			return refusal
 		}
@@ -5378,31 +5368,64 @@ func nothingDue(reason string) Result {
 	}
 }
 
+// leastPaid is the smallest count the verdict holds across a lens set, or -1
+// for an empty set: the one rule show, the store collision and nothingOwed
+// each wrote out by hand. The next payable draw is one more than this count
+// (payingNext), because that is the smallest run that pays exactly one draw.
+func leastPaid(paid interface{ PaidFor(string) int }, lenses []string) int {
+	least := -1
+	for _, name := range lenses {
+		if n := paid.PaidFor(name); least < 0 || n < least {
+			least = n
+		}
+	}
+	return least
+}
+
 // payingNext is the exact command that pays the next owed answer: the first
 // missing lens when one is owed, otherwise one draw more than the smallest
 // count the file holds —the cheapest run that pays exactly one draw. A bare
 // --show only reads what is already paid for, so it is never the next line a
-// refusal hands over while a payment still exists.
-func payingNext(missing []string, held int) string {
-	if len(missing) > 0 {
-		return "odachi review --lens " + missing[0] + ` --exec "<your reviewer command>"`
+// refusal hands over while a payment still exists. The command carries the
+// flags this run was invoked with, in the order the other next-line builders
+// use (check's --base first, then nextReview's --runs/--lens/--timeout): a
+// non-default --base (explicitFeatureBase's test -never a base the run did
+// not name), --runs in the lens branch when the run asked for more than one
+// draw, and the named --timeout, or the copied command judges another diff,
+// pays one draw instead of the asked count, or waits the default and pays
+// for the same timeout again.
+func (r *runner) payingNext(missing []string, held int) string {
+	line := "odachi review"
+	if base := r.explicitFeatureBase(); base != "" {
+		line += " --base " + base
 	}
-	if held >= 0 && held < MaxRuns {
-		return "odachi review --runs " + strconv.Itoa(held+1) + ` --exec "<your reviewer command>"`
+	switch {
+	case len(missing) > 0:
+		if r.opts.Runs > 1 {
+			line += " --runs " + strconv.Itoa(r.opts.Runs)
+		}
+		line += " --lens " + missing[0]
+	case held >= 0 && held < MaxRuns:
+		line += " --runs " + strconv.Itoa(held+1)
+	default:
+		return "odachi review --show"
 	}
-	return "odachi review --show"
+	if r.opts.Timeout > 0 {
+		line += " --timeout " + strconv.Itoa(r.opts.Timeout)
+	}
+	return line + ` --exec "<your reviewer command>"`
 }
 
 // alreadyStored says the tree is already judged. The store is immutable, so the
 // second verdict is reported and dropped; the next line names the command
 // that pays the next lens or draw instead of a bare --show.
-func alreadyStored(rel string, missing []string, held int) Result {
+func (r *runner) alreadyStored(rel string, missing []string, held int) Result {
 	return Result{
 		Code:    CodeBlocked,
 		Message: "this tree already has a verdict",
 		Lines: []string{
 			"this tree already has a verdict: " + rel,
-			"next: " + payingNext(missing, held),
+			"next: " + r.payingNext(missing, held),
 		},
 	}
 }
@@ -5410,19 +5433,15 @@ func alreadyStored(rel string, missing []string, held int) Result {
 // nothingOwed is a run that asked for no answer it does not already have. The
 // sentence names the count the tree holds: "already paid" without a number is the
 // refusal this feature exists to make answerable.
-func nothingOwed(rel string, selected []string, stored *domain.Verdict, runs int) Result {
+func (r *runner) nothingOwed(rel string, selected []string, stored *domain.Verdict, runs int) Result {
 	if stored == nil {
-		return alreadyStored(rel, selected, 0)
+		return r.alreadyStored(rel, selected, 0)
 	}
 	counted := make([]string, 0, len(selected))
-	least := -1
 	for _, lens := range selected {
-		held := stored.PaidFor(lens)
-		counted = append(counted, lens+" ("+drawCount(held)+")")
-		if least < 0 || held < least {
-			least = held
-		}
+		counted = append(counted, lens+" ("+drawCount(stored.PaidFor(lens))+")")
 	}
+	least := leastPaid(stored, selected)
 	message := "this tree already has a verdict: " + rel + " holds " + strings.Join(counted, ", ") +
 		", and --runs " + strconv.Itoa(runs) + " pays nothing"
 	lines := []string{message}
@@ -5430,7 +5449,7 @@ func nothingOwed(rel string, selected []string, stored *domain.Verdict, runs int
 	// smallest run that pays exactly one draw -for the lenses that hold the least. One
 	// more than the largest would spend several while promising one.
 	if least >= 0 && least < MaxRuns {
-		lines = append(lines, "next: "+payingNext(nil, least))
+		lines = append(lines, "next: "+r.payingNext(nil, least))
 	} else {
 		lines = append(lines, "next: odachi review --show ("+strconv.Itoa(MaxRuns)+" is the most draws a lens may hold)")
 	}

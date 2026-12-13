@@ -106,6 +106,100 @@ func TestShowOnACompleteVerdictNamesTheRepayCommand(t *testing.T) {
 	}
 }
 
+// TestCompleteVerdictRerunNextCarriesTheInvokedBaseAndTimeout: the draw a
+// complete-verdict rerun names is computed from what the file holds, but the
+// rest of the command is the run the human actually invoked -a non-default
+// --base and the --timeout they named travel with it, or the copied command
+// judges another diff (or waits the default) and pays again (0486 correction).
+func TestCompleteVerdictRerunNextCarriesTheInvokedBaseAndTimeout(t *testing.T) {
+	p := newProject()
+	p.host.model = "host/default"
+	p.files.files[storePath(currentTree)] = domainreview.Render(drawsVerdict(t, 1))
+
+	result := p.run(review.Options{Exec: "revisor --model {model}", Runs: 1, Base: "abc1234", Timeout: 42})
+
+	if result.Code != review.CodeBlocked {
+		t.Fatalf("code = %d, want blocked (%s)", result.Code, result.Message)
+	}
+	want := `next: odachi review --base abc1234 --runs 2 --timeout 42 --exec "<your reviewer command>"`
+	if !slices.Contains(result.Lines, want) {
+		t.Errorf("lines %v do not carry %q", result.Lines, want)
+	}
+}
+
+// TestAlreadyStoredNextCarriesBaseAndTimeoutInTheLensBranch: when the owed
+// answer is a missing lens, the next line still carries this run's flags -the
+// non-default --base and the --timeout it named- or the copied command judges
+// another diff and pays for the same wait again. (--runs belongs to the lens
+// branch too when a run asked for more than one draw; no public lane reaches
+// that composition, so payingnext_internal_test.go pins it.)
+func TestAlreadyStoredNextCarriesBaseRunsAndTimeoutInTheLensBranch(t *testing.T) {
+	p := newProject()
+	p.host.model = "host/default"
+	p.git.changed = []string{"auth/session.go"}
+	p.git.diff = "diff --git a/auth/session.go b/auth/session.go\n--- a/auth/session.go\n+++ b/auth/session.go\n@@ -1 +1 @@\n-viejo\n+nuevo\n"
+	p.files.files[fullPath("segundo.json")] = []byte(`{"reviewer":"humano","inspection":{"status":"completed","paths":["a.go"]},"findings":[]}`)
+
+	seeded, err := domainreview.Seal(domainreview.Verdict{
+		Reviewer: "first",
+		Lenses:   []string{"reliability"},
+	}, currentTree, "HEAD", now)
+	if err != nil {
+		t.Fatalf("seeding the verdict: %v", err)
+	}
+	p.files.files[storePath(currentTree)] = domainreview.Render(seeded)
+
+	got := p.run(review.Options{Attach: "segundo.json", Base: "abc1234", Timeout: 42})
+
+	if got.Code != review.CodeBlocked {
+		t.Fatalf("code = %d, want blocked for a verdict over an answered lens (%s)", got.Code, got.Message)
+	}
+	want := `next: odachi review --base abc1234 --lens risk --timeout 42 --exec "<your reviewer command>"`
+	if !slices.Contains(got.Lines, want) {
+		t.Errorf("lines %v do not carry %q", got.Lines, want)
+	}
+}
+
+// TestShowOnACompleteVerdictCarriesTheInvokedBaseAndTimeout: --show is where
+// the human decides whether to pay again, so its repay line carries the flags
+// this invocation named -and seals no base when the run named only the
+// default, because a base nobody named is a diff nobody asked to judge.
+func TestShowOnACompleteVerdictCarriesTheInvokedBaseAndTimeout(t *testing.T) {
+	p := newProject()
+	p.files.files[storePath(currentTree)] = domainreview.Render(drawsVerdict(t, 1))
+
+	result := p.run(review.Options{Show: true, Base: "abc1234", Timeout: 42})
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+	want := `next: odachi review --base abc1234 --runs 2 --timeout 42 --exec "<your reviewer command>"`
+	if !slices.Contains(result.Lines, want) {
+		t.Errorf("lines %v do not carry %q", result.Lines, want)
+	}
+
+	defaulted := p.run(review.Options{Show: true, Base: "HEAD"})
+	plain := `next: odachi review --runs 2 --exec "<your reviewer command>"`
+	if !slices.Contains(defaulted.Lines, plain) {
+		t.Errorf("lines %v do not carry the unadorned %q for a default base", defaulted.Lines, plain)
+	}
+}
+
+// TestShowWithMissingLensesCarriesTheInvokedFlags: the parenthesized command
+// the missing-lenses line names carries this run's base and timeout too.
+func TestShowWithMissingLensesCarriesTheInvokedFlags(t *testing.T) {
+	p := newLensProject()
+	p.files.files[storePath(currentTree)] = []byte(storedVerdict(t, "claude", nil))
+
+	result := p.run(review.Options{Show: true, Base: "abc1234", Timeout: 42})
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+	want := `(odachi review --base abc1234 --lens reliability --timeout 42 --exec "<your reviewer command>")`
+	if !strings.Contains(strings.Join(result.Lines, "\n"), want) {
+		t.Errorf("lines %v do not name %q", result.Lines, want)
+	}
+}
+
 // TestShowWithMissingLensesNamesTheExecForm: the missing-lenses line --show
 // prints already names the lens to pay; it carries the exec form too, or
 // the command it hands over stores no verdict.

@@ -166,12 +166,12 @@ func TestAStoredNotOwedRowWithNoNoteStillSaysWhyTheRowDoesNotApply(t *testing.T)
 	}
 	found := false
 	for _, line := range got.Lines {
-		if strings.Contains(line, "undo: not owed") && strings.Contains(line, "why:") {
+		if strings.Contains(line, "undo: not owed: the change adds no production behavior; why:") {
 			found = true
 		}
 	}
 	if !found {
-		t.Fatalf("the not-owed line carries no why: %v", got.Lines)
+		t.Fatalf("the not-owed line does not carry the fallback note and its why: %v", got.Lines)
 	}
 }
 

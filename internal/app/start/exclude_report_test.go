@@ -94,6 +94,49 @@ func TestStartTruncatesAQuotedExclusionThatProtectsNothing(t *testing.T) {
 	}
 }
 
+// TestStartDoesNotMintARuleFromAPathAnOlderBriefNamed: path extraction is
+// scoped to the exclusions THIS run received as --exclude. A path an older
+// brief named in prose ("no se toca odd/fence.toml") must not become a fence
+// rule forbidding that very path on every later run: it brings no rule, stays
+// in the brief, and the report counts it only in the aggregate of phrases
+// that brought no rule (0486 correction).
+func TestStartDoesNotMintARuleFromAPathAnOlderBriefNamed(t *testing.T) {
+	const previous = "# otra\n\n## What must exist\n- lo de antes\n\n## Not included (first version)\n- no se toca odd/fence.toml\n"
+	files := newFakeFiles(map[string]string{"brief.md": previous}, nil)
+	opts := flagsCarryTheSameAnswers()
+	opts.Force = true
+	opts.Profile = novatoProfile(t)
+	opts.Machine = true
+	opts.Exclude = []string{"frase nueva de este run"}
+
+	got := start.Run(opts, nil, files, nil)
+	if got.Code != start.CodeOK {
+		t.Fatalf("Code = %d, want %d (message: %s)", got.Code, start.CodeOK, got.Message)
+	}
+
+	rules, err := fencetoml.Decode([]byte(files.content(t, "odd/fence.toml")))
+	if err != nil {
+		t.Fatalf("the fence start wrote does not parse: %v", err)
+	}
+	if len(rules) != 0 {
+		t.Errorf("the fence minted %d rule(s) from phrases this run did not flag: %+v", len(rules), rules)
+	}
+	if brief := files.content(t, "brief.md"); !strings.Contains(brief, "no se toca odd/fence.toml") {
+		t.Errorf("the older non-goal left the brief:\n%s", brief)
+	}
+
+	said := strings.Join(got.Lines, "\n")
+	if strings.Contains(said, `--exclude "no se toca`) {
+		t.Errorf("the run reported a parsed exclusion for a phrase it never received:\n%s", said)
+	}
+	if !strings.Contains(said, `--exclude "frase nueva de este run" names no paths`) {
+		t.Errorf("the run does not quote this run's phrase:\n%s", said)
+	}
+	if !strings.Contains(said, "the fence protects files, so what brought no rule stays in brief.md: 2 non-goals") {
+		t.Errorf("the old phrase is not counted only in the aggregate of rule-less non-goals:\n%s", said)
+	}
+}
+
 // TestStartDoesNotQuotePhrasesAnOlderRunLeftBehind: the union is still counted,
 // never listed (0299) -only this run's exclusions get a line each (0486/T2).
 func TestStartDoesNotQuotePhrasesAnOlderRunLeftBehind(t *testing.T) {
@@ -116,7 +159,7 @@ func TestStartDoesNotQuotePhrasesAnOlderRunLeftBehind(t *testing.T) {
 	if !strings.Contains(said, `--exclude "frase nueva de este run" names no paths`) {
 		t.Errorf("the run does not quote this run's phrase:\n%s", said)
 	}
-	if !strings.Contains(said, "the fence protects files, so what names no paths stays in brief.md: 2 non-goals") {
+	if !strings.Contains(said, "the fence protects files, so what brought no rule stays in brief.md: 2 non-goals") {
 		t.Errorf("the union of brief-only phrases is no longer counted:\n%s", said)
 	}
 }
@@ -167,7 +210,7 @@ func TestStartFreeTextNamingPathsBecomesAFenceRule(t *testing.T) {
 		`--exclude "Pagos" became a fence rule for payment*, **/payments/**`,
 		`--exclude "no tocar legacy/** ni legacy/** ni src/domain/" became a fence rule for legacy/**, src/domain/**`,
 		`--exclude "datos de pacientes" names no paths, so it stays in brief.md as a non-goal`,
-		"the fence protects files, so what names no paths stays in brief.md: 1 non-goal",
+		"the fence protects files, so what brought no rule stays in brief.md: 1 non-goal",
 	} {
 		if !strings.Contains(said, want) {
 			t.Errorf("the run does not report %q:\n%s", want, said)
@@ -176,10 +219,12 @@ func TestStartFreeTextNamingPathsBecomesAFenceRule(t *testing.T) {
 }
 
 // TestStartBriefPathPrintsNoExcludeLines: the per-exclusion report is only for
-// values this run received as --exclude (0486/T2 correction). On the --brief
-// path the draft's accumulated non-goals still build the fence, but nobody
-// typed them as flags this run, so no --exclude lines are printed -the noise
-// 0299 removed stays removed.
+// values this run received as --exclude (0486/T2 correction), so on the
+// --brief path nobody typed the draft's non-goals as flags and no --exclude
+// lines are printed -the noise 0299 removed stays removed. But extraction
+// mines what this run received as its exclusions, and on this lane that is
+// the draft itself: its path-naming phrase mints its rule, and only the
+// pathless phrase is counted in the aggregate (0486 second correction).
 func TestStartBriefPathPrintsNoExcludeLines(t *testing.T) {
 	draft := "# demo\n\n## What must exist\n- reservar turnos\n\n## Done when\n- reservo un turno\n\n## Not included (first version)\n- no tocar legacy/**\n- datos de pacientes\n"
 	files := newFakeFiles(map[string]string{"draft.md": draft}, nil)
@@ -188,11 +233,61 @@ func TestStartBriefPathPrintsNoExcludeLines(t *testing.T) {
 	if got.Code != start.CodeOK {
 		t.Fatalf("Code = %d, want %d (message: %s)", got.Code, start.CodeOK, got.Message)
 	}
-	if said := strings.Join(got.Lines, "\n"); strings.Contains(said, "--exclude") {
+	said := strings.Join(got.Lines, "\n")
+	if strings.Contains(said, "--exclude") {
 		t.Errorf("the --brief path printed per-exclusion lines for phrases nobody flagged:\n%s", said)
 	}
-	if fence := files.content(t, "odd/fence.toml"); !strings.Contains(fence, `paths = ["legacy/**"]`) {
-		t.Errorf("the draft's path-naming non-goal no longer builds its rule:\n%s", fence)
+	rules, err := fencetoml.Decode([]byte(files.content(t, "odd/fence.toml")))
+	if err != nil {
+		t.Fatalf("the fence start wrote does not parse: %v", err)
+	}
+	if len(rules) != 1 || strings.Join(rules[0].Paths, ",") != "legacy/**" {
+		t.Errorf("the draft's path-naming non-goal did not mint its extracted rule: %+v", rules)
+	}
+	if !strings.Contains(said, "the fence protects files, so what brought no rule stays in brief.md: 1 non-goal") {
+		t.Errorf("only the rule-less phrase is counted in the aggregate, under the truthful wording:\n%s", said)
+	}
+}
+
+// TestStartBriefLaneOnBriefItselfMinesNothingExtracted: when --brief names
+// brief.md itself, the draft's non-goals are the whole accumulated union
+// every older feature left behind -not this run's new input- so extraction
+// mines nothing and no rule is minted from old prose, silently or otherwise
+// (0486 third correction). Presets still mint from the union, as they always
+// did, and the artifact is left alone (0186).
+func TestStartBriefLaneOnBriefItselfMinesNothingExtracted(t *testing.T) {
+	const artifact = "# turnos\n\n## 0001 · primera\n\n## What must exist\n- reservar turnos\n\n## Done when\n- reservo un turno\n\n## Not included (first version)\n- no tocar legacy/**\n\n## 0002 · segunda\n\n## What must exist\n- otra cosa\n\n## Done when\n- otra prueba\n\n## Not included (first version)\n- pagos\n- datos de pacientes\n"
+	files := newFakeFiles(map[string]string{"brief.md": artifact}, nil)
+
+	got := start.Run(start.Options{BriefPath: "brief.md", Machine: true}, nil, files, nil)
+	if got.Code != start.CodeOK {
+		t.Fatalf("Code = %d, want %d (message: %s)", got.Code, start.CodeOK, got.Message)
+	}
+	if files.content(t, "brief.md") != artifact {
+		t.Errorf("the run rewrote the artifact it was pointed at:\n%s", files.content(t, "brief.md"))
+	}
+
+	rules, err := fencetoml.Decode([]byte(files.content(t, "odd/fence.toml")))
+	if err != nil {
+		t.Fatalf("the fence start wrote does not parse: %v", err)
+	}
+	if len(rules) != 1 || rules[0].Not != "pagos" {
+		t.Fatalf("only the preset minted from the union, want just the pagos rule: %+v", rules)
+	}
+	for _, rule := range rules {
+		for _, path := range rule.Paths {
+			if path == "legacy/**" {
+				t.Errorf("an extracted rule was minted from accumulated prose: %+v", rule)
+			}
+		}
+	}
+
+	said := strings.Join(got.Lines, "\n")
+	if strings.Contains(said, "--exclude") {
+		t.Errorf("the --brief path printed per-exclusion lines for phrases nobody flagged:\n%s", said)
+	}
+	if !strings.Contains(said, "the fence protects files, so what brought no rule stays in brief.md: 2 non-goals") {
+		t.Errorf("the old path phrase and the pathless one are counted as brought-no-rule:\n%s", said)
 	}
 }
 

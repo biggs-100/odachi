@@ -1707,7 +1707,7 @@ func TestStartQuotesThisRunsPhrasesAndCountsTheUnion(t *testing.T) {
 			t.Errorf("the run does not quote %q on its brief-only line:\n%s", phrase, output)
 		}
 	}
-	if !strings.Contains(output, "the fence protects files, so what names no paths stays in brief.md: 2 non-goals") {
+	if !strings.Contains(output, "the fence protects files, so what brought no rule stays in brief.md: 2 non-goals") {
 		t.Errorf("the run does not say where the non-goals live, with the count:\n%s", output)
 	}
 }
