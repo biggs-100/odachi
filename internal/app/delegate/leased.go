@@ -454,13 +454,27 @@ func validateLeaseBinding(created lease.Lease, current run.Run, attempt run.Atte
 		return fmt.Errorf("%w: lease has %s/%s, candidate has %s/%s: %w",
 			ErrBaseMismatch, record.BaseCommit, record.BaseTree, current.Candidate.Base, current.Candidate.Tree, run.ErrForeignCandidate)
 	}
-	if !slices.Equal(record.Surfaces, attempt.Mission.Surfaces) {
+	if !sameSurfaces(record.Surfaces, attempt.Mission.Surfaces) {
 		return fmt.Errorf("%w: lease surfaces do not match the worker mission", ErrInvalidDispatch)
 	}
 	if created.Worktree == "" || !filepath.IsAbs(created.Worktree) {
 		return fmt.Errorf("%w: the lease worktree is not absolute", ErrInvalidDispatch)
 	}
 	return nil
+}
+
+// sameSurfaces compares two surface lists in their normalized spelling, so a
+// mission recorded as "src/domain/" matches the lease record "src/domain".
+func sameSurfaces(left, right []string) bool {
+	if len(left) != len(right) {
+		return false
+	}
+	for i := range left {
+		if run.NormalizedSurface(left[i]) != run.NormalizedSurface(right[i]) {
+			return false
+		}
+	}
+	return true
 }
 
 func replayDispatch(ctx context.Context, opts DispatchOptions, deps DispatchDeps, journal runstore.Journal, event run.Event) DispatchResult {

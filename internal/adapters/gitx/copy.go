@@ -7,6 +7,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
 )
 
 // Archive exports a tree into a new directory and returns its path. It is the
@@ -32,21 +35,102 @@ func Archive(root, tree string) (string, error) {
 	return dir, nil
 }
 
+// candidateRunPrefix names the directory ArchiveRun gives one run: the root
+// that holds the candidate and the rule beside it. A cleanup that fails
+// leaves exactly this name in the temp folder, which is how a later run
+// recognizes the leftover as its own to sweep.
+const candidateRunPrefix = "odachi-review-"
+
 // ArchiveRun makes the directory a reviewer runs in: a root this run owns, with
 // the candidate exported inside it. The root is the parent of the bytes a model
 // reads, so it is where the rule that confines the model lives, and removing the
 // root removes both.
 func ArchiveRun(root, tree string) (run, candidate string, err error) {
-	run, err = os.MkdirTemp("", "odachi-review-")
+	run, err = os.MkdirTemp("", candidateRunPrefix)
 	if err != nil {
 		return "", "", err
 	}
+	// The heartbeat is this run's liveness, refreshed while it judges so a
+	// later sweep can tell a live candidate from a leftover however long
+	// the run takes. Sweeping stays with the verbs, which name what they
+	// removed; freezing sweeps nothing.
+	startHeartbeat(run)
 	candidate = filepath.Join(run, "candidate")
 	if err := ArchiveInto(root, tree, candidate); err != nil {
-		_ = os.RemoveAll(run)
+		_ = Discard(run)
 		return "", "", err
 	}
 	return run, candidate, nil
+}
+
+// heartbeatFileName is the file inside a run root whose time answers whether
+// the run still lives. Nothing about a candidate changes while its reviewer
+// judges — the bytes are read, never written — so the root's own time
+// cannot tell a long live run from the leftover a failed cleanup left
+// behind; the heartbeat, refreshed for as long as the run lives, can.
+const heartbeatFileName = ".heartbeat"
+
+// heartbeatInterval is how often a live run refreshes its heartbeat. A
+// package variable so a test shortens it instead of waiting half a minute
+// for one tick.
+var heartbeatInterval = 30 * time.Second
+
+// deadHeartbeatAge is how long a heartbeat may go unrefreshed before the
+// candidate it guards is judged a leftover: ten missed beats at the
+// production interval — far past a scheduling hiccup, far short of the
+// hour a heartbeat-less leftover waits.
+const deadHeartbeatAge = 5 * time.Minute
+
+// heartbeatRegistry holds the stop signal of every run this process keeps
+// alive, keyed by the run's directory: Discard stops the run it removes,
+// and a directory this process never started stops nothing.
+var heartbeatRegistry sync.Map
+
+// heartbeatStarts and heartbeatStops count the goroutines this process
+// started and stopped, so a test proves the registry keeps its promise
+// without watching wall-clock time pass.
+var (
+	heartbeatStarts atomic.Int64
+	heartbeatStops  atomic.Int64
+)
+
+// startHeartbeat opens one run's life signal: the heartbeat file is created
+// and a goroutine refreshes its time every heartbeatInterval until
+// stopHeartbeat closes it. Best-effort bookkeeping — a heartbeat that
+// cannot be written leaves the run to the legacy root-age rule in the
+// sweep, never worse off than a run with no heartbeat at all.
+func startHeartbeat(run string) {
+	stop := make(chan struct{})
+	heartbeatRegistry.Store(run, stop)
+	heartbeatStarts.Add(1)
+	path := filepath.Join(run, heartbeatFileName)
+	_ = os.WriteFile(path, nil, 0o644)
+	interval := heartbeatInterval
+	go func() {
+		ticker := time.NewTicker(interval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-stop:
+				return
+			case now := <-ticker.C:
+				_ = os.Chtimes(path, now, now)
+			}
+		}
+	}()
+}
+
+// stopHeartbeat ends one run's life signal. A run this process never
+// started — a directory Discard is asked to remove but no ArchiveRun here
+// froze — is not an error and stops nothing: the registry has no signal
+// for it, and the count records only stops it made.
+func stopHeartbeat(run string) {
+	signal, ok := heartbeatRegistry.LoadAndDelete(run)
+	if !ok {
+		return
+	}
+	close(signal.(chan struct{}))
+	heartbeatStops.Add(1)
 }
 
 // ArchiveInto exports a tree into dir, which the caller owns and picks: the
@@ -162,11 +246,118 @@ func extractTar(path, dir string) error {
 	}
 }
 
+// discardAttempts is how many times Discard tries to remove a copy before it
+// answers the failure it could not clear. Eight, because a stopped reviewer
+// — and the children it spawned — can hold the candidate's files for a
+// beat after its command returns, and a shorter window names leftovers a
+// moment's more patience would have taken. Bounded, because a copy whose
+// handles never close must not hang the verb that owned it.
+const discardAttempts = 8
+
+// discardDelay is the first wait between removal tries: each retry waits
+// twice the one before it, so the eight tries wait about three seconds in
+// all — long enough for a reviewer's handles to close behind it, bounded
+// so a copy that will never move still answers.
+var discardDelay = 25 * time.Millisecond
+
+// removeAll is os.RemoveAll behind a variable, so a test can fail a counted
+// number of removals instead of holding a real handle open to make the same
+// point.
+var removeAll = os.RemoveAll
+
+// sleep is time.Sleep behind a variable, so a test records the backoff
+// instead of paying it.
+var sleep = time.Sleep
+
 // Discard removes the copy. A directory that is already gone is not an error:
-// the row has nothing left to clean.
+// the row has nothing left to clean. The run's heartbeat stops first — a
+// discarded run must not go on answering sweeps — and a removal that fails
+// — on Windows a stopped reviewer still holding handles does exactly that
+// — is retried with a growing wait, and only the deletion is retried:
+// after the bounded tries the last failure is the error the caller names,
+// never a success the removal did not earn.
 func Discard(dir string) error {
 	if dir == "" {
 		return nil
 	}
-	return os.RemoveAll(dir)
+	stopHeartbeat(dir)
+	var err error
+	delay := discardDelay
+	for attempt := 0; attempt < discardAttempts; attempt++ {
+		if err = removeAll(dir); err == nil {
+			return nil
+		}
+		if attempt+1 < discardAttempts {
+			sleep(delay)
+			delay *= 2
+		}
+	}
+	return err
+}
+
+// staleCandidateAge is how long a heartbeat-less run root may sit in the
+// temp folder before a later run removes it. It judges only leftovers from
+// before runs kept a heartbeat: a run with one is judged by
+// deadHeartbeatAge however old its root grows, because a long review is a
+// live run and nothing about its candidate changes while it judges.
+const staleCandidateAge = time.Hour
+
+// SweepStaleCandidates removes the frozen-candidate directories earlier runs
+// left in the temp folder: the ones a failed Discard could not take, named
+// with candidateRunPrefix. A run is stale when its heartbeat has gone
+// unrefreshed past deadHeartbeatAge — the process that owned it is gone —
+// or, carrying no heartbeat at all, when the run root itself is older than
+// staleCandidateAge. A fresh heartbeat always survives, however old the
+// root. It answers the paths it removed, in the temp folder's name order,
+// so the caller can name what it cleaned.
+// Best-effort per entry: a directory that cannot be read, a leftover still
+// locked or already gone, is skipped silently — it may be in flight, and a
+// later run sweeps again. A candidate whose liveness cannot be judged is
+// never touched.
+func SweepStaleCandidates() []string {
+	return sweepStaleCandidates(os.TempDir(), time.Now())
+}
+
+// sweepStaleCandidates is SweepStaleCandidates with its folder and its
+// instant given, so a test seeds both instead of waiting an hour.
+func sweepStaleCandidates(dir string, now time.Time) []string {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil
+	}
+	var removed []string
+	for _, entry := range entries {
+		if !strings.HasPrefix(entry.Name(), candidateRunPrefix) {
+			continue
+		}
+		info, err := entry.Info()
+		if err != nil {
+			continue
+		}
+		path := filepath.Join(dir, entry.Name())
+		if !candidateStale(path, info.ModTime(), now) {
+			continue
+		}
+		if err := removeAll(path); err != nil {
+			continue
+		}
+		removed = append(removed, path)
+	}
+	return removed
+}
+
+// candidateStale answers whether one run directory may be swept at now. A
+// heartbeat present is the whole judgment — fresh or dead by
+// deadHeartbeatAge, whatever the root's age says — because the heartbeat is
+// the one signal a live run renews. Absent, the run predates heartbeats
+// and only its root's age speaks. A heartbeat that cannot be read at all
+// keeps the candidate: unjudged is not dead, and the next sweep judges
+// again.
+func candidateStale(run string, rootModified, now time.Time) bool {
+	if info, err := os.Stat(filepath.Join(run, heartbeatFileName)); err == nil {
+		return now.Sub(info.ModTime()) > deadHeartbeatAge
+	} else if !os.IsNotExist(err) {
+		return false
+	}
+	return now.Sub(rootModified) > staleCandidateAge
 }

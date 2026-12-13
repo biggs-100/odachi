@@ -46,11 +46,11 @@ func PrepareMission(opts Options, files Files) (PreparedMission, Result) {
 	}
 
 	if strings.TrimSpace(string(opts.Reason)) == "" {
-		return PreparedMission{}, blocked(fmt.Sprintf("missing the delegation reason: pass --reason %s | %s", run.ReasonIndependentParallelism, run.ReasonContextBackstop))
+		return PreparedMission{}, blocked(fmt.Sprintf("missing the delegation reason: pass --reason %s | %s | %s", run.ReasonIndependentParallelism, run.ReasonContextBackstop, run.ReasonBoundedStep))
 	}
 	if !opts.Reason.Valid() {
-		return PreparedMission{}, blocked(fmt.Sprintf("the reason %q is not one of %s, %s, %s or %s", opts.Reason,
-			run.ReasonMappingExploration, run.ReasonIndependentParallelism, run.ReasonContextBackstop, run.ReasonPerActionVerification))
+		return PreparedMission{}, blocked(fmt.Sprintf("the reason %q is not one of %s, %s, %s, %s or %s", opts.Reason,
+			run.ReasonMappingExploration, run.ReasonIndependentParallelism, run.ReasonContextBackstop, run.ReasonBoundedStep, run.ReasonPerActionVerification))
 	}
 	if strings.TrimSpace(opts.Trigger) == "" {
 		return PreparedMission{}, blocked(`missing the trigger: pass --trigger "<the evidence that launched this delegation>"`)
@@ -74,9 +74,17 @@ func PrepareMission(opts Options, files Files) (PreparedMission, Result) {
 		return PreparedMission{}, blocked(problem)
 	}
 
+	// A directory surface's trailing slash is spelling, not storage: the
+	// mission records the normalized path the lease fences, while the prompt
+	// below is composed from what the parent wrote so the slash still reads
+	// as a directory.
+	surfaces := make([]string, len(opts.Surfaces))
+	for i, surface := range opts.Surfaces {
+		surfaces[i] = run.NormalizedSurface(surface)
+	}
 	mission := run.Mission{
 		Role:        run.RoleWorker,
-		Surfaces:    slices.Clone(opts.Surfaces),
+		Surfaces:    surfaces,
 		Commands:    slices.Clone(opts.Commands),
 		Skills:      skillPaths(skills),
 		ReturnBound: opts.ReturnBound,
@@ -91,7 +99,7 @@ func PrepareMission(opts Options, files Files) (PreparedMission, Result) {
 		return PreparedMission{}, blocked("the delegation mission is refused: " + oneLine(err.Error()))
 	}
 
-	prompt := compose(loaded.taskPath, loaded.step, loaded.requirement, loaded.hasRequirement, mission.Surfaces, mission.Commands, skills, &route)
+	prompt := compose(loaded.taskPath, loaded.step, loaded.requirement, loaded.hasRequirement, opts.Surfaces, mission.Commands, skills, &route)
 	return PreparedMission{
 		Prompt:     prompt,
 		Route:      route,

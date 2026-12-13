@@ -67,6 +67,14 @@ type fakeGit struct {
 	// discardErr is the cleanup failure Discard answers: a stopped verifier
 	// still holding handles is the failure the run must name, not swallow.
 	discardErr error
+	// swept is what SweepStaleCandidates answers: the stale leftovers the
+	// fake cleaned before freezing, so a test can say what the run named.
+	// sweptCalls counts the sweeps and sweptCallsAtFreeze records how many
+	// had happened when ArchiveRun froze: the sweep belongs before the
+	// freeze, once per run.
+	swept              []string
+	sweptCalls         int
+	sweptCallsAtFreeze int
 
 	// snapshotDigest is the identity SnapshotDigest answers now; a shell hook
 	// that moves the frozen candidate sets it to another value. snapshotErrAt
@@ -83,6 +91,7 @@ func (g *fakeGit) TreeHash(string) (string, error) { return g.tree, nil }
 
 func (g *fakeGit) ArchiveRun(_, tree string) (string, string, error) {
 	g.archived = append(g.archived, tree)
+	g.sweptCallsAtFreeze = g.sweptCalls
 	if g.archiveErr != nil {
 		return "", "", g.archiveErr
 	}
@@ -100,6 +109,13 @@ func (g *fakeGit) ArchiveRun(_, tree string) (string, string, error) {
 func (g *fakeGit) Discard(dir string) error {
 	g.discarded = append(g.discarded, dir)
 	return g.discardErr
+}
+
+// SweepStaleCandidates answers the stale leftovers this fake cleaned before
+// freezing, the way the real sweep answers the paths it removed.
+func (g *fakeGit) SweepStaleCandidates() []string {
+	g.sweptCalls++
+	return g.swept
 }
 
 func (g *fakeGit) SnapshotDigest(dir string) (string, error) {

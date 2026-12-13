@@ -163,7 +163,7 @@ init flags:
   --json          machine output, with the destinations of the skills and of the agent
 
 adopting odachi in a repository that already lives: a project with a commit and no copy of the
-craft at .agents/skills gets the minimal footprint -AGENTS.md, .gitignore and the hook here, the
+craft at .agents/skills gets the minimal footprint -AGENTS.md, .gitignore, .gitattributes and the hook here, the
 craft refreshed in the machine (~/.agents/skills) and no project agent, and the run says so.
 --skills project and --agents put the copies back in the project and are stored; a plain init
 afterwards honours them, and naming a client does not decide where the craft goes. A project that
@@ -197,6 +197,7 @@ what init leaves written, in one command (the skills default is the stored choic
 copy already here, then home; --skills project|home names it):
   AGENTS.md              the rules block the agent reads, with the voice at the end
   .gitignore             /proof/, /.odachi/reviews/ and *.bak-* do not dirty the tree
+  .gitattributes         * text=auto eol=lf when the project has none; an existing one is kept
   .git/hooks/commit-msg  no commit without odachi check --message green
   .agents/skills         with --skills project, or when this project already carries it:
                          this project's own copy of the craft
@@ -265,11 +266,14 @@ delegate:
       is refused before any prompt is printed.
 
 delegate flags:
-  --reason s        why this step leaves the parent: independent-parallelism | context-backstop
-                    only; a writer hand-off never takes an explorer or per-action reason
+  --reason s        why this step leaves the parent: independent-parallelism | context-backstop |
+                    bounded-step; bounded-step is an ordinary sequential step handed over bounded
+                    (surfaces, commands, return bound), neither parallel nor emergency; a writer
+                    hand-off never takes an explorer or per-action reason
   --trigger s       required: the evidence that launched this delegation
   --return-bound n  required: approximate tokens the worker may return, 1..8192
-  --surface path    required: exact repository-relative path the worker may edit (repeatable)
+  --surface path    required: exact repository-relative path the worker may edit (repeatable);
+                    name a directory with a trailing slash (src/domain/) for any path under it
   --command s       required: verification command the worker runs (repeatable) and reports
                     as <command>: <observed result>
 

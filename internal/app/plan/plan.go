@@ -9,6 +9,7 @@
 package plan
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
@@ -76,7 +77,49 @@ type Git interface {
 	// describes and the tree the commit carries become the same tree. It must
 	// never sweep the rest of the worktree in - that is the human's decision.
 	Stage(root, path string) error
+	// EmptyTreeBase answers the base a document that records none stamps at
+	// its first plan: git's empty tree, written into the object database,
+	// when the repository has no commit yet, and "" when one exists (0487).
+	// Stamping only that case is the point: HEAD now would name the
+	// feature's own first commits as its start, and the empty tree over a
+	// project that began from a commit would count history nobody here
+	// authored. An error reads as "no stamp", keeping the not-taken
+	// sentence for a repository git cannot answer.
+	EmptyTreeBase(root string) (string, error)
+	// Head answers the commit HEAD points at, or an error when there is
+	// none: the successor a recorded empty-tree placeholder restamps to
+	// once the scaffolding is committed (0487 correction). Only the
+	// placeholder restamps -a real recorded base never moves.
+	Head(root string) (string, error)
+	// IsEmptyTree answers whether base is this repository's empty tree, in
+	// the repository's own hash. The adapter answers it, never a sha
+	// typed in this package, so a placeholder stamped by a repository
+	// with a longer hash is still recognized here.
+	IsEmptyTree(root, base string) bool
+	// Parent answers the commit before commit in three states: a true
+	// root ("", true, nil), a readable parent (sha, false, nil), and a
+	// parent present in the commit object but unreadable here ("", false,
+	// an error wrapping ErrParentUnreadable) -unknown, never a sha to
+	// trust or persist. An unreadable commit itself is a plain error.
+	// Parent is the restamp target at a close, where HEAD is usually the
+	// step's own commit and counting from it would count from the step
+	// itself.
+	Parent(root, commit string) (string, bool, error)
+	// CommitWithTree answers the oldest commit reachable from HEAD
+	// carrying the tree a recorded mark names, by prefix: how the commit
+	// a done step landed in is found from the tree the document stored,
+	// so its parent can resolve the weighing base without ever
+	// restamping past that step (0487 second correction).
+	CommitWithTree(root, tree string) (string, error)
 }
+
+// ErrParentUnreadable marks Parent's third state: the step commit is
+// readable and names a parent, but that parent object is not readable in
+// this repository (a shallow clone's boundary). Adapters implementing
+// Parent wrap it (errors.Is) so a close can keep the readable placeholder
+// base instead of trusting or persisting a sha git cannot diff against.
+// An unreadable step commit itself is a plain error, never this one.
+var ErrParentUnreadable = errors.New("plan: the parent commit is not readable in this repository")
 
 // Files is the disk port: enough to find the document, read it, back it up and
 // replace it.
@@ -166,10 +209,22 @@ func add(current tasks.Document, files Files, opts Options) Result {
 			"write a brief and run odachi start again")
 	}
 
+	// The base this run weighs against is resolved before the step exists
+	// (addBase): a document that records none stamps the empty tree here,
+	// at its first plan, with the same rules start applies -and the empty
+	// tree is only a placeholder for "no commit existed". While no commit
+	// exists the step opens unweighed, like a base-less document, because
+	// the diff against the placeholder is the bootstrap scaffolding
+	// itself; once that scaffolding is committed the placeholder restamps
+	// to HEAD and this same run weighs from there (0487 correction).
+	effective, persist := addBase(current, opts)
+	weighed := current
+	weighed.Doc.Base = effective
+
 	// The feature is weighed before the step exists. The close measures the same
 	// candidate once the work is paid; this is the one moment the number can stop
 	// more of it from arriving (0334).
-	refusal, note := sliceVerdict(current, opts)
+	refusal, note := sliceVerdict(weighed, opts)
 	if refusal != "" {
 		return blocked(refusal)
 	}
@@ -178,6 +233,7 @@ func add(current tasks.Document, files Files, opts Options) Result {
 	if err != nil {
 		return blocked(oneLine(err.Error()) + " (en " + current.Rel + ")")
 	}
+	grown.Base = persist
 
 	if err := tasks.SaveWithBackup(files, current, grown); err != nil {
 		return blocked(err.Error())
@@ -312,11 +368,18 @@ func markDone(current tasks.Document, files Files, opts Options) Result {
 		if err != nil {
 			return blocked(oneLine(err.Error()) + " (en " + current.Rel + ")")
 		}
+		// This repair is a write like any other first plan over a document
+		// whose base is none or the empty-tree placeholder: doneBase
+		// stamps the placeholder while no commit exists, and restamps it
+		// to the parent of the commit being recorded once one does, so
+		// the next close counts against a recorded real base (0487).
+		_, persist := doneBase(current, opts, given, id)
+		grown.Base = persist
 		if err := tasks.SaveWithBackup(files, current, grown); err != nil {
 			return blocked(err.Error())
 		}
 		message := fmt.Sprintf("step %s already done · recorded %s", id, shortMark(mark))
-		message += closeGuidance(current.Rel, opts)
+		message += closeGuidance(current, id, opts)
 		return Result{
 			Code:    CodeOK,
 			Message: message,
@@ -355,15 +418,39 @@ func markDone(current tasks.Document, files Files, opts Options) Result {
 		}
 	}
 
+	// The step's commit, for the restamp decision in doneBase: the commit
+	// the human named, else a sha the document already recorded on the
+	// open step, else HEAD when the mark came from committedTree. A
+	// recorded tree: names bytes, not a commit, so it answers "" here and
+	// doneBase falls back to HEAD.
+	stepCommit := ""
+	switch {
+	case given != "":
+		stepCommit = given
+	case step.Commit != "" && !strings.HasPrefix(step.Commit, "tree:"):
+		stepCommit = step.Commit
+	case mark != "" && step.Commit == "":
+		stepCommit = headCommit(opts)
+	}
+
+	// The count below reads against the base doneBase resolves -recorded,
+	// stamped placeholder, or restamped successor- and the resolved base
+	// is written with the mark, so the next plan reads it from the
+	// document like any other (0487).
+	effective, persist := doneBase(current, opts, stepCommit, id)
+	weighed := current
+	weighed.Doc.Base = effective
+
 	// The number is read before the document is written: the mark and the backup
 	// are the close's own paperwork, not authored work, and counting them would
 	// make the line a human reads depend on the act of printing it (0339).
-	cost := measure(current, opts)
+	cost := measure(weighed, opts)
 
 	grown, err := current.Doc.Record(id, mark)
 	if err != nil {
 		return blocked(oneLine(err.Error()) + " (en " + current.Rel + ")")
 	}
+	grown.Base = persist
 	if err := tasks.SaveWithBackup(files, current, grown); err != nil {
 		return blocked(err.Error())
 	}
@@ -376,7 +463,7 @@ func markDone(current tasks.Document, files Files, opts Options) Result {
 		message += " · " + note
 	}
 	message += " · " + closingSentence(cost)
-	message += closeGuidance(current.Rel, opts)
+	message += closeGuidance(current, id, opts)
 	return Result{
 		Code:    CodeOK,
 		Message: message,
@@ -388,19 +475,22 @@ func markDone(current tasks.Document, files Files, opts Options) Result {
 // closeGuidance is the one line a close adds about the proof that follows it.
 // The doc it just wrote is staged, so a single run on this tree is the whole
 // evidence and the command is named instead of a proof file from a tree that no
-// longer stands. A staging that failed is named with the path and the hand step:
-// a close that claimed a stage it did not make would send the human to a proof
-// that does not match the tree the commit carries (0344).
-func closeGuidance(rel string, opts Options) string {
+// longer stands. The staged doc still owes its record commit -the second commit
+// every step close carries- so only a staging this run actually made names it:
+// a close that staged nothing has no phantom commit to send the human after,
+// and a close whose stage failed says to stage by hand without claiming one
+// (0344, 0487).
+func closeGuidance(current tasks.Document, id string, opts Options) string {
 	if opts.Git == nil {
 		return ""
 	}
 	const nextProof = `next: odachi check --run "<command>"`
-	if err := opts.Git.Stage(opts.Dir, rel); err != nil {
-		return " · could not stage " + rel + ": " + oneLine(err.Error()) +
+	if err := opts.Git.Stage(opts.Dir, current.Rel); err != nil {
+		return " · could not stage " + current.Rel + ": " + oneLine(err.Error()) +
 			"; stage it by hand, then run one proof · " + nextProof
 	}
-	return " · the task doc is staged, so one proof run on this tree suffices · " + nextProof
+	return " · the task doc is staged, so one proof run on this tree suffices · " + nextProof +
+		fmt.Sprintf(" · then commit the staged task doc as docs(%04d): record %s done", current.Number, id)
 }
 
 // closingSentence is what a close adds to the one line a person reads: the

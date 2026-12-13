@@ -440,8 +440,10 @@ const (
 	notCountedNoBase = " · the count was not taken: this task doc records no base; why: there is no readable base tree to count from, and inventing a number would claim a diff nobody made, so the step closes without one"
 	notCountedNoRepo = " · the count was not taken: no repository is wired; why: there is no readable base tree to count from, and inventing a number would claim a diff nobody made, so the step closes without one"
 	// stagedClose is the guidance a close with a repository appends: the doc is
-	// staged, so the one command it names is the proof that stands.
-	stagedClose = " · the task doc is staged, so one proof run on this tree suffices · next: odachi check --run \"<command>\""
+	// staged, so the one command it names is the proof that stands, and the
+	// staged doc still owes its record commit -docs(0001): record T2 done for
+	// the feature and step these tests close.
+	stagedClose = " · the task doc is staged, so one proof run on this tree suffices · next: odachi check --run \"<command>\" · then commit the staged task doc as docs(0001): record T2 done"
 )
 
 // closeClause reads the count clause of the one line a person reads, whatever
@@ -986,5 +988,60 @@ func TestPlanDoneNamesAStageFailureWithoutFailingTheClose(t *testing.T) {
 		if !strings.Contains(res.Message, want) {
 			t.Errorf("Message = %q, want it to name %q", res.Message, want)
 		}
+	}
+	if strings.Contains(res.Message, "docs(") {
+		t.Errorf("Message = %q names a record commit for a doc this run did not stage", res.Message)
+	}
+}
+
+// TestPlanDoneNamesTheRecordCommitItStagesForThisFeature: the close stages the
+// task doc it wrote, so the record only travels with a second commit. The next
+// guidance names that commit with this feature's number and this step, instead
+// of leaving the human to trip over a staged doc and a dirty tree (0487).
+func TestPlanDoneNamesTheRecordCommitItStagesForThisFeature(t *testing.T) {
+	path0487 := filepath.Join("raiz", "odd", "tasks", "0487-el-inicio-y.md")
+	files := newFakeFiles(map[string]string{path0487: seed()})
+	git := &stagingGit{fakeGit: fakeGit{head: "aaa", worktree: "aaa"}}
+
+	res := plan.Run(plan.Options{Dir: "raiz", Done: "T2", Git: git}, files)
+
+	if res.Code != plan.CodeOK {
+		t.Fatalf("Code = %d, want %d (message: %s)", res.Code, plan.CodeOK, res.Message)
+	}
+	if want := "then commit the staged task doc as docs(0487): record T2 done"; !strings.Contains(res.Message, want) {
+		t.Errorf("Message = %q, want it to name %q", res.Message, want)
+	}
+	if !strings.HasSuffix(res.Message, "docs(0487): record T2 done") {
+		t.Errorf("Message = %q, want the record commit named last, after the proof", res.Message)
+	}
+	if !slices.Equal(git.staged, []string{"odd/tasks/0487-el-inicio-y.md"}) {
+		t.Errorf("staged %v, want the 0487 task doc", git.staged)
+	}
+}
+
+// TestPlanDoneThatStagedNothingNamesNoPhantomCommit: a step that was already
+// done is a no-op -nothing is written or staged, so there is no second commit
+// to name. Telling the human to commit one would send them after a phantom
+// (0487).
+func TestPlanDoneThatStagedNothingNamesNoPhantomCommit(t *testing.T) {
+	files := project()
+	git := &stagingGit{fakeGit: fakeGit{head: "aaa", worktree: "aaa"}}
+
+	res := plan.Run(plan.Options{Dir: "raiz", Done: "T1", Commit: "deadbee", Git: git}, files)
+
+	if res.Code != plan.CodeOK {
+		t.Fatalf("Code = %d, want %d (message: %s)", res.Code, plan.CodeOK, res.Message)
+	}
+	if res.Message != "step T1 was already done" {
+		t.Errorf("Message = %q, want the already-done sentence with no guidance appended", res.Message)
+	}
+	if len(git.staged) != 0 {
+		t.Errorf("staged %v, want nothing: a no-op stages nothing", git.staged)
+	}
+	if strings.Contains(res.Message, "docs(") || strings.Contains(res.Message, "record T1 done") {
+		t.Errorf("Message = %q names a phantom record commit", res.Message)
+	}
+	if len(files.wrote) != 0 {
+		t.Errorf("a no-op wrote %v, want nothing written", files.wrote)
 	}
 }

@@ -413,6 +413,14 @@ func (r *runner) execFill(cand candidate, work *worktree, kept domain.Verdict, k
 		return blocked(oneLine(err.Error()) + "; I wrote nothing: run odachi review --fill again")
 	}
 
+	// The sweep and its naming are the exec lane's — once, before the
+	// freeze, and on every exit from here (see exec).
+	swept := r.git.SweepStaleCandidates()
+	defer func() {
+		if line := sweptCandidatesLine(swept); line != "" {
+			result.Lines = append(result.Lines, line)
+		}
+	}()
 	run, frozen, err := r.git.ArchiveRun(r.opts.Dir, cand.tree)
 	if err != nil {
 		return blocked("could not freeze the candidate for the reviewer: " + oneLine(err.Error()) +

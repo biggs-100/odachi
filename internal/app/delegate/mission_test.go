@@ -308,8 +308,8 @@ func TestPrepareMissionRefusesAnIncompleteOrUnsafeMission(t *testing.T) {
 }
 
 // TestPrepareMissionNamesOnlyTheWriterReasonsWhenTheReasonIsMissing: this verb
-// prepares a writer, so a parent who forgot --reason reads the two reasons it
-// accepts, not the explorer and per-action reasons it can never accept.
+// prepares a writer, so a parent who forgot --reason reads the writer reasons
+// it accepts, not the explorer and per-action reasons it can never accept.
 func TestPrepareMissionNamesOnlyTheWriterReasonsWhenTheReasonIsMissing(t *testing.T) {
 	t.Parallel()
 	opts, files := missionOptions(t)
@@ -322,6 +322,7 @@ func TestPrepareMissionNamesOnlyTheWriterReasonsWhenTheReasonIsMissing(t *testin
 	for _, want := range []string{
 		string(run.ReasonIndependentParallelism),
 		string(run.ReasonContextBackstop),
+		string(run.ReasonBoundedStep),
 	} {
 		if !strings.Contains(result.Message, want) {
 			t.Errorf("message %q does not name %q", result.Message, want)
@@ -360,5 +361,87 @@ func TestRunKeepsTheLegacyPrompt(t *testing.T) {
 	}
 	if strings.Contains(result.Prompt, "Role:") || strings.Contains(result.Prompt, "Return bound:") {
 		t.Errorf("the legacy prompt grew the mission contract:\n%s", result.Prompt)
+	}
+}
+
+// TestPrepareMissionAcceptsADirectorySurfaceWithTreeSemantics: a parent who
+// names a tree with a trailing slash must not invent the file layout before it
+// exists. The mission records the normalized directory, so the lease's
+// surface+"/" prefix match fences every path under it, and the prompt says so.
+func TestPrepareMissionAcceptsADirectorySurfaceWithTreeSemantics(t *testing.T) {
+	t.Parallel()
+	opts, files := missionOptions(t)
+	opts.Surfaces = []string{"src/domain/"}
+
+	prepared, result := delegate.PrepareMission(opts, files)
+	if result.Code != delegate.CodeOK {
+		t.Fatalf("PrepareMission: %s", result.Message)
+	}
+	if !slices.Equal(prepared.Route.Mission.Surfaces, []string{"src/domain"}) {
+		t.Errorf("surfaces = %v, want the trailing slash normalized away", prepared.Route.Mission.Surfaces)
+	}
+	if want := "- src/domain (directory: any path under it)"; !strings.Contains(prepared.Prompt, want) {
+		t.Errorf("the prompt does not carry %q:\n%s", want, prepared.Prompt)
+	}
+}
+
+// TestPrepareMissionMarksAnExtensionlessSurfaceAsADirectory: the lease already
+// fences a surface and everything below surface+"/", so a path with no
+// file-looking suffix is a tree too and the prompt must read it as one.
+func TestPrepareMissionMarksAnExtensionlessSurfaceAsADirectory(t *testing.T) {
+	t.Parallel()
+	opts, files := missionOptions(t)
+	opts.Surfaces = []string{"src/domain"}
+
+	prepared, result := delegate.PrepareMission(opts, files)
+	if result.Code != delegate.CodeOK {
+		t.Fatalf("PrepareMission: %s", result.Message)
+	}
+	if !slices.Equal(prepared.Route.Mission.Surfaces, []string{"src/domain"}) {
+		t.Errorf("surfaces = %v, want the exact path unchanged", prepared.Route.Mission.Surfaces)
+	}
+	if want := "- src/domain (directory: any path under it)"; !strings.Contains(prepared.Prompt, want) {
+		t.Errorf("the prompt does not carry %q:\n%s", want, prepared.Prompt)
+	}
+}
+
+// TestPrepareMissionAcceptsBoundedStepForASequentialWriter: an ordinary step
+// handed over bounded is neither parallel nor an emergency, so it needs its
+// own writer reason instead of burning context-backstop as a wildcard.
+func TestPrepareMissionAcceptsBoundedStepForASequentialWriter(t *testing.T) {
+	t.Parallel()
+	opts, files := missionOptions(t)
+	opts.Reason = run.ReasonBoundedStep
+
+	prepared, result := delegate.PrepareMission(opts, files)
+	if result.Code != delegate.CodeOK {
+		t.Fatalf("PrepareMission: %s", result.Message)
+	}
+	if prepared.Route.Reason != run.ReasonBoundedStep {
+		t.Errorf("route reason = %q, want %q", prepared.Route.Reason, run.ReasonBoundedStep)
+	}
+	if !strings.Contains(prepared.Prompt, "Reason: bounded-step") {
+		t.Errorf("the prompt does not carry the reason:\n%s", prepared.Prompt)
+	}
+}
+
+// TestPrepareMissionRefusesAGlobSurfaceNamingTheDirectoryForm: a glob stays
+// refused, but the refusal teaches the directory form that names the same
+// tree, with the exact-path rule kept for files.
+func TestPrepareMissionRefusesAGlobSurfaceNamingTheDirectoryForm(t *testing.T) {
+	t.Parallel()
+	for _, surface := range []string{"src/**", "*.go"} {
+		opts, files := missionOptions(t)
+		opts.Surfaces = []string{surface}
+
+		_, result := delegate.PrepareMission(opts, files)
+		if result.Code != delegate.CodeBlocked {
+			t.Fatalf("surface %q: PrepareMission code = %d, want %d", surface, result.Code, delegate.CodeBlocked)
+		}
+		for _, want := range []string{"glob", "exact path", "directory", "trailing slash"} {
+			if !strings.Contains(result.Message, want) {
+				t.Errorf("surface %q: message %q does not name %q", surface, result.Message, want)
+			}
+		}
 	}
 }

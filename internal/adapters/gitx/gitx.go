@@ -141,7 +141,14 @@ func CommitTrees(root, base string) ([]string, error) {
 	if base == "" {
 		return nil, nil
 	}
-	out, err := run(root, "log", "--format=%T", base+"..HEAD")
+	// An empty-tree base -either format's, asked of this repository- is
+	// a range from the beginning, like Messages: git log must never be
+	// handed a tree as a range endpoint (0487 sha256 correction).
+	rangeSpec := base + "..HEAD"
+	if IsEmptyTree(root, base) {
+		rangeSpec = "HEAD"
+	}
+	out, err := run(root, "log", "--format=%T", rangeSpec)
 	if err != nil {
 		return nil, err
 	}
@@ -162,6 +169,23 @@ func CommitTrees(root, base string) ([]string, error) {
 // first commit. A tree git no longer has in its object database is an error, and
 // the caller keeps the generic message it already had.
 func Between(root, from, to string) ([]string, error) {
+	// An empty-tree side is read as this repository's own empty tree,
+	// written so the diff can read it: a caller handing the sha1
+	// constant to a sha256 repository would otherwise name an object
+	// that format cannot read (0487 sha256 correction).
+	var err error
+	if IsEmptyTree(root, from) {
+		from, err = ensureEmptyTree(root)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if IsEmptyTree(root, to) {
+		to, err = ensureEmptyTree(root)
+		if err != nil {
+			return nil, err
+		}
+	}
 	out, err := run(root, "diff", "--name-only", from, to)
 	if err != nil {
 		return nil, err
@@ -313,12 +337,15 @@ func CommitWithTree(root, tree string) (string, error) {
 // A base with no commit behind it -the empty tree, or nothing- is a range from
 // the beginning: every commit HEAD carries. A repository whose HEAD is an unborn
 // branch has an empty history, not a failure: the first change of a new project is
-// reviewed before it has a commit, and "git log 4b825..HEAD" would turn that into
-// a dead end. A repository git cannot read keeps its error: reading it as "no
-// commits" hid the trailers of a tree that did have them (0207).
+// reviewed before it has a commit, and a log ranged from the empty tree
+// would turn that into a dead end. A repository git cannot read keeps its
+// error: reading it as "no commits" hid the trailers of a tree that did
+// have them (0207). The empty tree is asked of this repository
+// (IsEmptyTree), so a sha256 placeholder takes the same branch as the
+// sha1 constant (0487 sha256 correction).
 func Messages(root, base string) ([]string, error) {
 	rangeSpec := base + "..HEAD"
-	if base == "" || base == EmptyTree {
+	if base == "" || IsEmptyTree(root, base) {
 		if _, err := Head(root); err != nil {
 			// Only an unborn HEAD is an empty history. symbolic-ref answers
 			// whenever HEAD names a branch, with or without a commit behind it.
@@ -510,7 +537,10 @@ func ChangedPaths(root, base string) ([]string, error) {
 		return nil, err
 	}
 	if target == "" {
-		target = EmptyTree
+		target, err = ensureEmptyTree(root)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	diff, err := run(root, "diff", "--name-only", target)

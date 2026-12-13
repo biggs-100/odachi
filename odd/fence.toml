@@ -17,3 +17,8 @@ deps  = []
 not   = "no se reescribe ninguna medicion ya publicada: docs/skill-evaluation.md y docs/review-research.md quedan como estan"
 paths = ["docs/skill-evaluation.md", "docs/review-research.md"]
 deps  = []
+
+[[rule]]
+not   = "el contenido de los lentes en internal/assets/review/*.md no se toca"
+paths = ["internal/assets/review/*.md"]
+deps  = []

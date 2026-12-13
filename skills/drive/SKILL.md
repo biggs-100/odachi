@@ -20,9 +20,9 @@ You are inside an odachi project: there is `brief.md`, `odd/tasks/` and the odac
 - `odachi plan "<step>" --req R1 --route inline`: one step per deliverable behavior, and the step says who runs it, `--route delegated --agent <name>` included.
 - **Commit what start wrote** -brief, fence, profile and task doc, steps included- before you branch; apart, the next change is judged by the last feature's fence.
 - Work the step. A vision decision is `odachi ask "<question>"` and a wait; a requirement the human changes is `odachi ask --change "<words>" --req R1`, whose steps reopen and `brief.md` does not move.
-- **Close in order when review mode is on**: `odachi review --show`, a real `odachi review --exec "<command>"`,
-  any required `odachi verify --exec "<command>"`, then `odachi check` and the commit. Mode off leaves both optional; `--no-review` bypasses one run.
-- One commit per step, then `odachi plan --done T1`: it records the tree the step produced, which a rebase cannot rewrite.
+- **Close in order when review mode is on**: `odachi review --show`, `odachi review --exec "<command>" --model <session model> --timeout <diff-sized seconds>`,
+  required `odachi verify --exec "<command>"`, then `odachi check` and commit. Mode off leaves both optional; `--no-review` bypasses one run.
+- One commit per step, then `odachi plan --done T1`: it records the tree the step produced, which a rebase cannot rewrite, and stages the task doc. Commit that staged doc as the expected second commit: `docs(NNNN): record T1 done` with `Risk: none - task document only; no behavior changes.`
 - At the end, `odachi summary` and three lines on what the human decided.
 - If the request does not fit in one reading, load `shape` before `start`: it ends in `odachi start --brief`.
 - Once the work is understood, load `slices` before splitting: a writer only for real parallelism or a long session, never for size.

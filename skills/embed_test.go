@@ -734,12 +734,18 @@ func TestTheGateTeachesTheMandatoryClose(t *testing.T) {
 		"`Risk: none - <written reason>`",
 		"missing, unknown or bare `none` is invalid",
 		"`odachi review --show`",
-		"`odachi review --exec \"<command>\"`",
+		"`odachi review --exec \"<command>\" --model <session model> --timeout <diff-sized seconds>`",
+		"--model <session model>",
+		"--timeout <diff-sized seconds>",
 		"`odachi verify --exec \"<command>\"`",
 		"Mode off leaves review and verification optional",
 		"`odachi check --no-review` bypasses one run",
 		"CI has no clone store and makes no model calls",
 		"Review approval never authorizes push, pull request, merge or release",
+		"stages the task doc",
+		"expected second commit",
+		"`docs(NNNN): record T1 done`",
+		"`Risk: none - task document only; no behavior changes.`",
 	} {
 		if !strings.Contains(byName["drive"], want) {
 			t.Errorf("drive no dice %q: el cierre obligatorio se perdio", want)

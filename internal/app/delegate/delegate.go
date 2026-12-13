@@ -214,7 +214,11 @@ func compose(taskDoc string, step taskdoc.Step, requirement taskdoc.Requirement,
 	if len(surfaces) > 0 {
 		b.WriteString("\nSurfaces (edit nothing outside them):\n")
 		for _, surface := range surfaces {
-			fmt.Fprintf(&b, "- %s\n", surface)
+			if run.IsDirectorySurface(surface) {
+				fmt.Fprintf(&b, "- %s (directory: any path under it)\n", run.NormalizedSurface(surface))
+			} else {
+				fmt.Fprintf(&b, "- %s\n", surface)
+			}
 		}
 	}
 

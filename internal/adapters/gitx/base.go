@@ -1,0 +1,187 @@
+package gitx
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+)
+
+// FeatureBase is the base a new feature records when its task document is
+// written: the commit HEAD points at when there is one, and otherwise the
+// empty tree. A repository with no commit is not a feature with no start -
+// the empty tree is where it started, and every line in the tree since is
+// the feature's own count (0487).
+//
+// A folder git cannot read answers the Head error: there is no object
+// database to write a tree into and no commit to record, and the caller
+// reads that as "record nothing", which is what such a folder has always
+// meant.
+func FeatureBase(root string) (string, error) {
+	head, err := Head(root)
+	if err == nil {
+		return head, nil
+	}
+	base, baseErr := EmptyTreeBase(root)
+	if baseErr != nil {
+		return "", err
+	}
+	if base == "" {
+		// EmptyTreeBase answered nothing although Head failed: git read
+		// the repository and found a commit the rev-parse just missed,
+		// so the honest answer is the failure, not a guessed base.
+		return "", err
+	}
+	return base, nil
+}
+
+// EmptyTreeBase answers the base a document that records none may stamp at
+// its first plan in a repository with no commit yet (0487): the empty tree,
+// written into the object database so a diff can read it. It answers ""
+// when a commit already exists -stamping HEAD then would name the
+// feature's own first commits as where it started, and stamping the empty
+// tree over a project that did start from a commit would count history
+// nobody here authored- and the Head error when git cannot read the
+// repository at all.
+func EmptyTreeBase(root string) (string, error) {
+	if _, err := Head(root); err == nil {
+		return "", nil
+	}
+	// Only an unborn HEAD is "no commit yet". symbolic-ref answers whenever
+	// HEAD names a branch, with or without a commit behind it -the same
+	// distinction Messages draws (0207)- so a folder that is not a
+	// repository, or whose HEAD git cannot read, refuses instead of
+	// stamping a tree into a database that is not there.
+	if _, err := run(root, "symbolic-ref", "-q", "HEAD"); err != nil {
+		_, headErr := Head(root)
+		return "", headErr
+	}
+	return ensureEmptyTree(root)
+}
+
+// IsEmptyTree reports whether base names this repository's empty tree.
+// This is the one recognition every empty-tree path in gitx routes
+// through -compareBase, the diff-target substitutions, Messages,
+// CommitTrees- so they cannot disagree about a placeholder (0487 sha256
+// correction). The caller decides what an empty-tree base means -a
+// placeholder to restamp once a commit exists- so the adapter answers in
+// the repository's own hash: git's two empty-tree constants (sha1 and
+// sha256, diff.go) answer true without asking git, a full sha in either
+// format that is neither constant cannot be an empty tree and answers
+// false the same way, and any other spelling is compared against the
+// sha git computes for this repository (`hash-object -t tree` on empty
+// input, no write needed for the comparison; ensureEmptyTree is the
+// writing form, used where git must diff against the object). "" and
+// garbage answer false.
+func IsEmptyTree(root, base string) bool {
+	trimmed := strings.TrimSpace(base)
+	if trimmed == "" {
+		return false
+	}
+	if trimmed == EmptyTree || trimmed == emptyTreeSHA256 {
+		return true
+	}
+	if isFullHexSHA(trimmed) {
+		return false
+	}
+	computed, err := emptyTreeObject(root, false)
+	return err == nil && trimmed == computed
+}
+
+// isFullHexSHA reports whether s has the shape of a full object name in
+// either object format git computes here: 40 or 64 hex characters. It is
+// only a gate on asking git -a full sha that is neither empty-tree
+// constant is some other object in whichever format this repository
+// uses, so the comparison can answer without a git process.
+func isFullHexSHA(s string) bool {
+	if len(s) != 40 && len(s) != 64 {
+		return false
+	}
+	for _, r := range s {
+		switch {
+		case r >= '0' && r <= '9', r >= 'a' && r <= 'f', r >= 'A' && r <= 'F':
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+// ErrParentUnreadable marks Parent's third state: the commit object
+// names a parent that this repository cannot read -a shallow or partial
+// clone's boundary. It is unknown, not a root, and never a sha a caller
+// may trust or persist: git cannot diff against an absent object.
+var ErrParentUnreadable = errors.New("gitx: the parent commit is not readable in this repository")
+
+// Parent answers the commit commission directly before commit, in the
+// three states a restamping caller must keep apart:
+//
+//   - true root: the commit object has no parent header -("", true, nil);
+//   - readable parent: the header names a parent this repository can
+//     read as a commit -(sha, false, nil);
+//   - unreadable parent: the header is present but the parent object is
+//     absent here -("", false, an ErrParentUnreadable).
+//
+// A commit git cannot read at all is a plain error in every state. The
+// header is read from the commit object itself (`git cat-file -p`),
+// never from `rev-parse <commit>^`: in a shallow clone git grafts the
+// boundary, so resolving ^ fails exactly like a root commit's would and
+// the two states collapse. The parent header separates them, and probing
+// the parent object (`cat-file -e <parent>^{commit}`) separates a
+// readable parent from a present-but-absent one (0487 third correction).
+func Parent(root, commit string) (string, bool, error) {
+	trimmed := strings.TrimSpace(commit)
+	if trimmed == "" {
+		return "", false, fmt.Errorf("gitx: no commit to read a parent from")
+	}
+	resolved, err := run(root, "rev-parse", "--verify", trimmed+"^{commit}")
+	if err != nil {
+		return "", false, err
+	}
+	raw, err := run(root, "cat-file", "-p", strings.TrimSpace(resolved))
+	if err != nil {
+		return "", false, err
+	}
+	for line := range strings.SplitSeq(raw, "\n") {
+		line = strings.TrimSuffix(line, "\r")
+		if line == "" {
+			break
+		}
+		if parent, ok := strings.CutPrefix(line, "parent "); ok {
+			fields := strings.Fields(parent)
+			if len(fields) == 0 {
+				break
+			}
+			if _, err := run(root, "cat-file", "-e", fields[0]+"^{commit}"); err != nil {
+				return "", false, fmt.Errorf("%w: %s", ErrParentUnreadable, err)
+			}
+			return fields[0], false, nil
+		}
+	}
+	return "", true, nil
+}
+
+// ensureEmptyTree writes git's empty tree into the object database and
+// answers the sha git computed for it.
+func ensureEmptyTree(root string) (string, error) {
+	return emptyTreeObject(root, true)
+}
+
+// emptyTreeObject answers the sha git computes for the empty tree, writing
+// the object first when write is set. The sha comes from git, not from a
+// typed constant, so a repository using a longer hash answers its own
+// empty tree; in a sha1 repository the answer is EmptyTree (diff.go), the
+// well-known hash of the tree with nothing in it. Writing the object
+// matters: a stamped base git cannot diff against would trade "no base"
+// for a count that was never taken.
+func emptyTreeObject(root string, write bool) (string, error) {
+	args := []string{"hash-object", "-t", "tree"}
+	if write {
+		args = append(args, "-w")
+	}
+	args = append(args, "--stdin")
+	out, err := runInput(root, "", args...)
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(out), nil
+}

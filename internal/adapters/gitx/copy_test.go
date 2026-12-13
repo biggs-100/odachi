@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/biggs-100/odachi/internal/adapters/gitx"
 )
@@ -108,6 +109,49 @@ func TestArchiveRunLeavesRoomBesideTheCandidate(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(run, "pay.go")); err == nil {
 		t.Error("the tree was exported into the run's root, leaving no room for the rule beside it")
+	}
+}
+
+// TestArchiveRunStartsAHeartbeatAndSweepsNothing: the run this package
+// freezes carries a heartbeat a later sweep reads to tell a live run from
+// a leftover — and freezing alone removes nothing else. Sweeping is the
+// verbs' act, done where the result lines can name what went; a freeze
+// that also swept would delete beside itself in silence, and every caller
+// of ArchiveRun, tests included, would sweep the developer's temp folder.
+func TestArchiveRunStartsAHeartbeatAndSweepsNothing(t *testing.T) {
+	t.Parallel()
+	root, base := newRepo(t)
+
+	write(t, filepath.Join(root, "pay.go"), "package demo\n\nfunc Charge() int { return 2 }\n")
+	git(t, root, "add", "-A")
+	git(t, root, "commit", "-m", "charge")
+
+	tree, _, _, err := gitx.Candidate(root, base)
+	if err != nil {
+		t.Fatalf("Candidate: %v", err)
+	}
+
+	leftover, err := os.MkdirTemp("", "odachi-review-leftover-")
+	if err != nil {
+		t.Fatalf("seed the leftover: %v", err)
+	}
+	defer func() { _ = os.RemoveAll(leftover) }()
+	old := time.Now().Add(-2 * time.Hour)
+	if err := os.Chtimes(leftover, old, old); err != nil {
+		t.Fatalf("age the leftover: %v", err)
+	}
+
+	run, _, err := gitx.ArchiveRun(root, tree)
+	if err != nil {
+		t.Fatalf("ArchiveRun: %v", err)
+	}
+	defer func() { _ = gitx.Discard(run) }()
+
+	if _, err := os.Stat(leftover); err != nil {
+		t.Fatalf("ArchiveRun removed the leftover %q (%v), want freezing to sweep nothing: the verbs own the sweep", leftover, err)
+	}
+	if _, err := os.Stat(filepath.Join(run, ".heartbeat")); err != nil {
+		t.Errorf("the run has no heartbeat a sweep could read: %v", err)
 	}
 }
 

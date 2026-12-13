@@ -3504,3 +3504,29 @@
 - There is no sensitive data in the first version.
 - First usable version: no rush.
 - Wants to learn: que un mensaje sin salida no es un error, es un callejon.
+
+## 0487 · el-inicio-y
+
+## What must exist
+- el inicio y la plataforma no mienten: el candidato congelado se limpia en Windows reintentando y barriendo, init deja .gitattributes y avisa quien juzga, el conteo toma su base aun sin commits, el segundo commit del cierre se nombra en su momento y delegate acepta directorios con una razon de paso acotado
+
+## Done when
+- a failed frozen-candidate cleanup retries with backoff and a later review sweeps stale odachi-review leftovers in the temp folder, naming what it removed
+- odachi init writes .gitattributes with text=auto eol=lf when the project has none and leaves an existing file untouched
+- a project with no commit records a base (the empty tree) at start or first plan, and plan --done reports the authored line count instead of the count not taken
+- plan --done names the chore commit that records the step as its next expected commit, and the drive close order documents that second commit
+- init warns when the session model will judge every lens, the seeded review.toml shows commented lens rows for buying independence, and the drive close example names --model and --timeout
+- odachi delegate accepts a directory surface with tree semantics and a bounded-step reason for an ordinary sequential writer step, while globs stay refused
+- go test ./... is green and odachi check --run go test is green
+- ## Unreleased names it, minor (0487)
+
+## Not included (first version)
+- el contenido de los lentes en internal/assets/review/*.md no se toca
+- init no siembra un modelo revisor concreto: avisar y mostrar las filas comentadas, no elegir el modelo por el humano
+- los directorios de candidato de otras corridas en curso no se borran: el barrido respeta lo reciente
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: no rush.
+- Wants to learn: que una limpieza que falla en silencio es una promesa que el sistema no cumple.

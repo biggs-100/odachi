@@ -188,12 +188,18 @@ type Profiles interface {
 	Written(dir string) (name string, err error)
 }
 
-// ReviewConfig is the review policy port, one method wide: the bytes of a file
-// that asks for the verdict. A port and not a render here for the same reason as
-// Profiles: the domain owns the mode, the adapter owns the format, and init must
-// not carry a second copy of either.
+// ReviewConfig is the review policy port: the bytes of a file that asks for the
+// verdict, and whether a file -the one just seeded or one the project already
+// has- names a model for any lens. A port and not a render here for the same
+// reason as Profiles: the domain owns the mode, the adapter owns the format, and
+// init must not carry a second copy of either -reading the lenses out of a
+// human's TOML here would be exactly that copy.
 type ReviewConfig interface {
 	Default() ([]byte, error)
+	// HasLensModels reports whether data names a model for at least one lens. A
+	// file that does not parse names none the caller can trust, so it reports
+	// false rather than failing a run whose job -keeping that file- is done.
+	HasLensModels(data []byte) bool
 }
 
 // Files is the disk port: enough to read, back up and replace the two files,
@@ -287,6 +293,10 @@ func Run(opts Options, files Files, skills Skills) Result {
 	if problem := r.writeIgnore(); problem != nil {
 		// The rules block may already be written: report it, so the human knows
 		// exactly how much of the job is done.
+		problem.Files = append([]string{}, r.changed...)
+		return *problem
+	}
+	if problem := r.writeAttributes(); problem != nil {
 		problem.Files = append([]string{}, r.changed...)
 		return *problem
 	}
@@ -500,6 +510,14 @@ func (r *runner) writeAgentStore(explicit bool) *Result {
 	return nil
 }
 
+// sessionJudgesWarning is said when the policy this run leaves behind names no
+// model for any lens: the session model -the builder's own- will judge every
+// lens. The gate says the same thing at the close, minutes and paid draws later,
+// in the gate's own phrase; init is the cheap moment to say it, while choosing a
+// judge costs nothing but a line in [lenses]. The choice stays the human's: init
+// seeds no model, it only names who judges until one is written.
+const sessionJudgesWarning = "the session model will judge every lens unless [lenses] names another model: a second reading, not a second opinion"
+
 // writeReview leaves odd/review.toml with the switch on. It is a file and not an
 // absence on purpose: a project that never wrote one keeps the behaviour it had,
 // and a project that already has one is never met by this code. The file is the
@@ -510,13 +528,21 @@ func (r *runner) writeReview() *Result {
 	}
 
 	name := filepath.ToSlash(layout.Review)
-	exists, err := r.files.Exists(filepath.Join(r.dir, layout.Review))
+	path := filepath.Join(r.dir, layout.Review)
+	exists, err := r.files.Exists(path)
 	if err != nil {
 		problem := blocked("could not check " + name + ": " + oneLine(err.Error()) + "; check the permissions and run odachi init again")
 		return &problem
 	}
 	if exists {
 		r.lines = append(r.lines, name+": kept; the review switch is the human's, and init does not rewrite it")
+		// A kept policy that names its judges owes no warning; one that does not
+		// is read -never rewritten- so the same warning the seeded file earns is
+		// said, and a read that fails keeps the run as it was before the warning
+		// existed: the file is kept and nothing else is claimed about it.
+		if data, err := r.files.Read(path); err == nil && !r.review.HasLensModels(data) {
+			r.lines = append(r.lines, name+": "+sessionJudgesWarning)
+		}
 		return nil
 	}
 
@@ -525,12 +551,15 @@ func (r *runner) writeReview() *Result {
 		problem := blocked("could not write the review policy: " + oneLine(err.Error()) + "; run odachi review mode on after odachi init")
 		return &problem
 	}
-	if err := r.files.Write(filepath.Join(r.dir, layout.Review), data); err != nil {
+	if err := r.files.Write(path, data); err != nil {
 		problem := blocked("could not write " + name + ": " + oneLine(err.Error()) + "; check the permissions and run odachi init again")
 		return &problem
 	}
 	r.changed = append(r.changed, name)
 	r.lines = append(r.lines, name+": on; a non-passive close requires a verdict and a named risk requires verification; odachi review mode off makes both optional")
+	if !r.review.HasLensModels(data) {
+		r.lines = append(r.lines, name+": "+sessionJudgesWarning)
+	}
 	return nil
 }
 
@@ -776,7 +805,7 @@ func (r *runner) result() Result {
 	files := append(append(append([]string{}, r.changed...), r.skillFiles...), r.personaFiles...)
 
 	if len(r.changed) == 0 && len(r.skillFiles) == 0 && len(r.personaFiles) == 0 {
-		message := "unchanged: " + agentsFile + ", " + ignoreFile + ", the hook " + hookPath + " and the native agent were already up to date"
+		message := "unchanged: " + agentsFile + ", " + ignoreFile + ", " + attributesFile + ", the hook " + hookPath + " and the native agent were already up to date"
 		if len(r.skillLabels) > 0 {
 			message += "; the skills of " + humanList(r.skillLabels) + " as well"
 		}

@@ -397,7 +397,12 @@ func snapshot(root, target string) (tree string, paths []string, diff string, er
 	env := []string{"GIT_INDEX_FILE=" + filepath.Join(dir, "index")}
 
 	if target == "" {
-		target = EmptyTree
+		// This repository's own empty tree, written so the diff below
+		// can read it -never the sha1 constant in a sha256 repository.
+		target, err = ensureEmptyTree(root)
+		if err != nil {
+			return "", nil, "", err
+		}
 	}
 
 	if err := stageWorktree(root, env); err != nil {
@@ -416,7 +421,10 @@ func snapshot(root, target string) (tree string, paths []string, diff string, er
 // that index; both answers describe the same written tree.
 func indexSnapshot(root string, env []string, target, written string) (tree string, paths []string, diff string, err error) {
 	if target == "" {
-		target = EmptyTree
+		target, err = ensureEmptyTree(root)
+		if err != nil {
+			return "", nil, "", err
+		}
 	}
 
 	names, err := runEnv(root, env, "diff", "--cached", "--name-only", target)

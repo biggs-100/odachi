@@ -63,6 +63,11 @@ type Git interface {
 	TreeHash(root string) (string, error)
 	ArchiveRun(root, tree string) (run, candidate string, err error)
 	Discard(dir string) error
+	// SweepStaleCandidates removes the frozen-candidate directories earlier
+	// runs left in the temp folder and answers the paths it removed, so the
+	// run names what it cleaned. A candidate too young to judge stays: the
+	// run that made it may still be reading it.
+	SweepStaleCandidates() []string
 	SnapshotDigest(dir string) (string, error)
 }
 
@@ -195,6 +200,17 @@ func Run(opts Options, files Files, git Git, shell Shell) (result Result) {
 	// prompt is a sentence and the client is what enforces one. It is made
 	// here, after every reason not to run a verifier: a candidate nobody
 	// judges has no run.
+	// The sweep comes first, before this run makes its candidate: a cleanup
+	// an earlier run could not finish left its frozen copy in the temp
+	// folder, and this run is the one that can take it. What it removed is
+	// named in the result's Lines on every exit from here — report-only,
+	// like a failed cleanup — and nothing is named when nothing was stale.
+	swept := git.SweepStaleCandidates()
+	defer func() {
+		if line := sweptCandidatesLine(swept); line != "" {
+			result.Lines = append(result.Lines, line)
+		}
+	}()
 	run, frozen, err := git.ArchiveRun(opts.Dir, tree)
 	if err != nil {
 		return blocked("could not freeze the candidate for the verifier: " + oneLine(err.Error()) +
