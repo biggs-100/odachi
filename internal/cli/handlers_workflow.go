@@ -94,9 +94,13 @@ func RunStart(dir string, args []string, stdin io.Reader, stdout, stderr io.Writ
 	opts.Store = StoreRoot(dir)
 	// The feature starts from the commit that exists now: the task doc records
 	// it, and the closing gate asks for the review of that diff. A repository
-	// with no commit records nothing, and the gate keeps asking per tree.
-	if head, err := (Git{}).Head(dir); err == nil {
-		opts.Base = head
+	// with no commit records the empty tree instead -written into its object
+	// database, so the close can diff against it- because recording nothing
+	// left plan --done to report a count it never took (0487). A folder git
+	// cannot read records nothing, as it always did. Both lanes, flags and
+	// --light, read the base here, before either writes its document.
+	if base, err := (Git{}).FeatureBase(dir); err == nil {
+		opts.Base = base
 	}
 	opts.Done = done
 	opts.Exclude = exclude
