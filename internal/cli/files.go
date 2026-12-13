@@ -590,6 +590,7 @@ type Git struct{}
 // removes it. The repository is read, never written (0052).
 func (Git) Archive(root, tree string) (string, error) { return gitx.Archive(root, tree) }
 func (Git) Discard(dir string) error                  { return gitx.Discard(dir) }
+func (Git) SweepStaleCandidates() []string            { return gitx.SweepStaleCandidates() }
 
 // ArchiveInto is the probe's form: the caller names the directory, because the
 // reviewer has to read the copy beside the arms it is measured against.

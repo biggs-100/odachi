@@ -232,6 +232,11 @@ type Git interface {
 	// the rule that confines the reviewer is written, and Discard removes it.
 	ArchiveRun(root, tree string) (run, candidate string, err error)
 	Discard(dir string) error
+	// SweepStaleCandidates removes the frozen-candidate directories earlier
+	// runs left in the temp folder and answers the paths it removed, so the
+	// run names what it cleaned. A candidate too young to judge stays: the
+	// run that made it may still be reading it.
+	SweepStaleCandidates() []string
 	// SnapshotDigest answers the deterministic content identity of a frozen
 	// candidate directory: the same measurement the managed verifier takes
 	// before and after a run, so a legacy review proves the bytes it judged
@@ -1317,6 +1322,17 @@ func (r *runner) exec() (result Result) {
 	// model to it is written beside it, because a boundary in a prompt is a
 	// sentence and the client is what enforces one. It is made here, after every
 	// reason not to run a reviewer: a candidate nobody judges has no run.
+	// The sweep comes first, before this run makes its candidate: a cleanup
+	// an earlier run could not finish left its frozen copy in the temp
+	// folder, and this run is the one that can take it. What it removed is
+	// named in the result's Lines on every exit from here — report-only,
+	// like a failed cleanup — and nothing is named when nothing was stale.
+	swept := r.git.SweepStaleCandidates()
+	defer func() {
+		if line := sweptCandidatesLine(swept); line != "" {
+			result.Lines = append(result.Lines, line)
+		}
+	}()
 	run, frozen, err := r.git.ArchiveRun(r.opts.Dir, cand.tree)
 	if err != nil {
 		return blocked("could not freeze the candidate for the reviewer: " + oneLine(err.Error()) +
