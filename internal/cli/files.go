@@ -480,7 +480,15 @@ func (ReviewModeCodec) Render(config review.ProjectConfig) ([]byte, error) {
 type ReviewDefault struct{}
 
 func (ReviewDefault) Default() ([]byte, error) {
-	return reviewtoml.Render(review.ProjectConfig{Mode: review.ModeOn})
+	return reviewtoml.Seed(review.ProjectConfig{Mode: review.ModeOn})
+}
+
+// HasLensModels answers init's question with the adapter that owns the format:
+// the file names a judge only when it decodes to at least one lens model. The
+// seeded template's commented rows decode to none, which is the point of them.
+func (ReviewDefault) HasLensModels(data []byte) bool {
+	config, err := reviewtoml.Decode(data)
+	return err == nil && len(config.Lenses) > 0
 }
 
 // LoadProfile reads odd/profile.toml when it exists. The human owns that

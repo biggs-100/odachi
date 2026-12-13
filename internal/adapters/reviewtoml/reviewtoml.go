@@ -253,6 +253,38 @@ func Render(config review.ProjectConfig) ([]byte, error) {
 	return []byte(out.String()), nil
 }
 
+// Seed writes the file a project is born with: the canonical Render, plus -when
+// no lens names a model- the lens table as commented example rows. The template
+// is born with the project because birth is when the choice is cheapest: the
+// human sees how independence is bought and what unset means, and no model is
+// seeded for them. Comments only, so the seed still parses to no lenses. Render
+// itself never gains the template: a rewrite that toggles the mode or clears the
+// table writes the configuration that is, not the example it replaced.
+func Seed(config review.ProjectConfig) ([]byte, error) {
+	rendered, err := Render(config)
+	if err != nil {
+		return nil, err
+	}
+	if len(config.Lenses) > 0 {
+		return rendered, nil
+	}
+
+	var template strings.Builder
+	template.WriteString("# odachi: one model per lens buys independence; left unset, the session model judges every lens\n")
+	template.WriteString("\n# [lenses]\n")
+	for _, lens := range review.AllLenses() {
+		template.WriteString("# " + lens + " = \"provider/model\"\n")
+	}
+
+	text := string(rendered)
+	if at := strings.Index(text, "# odachi: the deterministic tools"); at >= 0 {
+		text = text[:at] + template.String() + text[at:]
+	} else {
+		text += template.String()
+	}
+	return []byte(text), nil
+}
+
 // tomlString escapes what a TOML basic string cannot carry as itself: a
 // backslash, a quote, and every control character. The command is a human's shell
 // line, and a two-line one is ordinary; writing it raw would produce a file this
