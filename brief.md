@@ -3530,3 +3530,29 @@
 - There is no sensitive data in the first version.
 - First usable version: no rush.
 - Wants to learn: que una limpieza que falla en silencio es una promesa que el sistema no cumple.
+
+## 0488 · el-chore-del
+
+## What must exist
+- el chore del cierre no entra en loop: el veredicto sella su base resuelta y nunca el literal HEAD, el --since sugiere el veredicto de la feature, la correccion de solo documentos acarrea el veredicto sin exigir lentes, repagar con otra base nombra su comando, una declaracion de rutas equivocada se completa con --fill y la review de una feature abierta juzga desde su base
+
+## Done when
+- a verdict sealed from --base HEAD stores the resolved commit sha as its base, never the literal string, in exec, attach and correction lanes alike
+- the closing refusal --since suggestion names this feature verdict tree, never an older feature verdict, even when the stored verdict predates the sealing fix
+- odachi review --since <tree> over a documents-only delta carries the predecessor verdict forward to the new tree sealed with the same base, demanding no lens and no --because
+- re-running review with a --base different from the stored verdict base is a new judging question that pays through the named command, while the same base keeps today behavior
+- odachi review --fill --exec completes a kept answer whose inspection declaration names a path the candidate does not change, replacing the declaration with the validated one instead of unioning the error forward
+- odachi review without --base in an open feature judges from the feature document base, so declarations and coverage match what check will cover at close
+- go test ./... is green and odachi check --run go test is green
+- ## Unreleased names it, minor (0488)
+
+## Not included (first version)
+- el contenido de los lentes en internal/assets/review/*.md no se toca
+- los veredictos ya guardados no se reescriben: los sellados con HEAD literal quedan como estan y el fix se ve en los nuevos
+- no entra un verbo ni un flag nuevo: --fill, --since y --base ya existen
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: no rush.
+- Wants to learn: que un literal sin resolver sellado como hecho es una deuda que cobra intereses en cada cierre.
