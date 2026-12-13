@@ -379,7 +379,7 @@ func markDone(current tasks.Document, files Files, opts Options) Result {
 			return blocked(err.Error())
 		}
 		message := fmt.Sprintf("step %s already done · recorded %s", id, shortMark(mark))
-		message += closeGuidance(current.Rel, opts)
+		message += closeGuidance(current, id, opts)
 		return Result{
 			Code:    CodeOK,
 			Message: message,
@@ -463,7 +463,7 @@ func markDone(current tasks.Document, files Files, opts Options) Result {
 		message += " · " + note
 	}
 	message += " · " + closingSentence(cost)
-	message += closeGuidance(current.Rel, opts)
+	message += closeGuidance(current, id, opts)
 	return Result{
 		Code:    CodeOK,
 		Message: message,
@@ -475,19 +475,22 @@ func markDone(current tasks.Document, files Files, opts Options) Result {
 // closeGuidance is the one line a close adds about the proof that follows it.
 // The doc it just wrote is staged, so a single run on this tree is the whole
 // evidence and the command is named instead of a proof file from a tree that no
-// longer stands. A staging that failed is named with the path and the hand step:
-// a close that claimed a stage it did not make would send the human to a proof
-// that does not match the tree the commit carries (0344).
-func closeGuidance(rel string, opts Options) string {
+// longer stands. The staged doc still owes its record commit -the second commit
+// every step close carries- so only a staging this run actually made names it:
+// a close that staged nothing has no phantom commit to send the human after,
+// and a close whose stage failed says to stage by hand without claiming one
+// (0344, 0487).
+func closeGuidance(current tasks.Document, id string, opts Options) string {
 	if opts.Git == nil {
 		return ""
 	}
 	const nextProof = `next: odachi check --run "<command>"`
-	if err := opts.Git.Stage(opts.Dir, rel); err != nil {
-		return " · could not stage " + rel + ": " + oneLine(err.Error()) +
+	if err := opts.Git.Stage(opts.Dir, current.Rel); err != nil {
+		return " · could not stage " + current.Rel + ": " + oneLine(err.Error()) +
 			"; stage it by hand, then run one proof · " + nextProof
 	}
-	return " · the task doc is staged, so one proof run on this tree suffices · " + nextProof
+	return " · the task doc is staged, so one proof run on this tree suffices · " + nextProof +
+		fmt.Sprintf(" · then commit the staged task doc as docs(%04d): record %s done", current.Number, id)
 }
 
 // closingSentence is what a close adds to the one line a person reads: the

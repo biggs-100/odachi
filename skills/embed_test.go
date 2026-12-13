@@ -740,6 +740,10 @@ func TestTheGateTeachesTheMandatoryClose(t *testing.T) {
 		"`odachi check --no-review` bypasses one run",
 		"CI has no clone store and makes no model calls",
 		"Review approval never authorizes push, pull request, merge or release",
+		"stages the task doc",
+		"expected second commit",
+		"`docs(NNNN): record T1 done`",
+		"`Risk: none - task document only; no behavior changes.`",
 	} {
 		if !strings.Contains(byName["drive"], want) {
 			t.Errorf("drive no dice %q: el cierre obligatorio se perdio", want)
