@@ -670,6 +670,14 @@ func (Git) CommitWithTree(root, tree string) (string, error) {
 	return gitx.CommitWithTree(root, tree)
 }
 
+// RepairedBase is the shared repair both seal lanes read (0488): a stored
+// symbolic base anchors to the parent of the commit that landed its tree,
+// a hex spelling resolves as a sha, in gitx where both verbs read it one
+// way.
+func (Git) RepairedBase(root, tree, base string) (string, bool) {
+	return gitx.RepairedBase(root, tree, base)
+}
+
 // Resolve is the gate's question "which commit does this spelling name": a base
 // is a commit, and two spellings of it are one diff.
 func (Git) Resolve(root, ref string) (string, error) { return gitx.Resolve(root, ref) }

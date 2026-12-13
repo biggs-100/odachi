@@ -262,6 +262,13 @@ type Git interface {
 	// tag or remote-tracking ref- which a correction must anchor, never
 	// resolve to today's tip, however hex its name looks.
 	HasRef(root, name string) bool
+	// RepairedBase answers the commit a stored verdict base judged from,
+	// in its own epoch (0488): a symbolic spelling anchors to the parent
+	// of the commit that landed the verdict's tree, a hex spelling
+	// resolves as a sha. The correction lane seals through it and check
+	// reads covering through the same answer, so a pre-fix literal is
+	// repaired one way in both verbs; false names no commit.
+	RepairedBase(root, tree, base string) (string, bool)
 }
 
 // Shell is the command port for --exec. A non-zero exit is the command's result,
@@ -4651,44 +4658,24 @@ func (r *runner) sealedCorrectionBase(predecessor domain.Verdict, base string) (
 	return r.sealedBase(base)
 }
 
-// anchoredCorrectionBase repairs a symbolic predecessor base (0488 F1):
-// the commit that landed the predecessor's tree is its candidate commit,
-// so the base it judged from is that commit's PARENT - sealing the anchor
-// itself would name the feature's own first commit, a diff check refuses
-// at close. A root anchor judged from the empty tree, which seals as-is;
-// a parent git cannot read is unknown -not a root, not the anchor- and
-// refuses the save naming the predecessor base.
+// anchoredCorrectionBase repairs a symbolic predecessor base (0488 F1)
+// through the port's RepairedBase -the same repair check reads covering
+// through (0488 T2)-: the commit that landed the predecessor's tree is its
+// candidate commit, so the base it judged from is that commit's PARENT -
+// sealing the anchor itself would name the feature's own first commit, a
+// diff check refuses at close. A root anchor judged from the empty tree,
+// which seals as-is; a tree no commit anchors with a readable parent is
+// unknown -not a root, not the anchor- and refuses the save naming the
+// predecessor base.
 func (r *runner) anchoredCorrectionBase(predecessor domain.Verdict, base string) (string, *Result) {
-	refuse := func(detail string) (string, *Result) {
+	repaired, ok := r.git.RepairedBase(r.opts.Dir, predecessor.Tree, base)
+	if !ok {
 		problem := blocked(fmt.Sprintf(
-			"the base %q of the verdict this correction completes (%s) could not be resolved to a commit: %s; review the whole candidate instead with odachi review --base <ref>; I wrote nothing",
-			base, predecessor.Tree, detail))
+			"the base %q of the verdict this correction completes (%s) could not be resolved to a commit: no commit in this repository carries that tree with a readable parent, and sealing the spelling would name today's commit instead of the epoch it judged; review the whole candidate instead with odachi review --base <ref>; I wrote nothing",
+			base, predecessor.Tree))
 		return "", &problem
 	}
-
-	anchor, err := r.git.CommitWithTree(r.opts.Dir, predecessor.Tree)
-	if err != nil {
-		return refuse(oneLine(err.Error()))
-	}
-	if strings.TrimSpace(anchor) == "" {
-		return refuse("no commit in this repository carries that tree, and sealing the spelling would name today's commit instead of the epoch it judged")
-	}
-
-	parent, isRoot, err := r.git.Parent(r.opts.Dir, anchor)
-	if err != nil {
-		return refuse("the parent of the commit that landed that tree cannot be read here: " + oneLine(err.Error()))
-	}
-	if isRoot {
-		empty, err := r.git.EmptyTree(r.opts.Dir)
-		if err != nil || strings.TrimSpace(empty) == "" {
-			return refuse("the empty tree this repository answers could not be read")
-		}
-		return strings.TrimSpace(empty), nil
-	}
-	if strings.TrimSpace(parent) == "" {
-		return refuse("the commit that landed that tree names no readable parent")
-	}
-	return strings.TrimSpace(parent), nil
+	return repaired, nil
 }
 
 // hexSpelling reports whether a base spelling is made only of hex

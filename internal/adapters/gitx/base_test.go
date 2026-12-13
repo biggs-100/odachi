@@ -177,6 +177,44 @@ func TestIsEmptyTreeAnswersInTheRepositorysOwnHash(t *testing.T) {
 	}
 }
 
+// TestRepairedBaseAnswersTheEpochAStoredVerdictJudgedFrom: a pre-fix
+// verdict stored the literal "HEAD"; repairing it today must name the
+// parent of the commit that landed its tree -the diff it judged- never
+// today's HEAD. A root anchor repairs to the empty tree, a hex spelling
+// resolves as a sha, and a tree no commit carries answers false (0488).
+func TestRepairedBaseAnswersTheEpochAStoredVerdictJudgedFrom(t *testing.T) {
+	root, first := newRepo(t)
+	firstTree := git(t, root, "rev-parse", "HEAD^{tree}")
+
+	write(t, filepath.Join(root, "notes.txt"), "segunda línea\n")
+	git(t, root, "add", "-A")
+	git(t, root, "commit", "-m", "second")
+	second := git(t, root, "rev-parse", "HEAD")
+	secondTree := git(t, root, "rev-parse", "HEAD^{tree}")
+
+	if got, ok := gitx.RepairedBase(root, secondTree, "HEAD"); !ok || got != first {
+		t.Errorf("RepairedBase(second tree, HEAD) = %q, %v; want the anchor's parent %q, true", got, ok, first)
+	}
+	if got, ok := gitx.RepairedBase(root, firstTree, "HEAD"); !ok || !gitx.IsEmptyTree(root, got) {
+		t.Errorf("RepairedBase(root tree, HEAD) = %q, %v; want this repository's empty tree, true", got, ok)
+	}
+	if got, ok := gitx.RepairedBase(root, secondTree, second[:7]); !ok || got != second {
+		t.Errorf("RepairedBase(short sha) = %q, %v; want the resolved commit %q, true", got, ok, second)
+	}
+	if got, ok := gitx.RepairedBase(root, secondTree, second); !ok || got != second {
+		t.Errorf("RepairedBase(full sha) = %q, %v; want the sha itself %q, true", got, ok, second)
+	}
+	if got, ok := gitx.RepairedBase(root, secondTree, gitx.EmptyTree); !ok || got != gitx.EmptyTree {
+		t.Errorf("RepairedBase(empty tree) = %q, %v; want the placeholder sealed unchanged, true", got, ok)
+	}
+	if got, ok := gitx.RepairedBase(root, strings.Repeat("a", 40), "HEAD"); ok || got != "" {
+		t.Errorf("RepairedBase(unlanded tree, HEAD) = %q, %v; want \"\", false -no epoch can be named", got, ok)
+	}
+	if got, ok := gitx.RepairedBase(root, secondTree, ""); ok || got != "" {
+		t.Errorf("RepairedBase(empty base) = %q, %v; want \"\", false", got, ok)
+	}
+}
+
 // TestParentNamesTheCommitBefore: the restamp at a close counts from the
 // parent of the step's commit, so the adapter answers that parent -and
 // distinguishes the three states a caller must not confuse: a true root

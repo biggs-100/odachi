@@ -122,6 +122,92 @@ func HasRef(root, name string) bool {
 	return false
 }
 
+// RepairedBase answers the commit a stored verdict base judged from, in
+// the epoch it judged (0488): a spelling that is no ref and parses as hex
+// names one commit in every epoch, so it resolves as a sha; a symbolic
+// spelling -"HEAD", a branch name, a pre-fix literal- would resolve to
+// today's tip, the wrong epoch, so it anchors instead: the commit that
+// landed the verdict's tree is its candidate commit, and the base it
+// compared against is that commit's parent. A root anchor judged from the
+// empty tree, which answers as-is. The empty tree itself seals
+// unchanged. false means no commit can be named: an empty spelling, a sha
+// git cannot resolve, or a symbolic base whose tree no commit anchors
+// with a readable parent. The review correction lane seals through this
+// (0488 T1) and check reads covering through it (0488 T2), so the two
+// verbs cannot repair the same literal differently.
+func RepairedBase(root, tree, base string) (string, bool) {
+	trimmed := strings.TrimSpace(base)
+	if trimmed == "" {
+		return "", false
+	}
+	if IsEmptyTree(root, trimmed) {
+		return trimmed, true
+	}
+	if HasRef(root, trimmed) || !hexSpelling(trimmed) {
+		return anchoredBase(root, tree)
+	}
+	if isFullHexSHA(trimmed) {
+		// A full object name already names its commit in every epoch;
+		// resolving it again would only re-ask git what the spelling
+		// says, and the covering question downstream verifies the
+		// object exists. A short spelling still resolves, so a seal
+		// stores the full commit it judged against.
+		return trimmed, true
+	}
+	resolved, err := Resolve(root, trimmed)
+	if err != nil || strings.TrimSpace(resolved) == "" {
+		return "", false
+	}
+	return strings.TrimSpace(resolved), true
+}
+
+// anchoredBase repairs a symbolic verdict base to the epoch its tree
+// judged: the parent of the commit that landed the tree, or the empty
+// tree when that commit is the root. A tree no commit carries, or a
+// parent git cannot read, answers false - unknown, never a guess at
+// today's commit.
+func anchoredBase(root, tree string) (string, bool) {
+	anchor, err := CommitWithTree(root, tree)
+	if err != nil || strings.TrimSpace(anchor) == "" {
+		return "", false
+	}
+	parent, isRoot, err := Parent(root, anchor)
+	if err != nil {
+		return "", false
+	}
+	if isRoot {
+		empty, err := EmptyTreeOf(root)
+		if err != nil || strings.TrimSpace(empty) == "" {
+			return "", false
+		}
+		return strings.TrimSpace(empty), true
+	}
+	if strings.TrimSpace(parent) == "" {
+		return "", false
+	}
+	return strings.TrimSpace(parent), true
+}
+
+// hexSpelling reports whether a base spelling is made only of hex
+// characters: a sha in full or abbreviated by shape. Shape alone cannot
+// tell a sha from an all-hex ref name -the repository can, and
+// RepairedBase probes refs before trusting it (0488). Four characters is
+// git's shortest useful abbreviation; below that a spelling is a name,
+// not a sha.
+func hexSpelling(s string) bool {
+	if len(s) < 4 || len(s) > 64 {
+		return false
+	}
+	for _, c := range s {
+		switch {
+		case c >= '0' && c <= '9', c >= 'a' && c <= 'f', c >= 'A' && c <= 'F':
+		default:
+			return false
+		}
+	}
+	return true
+}
+
 // isFullHexSHA reports whether s has the shape of a full object name in
 // either object format git computes here: 40 or 64 hex characters. It is
 // only a gate on asking git -a full sha that is neither empty-tree

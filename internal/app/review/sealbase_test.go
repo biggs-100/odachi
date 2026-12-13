@@ -187,6 +187,72 @@ func TestAnEmptyTreePlaceholderBaseSealsUnchanged(t *testing.T) {
 	}
 }
 
+// RepairedBase mirrors the port's repair over this fake's history, through
+// the same primitives the lane asked before (0488 T2): a symbolic spelling
+// anchors to the parent of the commit that landed the tree, a root anchor
+// repairs to the empty tree this fake answers, and any other spelling
+// resolves as a sha.
+func (g *fakeGit) RepairedBase(root, tree, base string) (string, bool) {
+	trimmed := strings.TrimSpace(base)
+	if trimmed == "" {
+		return "", false
+	}
+	if g.IsEmptyTree(root, trimmed) {
+		return trimmed, true
+	}
+	if g.HasRef(root, trimmed) || !sealHexShape(trimmed) {
+		anchor, err := g.CommitWithTree(root, tree)
+		if err != nil || strings.TrimSpace(anchor) == "" {
+			return "", false
+		}
+		parent, isRoot, err := g.Parent(root, anchor)
+		if err != nil {
+			return "", false
+		}
+		if isRoot {
+			empty, err := g.EmptyTree(root)
+			if err != nil || strings.TrimSpace(empty) == "" {
+				return "", false
+			}
+			return strings.TrimSpace(empty), true
+		}
+		if strings.TrimSpace(parent) == "" {
+			return "", false
+		}
+		return strings.TrimSpace(parent), true
+	}
+	if len(trimmed) == 40 || len(trimmed) == 64 {
+		return trimmed, true
+	}
+	resolved, err := g.Resolve(root, trimmed)
+	if err != nil || strings.TrimSpace(resolved) == "" {
+		return "", false
+	}
+	return strings.TrimSpace(resolved), true
+}
+
+// RepairedBase delegates through the flaky wrapper like every other port
+// method it forwards.
+func (g *flakyGit) RepairedBase(root, tree, base string) (string, bool) {
+	return g.inner.RepairedBase(root, tree, base)
+}
+
+// sealHexShape reports whether a spelling is made only of hex characters,
+// the shape a sha carries in full or abbreviated (0488).
+func sealHexShape(s string) bool {
+	if len(s) < 4 || len(s) > 64 {
+		return false
+	}
+	for _, c := range s {
+		switch {
+		case c >= '0' && c <= '9', c >= 'a' && c <= 'f', c >= 'A' && c <= 'F':
+		default:
+			return false
+		}
+	}
+	return true
+}
+
 // correctionSealedProject is a correction run whose predecessor sealed
 // before the sealing fix, carrying the symbolic base "HEAD".
 func correctionSealedProject(t *testing.T) *project {
