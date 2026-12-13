@@ -348,7 +348,48 @@ type fakeGit struct {
 	snapshotFailNow bool
 	snapshotCalls   int
 	snapshotDirs    []string
+
+	// resolved answers Resolve per spelling: a test maps the refs it cares
+	// about (a branch, a short sha) to the full commit git would name. A
+	// spelling with no entry resolves to itself, except HEAD, which names
+	// headCommit: the fake repository's HEAD exists in every seed, and a
+	// test that needs it gone says so in unresolved.
+	resolved map[string]string
+	// unresolved is the spellings Resolve refuses, the way git refuses a
+	// ref that names no commit.
+	unresolved map[string]bool
+	// commitsByTree answers CommitWithTree per tree: the commit that landed
+	// those bytes. A tree with no entry carries no commit, which is the
+	// answer history gives for bytes that never landed.
+	commitsByTree map[string]string
+	// commitTrees records every tree CommitWithTree was asked about.
+	commitTrees []string
+	// resolvedAsks records every spelling Resolve was asked about.
+	resolvedAsks []string
+	// parents answers Parent per commit: its parent, or an error when the
+	// commit is in unreadableParents, or the root answer when it is in
+	// roots. A commit in none of them is unreadable to git too.
+	parents           map[string]string
+	roots             map[string]bool
+	unreadableParents map[string]bool
+	parentAsks        []string
+	// refs is the set of spellings that name an existing ref (a branch,
+	// tag or remote-tracking ref) in this fake repository.
+	refs map[string]bool
+	// emptyTreeAns is what EmptyTree answers; empty keeps the app's
+	// empty-tree constant, the way a sha1 repository answers.
+	emptyTreeAns string
 }
+
+// headCommit is the commit HEAD names in the fake repository: what a run
+// sealed against the spelling "HEAD" stores once the base is resolved at
+// seal time (0488).
+var headCommit = strings.Repeat("e5", 20)
+
+// emptyTreeSHA256 is this repository's empty tree under the sha256 object
+// format: the placeholder spelling a sha256 project stamps (0487), which
+// seals as-is like the sha1 one.
+const emptyTreeSHA256 = "6ef19b41225c5369f1c104d45d8d85efa9b057b53b14b4b9b939dd74decc5321"
 
 // frozenSnapshot is the content identity the fake frozen candidate answers
 // before anything moves it, and movedFrozenSnapshot is the identity it answers
@@ -490,6 +531,67 @@ func (g *fakeGit) SnapshotDigest(dir string) (string, error) {
 	}
 	return frozenSnapshot, nil
 }
+
+// Resolve names the commit a spelling points at, the way git resolves it:
+// a mapped ref answers its full commit, HEAD answers this repository's HEAD,
+// a spelling in unresolved names no commit, and any other spelling answers
+// itself - the fixtures' full and short shas already name their commit here.
+func (g *fakeGit) Resolve(root, ref string) (string, error) {
+	g.resolvedAsks = append(g.resolvedAsks, ref)
+	if g.unresolved[ref] {
+		return "", fmt.Errorf("unknown revision %s", ref)
+	}
+	if sha, ok := g.resolved[ref]; ok {
+		return sha, nil
+	}
+	if ref == "HEAD" {
+		return headCommit, nil
+	}
+	return ref, nil
+}
+
+// CommitWithTree answers the commit that landed a tree, or "" when no
+// commit in this fake's history carries those bytes.
+func (g *fakeGit) CommitWithTree(root, tree string) (string, error) {
+	g.commitTrees = append(g.commitTrees, tree)
+	return g.commitsByTree[tree], nil
+}
+
+// IsEmptyTree reports whether a spelling is this repository's empty tree in
+// either object format, the way gitx answers it for a placeholder base.
+func (g *fakeGit) IsEmptyTree(root, base string) bool {
+	trimmed := strings.TrimSpace(base)
+	return trimmed == review.EmptyTree || trimmed == emptyTreeSHA256
+}
+
+// Parent answers the three states gitx distinguishes: a readable parent, a
+// true root, and a parent commit git cannot read here. A commit no fixture
+// describes is unreadable, the way git refuses a commit it has no object for.
+func (g *fakeGit) Parent(root, commit string) (string, bool, error) {
+	g.parentAsks = append(g.parentAsks, commit)
+	if g.unreadableParents[commit] {
+		return "", false, fmt.Errorf("the parent of %s is not readable in this repository", commit)
+	}
+	if g.roots[commit] {
+		return "", true, nil
+	}
+	if parent, ok := g.parents[commit]; ok {
+		return parent, false, nil
+	}
+	return "", false, fmt.Errorf("unknown commit %s", commit)
+}
+
+// EmptyTree answers this repository's empty tree: the fixture's spelling
+// when a test sets one, else the sha1 constant a default repository answers.
+func (g *fakeGit) EmptyTree(root string) (string, error) {
+	if g.emptyTreeAns != "" {
+		return g.emptyTreeAns, nil
+	}
+	return review.EmptyTree, nil
+}
+
+// HasRef reports whether a spelling names an existing ref in this fake.
+func (g *fakeGit) HasRef(root, name string) bool { return g.refs[name] }
 
 // fakeHost is the Host port: the model the session says it is using, or none,
 // and the catalog it serves, or none.
@@ -1769,8 +1871,8 @@ func TestAttachStoresTheVerdictUnderTheTree(t *testing.T) {
 	if parsed.Tree != currentTree {
 		t.Errorf("tree = %q, want %q", parsed.Tree, currentTree)
 	}
-	if parsed.Base != "HEAD" {
-		t.Errorf("base = %q, want HEAD", parsed.Base)
+	if parsed.Base != headCommit {
+		t.Errorf("base = %q, want %q: the verdict seals the commit HEAD named, never the spelling (0488)", parsed.Base, headCommit)
 	}
 	if parsed.Reviewer != "humano" {
 		t.Errorf("reviewer = %q, want the author's", parsed.Reviewer)
@@ -3836,6 +3938,22 @@ func (g *flakyGit) Discard(dir string) error { return g.inner.Discard(dir) }
 func (g *flakyGit) SweepStaleCandidates() []string { return g.inner.SweepStaleCandidates() }
 
 func (g *flakyGit) SnapshotDigest(dir string) (string, error) { return g.inner.SnapshotDigest(dir) }
+
+func (g *flakyGit) Resolve(root, ref string) (string, error) { return g.inner.Resolve(root, ref) }
+
+func (g *flakyGit) CommitWithTree(root, tree string) (string, error) {
+	return g.inner.CommitWithTree(root, tree)
+}
+
+func (g *flakyGit) IsEmptyTree(root, base string) bool { return g.inner.IsEmptyTree(root, base) }
+
+func (g *flakyGit) Parent(root, commit string) (string, bool, error) {
+	return g.inner.Parent(root, commit)
+}
+
+func (g *flakyGit) EmptyTree(root string) (string, error) { return g.inner.EmptyTree(root) }
+
+func (g *flakyGit) HasRef(root, name string) bool { return g.inner.HasRef(root, name) }
 
 // TestNothingOutsideTheStoreIsWritten: the whole surface of this verb is the
 // store's reviews/ and the directory it owns for the reviewer, which it removes

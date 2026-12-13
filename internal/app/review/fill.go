@@ -726,7 +726,17 @@ func (r *runner) fillStop(reason, diagnosis string, merged domain.Verdict, joine
 		}
 	}
 
-	sealed, err := domain.Seal(merged, work.tree, work.base, r.opts.Now)
+	// The kept rows seal through the same resolution every verdict does:
+	// the file they land in is a verdict a later fill merges into, and a
+	// literal base kept today is the loop of 0488 planted tomorrow.
+	sealBase, baseProblem := r.sealedBase(work.base)
+	var sealed domain.Verdict
+	var err error
+	if baseProblem != nil {
+		err = fmt.Errorf("%s", baseProblem.Message)
+	} else {
+		sealed, err = domain.Seal(merged, work.tree, sealBase, r.opts.Now)
+	}
 	if err != nil {
 		return Result{
 			Code:    CodeBlocked,

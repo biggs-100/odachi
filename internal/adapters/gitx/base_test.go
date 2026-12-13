@@ -111,6 +111,50 @@ func TestFeatureBaseRefusesAFolderGitCannotRead(t *testing.T) {
 	}
 }
 
+// TestEmptyTreeAnswersThisRepositorysEmptyTreeWhenACommitExists: the
+// correction lane seals the empty tree when the commit that landed its
+// predecessor's tree is a root, and it asks the repository for the tree
+// rather than typing a constant - a sha256 repository's placeholder is
+// its own 64-hex tree (0488 F1).
+func TestEmptyTreeAnswersThisRepositorysEmptyTreeWhenACommitExists(t *testing.T) {
+	root, _ := newRepo(t)
+
+	got, err := gitx.EmptyTreeOf(root)
+	if err != nil {
+		t.Fatalf("EmptyTreeOf: %v", err)
+	}
+	if got != gitx.EmptyTree {
+		t.Fatalf("EmptyTree = %q, want this repository's empty tree %q", got, gitx.EmptyTree)
+	}
+	git(t, root, "cat-file", "-e", got)
+	if kind := git(t, root, "cat-file", "-t", got); kind != "tree" {
+		t.Errorf("cat-file -t %s = %q, want tree", got, kind)
+	}
+}
+
+// TestHasRefNamesHeadsTagsAndRemotesByTheirShortSpelling: a correction
+// must tell a ref from a sha before it resolves anything, because an
+// all-hex branch name is indistinguishable from a short sha by spelling
+// alone. The probe answers short spellings against heads, tags and
+// remotes, and a sha spelling against none of them (0488 F2).
+func TestHasRefNamesHeadsTagsAndRemotesByTheirShortSpelling(t *testing.T) {
+	root, base := newRepo(t)
+	git(t, root, "update-ref", "refs/heads/deadbeef", base)
+	git(t, root, "update-ref", "refs/tags/cafe", base)
+	git(t, root, "update-ref", "refs/remotes/origin/main", base)
+
+	for _, name := range []string{"deadbeef", "cafe", "origin/main"} {
+		if !gitx.HasRef(root, name) {
+			t.Errorf("HasRef(%q) = false, want true: the ref exists", name)
+		}
+	}
+	for _, name := range []string{"abc1234", "nosuchref", "", "HEAD"} {
+		if gitx.HasRef(root, name) {
+			t.Errorf("HasRef(%q) = true, want false: no such ref", name)
+		}
+	}
+}
+
 // TestIsEmptyTreeAnswersInTheRepositorysOwnHash: plan asks the adapter
 // whether a recorded base is the empty tree, because the answer depends on
 // the repository's hash, not on a sha1 constant typed in the caller. The

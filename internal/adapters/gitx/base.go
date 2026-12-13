@@ -87,6 +87,41 @@ func IsEmptyTree(root, base string) bool {
 	return err == nil && trimmed == computed
 }
 
+// EmptyTreeOf answers this repository's empty tree, written into the
+// object database so a later diff can read it: the same computation
+// ensureEmptyTree already does, asked directly by a caller that needs
+// the placeholder even though commits exist -a correction whose anchor
+// is a root commit judged from the empty tree (0488 F1). EmptyTreeBase
+// cannot answer that: it stamps only a commit-less repository.
+func EmptyTreeOf(root string) (string, error) {
+	return ensureEmptyTree(root)
+}
+
+// HasRef reports whether a short spelling names an existing ref: a
+// branch, a tag, or a remote-tracking ref. A character set cannot tell a
+// ref from a sha -a branch named deadbeef is all hex- so the correction
+// lane asks the repository before it treats a predecessor's spelling as
+// a commit id: a ref resolves to today's tip, the wrong epoch (0488 F2).
+// A spelling git cannot read answers false, and the caller's other rules
+// still refuse what they cannot anchor.
+func HasRef(root, name string) bool {
+	trimmed := strings.TrimSpace(name)
+	if trimmed == "" {
+		return false
+	}
+	for _, prefix := range []string{"refs/heads/", "refs/tags/", "refs/remotes/"} {
+		if _, err := run(root, "show-ref", "--verify", "--quiet", prefix+trimmed); err == nil {
+			return true
+		}
+	}
+	if strings.HasPrefix(trimmed, "refs/") {
+		if _, err := run(root, "show-ref", "--verify", "--quiet", trimmed); err == nil {
+			return true
+		}
+	}
+	return false
+}
+
 // isFullHexSHA reports whether s has the shape of a full object name in
 // either object format git computes here: 40 or 64 hex characters. It is
 // only a gate on asking git -a full sha that is neither empty-tree

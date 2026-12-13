@@ -242,6 +242,26 @@ type Git interface {
 	// before and after a run, so a legacy review proves the bytes it judged
 	// did not move while it judged them.
 	SnapshotDigest(dir string) (string, error)
+	// Resolve names the commit a spelling points at, in full: the seal
+	// stores what git resolves, never the spelling the human typed (0488).
+	Resolve(root, ref string) (string, error)
+	// CommitWithTree is the oldest commit carrying a tree: how a correction
+	// anchors a predecessor's symbolic base to the epoch it judged (0488).
+	CommitWithTree(root, tree string) (string, error)
+	// IsEmptyTree reports whether a base is the repository's empty-tree
+	// placeholder, which seals as the resolved content sha it already is.
+	IsEmptyTree(root, base string) bool
+	// Parent answers a commit's parent in the three states the correction
+	// lane keeps apart: a readable parent, a true root, and a parent git
+	// cannot read here (an error deeper than "no parent").
+	Parent(root, commit string) (string, bool, error)
+	// EmptyTree answers this repository's empty-tree placeholder: what a
+	// correction seals when its anchor commit is a root.
+	EmptyTree(root string) (string, error)
+	// HasRef reports whether a spelling names an existing ref -a branch,
+	// tag or remote-tracking ref- which a correction must anchor, never
+	// resolve to today's tip, however hex its name looks.
+	HasRef(root, name string) bool
 }
 
 // Shell is the command port for --exec. A non-zero exit is the command's result,
@@ -2728,7 +2748,16 @@ func (r *runner) storeIn(parsed domain.Verdict, work *worktree, base string, jud
 			declared, domain.Derive(stamped.Findings))), "ask the reviewer for an answer whose findings and verdict agree, and attach it again", rel)
 	}
 
-	sealed, err := domain.Seal(stamped, tree, base, r.opts.Now)
+	// The base is a tool fact like the tree and the instant before it: the
+	// seal stores the resolved commit this run judged against, never the
+	// spelling - "HEAD" resolved by a later reader names a later commit,
+	// and the verdict stopped answering the feature it judged (0488).
+	sealBase, problem := r.sealedBase(base)
+	if problem != nil {
+		return *problem
+	}
+
+	sealed, err := domain.Seal(stamped, tree, sealBase, r.opts.Now)
 	if err != nil {
 		return blocked(oneLine(err.Error()) + "; I wrote nothing")
 	}
@@ -2773,7 +2802,7 @@ func (r *runner) storeIn(parsed domain.Verdict, work *worktree, base string, jud
 		}
 		// The union has to be sealed again: the merge derives nothing, and a verdict
 		// without its derived field is a file that says nothing about itself.
-		resealed, err := domain.Seal(sealed, tree, base, r.opts.Now)
+		resealed, err := domain.Seal(sealed, tree, sealBase, r.opts.Now)
 		if err != nil {
 			return blocked(oneLine(err.Error()) + "; I wrote nothing")
 		}
@@ -2826,7 +2855,14 @@ func (r *runner) storeIn(parsed domain.Verdict, work *worktree, base string, jud
 		if base == "" {
 			base = r.correctionBase(predecessor)
 		}
-		resealed, err := domain.Seal(sealed, tree, base, r.opts.Now)
+		// The correction seals a resolved commit too: the predecessor's
+		// spelling resolves through its own epoch, never through today's
+		// repository state (0488).
+		resolvedBase, problem := r.sealedCorrectionBase(predecessor, base)
+		if problem != nil {
+			return *problem
+		}
+		resealed, err := domain.Seal(sealed, tree, resolvedBase, r.opts.Now)
 		if err != nil {
 			return blocked(oneLine(err.Error()) + "; I wrote nothing")
 		}
@@ -4564,6 +4600,115 @@ func (r *runner) carriedRows(predecessor domain.Verdict) ([]domain.Finding, []do
 		}
 	}
 	return findings, passes, nil
+}
+
+// sealedBase is the one resolution every seal routes through (0488): the
+// commit a base spelling named when the run sealed. This is the FRESH
+// lane -exec groups, attach, fill-: a --base typed this run is resolved
+// with git's own precedence, because git's resolution is what Candidate
+// judged against moments ago, so a ref and a short sha are decided the
+// same way here as they were for the diff. The empty tree is already a
+// resolved content sha and seals as-is -there is no commit to resolve it
+// to- while any other spelling git cannot resolve to a commit refuses
+// the save: storing the literal would plant the loop this feature ends,
+// one feature later.
+func (r *runner) sealedBase(base string) (string, *Result) {
+	trimmed := strings.TrimSpace(base)
+	if trimmed == "" {
+		trimmed = DefaultBase
+	}
+	if r.git.IsEmptyTree(r.opts.Dir, trimmed) {
+		return trimmed, nil
+	}
+	resolved, err := r.git.Resolve(r.opts.Dir, trimmed)
+	if err != nil || strings.TrimSpace(resolved) == "" {
+		problem := blocked(fmt.Sprintf(
+			"the base %q does not name a commit I can seal: a verdict stores the resolved commit its base named, never the spelling; fix --base to name a commit and run odachi review again; I wrote nothing",
+			trimmed))
+		return "", &problem
+	}
+	return strings.TrimSpace(resolved), nil
+}
+
+// sealedCorrectionBase resolves the base a correction seals (0488). This
+// is the CORRECTION lane, where epoch decides: a spelling naming an
+// existing ref is symbolic however hex it looks -a branch called deadbeef
+// resolves to today's tip, the wrong epoch, silently- so refs are probed
+// first and anchored like HEAD. Only a spelling that is no ref and parses
+// as hex resolves as a sha, because a sha names one commit in every
+// epoch. (The fresh lane in sealedBase keeps git's precedence instead:
+// there, git's resolution is what this run judged.) A predecessor no
+// commit anchors refuses the save rather than sealing a literal or a
+// guess.
+func (r *runner) sealedCorrectionBase(predecessor domain.Verdict, base string) (string, *Result) {
+	base = strings.TrimSpace(base)
+	if base == "" {
+		base = r.correctionBase(predecessor)
+	}
+	if base != "" && !r.git.IsEmptyTree(r.opts.Dir, base) && (r.git.HasRef(r.opts.Dir, base) || !hexSpelling(base)) {
+		return r.anchoredCorrectionBase(predecessor, base)
+	}
+	return r.sealedBase(base)
+}
+
+// anchoredCorrectionBase repairs a symbolic predecessor base (0488 F1):
+// the commit that landed the predecessor's tree is its candidate commit,
+// so the base it judged from is that commit's PARENT - sealing the anchor
+// itself would name the feature's own first commit, a diff check refuses
+// at close. A root anchor judged from the empty tree, which seals as-is;
+// a parent git cannot read is unknown -not a root, not the anchor- and
+// refuses the save naming the predecessor base.
+func (r *runner) anchoredCorrectionBase(predecessor domain.Verdict, base string) (string, *Result) {
+	refuse := func(detail string) (string, *Result) {
+		problem := blocked(fmt.Sprintf(
+			"the base %q of the verdict this correction completes (%s) could not be resolved to a commit: %s; review the whole candidate instead with odachi review --base <ref>; I wrote nothing",
+			base, predecessor.Tree, detail))
+		return "", &problem
+	}
+
+	anchor, err := r.git.CommitWithTree(r.opts.Dir, predecessor.Tree)
+	if err != nil {
+		return refuse(oneLine(err.Error()))
+	}
+	if strings.TrimSpace(anchor) == "" {
+		return refuse("no commit in this repository carries that tree, and sealing the spelling would name today's commit instead of the epoch it judged")
+	}
+
+	parent, isRoot, err := r.git.Parent(r.opts.Dir, anchor)
+	if err != nil {
+		return refuse("the parent of the commit that landed that tree cannot be read here: " + oneLine(err.Error()))
+	}
+	if isRoot {
+		empty, err := r.git.EmptyTree(r.opts.Dir)
+		if err != nil || strings.TrimSpace(empty) == "" {
+			return refuse("the empty tree this repository answers could not be read")
+		}
+		return strings.TrimSpace(empty), nil
+	}
+	if strings.TrimSpace(parent) == "" {
+		return refuse("the commit that landed that tree names no readable parent")
+	}
+	return strings.TrimSpace(parent), nil
+}
+
+// hexSpelling reports whether a base spelling is made only of hex
+// characters: a sha in full or abbreviated by SHAPE. Shape alone cannot
+// tell a sha from an all-hex ref name -the repository can, and the
+// correction lane probes refs before trusting this (0488 F2). Four
+// characters is git's shortest useful abbreviation; below that a spelling
+// is a name, not a sha.
+func hexSpelling(s string) bool {
+	if len(s) < 4 || len(s) > 64 {
+		return false
+	}
+	for _, c := range s {
+		switch {
+		case c >= '0' && c <= '9', c >= 'a' && c <= 'f', c >= 'A' && c <= 'F':
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 // correctionBase is the base a correction keeps: the one its predecessor judged,

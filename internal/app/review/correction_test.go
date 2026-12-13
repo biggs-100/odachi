@@ -108,6 +108,9 @@ func TestACorrectionReviewsOnlyWhatMoved(t *testing.T) {
 	p.git.changed = []string{"b.go"}
 	p.git.diff = "diff --git a/b.go b/b.go\n--- a/b.go\n+++ b/b.go\n@@ -1 +1 @@\n-viejo\n+nuevo\n"
 	p.git.blobs = map[string]string{"a.go": gitBlob, "b.go": gitBlob}
+	// The predecessor sealed the short spelling; the correction seals the
+	// full commit it names (0488).
+	p.git.resolved = map[string]string{"abc1234": correctedBase}
 	p.shell.output = `{"findings":[],"passes":[{"path":"b.go","lens":"reliability"}],"inspection":{"status":"completed","paths":["b.go"]}}`
 	p.files.files[storePath(correctedTree)] = []byte(verdictFor(t, correctedTree, "abc1234", []string{"reliability"},
 		domainreview.Pass{Path: "a.go", Lens: "reliability", Blob: gitBlob}))
@@ -132,8 +135,8 @@ func TestACorrectionReviewsOnlyWhatMoved(t *testing.T) {
 	if !slices.Contains(stored.Lenses, "reliability") {
 		t.Errorf("lenses = %v, want the predecessor's lens carried", stored.Lenses)
 	}
-	if stored.Base != "abc1234" {
-		t.Errorf("base = %q, want the predecessor's base abc1234", stored.Base)
+	if stored.Base != correctedBase {
+		t.Errorf("base = %q, want the predecessor's base resolved to %s (0488)", stored.Base, correctedBase)
 	}
 	for _, path := range []string{"a.go", "b.go"} {
 		answered := slices.ContainsFunc(stored.Passes, func(pass domainreview.Pass) bool {
@@ -228,6 +231,10 @@ func TestACorrectionDropsThePredecessorRowsAboutWhatMoved(t *testing.T) {
 	p.git.changed = []string{"b.go"}
 	p.git.diff = "diff --git a/b.go b/b.go\n--- a/b.go\n+++ b/b.go\n@@ -1 +1 @@\n-viejo\n+nuevo\n"
 	p.git.blobs = map[string]string{"a.go": gitBlob, "b.go": newBlob}
+	// The predecessor sealed before the fix, against "HEAD": the correction
+	// anchors it to the commit that landed its tree (0488).
+	p.git.commitsByTree = map[string]string{correctedTree: predecessorCommit}
+	p.git.parents = map[string]string{predecessorCommit: predecessorParent}
 	p.shell.output = `{"findings":[],"passes":[{"path":"b.go","lens":"reliability"}],"inspection":{"status":"completed","paths":["b.go"]}}`
 	p.files.files[storePath(correctedTree)] = []byte(verdictFor(t, correctedTree, "HEAD", []string{"reliability"},
 		domainreview.Pass{Path: "a.go", Lens: "reliability", Blob: gitBlob},
@@ -291,6 +298,8 @@ func TestACorrectionTurnsABlockerAboutMovedBytesIntoAFollowUp(t *testing.T) {
 	if err != nil {
 		t.Fatalf("sealing the predecessor: %v", err)
 	}
+	p.git.commitsByTree = map[string]string{correctedTree: predecessorCommit}
+	p.git.parents = map[string]string{predecessorCommit: predecessorParent}
 	p.files.files[storePath(correctedTree)] = []byte(domainreview.Render(before))
 
 	result := p.run(review.Options{Exec: "revisor --model {model}", Since: correctedTree})
