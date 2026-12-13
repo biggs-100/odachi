@@ -156,8 +156,9 @@ func NeedWith(changedPaths []string, diff string, risks []string) map[string][]s
 
 // Reason says in one line what makes this candidate ask for the review it asks
 // for: the signal and the path when a path decided, or the added lines when the
-// content raised ordinary code. It never says "high risk" in the abstract,
-// because a reason a human cannot check is a label.
+// content raised ordinary code -naming the file, the new-file line and the term
+// that fired, never the line's own content-. It never says "high risk" in the
+// abstract, because a reason a human cannot check is a label.
 func Reason(paths []string, diff string) string {
 	candidate := make([]string, 0, len(paths))
 	for _, path := range paths {
@@ -169,14 +170,18 @@ func Reason(paths []string, diff string) string {
 		return "nothing changed"
 	}
 
-	switch Assess(paths, diff) {
+	floor := FloorFor(paths, diff)
+	switch floor.Class {
 	case Passive:
 		return "documents only"
 	case Full:
 		if path, signal, ok := firstSignal(candidate); ok {
 			return "touches " + signal + " (" + path + ")"
 		}
-		if signal, ok := firstContentSignal(FloorFor(paths, diff)); ok {
+		if signal, ok := firstContentSignal(floor); ok {
+			if evidence := contentEvidence(floor, signal); evidence != "" {
+				return "added lines touch " + signal + " (" + evidence + ")"
+			}
 			return "added lines touch " + signal
 		}
 		// Unreachable while Assess reaches Full only through a path signal or
@@ -214,6 +219,60 @@ func firstContentSignal(floor Floor) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// contentEvidence renders the hits behind one content signal the way the path
+// reasons render theirs: parenthesized `path:line term` entries, one per file
+// (its first hit by line, then term), sorted by file then line so the same
+// diff always says the same thing. A hit whose line the scan could not number
+// names its file and term alone. Empty when the floor recorded no hit for the
+// signal, which leaves the caller the bare class name.
+func contentEvidence(floor Floor, signal string) string {
+	type entry struct {
+		path string
+		line int
+		term string
+	}
+	best := make(map[string]entry)
+	for _, row := range floor.Rows {
+		for _, hit := range row.Hits {
+			if hit.Signal != signal {
+				continue
+			}
+			current, seen := best[row.Path]
+			if !seen || hit.Line < current.line || (hit.Line == current.line && hit.Term < current.term) {
+				best[row.Path] = entry{path: row.Path, line: hit.Line, term: hit.Term}
+			}
+		}
+	}
+	if len(best) == 0 {
+		return ""
+	}
+	entries := make([]entry, 0, len(best))
+	for _, e := range best {
+		entries = append(entries, e)
+	}
+	slices.SortFunc(entries, func(a, b entry) int {
+		if a.path != b.path {
+			return strings.Compare(a.path, b.path)
+		}
+		if a.line != b.line {
+			if a.line < b.line {
+				return -1
+			}
+			return 1
+		}
+		return strings.Compare(a.term, b.term)
+	})
+	parts := make([]string, 0, len(entries))
+	for _, e := range entries {
+		if e.line > 0 {
+			parts = append(parts, fmt.Sprintf("%s:%d %s", e.path, e.line, e.term))
+		} else {
+			parts = append(parts, e.path+" "+e.term)
+		}
+	}
+	return strings.Join(parts, ", ")
 }
 
 // IsLens reports whether name is one of the four.

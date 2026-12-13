@@ -196,6 +196,30 @@ func TestAFloorWithNoRowsJudgesNothing(t *testing.T) {
 	}
 }
 
+// TestFloorRecordsAHitPerTermForEverySignalClass: the scan keeps the evidence
+// its categories came from -signal, matched term and new-file line- for every
+// class in the vocabulary, so a reason can name what fired without ever
+// carrying the added line's own content. One hit per (signal, term) per file:
+// the first occurrence wins and a repeat adds nothing.
+func TestFloorRecordsAHitPerTermForEverySignalClass(t *testing.T) {
+	diff := "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -1,1 +2,7 @@\n package a\n+var password = \"hunter2\"\n+var password = again()\n+func C() { go func() {}() }\n+var _ = http.Get\n+panic(err)\n+time.Sleep(0)\n"
+	floor := review.FloorFor([]string{"a.go"}, diff)
+	row, ok := floor.Row("a.go")
+	if !ok {
+		t.Fatalf("floor has no row for a.go: %+v", floor.Rows)
+	}
+	want := []review.SignalHit{
+		{Signal: "secrets", Term: "password", Line: 3},
+		{Signal: "concurrency", Term: "go func", Line: 5},
+		{Signal: "network", Term: "http.", Line: 6},
+		{Signal: "failure", Term: "panic(", Line: 7},
+		{Signal: "time", Term: "time.sleep", Line: 8},
+	}
+	if !slices.Equal(row.Hits, want) {
+		t.Errorf("a.go hits = %+v, want %+v", row.Hits, want)
+	}
+}
+
 // TestFloorLinesAreCompressedForReading: the prompt says what to cite in a
 // shape a human and a model read the same way.
 func TestFloorLinesAreCompressedForReading(t *testing.T) {
