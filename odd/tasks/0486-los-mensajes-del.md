@@ -14,12 +14,13 @@ R1 · "los mensajes del gate dicen como salir: los enums de start se listan al f
 - ## Unreleased names it, minor (0486)
 
 ## Steps
-- [ ] T1 · start sin flags nombra cada flag faltante con sus valores aceptados   R1 · route:delegated/odachi-worker · skills:tests
-- [ ] T2 · start dice como parseo cada exclusion y la ayuda muestra un ejemplo de cada forma   R1 · route:delegated/odachi-worker · skills:tests
-- [ ] T3 · el next sin review trae el --exec resuelto y el de veredicto guardado nombra el comando exacto   R1 · route:delegated/odachi-worker · skills:tests
-- [ ] T4 · las lineas de jerga del gate llevan su why: archivos nuevos, undo y conteo   R1 · route:delegated/odachi-worker · skills:tests
-- [ ] T5 · el clasificador de lentes nombra el archivo y el termino que disparo la senal de contenido   R1 · route:delegated/odachi-worker · skills:tests
-- [ ] T6 · registrar la feature en Unreleased del changelog, minor (0486)   R1 · route:inline
+- [x] T1 · start sin flags nombra cada flag faltante con sus valores aceptados   R1 · route:delegated/odachi-worker · skills:tests · tree:61bc56737c839fd34e8d15944580d57f6c21bf2c
+- [x] T2 · start dice como parseo cada exclusion y la ayuda muestra un ejemplo de cada forma   R1 · route:delegated/odachi-worker · skills:tests · tree:83ef1562f62cd98954351ca748dbb53802fb9385
+- [x] T3 · el next sin review trae el --exec resuelto y el de veredicto guardado nombra el comando exacto   R1 · route:delegated/odachi-worker · skills:tests · tree:a75c41dc88cff018f19f73d1d6eaf7a3e858172c
+- [x] T4 · las lineas de jerga del gate llevan su why: archivos nuevos, undo y conteo   R1 · route:delegated/odachi-worker · skills:tests · tree:d1b37779ecfcd922b326984cf2c1af1ac7f6343a
+- [x] T5 · el clasificador de lentes nombra el archivo y el termino que disparo la senal de contenido   R1 · route:delegated/odachi-worker · skills:tests · tree:e84eeb7d6b47cd2b73b1215cfcf2854e8c080a55
+- [x] T6 · registrar la feature en Unreleased del changelog, minor (0486)   R1 · route:inline · tree:b9b11b3b4fc9655a66ecf3ba406cd11a7d7bb1a3
 
 ## History
 L1 · "los mensajes del gate dicen como salir: los enums de start se listan al faltar, cada exclusion dice como se parseo, el next de review trae el --exec ya resuelto, la jerga trae su why y el clasificador de lentes nombra el termino que disparo"
+L2 · OFICIO · "una exclusion de texto libre que nombra tokens-ruta se vuelve regla de fence con esas rutas" (porque el humano nombro archivos y la cerca protege archivos; dejarlo en plantilla comentada era no proteger en silencio, y el reporte solo lo anunciaba)

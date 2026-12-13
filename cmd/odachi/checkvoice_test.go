@@ -23,8 +23,12 @@ func TestOfficeCheckLinesTranslateTheObservedGate(t *testing.T) {
 			"listo para un paso: la prueba se debe al cerrar este trabajo, y el árbol que lo cierra es el que se revisa automáticamente",
 		},
 		{
-			"adds 95 new files: .agents/skills/acceptance/SKILL.md and 87 more; name the reason in the PR",
-			"agrega 95 archivos nuevos: .agents/skills/acceptance/SKILL.md y 87 más; explica el motivo al entregar",
+			"adds 95 new files: .agents/skills/acceptance/SKILL.md and 87 more; name the reason in the PR; why: the gate names the scaffolding but cannot know the requirement, so the reason goes with the commit or PR that adds the files",
+			"agrega 95 archivos nuevos: .agents/skills/acceptance/SKILL.md y 87 más; explica el motivo al entregar; porque: la puerta señala el andamiaje pero no puede conocer el requisito, así que el motivo va con la confirmación o la entrega que agrega los archivos",
+		},
+		{
+			"undo: not owed: the change adds no production behavior; why: there is no production file to revert, so the revert question does not apply and there is nothing to do",
+			"reversión: not owed: the change adds no production behavior; porque: no hay ningún archivo de producción que revertir, así que la pregunta de la reversión no aplica y no hay nada que hacer",
 		},
 		{
 			"no review for this tree; odachi review",
@@ -122,8 +126,8 @@ func TestOfficeLineTranslatesStart(t *testing.T) {
 			"la cerca conservó 6 reglas que ya tenía",
 		},
 		{
-			"the fence protects files, so what names no paths stays in brief.md: 3 non-goals",
-			"la cerca protege archivos, así que lo que no nombra rutas queda en brief.md: 3 no objetivos",
+			"the fence protects files, so what brought no rule stays in brief.md: 3 non-goals",
+			"la cerca protege archivos, así que lo que no trajo ninguna regla queda en brief.md: 3 no objetivos",
 		},
 		{
 			"to prove a rule works: touch a path it protects and run odachi check - it must refuse",

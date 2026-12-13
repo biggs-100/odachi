@@ -22,6 +22,9 @@ func OfficeCheckLine(line string) string {
 		rest = strings.Replace(rest, " new files: ", " archivos nuevos: ", 1)
 		rest = strings.Replace(rest, " and ", " y ", 1)
 		rest = strings.Replace(rest, " more; name the reason in the PR", " más; explica el motivo al entregar", 1)
+		rest = strings.Replace(rest,
+			"; why: the gate names the scaffolding but cannot know the requirement, so the reason goes with the commit or PR that adds the files",
+			"; porque: la puerta señala el andamiaje pero no puede conocer el requisito, así que el motivo va con la confirmación o la entrega que agrega los archivos", 1)
 		return "agrega " + rest
 	case strings.HasPrefix(line, "no review for this tree"):
 		return strings.Replace(line, "no review for this tree", "no hay revisión de este árbol", 1)
@@ -33,6 +36,9 @@ func OfficeCheckLine(line string) string {
 		rest := strings.TrimPrefix(line, "undo: ")
 		rest = strings.Replace(rest, "could not be judged", "no se pudo juzgar", 1)
 		rest = strings.Replace(rest, "the copy did not build", "la copia sin el cambio no compila", 1)
+		rest = strings.Replace(rest,
+			"; why: there is no production file to revert, so the revert question does not apply and there is nothing to do",
+			"; porque: no hay ningún archivo de producción que revertir, así que la pregunta de la reversión no aplica y no hay nada que hacer", 1)
 		return "reversión: " + rest
 	case strings.HasPrefix(line, "warning: "):
 		rest := strings.TrimPrefix(line, "warning: ")
@@ -90,7 +96,7 @@ func officeVerbLine(line string) string {
 		// start
 		{"; a light feature is one line, and it owes the same proof at its close", "; una funcionalidad ligera es una línea y debe la misma prueba al cerrarse"},
 		{"; commit what start wrote (the plan) before you build", "; confirma lo que start escribió (el plan) antes de construir"},
-		{"the fence protects files, so what names no paths stays in ", "la cerca protege archivos, así que lo que no nombra rutas queda en "},
+		{"the fence protects files, so what brought no rule stays in ", "la cerca protege archivos, así que lo que no trajo ninguna regla queda en "},
 		{"to prove a rule works: touch a path it protects and run ", "para probar que una regla funciona: toca una ruta que protege y ejecuta "},
 		{" - it must refuse", " - debe negarse"},
 		{"answers are missing and this run cannot ask: ", "faltan respuestas y esta ejecución no puede preguntar: "},

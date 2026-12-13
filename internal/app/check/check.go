@@ -96,9 +96,33 @@ const (
 	ReasonReviewUnattributed = "review_unattributed"
 )
 
-// nextReview is the continuation for a missing verdict, and the command that
-// shows what a changes_requested verdict says.
-const nextReview = "odachi review"
+// nextReviewCmd is the resolved continuation for a missing or unusable
+// verdict: the saving form, never the bare verb, which only prints a prompt
+// and stores nothing. extra is the one flag the refusal already owes —the
+// feature's --base, a correction's --since, a missing --lens— and the
+// session model rides along when this run knows one, so the copied command
+// pays with the reviewer already named instead of asking again.
+func (r *runner) nextReviewCmd(extra string) string {
+	next := "odachi review"
+	if extra != "" {
+		next += " " + extra
+	}
+	if model := strings.TrimSpace(r.opts.Model); model != "" {
+		next += " --model " + model
+	}
+	return next + ` --exec "<your reviewer command>"`
+}
+
+// baseFlag is the --base extra a closing run's continuation owes: the
+// verdict it pays must judge the feature's diff, so a command sealed at
+// HEAD would be refused at the close as another diff. Empty when this run
+// judges no feature diff.
+func baseFlag(base string) string {
+	if base == "" {
+		return ""
+	}
+	return "--base " + base
+}
 
 // Growth is the store's accounting, answered by the verb that owns the policy.
 // check never deletes: the switch is the human's, and a close only names what it
@@ -2017,10 +2041,7 @@ func (r *runner) requireReview(base string) *Result {
 		return nil
 	}
 
-	next := nextReview
-	if base != "" {
-		next = "odachi review --base " + base
-	}
+	next := r.nextReviewCmd(baseFlag(base))
 
 	rel, err := reviewdomain.Path(r.tree)
 	if err != nil {
@@ -2057,7 +2078,7 @@ func (r *runner) requireReview(base string) *Result {
 		// command that pays for the delta is one line away instead of a hash the
 		// human has to go looking for.
 		if predecessor, ok := r.lastVerdictTree(r.feature); ok && predecessor != r.tree {
-			problem.Lines = append(problem.Lines, "or correct it: odachi review --since "+predecessor)
+			problem.Lines = append(problem.Lines, "or correct it: "+r.nextReviewCmd("--since "+predecessor))
 		}
 		return &problem
 	}
@@ -2069,7 +2090,7 @@ func (r *runner) requireReview(base string) *Result {
 			Reason: ReasonReviewMissing,
 			Message: fmt.Sprintf("this tree's review cannot be read (%s): %s; write it again with odachi review --attach <file>",
 				r.storeFile(rel), oneLine(err.Error())),
-			Next: nextReview,
+			Next: next,
 		}
 		problem.Lines = []string{problem.Message, "next: odachi review --attach <file>"}
 		return &problem
@@ -2136,7 +2157,7 @@ func (r *runner) requireReview(base string) *Result {
 	}
 
 	if missing := verdict.Missing(required); len(missing) > 0 {
-		problem := lensMissing(missing, r.storeFile(rel))
+		problem := r.lensMissing(missing, r.storeFile(rel), base)
 		return &problem
 	}
 	evidence := reviewdomain.CitationEvidence{Tree: r.tree, Diff: diff}
@@ -2241,7 +2262,7 @@ func (r *runner) requireReview(base string) *Result {
 		}
 	}
 	if gaps := verdict.Uncovered(need, blobs); len(gaps) > 0 {
-		problem := coverageMissing(verdict, gaps, r.storeFile(rel))
+		problem := r.coverageMissing(verdict, gaps, r.storeFile(rel), base)
 		return &problem
 	}
 
@@ -2645,8 +2666,8 @@ func (r *runner) currentBlobs(paths []string) (map[string]string, *Result) {
 // receipts — nothing computable at all. The store cannot be rewritten, so the
 // message names the file the human must delete and the command that replaces it;
 // the gate never deletes anything itself.
-func coverageMissing(verdict reviewdomain.Verdict, gaps []reviewdomain.Gap, rel string) Result {
-	next := nextReview
+func (r *runner) coverageMissing(verdict reviewdomain.Verdict, gaps []reviewdomain.Gap, rel, base string) Result {
+	next := r.nextReviewCmd(baseFlag(base))
 
 	// A verdict written before content receipts owes the diagnosis of its
 	// format, not of its rows: an approval the tool cannot prove is an approval
@@ -2764,17 +2785,22 @@ func blockVote(findings []reviewdomain.Finding, answers reviewdomain.Answers, fi
 // lensMissing is the block for a verdict that does not cover a required lens.
 // The store cannot be rewritten, so the message says which file to remove and
 // which command produces a new verdict; the gate never deletes anything itself.
-func lensMissing(missing []string, rel string) Result {
+func (r *runner) lensMissing(missing []string, rel, base string) Result {
 	message := fmt.Sprintf("missing the %s lens in this tree's review (%s)", missing[0], rel)
+	next := r.nextReviewCmd(baseFlag(base))
+	lensExtra := "--lens " + missing[0]
+	if flag := baseFlag(base); flag != "" {
+		lensExtra = flag + " " + lensExtra
+	}
 	return Result{
 		Code:    int(gate.NeedsDecision),
 		Reason:  ReasonReviewLensMissing,
 		Message: message,
-		Next:    nextReview,
+		Next:    next,
 		Lines: []string{
 			message,
-			"a verdict is not rewritten: delete " + rel + " and run " + nextReview + " --lens " + missing[0],
-			"next: " + nextReview,
+			"a verdict is not rewritten: delete " + rel + " and run " + r.nextReviewCmd(lensExtra),
+			"next: " + next,
 		},
 	}
 }
@@ -2918,7 +2944,7 @@ func (r *runner) addedNote() string {
 	if len(deps) > 0 {
 		parts = append(parts, "dependency files changed: "+pathNote(deps))
 	}
-	return strings.Join(parts, "; ") + "; name the reason in the PR"
+	return strings.Join(parts, "; ") + "; name the reason in the PR; why: the gate names the scaffolding but cannot know the requirement, so the reason goes with the commit or PR that adds the files"
 }
 
 // verdictNote names the tree the verdict judged, beside the proof. At a close the
@@ -3340,7 +3366,7 @@ func (r *runner) applyUndo(state *gate.State, e undone.Evidence) {
 	case undone.Unknown:
 		r.undoNote = "could not be judged: " + e.Note
 	case undone.NotOwed:
-		r.undoNote = "not owed: " + e.Note
+		r.undoNote = "not owed: " + cmp.Or(strings.TrimSpace(e.Note), "the change adds no production behavior") + "; why: there is no production file to revert, so the revert question does not apply and there is nothing to do"
 	}
 }
 

@@ -289,9 +289,11 @@ func (r *runner) runFromInterview() Result {
 		return *problem
 	}
 	return r.writeArtifacts(artifactInput{
-		title:      taskSlug(r.answers.outcome),
-		nonGoals:   r.answers.exclude,
-		writeBrief: true,
+		title:         taskSlug(r.answers.outcome),
+		nonGoals:      r.answers.exclude,
+		excludeReport: r.answers.exclude,
+		extract:       r.answers.exclude,
+		writeBrief:    true,
 	})
 }
 
@@ -309,7 +311,7 @@ func (r *runner) runFromBrief() Result {
 		return *problem
 	}
 
-	record, problem := r.recordBrief()
+	record, namedBrief, problem := r.recordBrief()
 	if problem != nil {
 		return *problem
 	}
@@ -326,9 +328,22 @@ func (r *runner) runFromBrief() Result {
 		title = taskSlug(r.answers.outcome)
 	}
 
+	// Extraction mines what this run received as its exclusions. An external
+	// draft declares its non-goals for the first time in this run, so they are
+	// mined; a draft that IS brief.md carries the accumulated union every
+	// older feature left behind, and mining it would mint permanent rules
+	// from old prose in silence -so that lane mines nothing, exactly as the
+	// flags lane mines nothing it did not flag (0486 corrections). Presets
+	// keep minting from the union on both lanes either way.
+	extract := loaded.NonGoals
+	if namedBrief {
+		extract = nil
+	}
+
 	return r.writeArtifacts(artifactInput{
 		title:      title,
 		nonGoals:   loaded.NonGoals,
+		extract:    extract,
 		writeBrief: record,
 		briefDoc:   &loaded,
 	})
@@ -338,14 +353,17 @@ func (r *runner) runFromBrief() Result {
 // draft that is already the artifact is never rewritten, whatever shape the human
 // wrote it in, and a brief.md it would replace is the human's and needs --force.
 // A draft that lives anywhere else is recorded, because the run that read the
-// vision is the one that leaves it written (0186).
-func (r *runner) recordBrief() (bool, *Result) {
+// vision is the one that leaves it written (0186). The second answer is that
+// same briefIsTheDraft verdict, returned so the caller threads one filesystem
+// comparison into both decisions that hang on it -never rewrite brief.md, and
+// never mine its accumulated non-goals for extracted rules.
+func (r *runner) recordBrief() (record bool, namedBrief bool, problem *Result) {
 	same, problem := r.briefIsTheDraft()
 	if problem != nil {
-		return false, problem
+		return false, false, problem
 	}
 	if same {
-		return false, nil
+		return false, true, nil
 	}
 
 	target := filepath.Join(r.opts.Dir, briefFile)
@@ -354,15 +372,15 @@ func (r *runner) recordBrief() (bool, *Result) {
 		problem := blocked(fmt.Sprintf(
 			"could not check %s: %s; check the permissions and run odachi start --brief %s again",
 			briefFile, oneLine(err.Error()), r.opts.BriefPath))
-		return false, &problem
+		return false, false, &problem
 	}
 	if exists && !r.opts.Force {
 		problem := blocked(fmt.Sprintf(
 			"there is already %s and I do not want to overwrite it without permission; run odachi start --force --brief %s again (or delete %s)",
 			briefFile, r.opts.BriefPath, briefFile))
-		return false, &problem
+		return false, false, &problem
 	}
-	return true, nil
+	return true, false, nil
 }
 
 // briefIsTheDraft reports whether --brief names brief.md itself: that file is the

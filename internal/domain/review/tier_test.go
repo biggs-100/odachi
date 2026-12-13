@@ -516,8 +516,8 @@ func TestReasonNamesWhatMakesTheTreeAsk(t *testing.T) {
 		"documents only":           {[]string{"README.md", "docs/usage.md"}, "", "documents only"},
 		"ordinary code":            {[]string{"internal/gastos/x.go"}, "", "ordinary code"},
 		"a path the fence knows":   {[]string{"internal/auth/session.go"}, "", "touches auth (internal/auth/session.go)"},
-		"content adds concurrency": {[]string{"internal/gastos/x.go"}, concurrent, "added lines touch concurrency"},
-		"content adds secrets":     {[]string{"internal/gastos/x.go"}, secret, "added lines touch secrets"},
+		"content adds concurrency": {[]string{"internal/gastos/x.go"}, concurrent, "added lines touch concurrency (internal/gastos/x.go:2 go func)"},
+		"content adds secrets":     {[]string{"internal/gastos/x.go"}, secret, "added lines touch secrets (internal/gastos/x.go:2 password)"},
 	}
 
 	for name, tc := range cases {
@@ -526,6 +526,39 @@ func TestReasonNamesWhatMakesTheTreeAsk(t *testing.T) {
 				t.Errorf("Reason(%v) = %q, want %q", tc.paths, got, tc.want)
 			}
 		})
+	}
+}
+
+// TestReasonContentSignalNamesFileLineAndTermWithoutTheValue: a lens demanded
+// by added lines says which lines -file, new-file line and matched term- so a
+// human can check the four-lens bill before paying it. The line's own content
+// never travels: the secret value stays out of the reason.
+func TestReasonContentSignalNamesFileLineAndTermWithoutTheValue(t *testing.T) {
+	diff := "diff --git a/internal/engine/config.go b/internal/engine/config.go\n--- a/internal/engine/config.go\n+++ b/internal/engine/config.go\n@@ -9,1 +10,2 @@\n package config\n+const password = \"hunter2-value\"\n"
+	paths := []string{"internal/engine/config.go"}
+
+	if got := len(review.Lenses(review.Assess(paths, diff))); got != 4 {
+		t.Fatalf("lenses = %d, want the four the content signal demanded before", got)
+	}
+	reason := review.Reason(paths, diff)
+	if want := "added lines touch secrets (internal/engine/config.go:11 password)"; reason != want {
+		t.Errorf("Reason = %q, want %q", reason, want)
+	}
+	if strings.Contains(reason, "hunter2-value") {
+		t.Errorf("Reason = %q, want the secret value absent: term and location only", reason)
+	}
+}
+
+// TestReasonContentSignalListsEachFileOnceInFileOrder: many hits must not grow
+// the reason without bound or depend on diff order. One entry per file -its
+// first term by line-, sorted by file then line, and a repeated term on a
+// later line adds nothing.
+func TestReasonContentSignalListsEachFileOnceInFileOrder(t *testing.T) {
+	diff := "diff --git a/b.go b/b.go\n--- a/b.go\n+++ b/b.go\n@@ -4,1 +5,2 @@\n package b\n+var secret = tokenFor()\n" +
+		"diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -1,1 +2,4 @@\n package a\n+var password = first()\n+var password = second()\n+var token = third()\n"
+	reason := review.Reason([]string{"b.go", "a.go"}, diff)
+	if want := "added lines touch secrets (a.go:3 password, b.go:6 secret)"; reason != want {
+		t.Errorf("Reason = %q, want %q", reason, want)
 	}
 }
 

@@ -30,6 +30,45 @@ type questionSpec struct {
 	options []string
 }
 
+// The canonical values of the three enum answers. This is the single source the
+// interactive options (specs below), the invalid-value refusals and the
+// missing-flags refusal (readableFlags) all read, so the lists can never drift
+// into a third hand-copied copy (0486/T1). The normalize* functions map the
+// synonyms a human types -numbers, Spanish words- onto these canonical values;
+// they list synonyms, never a second copy of the canonical list as prose.
+var (
+	audienceValues  = []string{"phone", "cpu", "both"}
+	sensitiveValues = []string{"none", "names", "health", "money"}
+	deadlineValues  = []string{"today", "week", "relaxed"}
+)
+
+// acceptedValues returns the canonical values of an enum field, or nil for a
+// free-text field (which has no values to list).
+func acceptedValues(f field) []string {
+	switch f {
+	case fieldAudience:
+		return audienceValues
+	case fieldSensitive:
+		return sensitiveValues
+	case fieldDeadline:
+		return deadlineValues
+	default:
+		return nil
+	}
+}
+
+// joinOr renders values as "phone, cpu or both" -the prose of the invalid-value
+// refusals-, read from the same slices the missing-flags refusal joins with "|".
+func joinOr(values []string) string {
+	if len(values) == 0 {
+		return ""
+	}
+	if len(values) == 1 {
+		return values[0]
+	}
+	return strings.Join(values[:len(values)-1], ", ") + " or " + values[len(values)-1]
+}
+
 // The seven questions, verbatim from Contract III. The why is two or three lines
 // and is shown with the question: it is the tutoring, not a lecture.
 var specs = []questionSpec{
@@ -44,7 +83,7 @@ var specs = []questionSpec{
 		text:  "Who uses it, and from where? (1 phone · 2 computer · 3 both)",
 		why: "it changes every later decision -where the data lives, how the screen is built, what testing means-.\n" +
 			"it is the most expensive answer to change late, so decide it now.",
-		options: []string{"phone", "cpu", "both"},
+		options: audienceValues,
 	},
 	{
 		field: fieldDone,
@@ -64,14 +103,14 @@ var specs = []questionSpec{
 		text:  "Is there sensitive data? (1 none · 2 names · 3 health · 4 money)",
 		why: "it decides what cannot leave the project from day one.\n" +
 			"if there is any, the brief names it and every later decision respects it.",
-		options: []string{"none", "names", "health", "money"},
+		options: sensitiveValues,
 	},
 	{
 		field: fieldDeadline,
 		text:  "How much time do you have for the first usable version? (1 today · 2 this week · 3 no rush)",
 		why: "it decides how much we cut: a shorter deadline buys a smaller first version, not a faster whole one.\n" +
 			"a project that never finishes teaches nothing.",
-		options: []string{"today", "week", "relaxed"},
+		options: deadlineValues,
 	},
 	{
 		field: fieldLearn,
@@ -132,7 +171,10 @@ func (a answers) missing() []field {
 	return out
 }
 
-// readableFlags turns missing fields into the flags that would answer them.
+// readableFlags turns missing fields into the flags that would answer them. An
+// enum flag carries its accepted values inline -"--audience (phone|cpu|both)"-
+// so one refusal names everything a retry needs (0486/T1, BUG-5); a free-text
+// flag stays bare, with no invented values.
 func readableFlags(fields []field) []string {
 	names := map[field]string{
 		fieldOutcome:   "--outcome",
@@ -145,7 +187,11 @@ func readableFlags(fields []field) []string {
 	}
 	out := make([]string, 0, len(fields))
 	for _, f := range fields {
-		out = append(out, names[f])
+		name := names[f]
+		if values := acceptedValues(f); len(values) > 0 {
+			name += " (" + strings.Join(values, "|") + ")"
+		}
+		out = append(out, name)
 	}
 	return out
 }
@@ -240,8 +286,8 @@ func answersFromFlags(opts Options) (answers, error) {
 		normalized, ok := normalizeAudience(opts.Audience)
 		if !ok {
 			return answers{}, fmt.Errorf(
-				"invalid value for --audience: %s; use phone, cpu or both (for example odachi start --audience phone)",
-				quote(opts.Audience))
+				"invalid value for --audience: %s; use %s (for example odachi start --audience %s)",
+				quote(opts.Audience), joinOr(audienceValues), audienceValues[0])
 		}
 		a.audience = normalized
 	}
@@ -269,8 +315,8 @@ func answersFromFlags(opts Options) (answers, error) {
 		normalized, ok := normalizeSensitive(opts.Sensitive)
 		if !ok {
 			return answers{}, fmt.Errorf(
-				"invalid value for --sensitive: %s; use none, names, health or money (for example odachi start --sensitive none)",
-				quote(opts.Sensitive))
+				"invalid value for --sensitive: %s; use %s (for example odachi start --sensitive %s)",
+				quote(opts.Sensitive), joinOr(sensitiveValues), sensitiveValues[0])
 		}
 		a.sensitive = normalized
 	}
@@ -279,8 +325,8 @@ func answersFromFlags(opts Options) (answers, error) {
 		normalized, ok := normalizeDeadline(opts.Deadline)
 		if !ok {
 			return answers{}, fmt.Errorf(
-				"invalid value for --deadline: %s; use today, week or relaxed (for example odachi start --deadline today)",
-				quote(opts.Deadline))
+				"invalid value for --deadline: %s; use %s (for example odachi start --deadline %s)",
+				quote(opts.Deadline), joinOr(deadlineValues), deadlineValues[0])
 		}
 		a.deadline = normalized
 	}

@@ -34,6 +34,20 @@ type FloorRow struct {
 	Path    string
 	Lines   []int
 	Signals []string
+	// Hits is the evidence behind Signals: one entry per (signal, term) this
+	// file carries, at its first added line. A hit names the matched term and
+	// where it fired, never the line's own content, so a reason can point at
+	// the line without carrying what the line says.
+	Hits []SignalHit
+}
+
+// SignalHit is one term that fired a signal category on one added line: the
+// category, the fixed-vocabulary term that matched, and the new-file line it
+// matched on.
+type SignalHit struct {
+	Signal string
+	Term   string
+	Line   int
 }
 
 // Floor is the deterministic reading of one candidate. Class is the path class
@@ -185,7 +199,7 @@ func readRows(diff string) []FloorRow {
 
 		case strings.HasPrefix(line, "+"):
 			row.Lines = append(row.Lines, newLine)
-			row.Signals = addSignals(row.Signals, strings.TrimPrefix(line, "+"))
+			row.Signals, row.Hits = addSignals(row.Signals, row.Hits, strings.TrimPrefix(line, "+"), newLine)
 			newLine++
 			spend(false, true)
 
@@ -260,20 +274,37 @@ func hunkStart(header string) (int, bool) {
 
 // addSignals adds the categories one added line carries, keeping the fixed
 // order and no duplicates, so the same diff always produces the same row bytes.
-func addSignals(signals []string, line string) []string {
+// It also records the first hit per (signal, term): the term is the first of
+// the signal's fixed tokens the line carries, and the line is the new-file
+// number the scanner already knows. The line's text itself is never kept.
+func addSignals(signals []string, hits []SignalHit, line string, lineNo int) ([]string, []SignalHit) {
 	lower := strings.ToLower(line)
 	for _, signal := range floorSignals {
-		if slices.Contains(signals, signal.name) {
-			continue
-		}
+		term := ""
 		for _, token := range signal.tokens {
 			if strings.Contains(lower, token) {
-				signals = append(signals, signal.name)
+				term = token
 				break
 			}
 		}
+		if term == "" {
+			continue
+		}
+		if !slices.Contains(signals, signal.name) {
+			signals = append(signals, signal.name)
+		}
+		recorded := false
+		for _, hit := range hits {
+			if hit.Signal == signal.name && hit.Term == term {
+				recorded = true
+				break
+			}
+		}
+		if !recorded {
+			hits = append(hits, SignalHit{Signal: signal.name, Term: term, Line: lineNo})
+		}
 	}
-	return signals
+	return signals, hits
 }
 
 // Earned applies the floor's citation rule to the findings that can block: a

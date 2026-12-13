@@ -413,7 +413,7 @@ func closeGuidance(rel string, opts Options) string {
 // figure invented at the close would be a claim the diff never made.
 func closingSentence(m measurement) string {
 	if !m.took() {
-		return "the count was not taken: " + m.why
+		return "the count was not taken: " + m.why + "; why: there is no readable base tree to count from, and inventing a number would claim a diff nobody made, so the step closes without one"
 	}
 	return fmt.Sprintf("%d authored lines since base %s, beside the %d the method writes for one task",
 		m.lines, shortBase(m.base), gate.SliceLines)

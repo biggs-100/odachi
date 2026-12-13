@@ -237,7 +237,12 @@ flags:
   --outcome s     answer 1: what has to exist when we finish
   --audience s    answer 2: phone | cpu | both
   --done s        answer 3 (repeatable): how you will know it worked
-  --exclude s     answer 4 (repeatable): no-goal by key or free text
+  --exclude s     answer 4 (repeatable): a catalog key (pagos | login | historia-clinica |
+                  recordatorios) becomes a fence rule -for example --exclude pagos writes
+                  not = "pagos" with paths ["payment*", "**/payments/**"]-; free text naming
+                  paths does the same -for example --exclude "no tocar legacy/**" writes a
+                  rule with paths ["legacy/**"]-; free text naming none stays in brief.md
+                  as a non-goal (for example --exclude "patient data")
   --sensitive s   answer 5: none | names | health | money
   --deadline s    answer 6: today | week | relaxed
   --learn s       answer 7 (repeatable): what you want to learn
