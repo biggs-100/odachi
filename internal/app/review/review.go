@@ -4174,6 +4174,16 @@ func (r *runner) predecessorEvidence(tree string, names []string) (domain.Citati
 	const header = "## The diff (the whole candidate, against the base)\n"
 	const treePrefix = "# odachi review · tree "
 	evidence := domain.CitationEvidence{Tree: tree}
+	// A sealed refutation outranks the stored prompt: the prompt shows long
+	// lines clipped (0493), so a quotation of a cut line's tail can only be
+	// checked against the diff the refutation itself carries -the raw diff
+	// for one sealed before clipping, the shown text for one sealed since.
+	// The prompt remains the fallback for a refutation sealed before it
+	// carried evidence of its own.
+	if stored := r.storedRefutationEvidence(tree); stored != "" {
+		evidence.Diff = stored
+		return evidence, ""
+	}
 	var diffs []string
 	for _, name := range names {
 		if !domain.IsPrompt(name) || domain.TreeOf(name) != tree {
@@ -4203,22 +4213,15 @@ func (r *runner) predecessorEvidence(tree string, names []string) (domain.Citati
 		diffs = append(diffs, diff)
 	}
 	if len(diffs) == 0 {
-		// The prompt is the question, not the evidence. A refutation sealed since
-		// schema 13 carries the diff it judged, and reading it from the answer is
-		// what keeps an inherited row refuted after the store prunes the prompt.
-		if stored := r.storedRefutationEvidence(tree); stored != "" {
-			evidence.Diff = stored
-			return evidence, ""
-		}
 		return evidence, fmt.Sprintf("no predecessor prompt for tree %s can be read", tree)
 	}
 	evidence.Diff = strings.Join(diffs, "\n")
 	return evidence, ""
 }
 
-// storedRefutationEvidence answers the diff one tree's refutation carried. It is
-// the fallback for a store that no longer keeps the prompt the answer was built
-// from, and it never invents evidence: a refutation without one answers "".
+// storedRefutationEvidence answers the diff one tree's refutation carried. It
+// outranks the stored prompt (see predecessorEvidence), and it never invents
+// evidence: a refutation without one answers "".
 func (r *runner) storedRefutationEvidence(tree string) string {
 	for _, round := range domain.Rounds() {
 		rel, err := domain.RefutationPath(tree, round)

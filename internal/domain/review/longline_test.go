@@ -78,6 +78,72 @@ func TestRefutePromptLeavesALineAtTheThresholdWhole(t *testing.T) {
 	}
 }
 
+// longLineDiff is a candidate whose single added line is 600 chars: the "+"
+// plus 599 of payload. The refuter is shown it clipped to 500 plus the marker.
+func longLineDiff() string {
+	return "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -1 +1 @@\n+" + strings.Repeat("x", 599) + "\n"
+}
+
+// longLineFindings is one cited critical about the long added line (line 1 of
+// the hunk's new file: the context-free hunk starts at 1, the added line is 1).
+func longLineFindings() []review.Finding {
+	return []review.Finding{{Path: "a.go", Line: 1, Severity: review.Critical, Causal: true, Why: "el turno se pierde", Evidence: review.EvidenceCited}}
+}
+
+// TestSealRefutationAcceptsAQuoteOfTheMarkerAtTheCut: the refuter quotes what
+// it was shown -the head of the line and the truncation marker at the cut- so
+// sealing must judge that quote against the shown text, not blame the
+// candidate for text the prompt itself cut away.
+func TestSealRefutationAcceptsAQuoteOfTheMarkerAtTheCut(t *testing.T) {
+	quote := strings.Repeat("x", 20) + "... [truncated: line has 600 chars]"
+	answer := review.Refutation{
+		Refuter:     "refuter",
+		Refutations: []review.Judgment{{ID: "F1", Verdict: review.Refuted, Why: "a.go \"" + quote + "\" es un paquete minificado"}},
+	}
+	evidence := review.CitationEvidence{Tree: tree, Diff: longLineDiff()}
+
+	sealed, err := review.SealRefutation(answer, longLineFindings(), evidence, now)
+	if err != nil {
+		t.Fatalf("SealRefutation = %v, want the quote of the shown text to seal", err)
+	}
+	if !strings.Contains(sealed.Evidence, "[truncated: line has 600 chars]") {
+		t.Error("the sealed evidence does not carry the shown (clipped) diff")
+	}
+	if strings.Contains(sealed.Evidence, strings.Repeat("x", 500)) {
+		t.Error("the sealed evidence still carries the unclipped long line")
+	}
+}
+
+// TestSealRefutationRefusesAQuoteInNeitherShownNorSealedText: accepting the
+// shown text must not become accepting everything - a fragment that is in
+// neither the shown diff nor the sealed diff still fails.
+func TestSealRefutationRefusesAQuoteInNeitherShownNorSealedText(t *testing.T) {
+	answer := review.Refutation{
+		Refuter:     "refuter",
+		Refutations: []review.Judgment{{ID: "F1", Verdict: review.Refuted, Why: "a.go \"never shown anywhere\" lo demuestra"}},
+	}
+	evidence := review.CitationEvidence{Tree: tree, Diff: longLineDiff()}
+
+	if _, err := review.SealRefutation(answer, longLineFindings(), evidence, now); err == nil {
+		t.Fatal("SealRefutation accepted a quote that appears in neither the shown nor the sealed text")
+	}
+}
+
+// TestSealRefutationStillAcceptsAPathLineCitationOnALongLine: clipping changes
+// what a quoted fragment can match, never which lines exist - a path:line
+// citation to the long added line still seals.
+func TestSealRefutationStillAcceptsAPathLineCitationOnALongLine(t *testing.T) {
+	answer := review.Refutation{
+		Refuter:     "refuter",
+		Refutations: []review.Judgment{{ID: "F1", Verdict: review.Refuted, Why: "a.go:1 es un paquete minificado"}},
+	}
+	evidence := review.CitationEvidence{Tree: tree, Diff: longLineDiff()}
+
+	if _, err := review.SealRefutation(answer, longLineFindings(), evidence, now); err != nil {
+		t.Fatalf("SealRefutation = %v, want the path:line citation to seal", err)
+	}
+}
+
 // TestSplitEstimatesThePromptOnClippedLines: splitting measures the prompt it
 // will actually hand over, so a file of long lines that fits once clipped is
 // not refused as too big for any part.

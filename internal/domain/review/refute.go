@@ -242,6 +242,10 @@ func SealRefutation(r Refutation, findings []Finding, evidence CitationEvidence,
 	for i := range r.Refutations {
 		r.Refutations[i] = normalized(r.Refutations[i], strings.TrimSpace(r.Refutations[i].ID))
 	}
+	// The refuter judged the clipped diff its prompt showed, marker included:
+	// seal against that shown text and store it, so a quote of the cut seals
+	// and the sealed evidence is the same text inheritance will check against.
+	evidence.Diff = clipLongLines(evidence.Diff)
 	if err := r.validateCitationResults(findings, evidence); err != nil {
 		return Refutation{}, err
 	}
@@ -393,7 +397,11 @@ func validateLocatedCitation(in CitationInput, located citation) CitationResult 
 		if !known {
 			return CitationResult{CitationInvalid, fmt.Sprintf("cites %s, which is not in the available candidate diff", located.path)}
 		}
-		if !strings.Contains(candidateDiffText(file.text), quote) {
+		// The evidence may carry either era's text - the raw diff a refutation
+		// sealed before clipping existed, or the clipped diff the prompt has
+		// shown since: a quote validates against the form it was taken from.
+		candidate := candidateDiffText(file.text)
+		if !strings.Contains(candidate, quote) && !strings.Contains(clipLongLines(candidate), quote) {
 			return CitationResult{CitationInvalid, fmt.Sprintf("quotes %q, which is not a fragment in the candidate's %s", quote, located.path)}
 		}
 	} else if !strings.Contains(source, quote) {

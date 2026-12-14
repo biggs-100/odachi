@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 )
 
 // PromptInput is the candidate a review is asked about: the brief it is judged
@@ -81,23 +80,51 @@ const longLineChars = 500
 
 // clipLongLines clips every line over longLineChars to the limit plus a marker
 // naming the cut and the line's original length, so a reviewer sees that the
-// line was cut and how much of it there was.
+// line was cut and how much of it there was. It is idempotent: a line already
+// carrying the marker is left as it is, so shown text can pass through the
+// seal and inheritance without being cut a second time.
 func clipLongLines(diff string) string {
 	lines := strings.Split(diff, "\n")
 	for i, line := range lines {
 		cr := strings.HasSuffix(line, "\r")
 		text := strings.TrimSuffix(line, "\r")
-		count := utf8.RuneCountInString(text)
-		if count <= longLineChars {
+		runes := []rune(text)
+		count := len(runes)
+		if count <= longLineChars || alreadyClipped(runes) {
 			continue
 		}
-		clipped := string([]rune(text)[:longLineChars]) + "... [truncated: line has " + strconv.Itoa(count) + " chars]"
+		clipped := string(runes[:longLineChars]) + "... [truncated: line has " + strconv.Itoa(count) + " chars]"
 		if cr {
 			clipped += "\r"
 		}
 		lines[i] = clipped
 	}
 	return strings.Join(lines, "\n")
+}
+
+// alreadyClipped reports whether a line already bears the truncation marker
+// clipLongLines appends: the limit's worth of runes followed by the marker
+// naming a digit count.
+func alreadyClipped(runes []rune) bool {
+	if len(runes) <= longLineChars {
+		return false
+	}
+	suffix := string(runes[longLineChars:])
+	const prefix = "... [truncated: line has "
+	const closing = " chars]"
+	if !strings.HasPrefix(suffix, prefix) || !strings.HasSuffix(suffix, closing) {
+		return false
+	}
+	digits := strings.TrimSuffix(strings.TrimPrefix(suffix, prefix), closing)
+	if digits == "" {
+		return false
+	}
+	for _, r := range digits {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 // Lens is one specialist prompt: its name and its body.
