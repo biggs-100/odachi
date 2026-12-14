@@ -8,7 +8,7 @@ R1 · "review --exec dice su contrato en help, skill y error de parseo; start --
 ## Done when
 
 ## Steps
-- [ ] T1 · review --exec dice su contrato en help, skill y error de parseo; start --light nombra el slug   R1
+- [x] T1 · review --exec dice su contrato en help, skill y error de parseo; start --light nombra el slug   R1 · tree:5fd33fc4eba6f98d1a0c4c36e44ef4da8bb13cef
 
 ## History
 L1 · "review --exec dice su contrato en help, skill y error de parseo; start --light nombra el slug"
