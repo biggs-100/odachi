@@ -42,6 +42,65 @@ func TestTheReviewerRunsInsideItsOwnCandidate(t *testing.T) {
 	}
 }
 
+// candidateOnlyShell is a shell whose declared check passes only in the live
+// directory -where installed deps and dirty files stand- and fails in the
+// frozen candidate, which carries neither. Every other call answers as the
+// fake shell answers.
+type candidateOnlyShell struct {
+	*fakeShell
+	candidateDir string
+}
+
+func (s candidateOnlyShell) Run(dir, command string, timeoutSeconds int) (string, string, int, bool, error) {
+	if command != lintCheck.Command {
+		return s.fakeShell.Run(dir, command, timeoutSeconds)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.asked, s.command, s.timeout = true, command, timeoutSeconds
+	s.commands = append(s.commands, command)
+	s.dirs = append(s.dirs, dir)
+	if dir == s.candidateDir {
+		return "missing dependency: the candidate carries none\n", "", 1, false, nil
+	}
+	return "", "", 0, false, nil
+}
+
+// TestACheckThatOnlyPassesOnLiveStateDoesNotReadAsPassed: a tool that exits
+// zero live and fails in the candidate measured nothing about the candidate.
+// Running it live filed a pass the bytes never earned; shown the candidate,
+// the row must say it failed.
+func TestACheckThatOnlyPassesOnLiveStateDoesNotReadAsPassed(t *testing.T) {
+	p := newProject()
+	p.approveChecks([]domainreview.Check{lintCheck})
+	p.shell.output = cleanReviewerAnswer
+	shell := candidateOnlyShell{fakeShell: p.shell, candidateDir: p.git.candidateDir}
+
+	result := p.runWithPorts(review.Options{
+		Exec:   "revisor",
+		Checks: []domainreview.Check{lintCheck},
+	}, shell)
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+	if len(p.shell.dirs) == 0 || p.shell.dirs[0] != p.git.candidateDir {
+		t.Fatalf("the check ran in %v, want the frozen candidate %q", p.shell.dirs, p.git.candidateDir)
+	}
+	for _, want := range []string{"- lint: failed (exit 1)", "missing dependency"} {
+		if !strings.Contains(p.shell.input, want) {
+			t.Errorf("the prompt does not carry %q:\n%s", want, p.shell.input)
+		}
+	}
+	if strings.Contains(p.shell.input, "- lint: passed") {
+		t.Errorf("the prompt reads the check as passed on live-only state:\n%s", p.shell.input)
+	}
+	stored := p.storedVerdictOf(t)
+	if len(stored.Findings) != 1 {
+		t.Fatalf("findings = %+v, want the candidate check's row, not a live pass", stored.Findings)
+	}
+	requireCausalCheck(t, stored.Findings[0], "lint", domainreview.Warning, "missing dependency")
+}
+
 // TestExecSealsTheFrozenSnapshotDigestItMeasured: the verdict carries the
 // digest of the frozen candidate the run measured before paying, stamped by
 // the tool the way the model and the draws are. A snapshot the reviewer claims
