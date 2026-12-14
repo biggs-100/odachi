@@ -1,0 +1,18 @@
+# la-comprobacion-declarada
+Base: 37fb8045ff1b1ca7afebf9ac99ebde95a38da273
+
+## Requirements (verbatim, from the user)
+R1 · "la comprobacion declarada corre sobre el candidato congelado y nunca sobre el vivo, el aviso de 400 llega antes del commit y el prompt del candidato dice que no trae dependencias"
+
+## Done when
+- con comprobaciones declaradas, review las corre en el candidato congelado y ninguna fila se llena corriendo en el directorio vivo
+- una comprobacion que no puede correr en el candidato deja su fila honesta en vez de leerse como pasada
+- el prompt del candidato dice que no trae dependencias instaladas y que no debe correr compiladores dentro de el
+- el aviso de slice sobre 400 aparece en el primer check --run de la feature, una sola vez por arbol, y no solo en plan --done
+- go test ./... is green and odachi check --run go test is green
+- ## Unreleased names it, patch (0492)
+
+## Steps
+
+## History
+L1 · "la comprobacion declarada corre sobre el candidato congelado y nunca sobre el vivo, el aviso de 400 llega antes del commit y el prompt del candidato dice que no trae dependencias"

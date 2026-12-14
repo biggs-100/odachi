@@ -3604,3 +3604,25 @@
 - There is no sensitive data in the first version.
 - First usable version: no rush.
 - Wants to learn: que la configuracion que no se ve en la ui termina viviendo en archivos editados a mano.
+
+## 0492 · la-comprobacion-declarada
+
+## What must exist
+- la comprobacion declarada corre sobre el candidato congelado y nunca sobre el vivo, el aviso de 400 llega antes del commit y el prompt del candidato dice que no trae dependencias
+
+## Done when
+- con comprobaciones declaradas, review las corre en el candidato congelado y ninguna fila se llena corriendo en el directorio vivo
+- una comprobacion que no puede correr en el candidato deja su fila honesta en vez de leerse como pasada
+- el prompt del candidato dice que no trae dependencias instaladas y que no debe correr compiladores dentro de el
+- el aviso de slice sobre 400 aparece en el primer check --run de la feature, una sola vez por arbol, y no solo en plan --done
+- go test ./... is green and odachi check --run go test is green
+- ## Unreleased names it, patch (0492)
+
+## Not included (first version)
+- enlazar dependencias dentro del candidato es su propia feature de plataforma
+- el codigo generado en el prompt y en la heuristica de secretos es la slice siguiente, con su definicion
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
