@@ -3,6 +3,7 @@ package check_test
 import (
 	"encoding/json"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -370,6 +371,82 @@ func TestAQuietJSONRunRecordsTheSliceNoteItDelivers(t *testing.T) {
 	plain := run(t, files, git, check.Options{NoReview: true, RequireReview: true})
 	if strings.Contains(joinedLines(plain), "authored lines") {
 		t.Errorf("the slice note repeated after the quiet+JSON run delivered and recorded it:\n%s", joinedLines(plain))
+	}
+}
+
+// openSliceFixture is an open feature -no step done, so no verifier is owed
+// and the close's slice context is never computed- whose candidate authors
+// lines: the early proof run a feature takes mid-work (0492).
+func openSliceFixture(lines int) (*fakeFiles, *fakeGit) {
+	files := newFakeFiles(readyFiles())
+	files.files[filepath.Join(dir, "odd", "tasks", "0007-turnos.md")] = []byte(reviewableDoc("abc1234", false))
+	git := &fakeGit{tree: currentTree, diff: sliceDiff(lines)}
+	return files, git
+}
+
+// proofRun takes the proof run itself: `check --run` with a command that
+// passes, so the run writes the proof and answers for this tree.
+func proofRun(files *fakeFiles, git *fakeGit) check.Result {
+	return check.Run(check.Options{Dir: dir, Store: store, Run: "go test ./...", Base: "HEAD", TimeoutSeconds: 45},
+		files, git, &fakeShell{output: "ok\n"})
+}
+
+// TestTheSliceWarningReachesTheFirstProofRun: the size warning used to surface
+// only at a close that owed a verifier -by then splitting the work means
+// rewriting history- so the first `check --run` of an over-limit tree names
+// the count and the 400 even though this open feature owes no verifier (0492).
+func TestTheSliceWarningReachesTheFirstProofRun(t *testing.T) {
+	files, git := openSliceFixture(401)
+
+	first := proofRun(files, git)
+	if first.Code != int(gate.Ready) {
+		t.Fatalf("the early proof run was refused: %d (%s)", first.Code, first.Message)
+	}
+	if !strings.Contains(joinedLines(first), "401 authored lines") {
+		t.Fatalf("the first proof run does not carry the slice warning naming the count:\n%s", joinedLines(first))
+	}
+	if !strings.Contains(joinedLines(first), "400") {
+		t.Fatalf("the slice warning does not name the 400 it passed:\n%s", joinedLines(first))
+	}
+}
+
+// TestTheSliceWarningPrintsOncePerTreeOnProofRuns: a second `check --run` on
+// the same tree does not repeat the warning -0489's once-per-tree record- and
+// a new tree over the limit warns again, because the record is keyed by tree
+// (0492).
+func TestTheSliceWarningPrintsOncePerTreeOnProofRuns(t *testing.T) {
+	files, git := openSliceFixture(401)
+
+	first := proofRun(files, git)
+	if !strings.Contains(joinedLines(first), "401 authored lines") {
+		t.Fatalf("the first proof run did not warn:\n%s", joinedLines(first))
+	}
+
+	second := proofRun(files, git)
+	if strings.Contains(joinedLines(second), "authored lines") {
+		t.Errorf("the slice warning repeated on a second proof run of the same tree:\n%s", joinedLines(second))
+	}
+
+	git.tree = otherTree
+	third := proofRun(files, git)
+	if !strings.Contains(joinedLines(third), "401 authored lines") {
+		t.Errorf("a new tree over the limit did not warn again:\n%s", joinedLines(third))
+	}
+}
+
+// TestAProofRunAtOrUnderTheSliceStaysSilent: the warning starts past the
+// limit, so a proof run at 400 lines -and under it- names no slice at all
+// (0492).
+func TestAProofRunAtOrUnderTheSliceStaysSilent(t *testing.T) {
+	for _, n := range []int{400, 399} {
+		t.Run(strconv.Itoa(n)+" lines", func(t *testing.T) {
+			files, git := openSliceFixture(n)
+
+			got := proofRun(files, git)
+			if strings.Contains(joinedLines(got), "authored lines") {
+				t.Errorf("a %d-line proof run warned about the slice:\n%s", n, joinedLines(got))
+			}
+		})
 	}
 }
 
