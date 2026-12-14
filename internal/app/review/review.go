@@ -154,6 +154,16 @@ type Options struct {
 	// ExecTimeoutSeconds: the budget is the caller's number when it gives one,
 	// because the model and the diff are not the tool's to guess.
 	Timeout int
+	// TimeoutExplicit says the caller named this run's budget -the --timeout
+	// flag or lens_timeout_s in odd/review.toml, as the CLI copies them
+	// (0440). A budget nobody named is the shipped default, and an answer that
+	// times out at the default is retried once at double inside its unit
+	// (0489): naming a number is the human's measurement, and doubling it
+	// behind their back would spend time they refused to spend. A direct
+	// caller that sets Timeout has named it too, bit or not; the bit is how
+	// the CLI, which copies the file's number into Timeout, says so the same
+	// way the flag does.
+	TimeoutExplicit bool
 	// Dismiss is the row the human retires, as `path:line`, and Because is the
 	// evidence. Both or neither: a dismissal without a reason is the silent edit
 	// the file beside the verdict exists to replace.
@@ -1344,6 +1354,28 @@ func (r *runner) execTimeout() int {
 	return ExecTimeoutSeconds
 }
 
+// timeoutIsDefault reports whether nobody named this run's budget: neither the
+// --timeout flag nor lens_timeout_s supplied it, and a direct caller set no
+// Timeout either. Only a default budget earns the timeout retry, because the
+// default is odachi's guess -a named number is the human's measurement, and a
+// retry at double would override it (0489).
+func (r *runner) timeoutIsDefault() bool {
+	return !r.opts.TimeoutExplicit && r.opts.Timeout == 0
+}
+
+// retryBudget is the budget a timed-out default attempt is retried at: double
+// the effective budget, capped at the most one lens answer may take. The
+// default doubles to 1200 and never meets the cap today; the cap is what a
+// future, larger default would meet, and it is pinned at this seam rather
+// than by a run no caller can name yet.
+func retryBudget(effective int) int {
+	doubled := effective * 2
+	if doubled > domain.MaxLensTimeout {
+		return domain.MaxLensTimeout
+	}
+	return doubled
+}
+
 // exec runs one reviewer per model group. The units of one round are paid at the
 // same time and their answers are stored in unit order; a unit that fails does
 // not throw away the ones that answered: what a reviewer answered is already paid
@@ -1617,6 +1649,14 @@ func (r *runner) exec() (result Result) {
 			text := units[ui].prompt
 			answer := answers[ui]
 
+			// A retry that happened is named however this unit ends: here, where
+			// a landed answer keeps it as a note beside the verdict, and in the
+			// timeout refusal below, where the retry is the last thing the run
+			// tried. The lens is the group's, the budgets are the two attempts'.
+			if answer.retryBudget > 0 {
+				notes = appendUnique(notes, fmt.Sprintf("%s did not finish in %ds; retried once at %ds", strings.Join(group.lenses, ", "), answer.firstBudget, answer.retryBudget))
+			}
+
 			// The question is filed once it has been sent, whatever came back: the bytes
 			// that produced a verdict - or a failure - are the only way to read the run
 			// again without regenerating them, and a command that never started was
@@ -1656,7 +1696,18 @@ func (r *runner) exec() (result Result) {
 				continue
 			case answer.timedOut:
 				remember(func(saved []string) Result {
-					return r.stoppedWithAnswer(lost(fmt.Sprintf("%s did not give a verdict for %s: the review did not finish in %ds", command, r.judgeLine(group.lenses, unit.model), r.execTimeout())+r.optionsLine(unit.model), saved), diagnosis, rel, answerPath, answerRel, len(settled), selected, todo, saved)
+					// The budget named is the one the last attempt waited: the
+					// named one, or the retry's when a default timeout was
+					// retried -and then both budgets are said, so the refusal
+					// never reads as if 1200 were the number nobody chose.
+					budget := r.execTimeout()
+					retryClause := ""
+					if answer.retryBudget > 0 {
+						budget = answer.retryBudget
+						retryClause = fmt.Sprintf("; retried once at %ds after %ds at the default budget", answer.retryBudget, answer.firstBudget)
+					}
+					reason := fmt.Sprintf("%s did not give a verdict for %s: the review did not finish in %ds%s", command, r.judgeLine(group.lenses, unit.model), budget, retryClause)
+					return r.stoppedWithAnswer(lost(reason+r.optionsLine(unit.model), saved), diagnosis, rel, answerPath, answerRel, len(settled), selected, todo, saved)
 				})
 				continue
 			case answer.exitCode != 0:
@@ -2053,6 +2104,13 @@ type reply struct {
 	exitCode int
 	timedOut bool
 	err      error
+	// firstBudget and retryBudget name the timeout retry this call took, when
+	// it took one -zero when it ran once. They travel with the reply because
+	// the round pays concurrent calls and only the processing that stores the
+	// answer can say, in its own lines, that the retry happened and at what
+	// budgets.
+	firstBudget int
+	retryBudget int
 }
 
 // prepareRound builds what every unit of one round needs before any of them is
@@ -2144,11 +2202,33 @@ func (r *runner) payRound(units []prepared) []reply {
 		go func(i int) {
 			defer wait.Done()
 			defer func() { <-slots }()
-			answers[i] = replyOf(shell.RunInput(dir, units[i].command, units[i].prompt, timeout))
+			answers[i] = r.payUnit(shell, dir, units[i], timeout)
 		}(i)
 	}
 	wait.Wait()
 	return answers
+}
+
+// payUnit is one unit's paid attempt, with its one timeout retry inside it:
+// an answer that times out at a budget nobody named is asked again once, at
+// double that budget, before the round's answers are processed -so a retried
+// answer lands as the unit's one draw, and a second timeout lands partial
+// exactly where a single one used to. Only a timeout retries, and only a
+// default budget is retried: the timedOut the shell port reports is the same
+// classification the exec switch makes, so a non-zero exit, an
+// unreadable answer and a command that could not run are faced once, and a
+// budget the caller named is never doubled behind their back (0489). The
+// goroutine still touches nothing but the call, as payRound promises.
+func (r *runner) payUnit(shell Shell, dir string, unit prepared, timeout int) reply {
+	first := replyOf(shell.RunInput(dir, unit.command, unit.prompt, timeout))
+	if first.err != nil || !first.timedOut || !r.timeoutIsDefault() {
+		return first
+	}
+	retried := retryBudget(timeout)
+	second := replyOf(shell.RunInput(dir, unit.command, unit.prompt, retried))
+	second.firstBudget = timeout
+	second.retryBudget = retried
+	return second
 }
 
 // replyOf is the five results of one paid call in one value.

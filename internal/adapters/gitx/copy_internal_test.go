@@ -87,12 +87,32 @@ func TestDiscardRetriesUntilTheRemovalSucceeds(t *testing.T) {
 	}
 }
 
+// TestDiscardTakesACandidateAStrayReviewerGrandchildHeldPastTheOldWindow:
+// a reviewer shell can return while its grandchildren still hold the frozen
+// candidate, so the eighth refusal — the old last try — is not yet the end
+// of the story. Nine refusals and the removal that lands on the tenth try
+// is the widened window doing its one job: patience a stray handle needs,
+// named in waits counted instead of time paid.
+func TestDiscardTakesACandidateAStrayReviewerGrandchildHeldPastTheOldWindow(t *testing.T) {
+	attempts, slept := failingRemoval(t, 9)
+
+	if err := Discard(filepath.Join("some", "candidate")); err != nil {
+		t.Fatalf("Discard after nine failures: %v, want the tenth try to land", err)
+	}
+	if *attempts != 10 {
+		t.Fatalf("attempts = %d, want 10: nine refusals and the removal that lands", *attempts)
+	}
+	if len(*slept) != 9 || (*slept)[8] != 6400*time.Millisecond {
+		t.Fatalf("waits = %v, want nine doubling waits ending at 6400ms", *slept)
+	}
+}
+
 // TestDiscardGivesUpAfterBoundedAttemptsAndReturnsTheLastError: a copy whose
 // handles never close must not hang the verb that owned it — the tries are
 // bounded, the waits grow between them, and the last failure is the error
 // the caller names, never a success the removal did not earn. The bound is
-// counted, not felt: eight tries and the seven doubling waits between them,
-// about three seconds of patience for a reviewer's handles to close.
+// counted, not felt: ten tries and the nine doubling waits between them,
+// about thirteen seconds of patience for a reviewer's handles to close.
 func TestDiscardGivesUpAfterBoundedAttemptsAndReturnsTheLastError(t *testing.T) {
 	attempts, slept := failingRemoval(t, discardAttempts)
 
@@ -103,13 +123,13 @@ func TestDiscardGivesUpAfterBoundedAttemptsAndReturnsTheLastError(t *testing.T) 
 	if !strings.Contains(err.Error(), "being used by another process") {
 		t.Fatalf("err = %v, want the last removal failure", err)
 	}
-	if *attempts != 8 {
-		t.Fatalf("attempts = %d, want the bounded 8", *attempts)
+	if *attempts != 10 {
+		t.Fatalf("attempts = %d, want the bounded 10", *attempts)
 	}
 	wantWaits := []time.Duration{
 		25 * time.Millisecond, 50 * time.Millisecond, 100 * time.Millisecond,
 		200 * time.Millisecond, 400 * time.Millisecond, 800 * time.Millisecond,
-		1600 * time.Millisecond,
+		1600 * time.Millisecond, 3200 * time.Millisecond, 6400 * time.Millisecond,
 	}
 	if len(*slept) != len(wantWaits) {
 		t.Fatalf("waits = %v, want the %d doubling waits %v", *slept, len(wantWaits), wantWaits)
@@ -241,7 +261,7 @@ func TestTheSweepKeepsACandidateWhoseHeartbeatIsFresh(t *testing.T) {
 	now := time.Date(2026, 12, 12, 12, 0, 0, 0, time.UTC)
 	dir := t.TempDir()
 	live := seedRun(t, dir, "odachi-review-live", at(now, -2*time.Hour), at(now, 0))
-	recent := seedRun(t, dir, "odachi-review-recent", at(now, -2*time.Hour), at(now, -4*time.Minute))
+	recent := seedRun(t, dir, "odachi-review-recent", at(now, -2*time.Hour), at(now, -time.Minute))
 
 	removed := sweepStaleCandidates(dir, now)
 
@@ -252,6 +272,26 @@ func TestTheSweepKeepsACandidateWhoseHeartbeatIsFresh(t *testing.T) {
 		if _, err := os.Stat(kept); err != nil {
 			t.Errorf("live candidate %q was swept (%v), want it untouched while its heartbeat is fresh", kept, err)
 		}
+	}
+}
+
+// TestTheSweepRemovesACandidateWhoseHeartbeatIsThreeMinutesStale: a failed
+// Discard stops the heartbeat before it retries, so the leftover's heartbeat
+// ages from that final failure — three minutes between the shortened two-
+// minute dead age and the old five is already a leftover a later freeze
+// may take, even on a young root.
+func TestTheSweepRemovesACandidateWhoseHeartbeatIsThreeMinutesStale(t *testing.T) {
+	now := time.Date(2026, 12, 12, 12, 0, 0, 0, time.UTC)
+	dir := t.TempDir()
+	stale := seedRun(t, dir, "odachi-review-three-minutes-stale", at(now, 0), at(now, -3*time.Minute))
+
+	removed := sweepStaleCandidates(dir, now)
+
+	if len(removed) != 1 || removed[0] != stale {
+		t.Fatalf("removed = %v, want only the three-minutes-stale candidate %q", removed, stale)
+	}
+	if _, err := os.Stat(stale); !os.IsNotExist(err) {
+		t.Fatalf("the three-minutes-stale candidate survived the sweep: %v", err)
 	}
 }
 

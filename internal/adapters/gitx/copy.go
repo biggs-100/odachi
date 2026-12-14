@@ -76,10 +76,14 @@ const heartbeatFileName = ".heartbeat"
 var heartbeatInterval = 30 * time.Second
 
 // deadHeartbeatAge is how long a heartbeat may go unrefreshed before the
-// candidate it guards is judged a leftover: ten missed beats at the
-// production interval — far past a scheduling hiccup, far short of the
-// hour a heartbeat-less leftover waits.
-const deadHeartbeatAge = 5 * time.Minute
+// candidate it guards is judged a leftover: four missed beats at the
+// production interval — past a scheduling hiccup, far short of the hour a
+// heartbeat-less leftover waits. The trade-off is accepted on purpose: a
+// process suspended longer than this threshold looks dead to a concurrent
+// sweep, bounded by the fact that the sweep only runs at freeze time of a
+// new run and a suspended run's own re-measure would then fail loudly
+// rather than corrupt.
+const deadHeartbeatAge = 2 * time.Minute
 
 // heartbeatRegistry holds the stop signal of every run this process keeps
 // alive, keyed by the run's directory: Discard stops the run it removes,
@@ -247,17 +251,20 @@ func extractTar(path, dir string) error {
 }
 
 // discardAttempts is how many times Discard tries to remove a copy before it
-// answers the failure it could not clear. Eight, because a stopped reviewer
-// — and the children it spawned — can hold the candidate's files for a
-// beat after its command returns, and a shorter window names leftovers a
-// moment's more patience would have taken. Bounded, because a copy whose
-// handles never close must not hang the verb that owned it.
-const discardAttempts = 8
+// answers the failure it could not clear. Ten, because a stopped reviewer
+// — and the grandchildren it spawned, which inherit the frozen cwd and can
+// outlive the shell its command waited for — can hold the candidate's files
+// well past the old window, and a shorter one names leftovers a moment's
+// more patience would have taken. Bounded, because a copy whose handles
+// never close must not hang the verb that owned it.
+const discardAttempts = 10
 
 // discardDelay is the first wait between removal tries: each retry waits
-// twice the one before it, so the eight tries wait about three seconds in
-// all — long enough for a reviewer's handles to close behind it, bounded
-// so a copy that will never move still answers.
+// twice the one before it, so the ten tries wait about 12.7 seconds in
+// all (25ms doubling to 6400ms) — long enough for a reviewer's
+// grandchildren to exit and close their handles, bounded so a copy that
+// will never move still answers. The happy path pays none of it: a
+// first-try removal returns before the first wait.
 var discardDelay = 25 * time.Millisecond
 
 // removeAll is os.RemoveAll behind a variable, so a test can fail a counted

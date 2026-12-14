@@ -65,6 +65,23 @@ func TestParseOwnerReadsWhatNewLineWrites(t *testing.T) {
 	if owner.Verb != "undo" || owner.PID != "7" || owner.Instant != "2026-10-21T15:47:03Z" {
 		t.Errorf("ParseOwner = %+v, want undo/7/2026-10-21T15:47:03Z", owner)
 	}
+	// A lock written when the hostname was readable carries it as a fourth
+	// token, and it round-trips: the recorded host is evidence for the human
+	// reading a refusal, never a namespace proof.
+	withHost := lock.NewLine("undo", 7, now(), "box1")
+	if want := "undo 7 2026-10-21T15:47:03Z box1\n"; withHost != want {
+		t.Errorf("NewLine with a host = %q, want %q", withHost, want)
+	}
+	interim, ok := lock.ParseOwner([]byte(withHost))
+	if !ok {
+		t.Fatal("ParseOwner rejected what NewLine wrote with a host")
+	}
+	if interim.Verb != "undo" || interim.PID != "7" || interim.Instant != "2026-10-21T15:47:03Z" || interim.Host != "box1" {
+		t.Errorf("ParseOwner of a four-token line = %+v, want undo/7/2026-10-21T15:47:03Z on box1", interim)
+	}
+	if owner.Host != "" {
+		t.Errorf("ParseOwner of a three-field line = host %q, want empty (legacy shape)", owner.Host)
+	}
 
 	// Unexpected content is not an error: the lock is still a lock, and its age
 	// still decides. ok=false is what makes the message name the file instead of
@@ -72,13 +89,14 @@ func TestParseOwnerReadsWhatNewLineWrites(t *testing.T) {
 	for _, junk := range []string{
 		"",
 		"basura",
-		"basura sin forma",               // three words, but not a lock line
-		"start abc 2026-10-21T15:47:03Z", // pid is not a number
-		"start 42 ayer",                  // not an instant
-		"start",                          // truncated
-		"start 1",                        // truncated
-		"start 1 2 3",                    // one line, not the lock's line
-		"\x00\x01",                       // binary
+		"basura sin forma",                 // three words, but not a lock line
+		"start abc 2026-10-21T15:47:03Z",   // pid is not a number
+		"start 42 ayer",                    // not an instant
+		"start",                            // truncated
+		"start 1",                          // truncated
+		"start 1 2 3",                      // one line, not the lock's line
+		"start 1 2026-10-21T15:47:03Z a b", // a fifth field is not a lock line
+		"\x00\x01",                         // binary
 	} {
 		if _, ok := lock.ParseOwner([]byte(junk)); ok {
 			t.Errorf("ParseOwner(%q) = ok; want rejected", junk)
@@ -125,6 +143,65 @@ func TestStaleLineIsTheAnnouncement(t *testing.T) {
 	}
 	if !strings.Contains(unreadable, "I took it") {
 		t.Errorf("StaleLine for an unreadable lock = %q, want it to say it was taken", unreadable)
+	}
+}
+
+// TestGoneLineNamesTheDeadPid: a lock whose writer's pid no longer exists and
+// which has outlived the grace is taken over, and the announcement says why in
+// the same shape as the stale one — one line, the verb when known, the dead
+// pid always.
+func TestGoneLineNamesTheDeadPid(t *testing.T) {
+	known := lock.Owner{Verb: "review", PID: "4242", Instant: "2026-10-21T15:47:03Z", Host: "box1"}
+	if got, want := lock.GoneLine("store/lock", known), "there was an old lock from review on box1, pid 4242 is gone; I took it"; got != want {
+		t.Errorf("GoneLine = %q, want %q", got, want)
+	}
+
+	// A pid with no readable verb still names the pid and the file: the cause
+	// of the takeover is the dead pid, and the human has to see both.
+	noVerb := lock.GoneLine("store/lock", lock.Owner{PID: "4242", Host: "box1"})
+	for _, want := range []string{"store/lock", "on box1", "pid 4242 is gone", "I took it"} {
+		if !strings.Contains(noVerb, want) {
+			t.Errorf("GoneLine without a verb = %q, want it to contain %q", noVerb, want)
+		}
+	}
+}
+
+// TestGoneGraceFitsBetweenHeartbeatAndStaleAfter: the grace a dead-pid lock
+// waits out -in every host case, with no hostname shortcut (ADR 0061: a
+// hostname does not prove a shared pid namespace)- must outlast at least one
+// heartbeat: a live writer keeps dating its lock, so a lock younger than
+// the grace may still be beating. And it must stay inside the staleness
+// window, so the grace only ever accelerates detection, never delays the
+// old rule.
+func TestGoneGraceFitsBetweenHeartbeatAndStaleAfter(t *testing.T) {
+	if lock.GoneGrace <= lock.Heartbeat || lock.GoneGrace >= lock.StaleAfter {
+		t.Fatalf("GoneGrace = %s, want Heartbeat (%s) < GoneGrace < StaleAfter (%s)",
+			lock.GoneGrace, lock.Heartbeat, lock.StaleAfter)
+	}
+}
+
+// TestGoneRefusalIsHonestAboutWhatWasProved: a pid gone in this namespace
+// proves nothing on its own -nothing in the lock line says which namespace
+// the writer ran in- so before the grace the refusal says only that the pid
+// is gone here, names when the takeover opens, and offers the hand deletion
+// without claiming the writer lives.
+func TestGoneRefusalIsHonestAboutWhatWasProved(t *testing.T) {
+	owner := lock.Owner{Verb: "review", PID: "4242", Instant: "2026-10-21T15:47:03Z", Host: "otherbox"}
+	got := lock.GoneRefusal("store/lock", owner, 42*time.Second)
+
+	want := "the lock at store/lock names pid 4242, which is gone on this machine (from review on otherbox, 42s ago); it is taken over once it is " +
+		lock.Age(lock.GoneGrace) + " old, or delete store/lock by hand if you know the writer is dead"
+	if got != want {
+		t.Errorf("GoneRefusal = %q, want %q", got, want)
+	}
+
+	// A legacy lock line parses by tolerance alone, with no verb recorded:
+	// the same sentence without inventing one.
+	legacy := lock.GoneRefusal("store/lock", lock.Owner{PID: "4242"}, 42*time.Second)
+	for _, fragment := range []string{"pid 4242", "gone on this machine", "store/lock", "42s ago"} {
+		if !strings.Contains(legacy, fragment) {
+			t.Errorf("GoneRefusal for a legacy lock = %q, want it to contain %q", legacy, fragment)
+		}
 	}
 }
 

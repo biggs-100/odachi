@@ -168,8 +168,16 @@ func RunReview(dir string, args []string, stdout, stderr io.Writer) int {
 	opts.CheckTimeout = config.CheckTimeout
 	// The file's lens budget applies only when --timeout was not given: a flag
 	// the caller typed this run outranks a number written months ago (0440).
-	if !FlagSet(flags, "timeout") {
+	// Either spelling names the budget, and a named budget is never retried at
+	// double on a timeout -only the shipped default is (0489): the bit travels
+	// with the number, so the app can tell a choice from the default however
+	// the number arrived. A file that names no budget copies zero and sets no
+	// bit, which is the default arriving as it always did.
+	if FlagSet(flags, "timeout") {
+		opts.TimeoutExplicit = true
+	} else {
 		opts.Timeout = config.LensTimeout
+		opts.TimeoutExplicit = config.LensTimeout != 0
 	}
 	// The dismissal records whose word it is; the operating system already knows
 	// who is at the keyboard, and a single-user CLI needs nothing more.

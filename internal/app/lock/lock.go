@@ -40,6 +40,17 @@ const StaleAfter = 10 * time.Minute
 // store. A quarter of the window leaves room for three missed beats.
 const Heartbeat = StaleAfter / 4
 
+// GoneGrace is how long a lock whose pid is gone must age before it may be
+// taken over on the pid evidence. A pid names a process only in its own
+// namespace, and nothing in the lock line proves which namespace the writer
+// ran in — a hostname does not (WSL inherits the Windows computer name) — so
+// the pid evidence never shortens the wait on its own. What travels through
+// the filesystem is the heartbeat: a live writer in any namespace keeps
+// dating its lock, so its lock never grows older than the grace while it
+// lives, while a dead writer's lock ages past it and is taken — still well
+// inside StaleAfter, so the grace only accelerates the old rule. See ADR 0061.
+const GoneGrace = StaleAfter / 2
+
 // UnknownAge is the age of a lock whose date could not be measured. It is
 // negative on purpose: no real age can compare with it by accident, and Age
 // says so in words instead of printing "-1s".
@@ -62,30 +73,42 @@ type Lock interface {
 	Release() error
 }
 
-// Owner is what the lock file says: who is writing, and since when.
+// Owner is what the lock file says: who is writing, and since when. Host is
+// the writer's hostname when the line records one; a lock written when the
+// hostname could not be read has none, and Host is empty.
 type Owner struct {
 	Verb    string
 	PID     string
 	Instant string
+	Host    string
 }
 
 // NewLine is the whole content of a fresh lock: the verb, the pid and the
-// instant, on one line. Three fields, because the refusal has to name a verb, a
-// pid and an age, and a file with more than one line is a file no message can
-// summarise.
-func NewLine(verb string, pid int, now time.Time) string {
-	return fmt.Sprintf("%s %d %s\n", verb, pid, now.UTC().Format(time.RFC3339))
+// instant, on one line, because the refusal has to name a verb, a pid and an
+// age, and a file with more than one line is a file no message can summarise.
+// The optional fourth token is the writer's hostname when it was readable:
+// registered evidence for the human reading a refusal — never a namespace
+// proof, and never a gate on the grace (ADR 0061). A binary older than the
+// dead-pid rule reads a four-token line as content it cannot read and falls
+// back to the full age rule: the safe direction, by construction.
+func NewLine(verb string, pid int, now time.Time, host ...string) string {
+	line := fmt.Sprintf("%s %d %s", verb, pid, now.UTC().Format(time.RFC3339))
+	if len(host) > 0 && host[0] != "" {
+		line += " " + host[0]
+	}
+	return line + "\n"
 }
 
-// ParseOwner reads the line NewLine writes. ok is false when the content is not
-// that shape — a lock written by an older version, a truncated file, a note a
-// human left. The pid and the instant are checked, not only counted: three
-// words that are not a pid and an instant are exactly the "content we cannot
-// read" the refusal is supposed to name. The lock is still a lock: its age still
-// decides, and the messages name the file instead of inventing a verb and a pid.
+// ParseOwner reads the line NewLine writes: three fields, or four when the
+// writer recorded its hostname. ok is false when the content is not that
+// shape — a truncated file, a note a human left. The pid and the instant are
+// checked, not only counted: three words that are not a pid and an instant are
+// exactly the "content we cannot read" the refusal is supposed to name. The
+// lock is still a lock: its age still decides, and the messages name the file
+// instead of inventing a verb and a pid.
 func ParseOwner(data []byte) (Owner, bool) {
 	fields := strings.Fields(string(data))
-	if len(fields) != 3 {
+	if len(fields) != 3 && len(fields) != 4 {
 		return Owner{}, false
 	}
 	if _, err := strconv.Atoi(fields[1]); err != nil {
@@ -94,7 +117,11 @@ func ParseOwner(data []byte) (Owner, bool) {
 	if _, err := time.Parse(time.RFC3339, fields[2]); err != nil {
 		return Owner{}, false
 	}
-	return Owner{Verb: fields[0], PID: fields[1], Instant: fields[2]}, true
+	owner := Owner{Verb: fields[0], PID: fields[1], Instant: fields[2]}
+	if len(fields) == 4 {
+		owner.Host = fields[3]
+	}
+	return owner, true
 }
 
 // Age is how an age reads in a message: seconds below a minute, minutes above
@@ -119,6 +146,52 @@ func StaleLine(path string, owner Owner, age time.Duration) string {
 		return fmt.Sprintf("there was an old lock at %s, %s ago; I took it", path, Age(age))
 	}
 	return fmt.Sprintf("there was an old lock from %s, %s ago; I took it", owner.Verb, Age(age))
+}
+
+// GoneLine is the announcement a run prints when it took over the lock of a
+// writer whose pid no longer exists and whose lock outlived GoneGrace: one
+// line in the same shape as StaleLine, with the dead pid as the cause instead
+// of the age. The age is not named because it is not the reason — the pid
+// being gone is, and the grace is what made that evidence safe to act on.
+func GoneLine(path string, owner Owner) string {
+	if owner.PID == "" {
+		return fmt.Sprintf("there was an old lock at %s, its pid is gone; I took it", path)
+	}
+	switch {
+	case owner.Verb != "" && owner.Host != "":
+		return fmt.Sprintf("there was an old lock from %s on %s, pid %s is gone; I took it", owner.Verb, owner.Host, owner.PID)
+	case owner.Verb != "":
+		return fmt.Sprintf("there was an old lock from %s, pid %s is gone; I took it", owner.Verb, owner.PID)
+	case owner.Host != "":
+		return fmt.Sprintf("there was an old lock at %s on %s, pid %s is gone; I took it", path, owner.Host, owner.PID)
+	default:
+		return fmt.Sprintf("there was an old lock at %s, pid %s is gone; I took it", path, owner.PID)
+	}
+}
+
+// GoneRefusal is the message when the lock's pid is gone on this machine but
+// the lock has not outlived GoneGrace, so the pid proves nothing yet about
+// the writer: it may be alive in another namespace, sharing the clone over a
+// mount or a share. The sentence claims only what was proved — gone here —
+// names the recorded host when the lock has one (evidence for the human
+// deciding about that hand deletion, not a namespace proof), names when the
+// takeover opens (once the lock has outlived GoneGrace, which a beating
+// heartbeat never lets it do), and offers the deletion.
+func GoneRefusal(path string, owner Owner, age time.Duration) string {
+	where := fmt.Sprintf("pid %s, which is gone on this machine", owner.PID)
+	switch {
+	case owner.Verb != "" && owner.Host != "":
+		where += fmt.Sprintf(" (from %s on %s, %s ago)", owner.Verb, owner.Host, Age(age))
+	case owner.Verb != "":
+		where += fmt.Sprintf(" (from %s, %s ago)", owner.Verb, Age(age))
+	case owner.Host != "":
+		where += fmt.Sprintf(" (on %s, %s ago)", owner.Host, Age(age))
+	default:
+		where += fmt.Sprintf(" (%s ago)", Age(age))
+	}
+	return fmt.Sprintf(
+		"the lock at %s names %s; it is taken over once it is %s old, or delete %s by hand if you know the writer is dead",
+		path, where, Age(GoneGrace), path)
 }
 
 // Refusal is the message when a live lock blocks a run. It names who is writing,

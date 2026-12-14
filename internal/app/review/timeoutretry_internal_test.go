@@ -1,0 +1,58 @@
+package review
+
+import (
+	"testing"
+
+	domain "github.com/biggs-100/odachi/internal/domain/review"
+)
+
+// TestRetryBudgetDoublesAndStopsAtTheCap: the default doubles under the cap
+// (600 -> 1200), and a budget already past half the ceiling retries at the
+// ceiling instead of past it. No public lane hands the retry a budget over
+// 1800 today -only the default retries, and it is 600- so the cap is pinned
+// here, at the seam that computes it, rather than by a run nobody can name.
+func TestRetryBudgetDoublesAndStopsAtTheCap(t *testing.T) {
+	cases := []struct {
+		effective int
+		want      int
+	}{
+		{effective: ExecTimeoutSeconds, want: 1200},
+		{effective: 900, want: 1800},
+		{effective: 1800, want: domain.MaxLensTimeout},
+		{effective: 2000, want: domain.MaxLensTimeout},
+		{effective: domain.MaxLensTimeout, want: domain.MaxLensTimeout},
+	}
+
+	for _, tc := range cases {
+		if got := retryBudget(tc.effective); got != tc.want {
+			t.Errorf("retryBudget(%d) = %d, want %d", tc.effective, got, tc.want)
+		}
+	}
+}
+
+// TestTimeoutIsDefaultOnlyWhenNobodyNamedIt: the flag and the file name the
+// budget through the bit the CLI sets, and a direct caller names it with the
+// number itself. Only the run that named nothing -no bit, no number- earns
+// the retry; a bit alone at the default's value is still a choice.
+func TestTimeoutIsDefaultOnlyWhenNobodyNamedIt(t *testing.T) {
+	cases := []struct {
+		name string
+		opts Options
+		want bool
+	}{
+		{name: "nothing named", opts: Options{}, want: true},
+		{name: "explicit bit, no number", opts: Options{TimeoutExplicit: true}, want: false},
+		{name: "number alone", opts: Options{Timeout: 1800}, want: false},
+		{name: "number and bit", opts: Options{Timeout: 1200, TimeoutExplicit: true}, want: false},
+		{name: "default value named", opts: Options{Timeout: ExecTimeoutSeconds}, want: false},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			r := &runner{opts: tc.opts}
+			if got := r.timeoutIsDefault(); got != tc.want {
+				t.Errorf("timeoutIsDefault(%+v) = %v, want %v", tc.opts, got, tc.want)
+			}
+		})
+	}
+}

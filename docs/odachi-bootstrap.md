@@ -666,9 +666,10 @@ Solo los verbos que escriben **más de un archivo**: `start` y `undo`. `plan`, `
 
 ### Mecánica
 
-- Archivo `.odachi/lock`, creado en modo exclusivo (`O_CREATE|O_EXCL`). Contenido: una línea con el verbo, el pid y el instante. Se libera al terminar, incluso si el verbo falla.
+- Archivo `.odachi/lock`, creado en modo exclusivo (`O_CREATE|O_EXCL`). Contenido: una línea con el verbo, el pid, el instante y —cuando se puede leer— el hostname del escritor como cuarto token (evidencia para los mensajes, nunca un atajo: ninguna igualdad de hostname acorta el grace, ADR 0061). Se libera al terminar, incluso si el verbo falla.
 - Si ya existe: se lee.
   - Más viejo que **10 minutos** → se considera abandonado: se toma, se avisa en una línea (`había un lock viejo de <verbo>, hace <X>; lo tomé`) y sigue.
+  - Pid **probado inexistente** en esta máquina (sondeo por plataforma; permiso denegado cuenta como vivo) y lock más viejo que **5 minutos** (el grace: dos heartbeats) → se toma antes, avisando el pid muerto. Más nuevo que el grace → exit 1 con el mensaje que nombra el pid ido en esta máquina y cuándo se toma, más el borrado a mano si se sabe que el escritor murió. El pid solo prueba en su propio namespace: lo que decide entre namespaces es el heartbeat que viaja por el filesystem (ADR 0061).
   - Más nuevo → exit 1: `otra corrida de odachi está escribiendo en este proyecto (<verbo>, pid <n>, hace <X>s); esperá y volvé a intentar`. Nombra el archivo y el comando que lo libera a mano (borrarlo), nunca lo borra.
 - Un lock ilegible o con contenido inesperado **no bloquea para siempre**: se trata como viejo si su mtime lo es, y si no, se bloquea con el mensaje que nombra el archivo.
 - Nunca se borra un lock ajeno vivo. Nunca se ignora un lock presente sin decirlo.
