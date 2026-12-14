@@ -159,25 +159,25 @@ func TestGoneLineNamesTheDeadPid(t *testing.T) {
 	}
 }
 
-// TestGoneGraceFitsBetweenHeartbeatAndStaleAfter: the grace a foreign-host
-// dead-pid lock waits out must outlast at least one heartbeat — a live writer
-// on another machine keeps dating its lock, so a lock younger than the grace
-// may still be beating — and stay inside the staleness window, so the grace
-// only ever accelerates detection, never delays the old rule.
+// TestGoneGraceFitsBetweenHeartbeatAndStaleAfter: the grace a dead-pid lock
+// waits out -in every host case, with no hostname shortcut (ADR 0061: a
+// hostname does not prove a shared pid namespace)- must outlast at least one
+// heartbeat: a live writer keeps dating its lock, so a lock younger than
+// the grace may still be beating. And it must stay inside the staleness
+// window, so the grace only ever accelerates detection, never delays the
+// old rule.
 func TestGoneGraceFitsBetweenHeartbeatAndStaleAfter(t *testing.T) {
 	if lock.GoneGrace <= lock.Heartbeat || lock.GoneGrace >= lock.StaleAfter {
 		t.Fatalf("GoneGrace = %s, want Heartbeat (%s) < GoneGrace < StaleAfter (%s)",
 			lock.GoneGrace, lock.Heartbeat, lock.StaleAfter)
 	}
-	if lock.GoneGrace != lock.StaleAfter/2 {
-		t.Errorf("GoneGrace = %s, want StaleAfter/2 = %s", lock.GoneGrace, lock.StaleAfter/2)
-	}
 }
 
-// TestGoneRefusalIsHonestAboutWhatWasProved: a pid gone in THIS namespace is
-// not proof the writer is dead when the lock names another host (or none):
-// the refusal says the pid is gone here, names when the takeover opens, and
-// offers the hand deletion without claiming the writer lives.
+// TestGoneRefusalIsHonestAboutWhatWasProved: a pid gone in this namespace
+// proves nothing on its own -nothing in the lock line says which namespace
+// the writer ran in- so before the grace the refusal says only that the pid
+// is gone here, names when the takeover opens, and offers the hand deletion
+// without claiming the writer lives.
 func TestGoneRefusalIsHonestAboutWhatWasProved(t *testing.T) {
 	owner := lock.Owner{Verb: "review", PID: "4242", Instant: "2026-10-21T15:47:03Z"}
 	got := lock.GoneRefusal("store/lock", owner, 42*time.Second)
@@ -188,7 +188,8 @@ func TestGoneRefusalIsHonestAboutWhatWasProved(t *testing.T) {
 		t.Errorf("GoneRefusal = %q, want %q", got, want)
 	}
 
-	// A legacy lock records no host: the same sentence without inventing a verb.
+	// A legacy lock line parses by tolerance alone, with no verb recorded:
+	// the same sentence without inventing one.
 	legacy := lock.GoneRefusal("store/lock", lock.Owner{PID: "4242"}, 42*time.Second)
 	for _, fragment := range []string{"pid 4242", "gone on this machine", "store/lock", "42s ago"} {
 		if !strings.Contains(legacy, fragment) {

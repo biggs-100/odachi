@@ -4,7 +4,8 @@
 //
 // It is pure orchestration over three ports: Files (the disk), Git (the tree and
 // what changed) and Shell (the proof command). It reads nothing else and writes
-// nothing except the proof that `--run` creates. The domain packages own the
+// nothing except the proof that `--run` creates and the store's record of
+// the warnings it printed (0489). The domain packages own the
 // rules: this package only gathers the facts the gate needs.
 package check
 
@@ -161,9 +162,13 @@ type Options struct {
 	Mutate       string
 	MutateRemove string
 	MutateExpect string
-	// Quiet changes nothing about the result: the printer decides whether a
-	// ready run says anything (the commit-msg hook depends on the silence).
+	// Quiet changes nothing about this run's result: the printer decides whether a
+	// ready run says anything; only the seen-warnings record reads it (0489).
 	Quiet bool
+	// JSON is the printer's machine-output branch, threaded the same way Quiet
+	// arrives: it changes nothing about the result, and only the seen-warnings
+	// record reads it, because that branch prints the lines quiet would drop.
+	JSON bool
 	// Out is where the proof command's output is mirrored while it runs, so a
 	// human watching a lock sees the work instead of silence. Nil is quiet: the
 	// proof still carries the bytes when the run ends.
@@ -205,7 +210,7 @@ type Options struct {
 	Growth Growth
 }
 
-// Files is the disk port: enough to read the project and write one proof.
+// Files is the disk port: enough to read the project and write what a run mints.
 type Files interface {
 	Exists(path string) (bool, error)
 	Read(path string) ([]byte, error)
@@ -3590,10 +3595,47 @@ func (r *runner) report(verdict gate.Result, haveProof bool) Result {
 	if r.paperworkVerifyNote != "" {
 		result.Lines = append(result.Lines, r.paperworkVerifyNote)
 	}
+	// Two warnings are named once per tree (0489): the slice note below and
+	// the self-judge warning further down. A kind this tree already printed
+	// is omitted from the lines and the note alike, and a kind printed now
+	// is recorded for the next run. With no store there is no memory and
+	// both print every time, as they always did. The dedupe is decided
+	// here, before either channel, so a ready run's lines and note -and
+	// the JSON built from the lines- shrink together on a repeat.
+	//
+	// Recording follows delivery, and the printer decides it (ReportCheck,
+	// handlers_review.go): the JSON branch prints its payload -lines
+	// included- first, then a ready+quiet run is silent except its note,
+	// and every other run prints its lines. Ready+quiet without JSON is
+	// therefore the one shape whose lines nobody sees, and the only one
+	// where a built slice note is not recorded as seen; a later plain run
+	// prints it. Quiet and JSON change nothing about this run's result -
+	// they are read here, and only here, as presentation bookkeeping. The
+	// self-judge warning travels in the note every shape prints, so it
+	// records in all of them. Suppression reads the loaded record either
+	// way; only delivering differs.
+	//
+	// The load/record coupling: `seen` below is handed to
+	// recordSeenWarnings whenever anything printed, and that function
+	// reloads before merging if it is handed nil -never an empty-based
+	// map over the store (warnings.go).
+	selfJudge := isSelfJudgeNote(r.reviewNote)
+	var seen seenWarnings
+	if r.sliceNote != "" || selfJudge {
+		seen = r.loadSeenWarnings()
+	}
+	var printed []string
+	// delivered mirrors ReportCheck's branch order above: the slice note
+	// rides in Lines, and Lines go undelivered only for ready+quiet
+	// without JSON.
+	delivered := verdict.Code != gate.Ready || !r.opts.Quiet || r.opts.JSON
 	// The size of the candidate beside the size the plan wrote: context a human
 	// reads, never a refusal (0374).
-	if r.sliceNote != "" {
+	if r.sliceNote != "" && !seen.has(r.tree, warningSliceSize) {
 		result.Lines = append(result.Lines, r.sliceNote)
+		if delivered {
+			printed = append(printed, warningSliceSize)
+		}
 	}
 	// A close whose proof does not declare a requirement says it out loud: the
 	// promise is what a reviewer reads, and a silence would read as coverage.
@@ -3643,9 +3685,12 @@ func (r *runner) report(verdict gate.Result, haveProof bool) Result {
 	// What the review has to say and did not stop: the missing verdict of a close,
 	// or why the one on file does not count. A ready tree says it out loud -the hook
 	// is where a reminder is read- and keeps its exit code.
-	if r.reviewNote != "" {
+	if r.reviewNote != "" && (!selfJudge || !seen.has(r.tree, warningSelfJudge)) {
 		result.Lines = append(result.Lines, r.reviewNote)
 		result.Note = r.reviewNote
+		if selfJudge {
+			printed = append(printed, warningSelfJudge)
+		}
 	}
 	if r.reviewSourceLine != "" {
 		result.Lines = append(result.Lines, r.reviewSourceLine)
@@ -3658,6 +3703,9 @@ func (r *runner) report(verdict gate.Result, haveProof bool) Result {
 			result.Lines = append(result.Lines, note)
 		}
 	}
+	// What this run delivered, the next run on this tree need not repeat. A
+	// run that delivered nothing -blocked, already told- records nothing.
+	r.recordSeenWarnings(seen, printed...)
 	return result
 }
 
