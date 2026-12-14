@@ -434,6 +434,31 @@ func TestTheSliceWarningPrintsOncePerTreeOnProofRuns(t *testing.T) {
 	}
 }
 
+// TestASliceWarningReachesABlockedProofRunOnce: a proof run whose command
+// fails is still the first run of this tree, so its refusal carries the slice
+// warning and records it - the next, ready, proof run of the same tree stays
+// silent instead of repeating a note a blocked run already delivered (0492).
+func TestASliceWarningReachesABlockedProofRunOnce(t *testing.T) {
+	files, git := openSliceFixture(401)
+	opts := check.Options{Dir: dir, Store: store, Run: "go test ./...", Base: "HEAD", TimeoutSeconds: 45}
+
+	blocked := check.Run(opts, files, git, &fakeShell{output: "FAIL\n", exitCode: 1})
+	if blocked.Code != int(gate.NeedsWork) {
+		t.Fatalf("the failing proof run was not blocked: %d (%s)", blocked.Code, blocked.Message)
+	}
+	if !strings.Contains(joinedLines(blocked), "401 authored lines") {
+		t.Fatalf("the blocked proof run does not carry the slice warning:\n%s", joinedLines(blocked))
+	}
+
+	ready := proofRun(files, git)
+	if ready.Code != int(gate.Ready) {
+		t.Fatalf("the ready proof run after the blocked one was refused: %d (%s)", ready.Code, ready.Message)
+	}
+	if strings.Contains(joinedLines(ready), "authored lines") {
+		t.Errorf("the slice warning repeated after the blocked run delivered and recorded it:\n%s", joinedLines(ready))
+	}
+}
+
 // TestAProofRunAtOrUnderTheSliceStaysSilent: the warning starts past the
 // limit, so a proof run at 400 lines -and under it- names no slice at all
 // (0492).

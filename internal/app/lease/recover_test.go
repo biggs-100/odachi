@@ -1186,8 +1186,8 @@ func TestRecoverAcceptsAnUnregisteredWorktreeOnlyWhenItIsGone(t *testing.T) {
 // so it refuses instead of running unbounded.
 func TestRecoverRefusesANilContext(t *testing.T) {
 	repo, _ := newRepo(t)
-	//nolint:staticcheck // a nil context is the very input this test proves refused.
-	if _, err := applease.Recover(nil, repo, applease.Recovery{Git: &spyGit{}, Files: applease.Disk{}, Attempts: &fixedAttempts{}}); err == nil {
+	var noContext context.Context // a nil context is the very input this test proves refused.
+	if _, err := applease.Recover(noContext, repo, applease.Recovery{Git: &spyGit{}, Files: applease.Disk{}, Attempts: &fixedAttempts{}}); err == nil {
 		t.Fatal("Recover(nil context) error = nil, want a refusal")
 	}
 }
