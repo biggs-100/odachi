@@ -16,7 +16,7 @@ R1 · "la plataforma no bloquea ni repite: un lock con pid muerto se toma con av
 - [x] T1 · un lock con pid muerto se toma al instante nombrando el pid   R1 · route:delegated/odachi-worker · skills:tests · tree:62b5683d53ccc7f2e85d269ef6c6546b7a197dde
 - [x] T2 · el descarte resiste nietos del revisor y el barrido llega antes   R1 · route:delegated/odachi-worker · skills:tests · tree:453513139907f4b4e97ede0d873452dfb415cd2f
 - [x] T3 · los warnings de check se nombran una vez por arbol y no se repiten   R1 · route:delegated/odachi-worker · skills:tests · tree:4840e6ca9c4c803d9d3a39b8b46df7caa1f243e9
-- [ ] T4 · una lente que expira en el presupuesto por defecto reintenta una vez al doble   R1 · route:delegated/odachi-worker · skills:tests
+- [x] T4 · una lente que expira en el presupuesto por defecto reintenta una vez al doble   R1 · route:delegated/odachi-worker · skills:tests · tree:2197fd525baadd5d1d724d440c13458d081a3e8b
 
 ## History
 L1 · "la plataforma no bloquea ni repite: un lock con pid muerto se toma con aviso, el candidato congelado no queda retenido por procesos nietos mas alla de lo razonable, los warnings de check se nombran una vez por arbol, y una lente que expira en el presupuesto por defecto reintenta una vez con el doble antes de aterrizar parcial"
