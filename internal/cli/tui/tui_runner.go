@@ -118,7 +118,7 @@ func (r tuiRunner) Verify(model string) error {
 	return nil
 }
 
-// Limits writes the four scalars through the same review app the models section
+// Limits writes the five scalars through the same review app the models section
 // uses: SetConfig reads the file, changes only the named fields and renders the
 // rest, so the [[check]] array keeps the gate severity the project declared. A
 // pointer left nil keeps the value the file carried (0342).
@@ -129,6 +129,7 @@ func (r tuiRunner) Limits(choice limitChoice) error {
 		KeepVerdicts: choice.KeepVerdicts,
 		KeepPrompts:  choice.KeepPrompts,
 		CheckTimeout: choice.CheckTimeout,
+		LensTimeout:  choice.LensTimeout,
 	}, cli.Disk(r.dir), cli.ReviewModeCodec{})
 	if result.Code != 0 {
 		return errors.New(result.Message)

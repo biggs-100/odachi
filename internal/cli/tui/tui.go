@@ -43,14 +43,15 @@ type tuiState struct {
 	// Axes is the profile in force, one configurable field per row: the editor
 	// renders what the file says today, never a second copy (0336).
 	Axes []profile.Axis
-	// The four scalars odd/review.toml carries, read where the file was read so
+	// The five scalars odd/review.toml carries, read where the file was read so
 	// the limits section shows the values in force and a row kept as it was is a
-	// no-op. Zero is a real value for three of them, so the section carries the
+	// no-op. Zero is a real value for some of them, so the section carries the
 	// numbers read, never a second copy of the decision (0342).
 	MaxPromptKB  int
 	KeepVerdicts int
 	KeepPrompts  int
 	CheckTimeout int
+	LensTimeout  int
 	// Checks is the declared tools odd/review.toml carries, read where the file
 	// was read so the checks section edits the list the project owns. The severity
 	// each one carries is shown but never offered for edit: it fixes the verdict
@@ -153,6 +154,7 @@ func detectTUIState(dir string) (tuiState, error) {
 	state.KeepVerdicts = config.KeepVerdicts
 	state.KeepPrompts = config.KeepPrompts
 	state.CheckTimeout = config.CheckTimeout
+	state.LensTimeout = config.LensTimeout
 	state.Checks = config.Checks
 
 	// The clients' models live in each client's own file, so the section reads
@@ -194,7 +196,7 @@ const (
 	// model each installed client reads, which is the choice that decides who
 	// answers (0337).
 	stepModels
-	// stepLimits is the fourth section: the four scalars of odd/review.toml that
+	// stepLimits is the fourth section: the five scalars of odd/review.toml that
 	// decide the prompt budget, the two retention lifetimes and the check
 	// ceiling (0342).
 	stepLimits
@@ -326,7 +328,7 @@ type tuiRun interface {
 	configure.Runner
 	// Catalog answers the models the host serves, and false when it cannot say.
 	Catalog() ([]string, bool)
-	// Limits writes the four scalars of the limits section. Only the fields the
+	// Limits writes the five scalars of the limits section. Only the fields the
 	// human changed are set (0342).
 	Limits(choice limitChoice) error
 	// Checks writes the declared checks the human edited. Each edit carries the
@@ -343,6 +345,7 @@ type limitChoice struct {
 	KeepVerdicts *int
 	KeepPrompts  *int
 	CheckTimeout *int
+	LensTimeout  *int
 }
 
 // checkChoice is one check the wizard edited. Identity is the name read from the
@@ -380,7 +383,7 @@ func checkFieldLabel(field int) string {
 	return ""
 }
 
-// The four rows of the limits section, keyed by the TOML key they write. The
+// The five rows of the limits section, keyed by the TOML key they write. The
 // keys are the ones a person reads in odd/review.toml, so a row and the line it
 // edits cannot drift apart (0342).
 const (
@@ -388,6 +391,7 @@ const (
 	limitKeepVerdicts = "keep_verdicts"
 	limitKeepPrompts  = "keep_prompts"
 	limitCheckTimeout = "check_timeout_s"
+	limitLensTimeout  = "lens_timeout_s"
 )
 
 // limitRefusal is the sentence a value the domain refuses earns. A number that

@@ -46,6 +46,8 @@ func (m tuiModel) keepLimit() tuiModel {
 		value, err = review.NormalizeKeepPrompts(value)
 	case limitCheckTimeout:
 		value, err = review.NormalizeCheckTimeout(value)
+	case limitLensTimeout:
+		value, err = review.NormalizeLensTimeout(value)
 	}
 	if err != nil {
 		m.editErr = "no se puede fijar " + limitLabel(row) + ": " + err.Error()
@@ -83,6 +85,8 @@ func (m tuiModel) limitsChoice() *limitChoice {
 			choice.KeepPrompts = &value
 		case limitCheckTimeout:
 			choice.CheckTimeout = &value
+		case limitLensTimeout:
+			choice.LensTimeout = &value
 		}
 		changed = true
 	}

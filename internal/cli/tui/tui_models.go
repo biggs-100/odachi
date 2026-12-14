@@ -621,10 +621,11 @@ func (m tuiModel) modelsKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 }
 
 // limitRows is the section's rows, in the order the file writes them: the prompt
-// budget, the two retention lifetimes and the check ceiling. The [[check]] array
-// is not among them -it fixes the gate's severity and belongs to the file (0342).
+// budget, the two retention lifetimes, the check ceiling and the lens budget.
+// The [[check]] array is not among them -it fixes the gate's severity and
+// belongs to the file (0342).
 func limitRows() []string {
-	return []string{limitMaxPromptKB, limitKeepVerdicts, limitKeepPrompts, limitCheckTimeout}
+	return []string{limitMaxPromptKB, limitKeepVerdicts, limitKeepPrompts, limitCheckTimeout, limitLensTimeout}
 }
 
 // limitLabel is the name a human reads for a row. It carries the unit so a value
@@ -640,6 +641,8 @@ func limitLabel(row string) string {
 		return "prompts"
 	case limitCheckTimeout:
 		return "timeout s"
+	case limitLensTimeout:
+		return "lente s"
 	}
 	return row
 }
@@ -655,6 +658,8 @@ func (m tuiModel) limitDetected(row string) int {
 		return m.state.KeepPrompts
 	case limitCheckTimeout:
 		return m.state.CheckTimeout
+	case limitLensTimeout:
+		return m.state.LensTimeout
 	}
 	return 0
 }
@@ -668,12 +673,12 @@ func (m tuiModel) limitValue(row string) int {
 	return m.limitDetected(row)
 }
 
-// limitsIndex is the row the cursor is on, clamped to the four the section shows.
+// limitsIndex is the row the cursor is on, clamped to the five the section shows.
 func (m tuiModel) limitsIndex() int {
 	return clamp(m.limitsCursor, len(limitRows()))
 }
 
-// viewLimits renders the four scalars in the same dense, label-aligned shape as
+// viewLimits renders the five scalars in the same dense, label-aligned shape as
 // the models section. The values are the file's until a row is edited, and a
 // refused value keeps its sentence on the screen (0342).
 func (m tuiModel) viewLimits() string {
@@ -697,6 +702,6 @@ func (m tuiModel) viewLimits() string {
 	return out.String()
 }
 
-// limitsKey drives the section: the four rows and the number editor they open.
+// limitsKey drives the section: the five rows and the number editor they open.
 // Esc leaves with the file untouched; what is typed here is written only by the
 // apply (0342).

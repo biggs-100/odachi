@@ -21,7 +21,7 @@ type CheckEdit struct {
 }
 
 // ConfigOptions is one write of the review file from the wizard: the switch, the
-// model of each lens, the model the verifier runs with, the four scalars the
+// model of each lens, the model the verifier runs with, the five scalars the
 // limits section edits and the declared checks the checks section edits. A field
 // left at its zero value keeps what the file has.
 type ConfigOptions struct {
@@ -32,19 +32,21 @@ type ConfigOptions struct {
 	// key; a value replaces it, and an empty value removes the line, because a
 	// project that names no verifier pays for the session's model (0337).
 	Verify *string
-	// The four scalars are pointers because three of them have a meaningful zero:
-	// no prompt limit, keep no prompts, and the shipped check timeout. Nil means
-	// the caller never named the field, so the file's value survives (0342).
+	// The five scalars are pointers because several of them have a meaningful
+	// zero: no prompt limit, keep no prompts, the shipped check timeout and no
+	// lens budget. Nil means the caller never named the field, so the file's
+	// value survives (0342).
 	MaxPromptKB  *int
 	KeepVerdicts *int
 	KeepPrompts  *int
 	CheckTimeout *int
+	LensTimeout  *int
 	// Checks are the entries the wizard edited, keyed by Identity. Empty keeps the
 	// whole [[check]] array byte for byte (0342, 0346).
 	Checks []CheckEdit
 }
 
-// SetConfig writes the switch, the lens table, any of the four scalars and any
+// SetConfig writes the switch, the lens table, any of the five scalars and any
 // declared check the caller names, preserving the fields the wizard does not
 // touch: the schema, the mode, the lenses and the verifier. A check edit may
 // change its name, command or remedy, never its severity -that fixes the verdict
@@ -90,7 +92,7 @@ func SetConfig(opts ConfigOptions, files ModeFiles, codec ModeCodec) Result {
 		}
 		current.Verify = value
 	}
-	// The four scalars follow the rule the verifier set: a caller that names one
+	// The five scalars follow the rule the verifier set: a caller that names one
 	// has the domain check it before the codec writes it, and a caller that names
 	// none keeps the file's value. Nothing here offers the checks array -that is
 	// the project's gate severity, owned by the file (0342).
@@ -121,6 +123,17 @@ func SetConfig(opts ConfigOptions, files ModeFiles, codec ModeCodec) Result {
 			return modeBlocked(err)
 		}
 		current.CheckTimeout = timeout
+	}
+	// The lens budget follows max_prompt_kb's zero: NormalizeLensTimeout keeps
+	// zero as zero and Render omits a zero, so naming it with 0 removes the
+	// line and the shipped default applies again; a value past the domain
+	// ceiling blocks before anything is written (0490).
+	if opts.LensTimeout != nil {
+		timeout, err := domain.NormalizeLensTimeout(*opts.LensTimeout)
+		if err != nil {
+			return modeBlocked(err)
+		}
+		current.LensTimeout = timeout
 	}
 	// The checks section may rename a tool, fix its command or reword its remedy,
 	// but not change the severity that fixes the verdict. Each edit names the entry

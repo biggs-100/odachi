@@ -4,7 +4,7 @@ odachi 9.9.9 · límites
     veredictos   4
     prompts      2
     timeout s    45
-
+    lente s      1200
 
 
 
