@@ -20,8 +20,10 @@ func candidate(n, sizeKB int) review.PromptInput {
 		diff.WriteString("--- a/" + path + "\n")
 		diff.WriteString("+++ b/" + path + "\n")
 		diff.WriteString("@@ -1,3 +1,3 @@\n")
-		for line := 0; line < sizeKB; line++ {
-			diff.WriteString("+var somethingThatTakesSpace = \"" + strings.Repeat("x", 1000) + "\"\n")
+		// Ten short lines per unit instead of long ones: long lines are clipped
+		// in the prompt now, and this fixture measures splitting, not clipping.
+		for line := 0; line < sizeKB*10; line++ {
+			diff.WriteString("+var somethingThatTakesSpace = \"" + strings.Repeat("x", 60) + "\"\n")
 		}
 	}
 	return review.PromptInput{

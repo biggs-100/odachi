@@ -888,7 +888,7 @@ func RefutePrompt(in RefuteInput) string {
 	}
 
 	out.WriteString("## The diff (the only evidence that counts)\n")
-	out.WriteString(section(in.Diff))
+	out.WriteString(section(clipLongLines(in.Diff)))
 	out.WriteString("\n")
 
 	out.WriteString("## The three questions, one answer per finding\n")

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // PromptInput is the candidate a review is asked about: the brief it is judged
@@ -71,6 +72,32 @@ type PromptInput struct {
 // rounded up, the same number the refusal and the split agree on.
 func PromptSizeKB(text string) int {
 	return (len(text) + 1023) / 1024
+}
+
+// longLineChars is the longest diff line the prompt carries whole and the
+// secret scan still reads: a line at the limit is untouched, a line over it is
+// clipped in the prompt and ignored by the secret heuristic.
+const longLineChars = 500
+
+// clipLongLines clips every line over longLineChars to the limit plus a marker
+// naming the cut and the line's original length, so a reviewer sees that the
+// line was cut and how much of it there was.
+func clipLongLines(diff string) string {
+	lines := strings.Split(diff, "\n")
+	for i, line := range lines {
+		cr := strings.HasSuffix(line, "\r")
+		text := strings.TrimSuffix(line, "\r")
+		count := utf8.RuneCountInString(text)
+		if count <= longLineChars {
+			continue
+		}
+		clipped := string([]rune(text)[:longLineChars]) + "... [truncated: line has " + strconv.Itoa(count) + " chars]"
+		if cr {
+			clipped += "\r"
+		}
+		lines[i] = clipped
+	}
+	return strings.Join(lines, "\n")
 }
 
 // Lens is one specialist prompt: its name and its body.
@@ -153,7 +180,7 @@ func Prompt(in PromptInput) string {
 	}
 
 	out.WriteString("## The diff (the whole candidate, against the base)\n")
-	out.WriteString(section(in.Diff))
+	out.WriteString(section(clipLongLines(in.Diff)))
 	out.WriteString("\n")
 
 	out.WriteString("## The six rules\n")
