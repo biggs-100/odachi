@@ -1,31 +1,28 @@
 # Next session
 
-Handover written on 2026-12-14. `main` carries through v0.73.0
-(PRs #876-#880). The second report from another project (close-chore
-loop, stale lock, coverage rejects, frozen cleanup, warning noise)
-was verified and split in two: **0488** (the chore loop: resolved
-sealed bases, feature-verdict `--since`, docs-only carry,
-base-aware re-pay, fillable declarations, doc-base default) is
-closed on `feat/0488-el-chore-del`, and **0489** (platform hygiene:
-lock pid liveness with grace-for-all per human-confirmed CAMBIO
-wording and ADR 0061, wider discard window + sooner sweep,
-once-per-tree warnings, default-timeout retry) is closed on
-`feat/0489-la-plataforma-no` stacked on it. Both branches pending
-their PRs, in that order. `## Unreleased` names 0488 and 0489.
+Handover written on 2026-12-14. `main` carries through **v0.74.0**:
+both slices of the second report merged as PRs #881 (0488, the
+chore loop) and #882 (0489, platform hygiene), the release PR #883
+renamed `## Unreleased` to `## v0.74.0 - 2026-12-13`, and the
+annotated tag on its merge commit published signed binaries with
+the changelog section verbatim as notes. `## Unreleased` is empty
+again (no heading until the next feature writes one). The previous
+release v0.73.0 (PRs #876-#880) rides in the same history.
 
 total: 486 features · 1188 steps done of 1218 · 0 open questions
 
 ## The decision that waits
 
-1. **Push and open PRs #0488 then #0489, stacked.** Both are closed
-   and green (whole-feature verdicts approved after correction
-   chains; 0489's reviews/verifications ran on
+1. **Nothing pending from either report.** Verified on the
+   downloaded v0.74.0 Windows binary: checksum match against
+   `checksums.txt`, `--version` prints `odachi 0.74.0`, `doctor`
+   20 checks no problems. Not executed: the `install.ps1`/
+   `install.sh` scripts themselves and the linux/macOS binaries
+   (built, signed, attested; the suite ran on all three OSes in
+   the gate). 0489's reviews/verifications ran on
    `opencode-go/muse-ember-1.1-free` per the human's session
-   instruction — the `opencode/` free variant had hit its usage
-   limit). Authored lines from base: 0488 ~4012, 0489 ~2061 — both
-   need the `size:exception` label with the reason in the body.
-   Push and PRs are the human's call. Afterwards: the next release
-   (v0.74.0 by the minor rule) whenever the human decides.
+   instruction — that instruction did not persist to config:
+   `odd/review.toml` still names DeepSeek per lens.
 2. **Choose the next feature after that.** Candidates carried over,
    in the order previous sessions left them:
    - pay down part of the exam debt (15 of 27 shipped skills have no
