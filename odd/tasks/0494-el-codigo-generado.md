@@ -13,7 +13,7 @@ R1 · "el codigo generado por convencion incorporada no entra entero al prompt: 
 - ## Unreleased names it, patch (0494)
 
 ## Steps
-- [ ] T1 · el diff resume los archivos generados por convencion nombrando ruta y tamaño   R1 · route:delegated/odachi-worker · skills:tests
+- [x] T1 · el diff resume los archivos generados por convencion nombrando ruta y tamaño   R1 · route:delegated/odachi-worker · skills:tests · tree:9018e13341a654f2221a370ae66daa68ffd9072d
 - [ ] T2 · el piso ignora los archivos generados y la señal de secretos exige contexto de credencial   R1 · route:delegated/odachi-worker · skills:tests
 - [ ] T3 · registrar la feature en Unreleased del changelog, patch (0494)   R1 · route:inline
 
