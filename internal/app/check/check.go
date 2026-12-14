@@ -288,6 +288,17 @@ type Git interface {
 	// bases by commit, not by spelling: `6aeb877` and its forty characters are the
 	// same diff, and a receipt that names either one answers it.
 	Resolve(root, ref string) (string, error)
+	// RepairedBase answers the commit a stored verdict base judged from, in
+	// its own epoch (0488): a symbolic spelling -the literal "HEAD" a
+	// pre-fix verdict sealed- anchors to the parent of the commit that
+	// landed the verdict's tree, a hex spelling resolves as a sha, and a
+	// root anchor repairs to the empty tree. It is the same repair the
+	// review correction lane seals through, so check reads a stored base
+	// the way review wrote its correction. false names no commit.
+	RepairedBase(root, tree, base string) (string, bool)
+	// IsEmptyTree reports whether a base is the repository's empty-tree
+	// placeholder, which covers every range there is.
+	IsEmptyTree(root, base string) bool
 	// Ignored reports whether the repository's own rules already keep path out
 	// of the tree. It is what makes the lazy ignore file unnecessary in a project
 	// that ran `odachi init`.
@@ -772,6 +783,11 @@ type runner struct {
 	// mutateNote is the same for the mutation row: a copy that did not build, a
 	// command that did not run. Only a guard that did not fire blocks (0297).
 	mutateNote string
+	// coversCache memoizes verdictBaseCovers per stored verdict base within
+	// one run: repairing a symbolic base is show-ref probes plus a
+	// whole-history log, and the suggestion's two loops (and a second
+	// suggestion pass) must not pay it per verdict per pass (0488 correction F1).
+	coversCache map[string]bool
 }
 
 // worktree is one read of the candidate: the content tree that names the proof,
@@ -1752,11 +1768,21 @@ func (r *runner) formattingOnly(judged string, paths []string) (bool, *Result) {
 	return true, nil
 }
 
-// lastVerdictTree names the bytes this feature's review judged: the tree of the
-// newest verdict whose base is the document's base. A feature's verdicts share
-// that base, so the newest one is the furthest the review has looked, and the
-// store is the tool's own evidence - asking it beats guessing the close commit
-// out of the document's history.
+// lastVerdictTree names the bytes this feature's review judged. Preference
+// order (0488): this feature's own verdict first -the newest verdict whose
+// tree is the tree of a commit in the feature range AND whose repaired
+// base covers the feature base, its correction chain tip when several
+// qualify- and only then the newest verdict whose base covers the
+// feature, the fallback that stood until now. The feature's own verdict
+// may predate the sealing fix and store the literal base "HEAD": read
+// today that names the closing commit and covers nothing, which sent the
+// search to an older feature's verdict and named its tree in the closing
+// refusal; repaired to the epoch its tree judged, a first-step verdict's
+// base is the feature base itself and covers (the reporter's case), while
+// a later step's verdict repairs inside the feature and qualifies for
+// neither preference nor fallback (0488 F1). Membership in the range asks
+// git once for the whole range (CommitTrees), never once per record
+// (0376).
 //
 // "Newest" is when the store wrote the file, the same fact `clean` and
 // `NewestTrees` order the store by. It is not the `at` the answer declares: a
@@ -1775,13 +1801,14 @@ func (r *runner) lastVerdictTree(feature *tasks.Document) (string, bool) {
 		return "", false
 	}
 
-	// The answer is the newest verdict whose base covers the feature, so the store
-	// is read newest first and the first verdict that covers is the answer: the
-	// rest was never the question. Asking git about every record cost a process
-	// per verdict -24.6 seconds of a 29 second check on a 206 record store- and the
-	// commit hook pays the check more than once (0376). Ordering by the store's own
-	// clock keeps the answer independent of the directory's listing order, and the
-	// tree breaks an instant the way it always did.
+	// The store is read newest first. Asking git about every record cost a
+	// process per verdict -24.6 seconds of a 29 second check on a 206 record
+	// store- and the commit hook pays the check more than once (0376):
+	// reading and parsing the records is the store's own clock, and git is
+	// asked once for the range and then only about a base that must cover.
+	// Ordering by the store's own clock keeps the answer independent of the
+	// directory's listing order, and the tree breaks an instant the way it
+	// always did.
 	type stamped struct {
 		name string
 		at   time.Time
@@ -1806,6 +1833,7 @@ func (r *runner) lastVerdictTree(feature *tasks.Document) (string, bool) {
 		return cmp.Compare(b.name, a.name)
 	})
 
+	verdicts := make([]reviewdomain.Verdict, 0, len(candidates))
 	for _, candidate := range candidates {
 		data, err := r.files.Read(r.storeFile(reviewdomain.Dir + "/" + candidate.name))
 		if err != nil {
@@ -1817,15 +1845,119 @@ func (r *runner) lastVerdictTree(feature *tasks.Document) (string, bool) {
 		if err != nil || strings.TrimSpace(verdict.Tree) == "" {
 			continue
 		}
+		verdicts = append(verdicts, verdict)
+	}
+
+	if tree, ok := r.featureVerdictTree(verdicts, base); ok {
+		return tree, true
+	}
+	for _, verdict := range verdicts {
 		// A verdict that judged from this base or an earlier one speaks for the
 		// feature: the wider diff contains it (0268). A later base began inside the
 		// feature and never saw its start.
-		if !r.baseCovers(verdict.Base, base) {
+		if !r.verdictBaseCovers(verdict, base) {
 			continue
 		}
 		return verdict.Tree, true
 	}
 	return "", false
+}
+
+// featureVerdictTree answers the tree of this feature's own verdict: the
+// newest verdict, newest first as the store wrote them, whose tree a
+// commit in the feature range carries AND whose repaired base covers the
+// feature base -the same predicate the fallback uses. Both halves are the
+// preference (0488 F1): a pre-fix verdict sealed "HEAD" from a later step
+// commit repairs to a parent inside the feature, and a correction of it
+// would seal that inside-feature base and be refused at close again, so
+// suggesting it would print a --since that cannot clear the refusal it
+// came from. When a step verdict and its correction both qualify, the
+// chain tip wins -the verdict nobody corrects- because the correction is
+// the last word on those bytes, even if the store's clock wrote the step
+// verdict after it. A range git cannot read, or in-feature verdicts that
+// none cover, answers nothing here: the covering fallback below still
+// speaks for the feature, and when nothing covers there is no suggestion
+// to print (0488).
+func (r *runner) featureVerdictTree(verdicts []reviewdomain.Verdict, base string) (string, bool) {
+	trees, err := r.git.CommitTrees(r.opts.Dir, base)
+	if err != nil {
+		return "", false
+	}
+	inFeature := make(map[string]bool, len(trees))
+	for _, tree := range trees {
+		if tree = strings.TrimSpace(tree); tree != "" {
+			inFeature[tree] = true
+		}
+	}
+	if len(inFeature) == 0 {
+		return "", false
+	}
+
+	// Only a verdict that is both in the range and covering qualifies:
+	// membership alone would suggest a verdict whose repaired base began
+	// inside the feature, and seeming to close still loops (0488 F1).
+	qualifies := func(verdict reviewdomain.Verdict) bool {
+		return inFeature[strings.TrimSpace(verdict.Tree)] && r.verdictBaseCovers(verdict, base)
+	}
+
+	corrected := make(map[string]bool)
+	newest := ""
+	for _, verdict := range verdicts {
+		if !qualifies(verdict) {
+			continue
+		}
+		if newest == "" {
+			newest = strings.TrimSpace(verdict.Tree)
+		}
+		if settles := strings.TrimSpace(verdict.Corrects); settles != "" {
+			corrected[settles] = true
+		}
+	}
+	if newest == "" {
+		return "", false
+	}
+	for _, verdict := range verdicts {
+		if tree := strings.TrimSpace(verdict.Tree); qualifies(verdict) && !corrected[tree] {
+			return tree, true
+		}
+	}
+	return newest, true
+}
+
+// verdictBaseCovers reports whether a stored verdict judged from the
+// feature's base or an earlier one, repairing a symbolic stored base to
+// the epoch its tree judged first (0488): a pre-fix verdict sealed the
+// literal "HEAD", and covering asked of today's HEAD -the closing commit,
+// inside the feature- the wrong question. The repair is the port's
+// RepairedBase, the same one review's correction lane seals through; a
+// base no commit can be named for covers nothing, and the empty tree a
+// root anchor repairs to covers every range there is.
+func (r *runner) verdictBaseCovers(verdict reviewdomain.Verdict, base string) bool {
+	// One repair per stored base per run: the suggestion asks this predicate
+	// in its membership loop, again in its tip loop, and sometimes in a
+	// second pass entirely -each answer identical, each repair a history
+	// walk for a symbolic base (0376's cost class, 0488 correction F1).
+	key := strings.TrimSpace(verdict.Tree) + "|" + strings.TrimSpace(verdict.Base) + "|" + strings.TrimSpace(base)
+	if covers, asked := r.coversCache[key]; asked {
+		return covers
+	}
+	covers := r.verdictBaseCoversUncached(verdict, base)
+	if r.coversCache == nil {
+		r.coversCache = make(map[string]bool)
+	}
+	r.coversCache[key] = covers
+	return covers
+}
+
+func (r *runner) verdictBaseCoversUncached(verdict reviewdomain.Verdict, base string) bool {
+	repaired, ok := r.git.RepairedBase(r.opts.Dir, verdict.Tree, verdict.Base)
+	if !ok {
+		return false
+	}
+	if r.git.IsEmptyTree(r.opts.Dir, repaired) {
+		return true
+	}
+	return r.baseCovers(repaired, base)
 }
 
 // featurePassive asks the review's classifier about the diff this feature merges:

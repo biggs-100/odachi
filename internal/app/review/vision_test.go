@@ -273,6 +273,36 @@ R1 · "a change that fits one line is written as one line"
 	}
 }
 
+// TestADerivedDocBaseDoesNotReopenTheTrailerLane: with no origin the CLI
+// closes the trailer lane (ChangeBase empty), and a plain review derives its
+// base from the newest -closed- document. That derived base is nobody's
+// typed word, so it must not be promoted into a change range: the candidate
+// stays at the document base and the document's own line is the vision,
+// exactly as check judges it. An explicit --base keeps the trailer lane
+// (TestAClosedDocumentAtAnotherBaseStillLetsTheTrailerBeTheVision).
+func TestADerivedDocBaseDoesNotReopenTheTrailerLane(t *testing.T) {
+	p := newProject()
+	p.files.files[fullPath("odd/tasks/0167-three-tests-pin.md")] = []byte(
+		strings.Replace(lightDocument, "- [ ] T1", "- [x] T1", 1))
+	p.git.messages = []string{"the wait state\n\nOdachi-Change: bring back the wait state on the pay button\n"}
+	p.git.mergeBase = otherBase
+
+	result := p.run(review.Options{Base: review.DefaultBase})
+
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0: a derived document base must not refuse as a trailer (%s)", result.Code, result.Message)
+	}
+	if len(p.git.bases) != 1 || p.git.bases[0] != lightBase {
+		t.Errorf("candidate bases = %v, want only the document base %s: the trailer moved the candidate", p.git.bases, lightBase)
+	}
+	if !strings.Contains(result.Prompt, "three tests pin the light lane's refusals") {
+		t.Errorf("the prompt does not carry the closed document's own line:\n%s", result.Prompt)
+	}
+	if strings.Contains(result.Prompt, "bring back the wait state") {
+		t.Errorf("a trailer the human never named took the vision:\n%s", result.Prompt)
+	}
+}
+
 // unknownBase is a commit no document records: the run names it, so no document
 // can be the one the gate would take for that feature base.
 const unknownBase = "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef"
@@ -372,9 +402,10 @@ R1 · "the newer feature's line"
 	}
 }
 
-// TestTheDefaultBaseStillAsksTheNewestDocument: the default base is HEAD and not a
-// feature's start, so it must keep the newest-document rule. Two documents exist
-// and neither records HEAD; the newer one is still the vision.
+// TestTheDefaultBaseStillAsksTheNewestDocument: the default base is the newest
+// document's recorded base (0488), so it must keep the newest-document rule. Two
+// documents exist and neither records HEAD; the newer one is still the vision -
+// and now also the base the candidate is judged from.
 func TestTheDefaultBaseStillAsksTheNewestDocument(t *testing.T) {
 	p := newProject()
 	p.files.files[fullPath("brief.md")] = []byte(twoFeatureBrief)
@@ -407,6 +438,9 @@ R1 · "the newer feature's line"
 	}
 	if strings.Contains(result.Prompt, "the previous feature's line") {
 		t.Errorf("the default base selected an older feature's block:\n%s", result.Prompt)
+	}
+	if len(p.git.bases) != 1 || p.git.bases[0] != lightBase {
+		t.Errorf("candidate bases = %v, want only the newest document's base %s", p.git.bases, lightBase)
 	}
 }
 
@@ -553,10 +587,9 @@ R1 · "a change that fits one line is written as one line"
 }
 
 // TestALightFeatureIsJudgedAgainstItsOwnLineOnTheDefaultBase: `odachi review`
-// with no --base asks about HEAD, and the document records the commit its feature
-// started from. The two strings differ, so asking "is there a document at this
-// base" finds nothing; the newest document is the question the gate asks, and a
-// light feature's line is the vision (0182).
+// with no --base judges from the document's recorded base (0488), and the
+// newest document is the question the gate asks, so a light feature's line
+// is the vision (0182) and its base is the candidate's base.
 func TestALightFeatureIsJudgedAgainstItsOwnLineOnTheDefaultBase(t *testing.T) {
 	p := newProject()
 	p.files.files[fullPath("odd/tasks/0167-three-tests-pin.md")] = []byte(lightDocument)
@@ -571,6 +604,9 @@ func TestALightFeatureIsJudgedAgainstItsOwnLineOnTheDefaultBase(t *testing.T) {
 	}
 	if strings.Contains(result.Prompt, "reservar turnos") {
 		t.Errorf("the prompt carries the previous feature's brief:\n%s", result.Prompt)
+	}
+	if len(p.git.bases) != 1 || p.git.bases[0] != lightBase {
+		t.Errorf("candidate bases = %v, want only the document's base %s", p.git.bases, lightBase)
 	}
 }
 

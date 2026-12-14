@@ -50,7 +50,8 @@ func (r *runner) fill() (result Result) {
 	if kept == nil {
 		return r.noKeptAnswer(cand.tree)
 	}
-	if len(gaps) == 0 {
+	fault := declarationFaultFor(*kept, work.paths)
+	if len(gaps) == 0 && fault == nil {
 		message := fmt.Sprintf("the kept answer in %s already covers every row for this tree (%s): there is no missing row to fill", keptRel, cand.tree)
 		return Result{
 			Code:    CodeBlocked,
@@ -64,9 +65,9 @@ func (r *runner) fill() (result Result) {
 
 	missing := missingLenses(gaps)
 	if strings.TrimSpace(r.opts.Exec) == "" {
-		return r.plainFill(cand, *kept, keptRel, gaps, missing)
+		return r.plainFill(cand, *kept, keptRel, gaps, missing, fault)
 	}
-	return r.execFill(cand, work, *kept, keptRel, gaps, missing, nil)
+	return r.execFill(cand, work, *kept, keptRel, gaps, missing, nil, fault)
 }
 
 // storedRawVerdict is the verdict this tree already holds, exactly as it
@@ -127,10 +128,17 @@ func (r *runner) fillFromStored(cand candidate, work *worktree, stored domain.Ve
 	if problem != nil {
 		return *problem
 	}
-	if len(storedGaps) == 0 {
+	if len(storedGaps) == 0 && declarationFaultFor(stored, work.paths) == nil {
 		next := "next: there is nothing to fill for this tree"
 		if asked := domain.Add(required, stored.Lenses); len(asked) > 0 {
 			next = fmt.Sprintf("next: odachi review --lens %s --exec \"<command>\" re-pays that lens; --fill only completes what is missing", asked[0])
+			if r.baseDiffersFromStored(&stored, cand.base) {
+				base := r.explicitFeatureBase()
+				if base == "" {
+					base = strings.TrimSpace(cand.base)
+				}
+				next = fmt.Sprintf("next: odachi review --base %s --lens %s --exec \"<command>\" re-pays that lens at that base; --fill only completes what is missing", base, asked[0])
+			}
 		}
 		message := fmt.Sprintf("this tree already has a complete verdict in %s: every required lens and coverage row is answered, so there is nothing to fill", label)
 		return Result{
@@ -148,7 +156,8 @@ func (r *runner) fillFromStored(cand candidate, work *worktree, stored domain.Ve
 	if problem != nil {
 		return *problem
 	}
-	if len(gaps) == 0 {
+	fault := declarationFaultFor(base, work.paths)
+	if len(gaps) == 0 && fault == nil {
 		// The stored verdict and the refused draft together already
 		// answer every row. Nothing is left to re-ask: the exec form
 		// saves the merged record without running a reviewer, and the
@@ -164,14 +173,14 @@ func (r *runner) fillFromStored(cand candidate, work *worktree, stored domain.Ve
 				},
 			}
 		}
-		return r.execFill(cand, work, base, label, nil, nil, stored.Lenses)
+		return r.execFill(cand, work, base, label, nil, nil, stored.Lenses, fault)
 	}
 
 	missing := missingLenses(gaps)
 	if strings.TrimSpace(r.opts.Exec) == "" {
-		return r.plainFill(cand, base, label, gaps, missing)
+		return r.plainFill(cand, base, label, gaps, missing, fault)
 	}
-	return r.execFill(cand, work, base, label, gaps, missing, stored.Lenses)
+	return r.execFill(cand, work, base, label, gaps, missing, stored.Lenses, fault)
 }
 
 // mergeStoredWithRefused adds a refused draft's rows to the stored verdict
@@ -310,12 +319,12 @@ func missingLenses(gaps []domain.Gap) []string {
 // plainFill prints the fill prompt and stores nothing: the printed form is
 // the question a reviewer answers by hand through --fill --exec, and
 // replacing the kept answer is that run's job, not this one's.
-func (r *runner) plainFill(cand candidate, kept domain.Verdict, keptRel string, gaps []domain.Gap, missing []string) Result {
-	text, problem := r.fillPrompt(cand, kept, gaps, missing)
+func (r *runner) plainFill(cand candidate, kept domain.Verdict, keptRel string, gaps []domain.Gap, missing []string, fault *declarationFault) Result {
+	text, problem := r.fillPrompt(cand, kept, gaps, missing, fault)
 	if problem != nil {
 		return *problem
 	}
-	message := fmt.Sprintf("fill prompt for tree %s: %d row(s) still missing", cand.tree, len(gaps))
+	message := fillPlainMessage(cand.tree, len(gaps), fault)
 	lines := []string{
 		message,
 		"printing the fill prompt replaces nothing until the answer arrives: run odachi review --fill --exec \"<command>\" to merge it into the kept answer in " + keptRel,
@@ -334,9 +343,11 @@ func (r *runner) plainFill(cand candidate, kept domain.Verdict, keptRel string, 
 // the kept answer those rows complete, and the same candidate the original
 // review judged -- through promptInput, so the brief, the diff, the floor
 // and the lens bodies are the machinery every other prompt already uses and
-// cannot drift from. The changed paths narrow to the missing rows' paths:
-// a covered path in that list would re-ask a row that is already answered.
-func (r *runner) fillPrompt(cand candidate, kept domain.Verdict, gaps []domain.Gap, lenses []string) (string, *Result) {
+// cannot drift from. With no declaration fault the changed paths narrow to
+// the missing rows' paths: a covered path in that list would re-ask a row
+// that is already answered. With one, the list widens to every changed path
+// and the declaration is asked for in that same prompt (filldeclaration.go).
+func (r *runner) fillPrompt(cand candidate, kept domain.Verdict, gaps []domain.Gap, lenses []string, fault *declarationFault) (string, *Result) {
 	input, problem := r.promptInput(cand, lenses)
 	if problem != nil {
 		return "", problem
@@ -356,22 +367,12 @@ func (r *runner) fillPrompt(cand candidate, kept domain.Verdict, gaps []domain.G
 			}
 		}
 	}
-	if len(ordered) == 0 {
-		ordered = paths
-	}
-	input.Paths = ordered
+	input.Paths = fillPromptPaths(ordered, paths, cand.paths, fault)
 
 	var out strings.Builder
 	out.WriteString("# odachi review --fill · tree " + cand.tree + " · base " + cand.base + "\n\n")
-	out.WriteString("An earlier answer for this candidate was refused because it did not cover every row.\n")
-	out.WriteString("The kept answer is below. Answer ONLY the rows listed as still missing: do not\n")
-	out.WriteString("re-answer a row the kept answer already covers, and do not add rows for any other\n")
-	out.WriteString("(path, lens) pair. Return the same verdict-answer shape the prompt below asks\n")
-	out.WriteString("for, for those rows only.\n\n")
-	out.WriteString("## Rows still missing\n")
-	for _, gap := range gaps {
-		out.WriteString("- " + gap.Path + " (" + gap.Lens + ")\n")
-	}
+	out.WriteString(fillPreamble(fault, len(gaps) > 0))
+	out.WriteString(fillAskSection(gaps, fault, cand.paths))
 	out.WriteString("\n## The kept answer\n\n")
 	out.WriteString(string(domain.Render(kept)))
 	out.WriteString("\n")
@@ -390,6 +391,7 @@ type fillCall struct {
 	prompt    string
 	answerRel string
 	answerPth string
+	declared  bool
 }
 
 // execFill re-asks the missing rows, one lens group at a time under the
@@ -403,7 +405,7 @@ type fillCall struct {
 // of refusing the lenses it paid for, which is the collision a plain
 // attach over a stored verdict rightly refuses. A refused-draft fill
 // lands over nothing and passes nil.
-func (r *runner) execFill(cand candidate, work *worktree, kept domain.Verdict, keptRel string, gaps []domain.Gap, missing []string, landed []string) (result Result) {
+func (r *runner) execFill(cand candidate, work *worktree, kept domain.Verdict, keptRel string, gaps []domain.Gap, missing []string, landed []string, fault *declarationFault) (result Result) {
 	if problem := r.validateCommand(); problem != nil {
 		return *problem
 	}
@@ -454,14 +456,14 @@ func (r *runner) execFill(cand candidate, work *worktree, kept domain.Verdict, k
 	// promise the exec lane makes.
 	var calls []fillCall
 	var prompts []string
-	for _, group := range r.lensGroups(missing) {
+	for _, group := range r.fillGroups(r.lensGroups(missing), fault) {
 		var rows []domain.Gap
 		for _, gap := range gaps {
-			if strings.EqualFold(strings.TrimSpace(gap.Lens), group.lenses[0]) {
+			if fillGroupHas(group.lenses, gap.Lens) {
 				rows = append(rows, gap)
 			}
 		}
-		text, problem := r.fillPrompt(cand, kept, rows, group.lenses)
+		text, problem := r.fillPrompt(cand, kept, rows, group.lenses, fault)
 		if problem != nil {
 			return *problem
 		}
@@ -491,7 +493,7 @@ func (r *runner) execFill(cand candidate, work *worktree, kept domain.Verdict, k
 	}
 
 	merged := kept
-	joined := false
+	joined, replaced := false, false
 	var notes []string
 	for _, call := range calls {
 		stdout, stderr, exitCode, timedOut, runErr := r.shell.RunInput(r.frozen, call.command, call.prompt, r.execTimeout())
@@ -517,11 +519,11 @@ func (r *runner) execFill(cand candidate, work *worktree, kept domain.Verdict, k
 			return r.fillStop(call.command+" did not give a fill answer: it answered with a refutation, and a fill completes rows, it does not refute them", diagnosis, merged, joined, keptRel, work, rel)
 		}
 
-		mergedNow, _, problem := r.fillPartial(answerText, call, merged, joined, keptRel, work, rel, diagnosis)
+		mergedNow, _, problem := r.fillPartial(answerText, &call, merged, joined, keptRel, work, rel, diagnosis)
 		if problem != nil {
 			return *problem
 		}
-		merged, joined = mergedNow, true
+		merged, joined, replaced = mergedNow, true, replaced || call.declared
 		if call.answerPth != "" {
 			if err := r.files.Remove(call.answerPth); err != nil {
 				notes = appendUnique(notes, "the answer file stayed in "+r.storeLabel(call.answerRel)+": "+oneLine(err.Error()))
@@ -542,11 +544,8 @@ func (r *runner) execFill(cand candidate, work *worktree, kept domain.Verdict, k
 		}
 	}
 
-	result = r.storeIn(merged, work, cand.base, nil, landed, nil, true)
-	if result.Code == CodeOK {
-		result.Lines = append(result.Lines, notes...)
-	}
-	return result
+	stored := r.storeIn(merged, work, cand.base, nil, landed, nil, true)
+	return r.finishFillStore(stored, merged, cand.paths, len(gaps) == 0 && fault != nil, replaced, notes)
 }
 
 // fillPartial parses one group's answer, attributes the lenses it actually
@@ -556,7 +555,7 @@ func (r *runner) execFill(cand candidate, work *worktree, kept domain.Verdict, k
 // attribution following the fill rule instead: a declared model stays, the
 // run's resolved model fills a silence, and a lens nobody can name refuses
 // the save here, before anything is written.
-func (r *runner) fillPartial(answerText string, call fillCall, merged domain.Verdict, joined bool, keptRel string, work *worktree, rel, diagnosis string) (domain.Verdict, bool, *Result) {
+func (r *runner) fillPartial(answerText string, call *fillCall, merged domain.Verdict, joined bool, keptRel string, work *worktree, rel, diagnosis string) (domain.Verdict, bool, *Result) {
 	unusable := func(reason string) (domain.Verdict, bool, *Result) {
 		keptRaw, keepProblem := r.keepAnswer([]byte(answerText), rel)
 		if keepProblem == nil && keptRaw != "" {
@@ -611,7 +610,8 @@ func (r *runner) fillPartial(answerText string, call fillCall, merged domain.Ver
 		}
 	}
 
-	merged = mergeVerdicts(merged, stamped)
+	call.declared = stamped.Inspection != nil
+	merged = mergeFillVerdicts(merged, stamped)
 	for lens, model := range attributed {
 		if merged.Models == nil {
 			merged.Models = make(map[string]string, len(attributed))
@@ -726,7 +726,17 @@ func (r *runner) fillStop(reason, diagnosis string, merged domain.Verdict, joine
 		}
 	}
 
-	sealed, err := domain.Seal(merged, work.tree, work.base, r.opts.Now)
+	// The kept rows seal through the same resolution every verdict does:
+	// the file they land in is a verdict a later fill merges into, and a
+	// literal base kept today is the loop of 0488 planted tomorrow.
+	sealBase, baseProblem := r.sealedBase(work.base)
+	var sealed domain.Verdict
+	var err error
+	if baseProblem != nil {
+		err = fmt.Errorf("%s", baseProblem.Message)
+	} else {
+		sealed, err = domain.Seal(merged, work.tree, sealBase, r.opts.Now)
+	}
 	if err != nil {
 		return Result{
 			Code:    CodeBlocked,

@@ -46,7 +46,11 @@ const (
 	CodeBlocked = 1
 )
 
-// DefaultBase is what the candidate is compared against when --base is not given.
+// DefaultBase is the spelling the flag carries when --base is not given.
+// The precedence every lane resolves through it (invocationBase): an
+// explicit --base wins byte-for-byte; otherwise this tree's stored verdict
+// base; otherwise the newest feature document's recorded base; otherwise
+// this spelling, HEAD (0488).
 const DefaultBase = "HEAD"
 
 // EmptyTree is git's hash of the empty tree: a project with no commit yet is
@@ -102,6 +106,14 @@ type Options struct {
 	// Base is what the candidate is compared against. Empty means the empty
 	// tree: everything counts as new.
 	Base string
+	// BaseExplicit says the caller typed --base this run, in any spelling
+	// (a bare ref, a short sha, HEAD itself, or empty against nothing). The
+	// CLI knows from its flags what the app cannot see in the value: the
+	// spelling "HEAD" arrived either as the flag's default or as the
+	// human's word, and only the word outranks the feature document's
+	// recorded base (0488). A direct caller that names any other base has
+	// named it, marker or not; the marker only decides the HEAD spelling.
+	BaseExplicit bool
 	// ChangeBase is the ref whose commits name a document-less change. The CLI
 	// selects the same remote default or explicit --base that check uses; empty
 	// keeps the trailer lane closed.
@@ -242,6 +254,19 @@ type Git interface {
 	// before and after a run, so a legacy review proves the bytes it judged
 	// did not move while it judged them.
 	SnapshotDigest(dir string) (string, error)
+	// Resolve names the commit a spelling points at, in full: the seal
+	// stores what git resolves, never the spelling the human typed (0488).
+	Resolve(root, ref string) (string, error)
+	// IsEmptyTree reports whether a base is the repository's empty-tree
+	// placeholder, which seals as the resolved content sha it already is.
+	IsEmptyTree(root, base string) bool
+	// RepairedBase answers the commit a stored verdict base judged from,
+	// in its own epoch (0488): a symbolic spelling anchors to the parent
+	// of the commit that landed the verdict's tree, a hex spelling
+	// resolves as a sha. The correction lane seals through it and check
+	// reads covering through the same answer, so a pre-fix literal is
+	// repaired one way in both verbs; false names no commit.
+	RepairedBase(root, tree, base string) (string, bool)
 }
 
 // Shell is the command port for --exec. A non-zero exit is the command's result,
@@ -300,6 +325,10 @@ type Result struct {
 	Refutation *domain.Refutation
 	// Files are the files this run wrote, relative to the project.
 	Files []string
+	// inspectionKind is the declaration refusal this result carries, when it
+	// carries one (see inspectionRefusal): callers recognize the refusal by
+	// this identity, never by matching its message prose.
+	inspectionKind inspectionKind
 }
 
 // Run performs one `odachi review`.
@@ -432,6 +461,16 @@ type runner struct {
 	// may move the worktree, so afterReviewer drops it and the file is read
 	// again; a review's own groups keep the value the prompt named.
 	work *worktree
+	// invBase is the invocation's resolved base, read once: every lane of
+	// this run (candidate, attach, fill) judges the same question, and the
+	// store lookup it may cost is paid once, not per lane (0488).
+	invBase    string
+	invBaseSet bool
+	// invBaseProblem is the memoized failure to resolve that base -a task
+	// folder that could not be read is not "no document"-: lanes that would
+	// otherwise proceed on the HEAD fallback refuse with it instead
+	// (0488 correction F3).
+	invBaseProblem *Result
 	// roots is the paths this feature introduced from its root base: the range a
 	// carried row's causality is measured against. It is read once per candidate,
 	// beside work, because every inherited row asks the same question.
@@ -503,6 +542,23 @@ func (r *runner) prompt() Result {
 	cand, problem := r.candidateForReview()
 	if problem != nil {
 		return *problem
+	}
+
+	// A correction over a documents-only delta asks for no lens, so there is
+	// no prompt to print: the predecessor's verdict is carried to this tree
+	// instead (0488 T3).
+	if strings.TrimSpace(r.opts.Since) != "" {
+		selected, problem := r.selectLenses(cand)
+		if problem != nil {
+			return *problem
+		}
+		// selectLenses is the evidence selection plus what the flags added,
+		// so an empty selection already proves the evidence asked for no
+		// lens -re-asking evidenceLenses here would re-walk the commits'
+		// messages for an answer this run already computed (0488 correction F9).
+		if len(selected) == 0 {
+			return r.carrySince(cand)
+		}
 	}
 
 	text, tree, selected, problem := r.promptText(cand)
@@ -717,6 +773,59 @@ func owing(selected []string, owed map[string]int) []string {
 		}
 	}
 	return todo
+}
+
+// baseDiffersFromStored reports whether an invocation's base names a different
+// judging question than the one a stored verdict answered (0488 T4): the
+// invocation's resolved base against the stored verdict's repaired base -
+// never spellings, so "HEAD" and its sha, a short sha and its full commit,
+// or the empty tree in either object format are one base. An identical
+// spelling is the same base (the default HEAD run already kept the stored
+// base in spellings); a side that cannot be resolved or repaired answers
+// false, which keeps today's behaviour instead of guessing a new question
+// nobody can name.
+func (r *runner) baseDiffersFromStored(stored *domain.Verdict, invocationBase string) bool {
+	if stored == nil {
+		return false
+	}
+	storedBase := strings.TrimSpace(stored.Base)
+	invoked := strings.TrimSpace(invocationBase)
+	if storedBase == "" || invoked == "" || invoked == storedBase {
+		return false
+	}
+	repaired, ok := r.git.RepairedBase(r.opts.Dir, stored.Tree, storedBase)
+	if !ok || strings.TrimSpace(repaired) == "" {
+		return false
+	}
+	resolved, ok := r.resolvedBase(invoked)
+	if !ok {
+		return false
+	}
+	invokedEmpty := r.git.IsEmptyTree(r.opts.Dir, resolved)
+	storedEmpty := r.git.IsEmptyTree(r.opts.Dir, repaired)
+	if invokedEmpty || storedEmpty {
+		return invokedEmpty != storedEmpty
+	}
+	return !strings.EqualFold(resolved, strings.TrimSpace(repaired))
+}
+
+// resolvedBase answers the commit a fresh invocation base names today: the
+// empty-tree placeholder as-is -there is no commit to resolve it to- and
+// any other spelling through git, the same resolution sealedBase seals
+// with. false names no commit.
+func (r *runner) resolvedBase(base string) (string, bool) {
+	trimmed := strings.TrimSpace(base)
+	if trimmed == "" {
+		return "", false
+	}
+	if r.git.IsEmptyTree(r.opts.Dir, trimmed) {
+		return trimmed, true
+	}
+	resolved, err := r.git.Resolve(r.opts.Dir, trimmed)
+	if err != nil || strings.TrimSpace(resolved) == "" {
+		return "", false
+	}
+	return strings.TrimSpace(resolved), true
 }
 
 // unanswered is the lenses a run still has to judge: the ones the evidence asks
@@ -982,7 +1091,11 @@ func (r *runner) attach() Result {
 		return refused(r.opts.Attach, err.Error())
 	}
 
-	change, problem := r.resolveChange(r.base(), r.opts.ChangeBase)
+	invokedBase, problem := r.invocationBase()
+	if problem != nil {
+		return *problem
+	}
+	change, problem := r.resolveChange(invokedBase, r.opts.ChangeBase)
 	if problem != nil {
 		return *problem
 	}
@@ -1297,6 +1410,16 @@ func (r *runner) exec() (result Result) {
 	}
 	covered := storedLenses(stored)
 	owed := owedDraws(selected, stored, r.opts.Runs)
+	// A different base is a new judging question (0488 T4): the selected lenses
+	// owe the draws this invocation asks, whatever the old base paid, and the
+	// answers union into the stored verdict under the new base. MaxRuns caps
+	// one invocation's --runs, not the count accumulated across bases, so a
+	// lens at the ceiling still pays its new-base draws and the count grows.
+	if r.baseDiffersFromStored(stored, cand.base) {
+		for _, lens := range selected {
+			owed[strings.ToLower(strings.TrimSpace(lens))] = r.opts.Runs
+		}
+	}
 	todo := owing(selected, owed)
 	if len(todo) == 0 {
 		rel, err := domain.Path(cand.tree)
@@ -1307,6 +1430,12 @@ func (r *runner) exec() (result Result) {
 		// has no lens at all, and claiming a verdict exists would send the human
 		// looking for a file nobody wrote.
 		if len(selected) == 0 {
+			// A correction over a documents-only delta carries the
+			// predecessor's verdict to this tree instead of refusing for
+			// a lens nobody owes (0488 T3).
+			if strings.TrimSpace(r.opts.Since) != "" && len(required) == 0 {
+				return r.carrySince(cand)
+			}
 			return nothingDue(domain.Reason(cand.paths, cand.diff))
 		}
 		return r.nothingOwed(r.storeLabel(rel), selected, stored, r.opts.Runs)
@@ -2426,8 +2555,13 @@ func (r *runner) show() Result {
 	// to pay again, and the amount is one more than the smallest count held.
 	if assessed && len(required) > 0 && len(parsed.Missing(required)) == 0 {
 		held := leastPaid(parsed, required)
-		if held >= 0 && held < MaxRuns {
+		switch {
+		case held >= 0 && held < MaxRuns:
 			lines = append(lines, "next: "+r.payingNext(nil, held))
+		case held >= MaxRuns && r.baseDiffersFromStored(&parsed, work.base):
+			// At the ceiling the --runs form pays nothing at this base, but a
+			// different base is a new question the lens form pays (0488 T4).
+			lines = append(lines, "next: "+r.payingNext([]string{required[0]}, 0))
 		}
 	}
 	// The human's judgments are part of what this tree's review says: a row they
@@ -2728,7 +2862,16 @@ func (r *runner) storeIn(parsed domain.Verdict, work *worktree, base string, jud
 			declared, domain.Derive(stamped.Findings))), "ask the reviewer for an answer whose findings and verdict agree, and attach it again", rel)
 	}
 
-	sealed, err := domain.Seal(stamped, tree, base, r.opts.Now)
+	// The base is a tool fact like the tree and the instant before it: the
+	// seal stores the resolved commit this run judged against, never the
+	// spelling - "HEAD" resolved by a later reader names a later commit,
+	// and the verdict stopped answering the feature it judged (0488).
+	sealBase, problem := r.sealedBase(base)
+	if problem != nil {
+		return *problem
+	}
+
+	sealed, err := domain.Seal(stamped, tree, sealBase, r.opts.Now)
 	if err != nil {
 		return blocked(oneLine(err.Error()) + "; I wrote nothing")
 	}
@@ -2749,22 +2892,38 @@ func (r *runner) storeIn(parsed domain.Verdict, work *worktree, base string, jud
 			return *problem
 		}
 		if lens := collision(sealed.Lenses, existing.Lenses, landed); lens != "" {
-			// A part of the same run answers a lens the run itself already
-			// landed: it adds the rows of the paths it carries, it does not pay
-			// for the lens twice. Any other run landed nothing here, and a run
-			// that re-answers a lens is the double payment this refusal exists to
-			// prevent - the candidate being split says nothing about what this run
-			// has stored.
-			required := r.requiredLenses(work)
-			held := leastPaid(existing, required)
-			if held < 0 {
-				held = existing.PaidFor(lens)
+			if r.baseDiffersFromStored(&existing, sealBase) {
+				// A different sealed base is a new judging question (0488 T4),
+				// not a double payment: this answer merges into the stored
+				// verdict -old rows stand- and counts as a draw for the
+				// lenses it answers, instead of the collision refusal.
+				if sealed.Draws == nil {
+					sealed.Draws = map[string]int{}
+				}
+				for _, name := range sealed.Lenses {
+					key := strings.ToLower(strings.TrimSpace(name))
+					if sealed.Draws[key] < 1 {
+						sealed.Draws[key] = 1
+					}
+				}
+			} else {
+				// A part of the same run answers a lens the run itself already
+				// landed: it adds the rows of the paths it carries, it does not pay
+				// for the lens twice. Any other run landed nothing here, and a run
+				// that re-answers a lens is the double payment this refusal exists to
+				// prevent - the candidate being split says nothing about what this run
+				// has stored.
+				required := r.requiredLenses(work)
+				held := leastPaid(existing, required)
+				if held < 0 {
+					held = existing.PaidFor(lens)
+				}
+				refusal := r.alreadyStored(r.storeLabel(rel), existing.Missing(required), held)
+				refusal.Lines = append(refusal.Lines, "the lens already paid for: "+lens)
+				return refusal
 			}
-			refusal := r.alreadyStored(r.storeLabel(rel), existing.Missing(required), held)
-			refusal.Lines = append(refusal.Lines, "the lens already paid for: "+lens)
-			return refusal
 		}
-		sealed = mergeVerdicts(existing, sealed)
+		sealed = r.mergeForStore(existing, sealed)
 		// A measured pass or failure owns the current tool state. An unmeasured
 		// result keeps the existing evidence and may add its own blocking row.
 		sealed.Findings, checkRows, authorityNote = r.reconcileCheckFindings(tree, sealed.Findings, checkRows, r.opts.Checks, checkResults)
@@ -2773,7 +2932,7 @@ func (r *runner) storeIn(parsed domain.Verdict, work *worktree, base string, jud
 		}
 		// The union has to be sealed again: the merge derives nothing, and a verdict
 		// without its derived field is a file that says nothing about itself.
-		resealed, err := domain.Seal(sealed, tree, base, r.opts.Now)
+		resealed, err := domain.Seal(sealed, tree, sealBase, r.opts.Now)
 		if err != nil {
 			return blocked(oneLine(err.Error()) + "; I wrote nothing")
 		}
@@ -2826,7 +2985,14 @@ func (r *runner) storeIn(parsed domain.Verdict, work *worktree, base string, jud
 		if base == "" {
 			base = r.correctionBase(predecessor)
 		}
-		resealed, err := domain.Seal(sealed, tree, base, r.opts.Now)
+		// The correction seals a resolved commit too: the predecessor's
+		// spelling resolves through its own epoch, never through today's
+		// repository state (0488).
+		resolvedBase, problem := r.sealedCorrectionBase(predecessor, base)
+		if problem != nil {
+			return *problem
+		}
+		resealed, err := domain.Seal(sealed, tree, resolvedBase, r.opts.Now)
 		if err != nil {
 			return blocked(oneLine(err.Error()) + "; I wrote nothing")
 		}
@@ -2840,8 +3006,8 @@ func (r *runner) storeIn(parsed domain.Verdict, work *worktree, base string, jud
 		if len(allowed) == 0 {
 			allowed = work.paths
 		}
-		if message, detail, ok := inspectionRefusal(stamped, work.paths, allowed); !ok {
-			return r.refuseInspection(stamped, rel, message, detail)
+		if outcome, ok := inspectionRefusal(stamped, work.paths, allowed); !ok {
+			return r.refuseInspection(stamped, rel, outcome)
 		}
 	}
 
@@ -3366,6 +3532,32 @@ func (r *runner) promptTooBig(prompts []string) *Result {
 	return nil
 }
 
+// inspectionKind is the stable identity of a declaration refusal. Callers
+// that must recognize the refusal -the fill lane deciding its next line-
+// match this kind, never the message's prose: a reworded sentence in
+// inspectionRefusal must not silently change what a caller decides.
+type inspectionKind int
+
+const (
+	inspectionOK inspectionKind = iota
+	inspectionMissingDeclaration
+	inspectionUnavailable
+	inspectionIncomplete
+	inspectionForeign
+)
+
+// inspectionOutcome is a declaration refusal with its identity attached:
+// kind is what a caller matches on, message is the full sentence a human
+// reads (byte-identical to what this verb has always printed), core is that
+// same sentence without the refusal tail a prompt must not echo, and detail
+// is the lines under it.
+type inspectionOutcome struct {
+	kind    inspectionKind
+	message string
+	core    string
+	detail  []string
+}
+
 // inspectionRefusal says why an answer's declaration does not describe the
 // candidate it judges, or ok when it does. It is the half of coverage a row
 // cannot carry: the rows say what was answered, and this says who read the tree
@@ -3376,55 +3568,71 @@ func (r *runner) promptTooBig(prompts []string) *Result {
 // run is where the two differ: the reviewer of a part reads the frozen candidate,
 // which holds every changed file, so judging the invention against the slice
 // refused an answer --attach accepted for the very same bytes.
-func inspectionRefusal(verdict domain.Verdict, mustCover, allowed []string) (message string, detail []string, ok bool) {
+func inspectionRefusal(verdict domain.Verdict, mustCover, allowed []string) (inspectionOutcome, bool) {
 	declared := verdict.Inspection
 	if declared == nil {
-		return "the answer does not say what its reviewer inspected: it carries no \"inspection\"; no verdict was written",
-			[]string{"the candidate changed: " + strings.Join(allowed, ", ")},
-			false
+		core := "the answer does not say what its reviewer inspected: it carries no \"inspection\""
+		return inspectionOutcome{
+			kind:    inspectionMissingDeclaration,
+			message: core + "; no verdict was written",
+			core:    core,
+			detail:  []string{"the candidate changed: " + strings.Join(allowed, ", ")},
+		}, false
 	}
 
 	if declared.Status == domain.InspectionUnavailable {
-		return "the reviewer could not inspect the candidate: " + oneLine(declared.Reason) + "; no verdict was written",
-			[]string{"ask the reviewer to read the candidate and answer again when it can"},
-			false
+		core := "the reviewer could not inspect the candidate: " + oneLine(declared.Reason)
+		return inspectionOutcome{
+			kind:    inspectionUnavailable,
+			message: core + "; no verdict was written",
+			core:    core,
+			detail:  []string{"ask the reviewer to read the candidate and answer again when it can"},
+		}, false
 	}
 
 	missing, _ := verdict.InspectionCoverage(mustCover)
 	if len(missing) > 0 {
-		return fmt.Sprintf("the declaration leaves %d changed path(s) out: %s; no verdict was written",
-				len(missing), strings.Join(missing, ", ")),
-			[]string{"ask the reviewer to declare the paths it read - a verdict is not edited to pass the gate"},
-			false
+		core := fmt.Sprintf("the declaration leaves %d changed path(s) out: %s", len(missing), strings.Join(missing, ", "))
+		return inspectionOutcome{
+			kind:    inspectionIncomplete,
+			message: core + "; no verdict was written",
+			core:    core,
+			detail:  []string{"ask the reviewer to declare the paths it read - a verdict is not edited to pass the gate"},
+		}, false
 	}
 	_, foreign := verdict.InspectionCoverage(allowed)
 	if len(foreign) > 0 {
-		return fmt.Sprintf("the declaration names %d path(s) the candidate does not change: %s; no verdict was written",
-				len(foreign), strings.Join(foreign, ", ")),
-			[]string{"the declaration is the reviewer's account of this candidate: list the changed paths, nothing else"},
-			false
+		core := fmt.Sprintf("the declaration names %d path(s) the candidate does not change: %s", len(foreign), strings.Join(foreign, ", "))
+		return inspectionOutcome{
+			kind:    inspectionForeign,
+			message: core + "; no verdict was written",
+			core:    core,
+			detail:  []string{"the declaration is the reviewer's account of this candidate: list the changed paths, nothing else"},
+		}, false
 	}
-	return "", nil, true
+	return inspectionOutcome{}, true
 }
 
 // refuseInspection keeps the answer and says where it is, like refuse does for a
 // missing row. The reviewer was paid for those bytes, and the next reader is the
 // reviewer: the caller attaching the file is not the one who read the candidate.
-func (r *runner) refuseInspection(sealed domain.Verdict, rel, message string, detail []string) Result {
+func (r *runner) refuseInspection(sealed domain.Verdict, rel string, outcome inspectionOutcome) Result {
+	message := outcome.message
 	kept, problem := r.keepRefused(sealed, rel)
 	if problem != nil {
 		message += "; I could not keep it: " + problem.Message
 		return blocked(message)
 	}
 
-	lines := append([]string{message}, detail...)
+	lines := append([]string{message}, outcome.detail...)
 	lines = append(lines,
 		"the answer is kept in "+kept+": ask the reviewer for the declaration and attach the answer again - a verdict is not edited to pass the gate",
 		"next: odachi review --attach "+kept)
 	return Result{
-		Code:    CodeBlocked,
-		Message: message,
-		Lines:   lines,
+		Code:           CodeBlocked,
+		Message:        message,
+		Lines:          lines,
+		inspectionKind: outcome.kind,
 	}
 }
 
@@ -4351,6 +4559,80 @@ func (r *runner) base() string {
 	return EmptyTree
 }
 
+// baseExplicit reports whether this invocation named its base. The CLI
+// marker decides the HEAD spelling -typed HEAD is the human's word, the
+// flag's default HEAD is not-; a direct caller naming any other spelling,
+// empty included, has named it (0488).
+func (r *runner) baseExplicit() bool {
+	return r.opts.BaseExplicit || strings.TrimSpace(r.opts.Base) != DefaultBase
+}
+
+// invocationBase is the one resolution of the base every lane judges from
+// (0488): an explicit --base wins byte-for-byte, in every spelling. A
+// default invocation first keeps the base this tree's stored verdict
+// judged -a fill completes that verdict and a top-up finishes it, and
+// neither may re-derive a different question- and otherwise judges from
+// the newest feature document's recorded base, so declarations and
+// coverage match the diff check covers at the close. No document and no
+// recorded base leaves HEAD exactly as it was. A task folder that cannot
+// be read is a different fact -the base is unknown, not absent-, so the
+// resolution carries that failure as its problem and lanes refuse on it
+// instead of silently judging from HEAD (0488 correction F3).
+func (r *runner) invocationBase() (string, *Result) {
+	if r.invBaseSet {
+		return r.invBase, r.invBaseProblem
+	}
+	resolved := r.base()
+	var problem *Result
+	if !r.baseExplicit() && strings.TrimSpace(r.opts.Since) == "" {
+		if stored := r.storedBaseForTree(); stored != "" {
+			resolved = stored
+		} else if docBase, docProblem := r.defaultFeatureBase(); docProblem != nil {
+			problem = docProblem
+		} else if docBase != "" {
+			resolved = docBase
+		}
+	}
+	r.invBase, r.invBaseSet, r.invBaseProblem = resolved, true, problem
+	return resolved, problem
+}
+
+// storedBaseForTree is the base the verdict stored for this tree sealed,
+// or "" when this tree holds none the run can read. An unreadable verdict
+// answers nothing here: the lanes that report it still refuse in their
+// own reads, and guessing a base would judge a different candidate.
+func (r *runner) storedBaseForTree() string {
+	tree, err := r.git.TreeHash(r.opts.Dir)
+	if err != nil {
+		return ""
+	}
+	stored, problem := r.storedVerdict(tree)
+	if problem != nil || stored == nil {
+		return ""
+	}
+	return strings.TrimSpace(stored.Base)
+}
+
+// defaultFeatureBase is the recorded Base of the newest feature document:
+// the same document gateDocument picks for a default run, open or closed -
+// the closing verdict judges the feature diff either way. An empty-tree
+// placeholder is a recorded base like any other: judging from it is the
+// commit-less project's semantics (0487). No document or a baseless one
+// answers "" and the default stays HEAD; a folder that cannot be read
+// answers the refusal gateDocument would give for the same failure, so no
+// lane reads the failure as an absent base (0488 correction F3).
+func (r *runner) defaultFeatureBase() (string, *Result) {
+	docs, err := tasks.All(r.files, r.opts.Dir)
+	if err != nil {
+		problem := blocked(oneLine(err.Error()) + "; check the permissions and run odachi review again")
+		return "", &problem
+	}
+	if len(docs) == 0 {
+		return "", nil
+	}
+	return strings.TrimSpace(docs[len(docs)-1].Doc.Base), nil
+}
+
 // resolveChange reads the trailer range before any candidate snapshot. Review
 // asks the same open-document question as check; an open document keeps the raw
 // base, while a document-less trailer moves the candidate to its merge-base.
@@ -4363,8 +4645,12 @@ func (r *runner) resolveChange(base, changeBase string) (*changecontext.Context,
 	changeBase = strings.TrimSpace(changeBase)
 	// Direct app callers historically supplied the range through --base alone.
 	// The CLI now supplies ChangeBase explicitly; this fallback preserves that
-	// contract without giving bare HEAD a second remote-base path.
-	if changeBase == "" && base != "" && base != DefaultBase && base != EmptyTree {
+	// contract without giving bare HEAD a second remote-base path. It promotes
+	// only a base the human typed: a derived base -the stored verdict's, the
+	// newest document's- is nobody's word for a trailer range, and promoting
+	// it would reopen trailer handling check never runs, so review and check
+	// could disagree about the candidate (0488 correction F4).
+	if changeBase == "" && r.baseExplicit() && base != "" && base != DefaultBase && base != EmptyTree {
 		changeBase = base
 	}
 	context := changecontext.Context{Base: base, ChangeBase: changeBase}
@@ -4566,6 +4852,62 @@ func (r *runner) carriedRows(predecessor domain.Verdict) ([]domain.Finding, []do
 	return findings, passes, nil
 }
 
+// sealedBase is the one resolution every seal routes through (0488): the
+// commit a base spelling named when the run sealed. This is the FRESH
+// lane -exec groups, attach, fill-: a --base typed this run is resolved
+// with git's own precedence, because git's resolution is what Candidate
+// judged against moments ago, so a ref and a short sha are decided the
+// same way here as they were for the diff. The empty tree is already a
+// resolved content sha and seals as-is -there is no commit to resolve it
+// to- while any other spelling git cannot resolve to a commit refuses
+// the save: storing the literal would plant the loop this feature ends,
+// one feature later.
+func (r *runner) sealedBase(base string) (string, *Result) {
+	trimmed := strings.TrimSpace(base)
+	if trimmed == "" {
+		trimmed = DefaultBase
+	}
+	if r.git.IsEmptyTree(r.opts.Dir, trimmed) {
+		return trimmed, nil
+	}
+	resolved, err := r.git.Resolve(r.opts.Dir, trimmed)
+	if err != nil || strings.TrimSpace(resolved) == "" {
+		problem := blocked(fmt.Sprintf(
+			"the base %q does not name a commit I can seal: a verdict stores the resolved commit its base named, never the spelling; fix --base to name a commit and run odachi review again; I wrote nothing",
+			trimmed))
+		return "", &problem
+	}
+	return strings.TrimSpace(resolved), nil
+}
+
+// sealedCorrectionBase resolves the base a correction seals (0488). This
+// is the CORRECTION lane, where epoch decides: a spelling naming an
+// existing ref is symbolic however hex it looks -a branch called deadbeef
+// resolves to today's tip, the wrong epoch, silently- so the repair
+// anchors symbolic spellings to the epoch their tree judged (the parent
+// of the commit that landed it; the empty tree for a root) and resolves
+// a sha as the one commit it names in every epoch. That classification
+// and persist decision live in the port's RepairedBase alone -the same
+// repair check reads covering through (0488 T2)-: this lane's whole job
+// is to call it and wrap its refusal. A predecessor no commit anchors
+// refuses the save rather than sealing a literal or a guess. (The fresh
+// lane in sealedBase keeps git's precedence instead: there, git's
+// resolution is what this run judged.)
+func (r *runner) sealedCorrectionBase(predecessor domain.Verdict, base string) (string, *Result) {
+	base = strings.TrimSpace(base)
+	if base == "" {
+		base = r.correctionBase(predecessor)
+	}
+	repaired, ok := r.git.RepairedBase(r.opts.Dir, predecessor.Tree, base)
+	if !ok {
+		problem := blocked(fmt.Sprintf(
+			"the base %q of the verdict this correction completes (%s) could not be resolved to a commit in the epoch it judged: sealing the spelling would name today's commit instead of the epoch it judged; review the whole candidate instead with odachi review --base <ref>; I wrote nothing",
+			base, predecessor.Tree))
+		return "", &problem
+	}
+	return repaired, nil
+}
+
 // correctionBase is the base a correction keeps: the one its predecessor judged,
 // so the stored verdict still answers the feature the correction belongs to.
 func (r *runner) correctionBase(predecessor domain.Verdict) string {
@@ -4661,18 +5003,15 @@ func (r *runner) worktree() (*worktree, *Result) {
 		return r.work, nil
 	}
 
-	// A run that completes a verdict already stored for this tree keeps the base
-	// that verdict judged: the default names HEAD, and one commit later the name
-	// points at the close instead of the bytes the first run read. Reading the diff
-	// with the same base is what makes the two runs answer one candidate, and it is
-	// what lets the gate match the verdict to the document's base after the close.
-	base := r.base()
-	if base == DefaultBase {
-		if tree, err := r.git.TreeHash(r.opts.Dir); err == nil {
-			if stored, problem := r.storedVerdict(tree); problem == nil && stored != nil && strings.TrimSpace(stored.Base) != "" {
-				base = stored.Base
-			}
-		}
+	// The invocation's base is resolved once, in invocationBase: an explicit
+	// --base wins byte-for-byte, a run completing this tree's stored verdict
+	// keeps the base that verdict judged, and a plain default run judges
+	// from the newest feature document's recorded base -so paths committed
+	// mid-feature stay in the candidate check will cover at the close
+	// (0488). HEAD remains only when no document records a base.
+	base, problem := r.invocationBase()
+	if problem != nil {
+		return nil, problem
 	}
 	change, problem := r.resolveChange(base, r.opts.ChangeBase)
 	if problem != nil {
@@ -4705,6 +5044,7 @@ func (r *runner) worktree() (*worktree, *Result) {
 // prompt named, and the run stops if the worktree moved.
 func (r *runner) afterReviewer() {
 	r.work = nil
+	r.invBase, r.invBaseSet, r.invBaseProblem = "", false, nil
 	r.roots = nil
 	r.rootsReady = false
 	r.rootsErr = nil
@@ -4856,12 +5196,17 @@ func (r *runner) gateDocument(base string) (*tasks.Document, *Result) {
 }
 
 // explicitFeatureBase is the base the human named when it can belong to a
-// feature. The default base means HEAD and the empty tree means "nothing here
-// yet": neither is a commit a task document records, so neither may move the
-// vision away from the newest document.
+// feature. HEAD counts only when it was typed (BaseExplicit): the flag's
+// default HEAD and the empty tree -"nothing here yet"- are not commits a
+// task document records, so neither may move the vision away from the
+// newest document; a typed HEAD is the human's word and names the command
+// that re-pays at HEAD (0488).
 func (r *runner) explicitFeatureBase() string {
 	base := strings.TrimSpace(r.opts.Base)
-	if base == "" || base == DefaultBase || base == EmptyTree {
+	if base == "" || base == EmptyTree {
+		return ""
+	}
+	if base == DefaultBase && !r.opts.BaseExplicit {
 		return ""
 	}
 	return base
@@ -5414,6 +5759,10 @@ func (r *runner) payingNext(missing []string, held int) string {
 	line := "odachi review"
 	if base := r.explicitFeatureBase(); base != "" {
 		line += " --base " + base
+	} else if r.opts.BaseExplicit && strings.TrimSpace(r.opts.Base) == "" {
+		// An explicit empty base is a judging question a bare rerun would
+		// not reproduce: the default now derives the document's base (0488).
+		line += ` --base ""`
 	}
 	switch {
 	case len(missing) > 0:

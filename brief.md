@@ -3530,3 +3530,53 @@
 - There is no sensitive data in the first version.
 - First usable version: no rush.
 - Wants to learn: que una limpieza que falla en silencio es una promesa que el sistema no cumple.
+
+## 0488 · el-chore-del
+
+## What must exist
+- el chore del cierre no entra en loop: el veredicto sella su base resuelta y nunca el literal HEAD, el --since sugiere el veredicto de la feature, la correccion de solo documentos acarrea el veredicto sin exigir lentes, repagar con otra base nombra su comando, una declaracion de rutas equivocada se completa con --fill y la review de una feature abierta juzga desde su base
+
+## Done when
+- a verdict sealed from --base HEAD stores the resolved commit sha as its base, never the literal string, in exec, attach and correction lanes alike
+- the closing refusal --since suggestion names this feature verdict tree, never an older feature verdict, even when the stored verdict predates the sealing fix
+- odachi review --since <tree> over a documents-only delta carries the predecessor verdict forward to the new tree sealed with the same base, demanding no lens and no --because
+- re-running review with a --base different from the stored verdict base is a new judging question that pays through the named command, while the same base keeps today behavior
+- odachi review --fill --exec completes a kept answer whose inspection declaration names a path the candidate does not change, replacing the declaration with the validated one instead of unioning the error forward
+- odachi review without --base in an open feature judges from the feature document base, so declarations and coverage match what check will cover at close
+- go test ./... is green and odachi check --run go test is green
+- ## Unreleased names it, minor (0488)
+
+## Not included (first version)
+- el contenido de los lentes en internal/assets/review/*.md no se toca
+- los veredictos ya guardados no se reescriben: los sellados con HEAD literal quedan como estan y el fix se ve en los nuevos
+- no entra un verbo ni un flag nuevo: --fill, --since y --base ya existen
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: no rush.
+- Wants to learn: que un literal sin resolver sellado como hecho es una deuda que cobra intereses en cada cierre.
+
+## 0489 · la-plataforma-no
+
+## What must exist
+- la plataforma no bloquea ni repite: un lock con pid muerto se toma con aviso, el candidato congelado no queda retenido por procesos nietos mas alla de lo razonable, los warnings de check se nombran una vez por arbol, y una lente que expira en el presupuesto por defecto reintenta una vez con el doble antes de aterrizar parcial
+
+## Done when
+- a lock whose pid no longer exists is taken over immediately naming the dead pid, while a lock with a live pid keeps the heartbeat stale rule
+- a frozen candidate held by reviewer grandchildren is discarded within a bounded widened window and leftovers become sweepable sooner, with the sweep still naming what it removes
+- the self-judge warning and the slice-size note print once per tree and are not repeated by later checks or hooks on the same tree
+- a lens answer that times out at the default budget is retried once at double budget (capped) in the same run before the verdict lands partial, and an explicitly configured budget is never retried
+- go test ./... is green and odachi check --run go test is green
+- ## Unreleased names it, minor (0489)
+
+## Not included (first version)
+- el contenido de los lentes en internal/assets/review/*.md no se toca
+- el barrido de candidatos sigue solo en los carriles que congelan: check y los verbos de lectura no borran nada
+- un pid reutilizado por otro proceso se acepta como vivo: la guarda sigue siendo el heartbeat, el pid solo acelera la deteccion de muerte
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: no rush.
+- Wants to learn: que una proteccion sin deteccion de muerte se vuelve el bloqueo que decia prevenir.
