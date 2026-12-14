@@ -14,7 +14,7 @@ R1 · "la tui interactiva es pantalla completa y configura todo modelo desde el 
 
 ## Steps
 - [x] T1 · la tui abre a pantalla completa con chrome compartido y degradacion responsive   R1 · route:delegated/odachi-worker · skills:tests · tree:7e8e5842d731923e67882178798d12b8b2343cf3
-- [ ] T2 · el hub de modelos edita las lentes sin pasar por install   R1 · route:delegated/odachi-worker · skills:tests
+- [x] T2 · el hub de modelos edita las lentes sin pasar por install   R1 · route:delegated/odachi-worker · skills:tests · tree:d701bbe2c5cfa8db72285134d5b24d91dac2fc75
 - [ ] T3 · lens_timeout_s se edita desde limites y persiste   R1 · route:delegated/odachi-worker · skills:tests
 - [ ] T4 · cada subagente lleva su modelo declarado y hereda si no se fija   R1 · route:delegated/odachi-worker · skills:tests
 - [ ] T5 · registrar la feature en Unreleased del changelog, minor (0490)   R1 · route:inline
