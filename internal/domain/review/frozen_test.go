@@ -9,7 +9,10 @@ import (
 
 // TestThePromptNamesTheFrozenCandidate: a reviewer allowed to read gets one
 // exact directory - the tree the verdict names - and no other source. Without
-// it the printed form must not claim the reviewer can read files.
+// it the printed form must not claim the reviewer can read files. The frozen
+// copy carries no installed dependencies, so the prompt must not invite a
+// compiler to run inside it: a command that needs one names its absence
+// instead of quietly measuring the live tree.
 func TestThePromptNamesTheFrozenCandidate(t *testing.T) {
 	in := promptInput()
 	in.FrozenTree = "C:/temp/odachi-candidate-abc"
@@ -22,6 +25,20 @@ func TestThePromptNamesTheFrozenCandidate(t *testing.T) {
 	} {
 		if !strings.Contains(prompt, want) {
 			t.Errorf("the prompt does not carry %q:\n%s", want, prompt)
+		}
+	}
+
+	// The wording is wrapped to the section's line width, so the phrases are
+	// checked against the prompt with its whitespace collapsed: a rewrap must
+	// not read as a lost sentence.
+	flat := strings.Join(strings.Fields(prompt), " ")
+	for _, want := range []string{
+		"carries no installed dependencies",
+		"do not expect a compiler or package manager to run inside it",
+		"names that absence instead of measuring the live tree",
+	} {
+		if !strings.Contains(flat, want) {
+			t.Errorf("the frozen candidate section does not say %q:\n%s", want, prompt)
 		}
 	}
 }
