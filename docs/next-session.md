@@ -1,29 +1,31 @@
 # Next session
 
-Handover written on 2026-12-13. `main` carries the fifteen-friction
-report (odachi 0.72.0, Windows + PowerShell) merged and released:
-0485, 0486 and 0487 landed as PRs #876-#878 in stack order, and
-**v0.73.0** was tagged from the release PR merge (#879) the same day
-— binaries signed and attested, notes verbatim from the changelog
-section. A second report from another project (close-chore loop,
-stale lock, coverage rejects, frozen cleanup, warning noise) was
-verified against current code and split in two: **0488 closed** on
-`feat/0488-el-chore-del` (pending its PR) kills the chore loop;
-0489 (platform hygiene) is the next feature to open.
-`## Unreleased` in the changelog names 0488.
+Handover written on 2026-12-14. `main` carries through v0.73.0
+(PRs #876-#880). The second report from another project (close-chore
+loop, stale lock, coverage rejects, frozen cleanup, warning noise)
+was verified and split in two: **0488** (the chore loop: resolved
+sealed bases, feature-verdict `--since`, docs-only carry,
+base-aware re-pay, fillable declarations, doc-base default) is
+closed on `feat/0488-el-chore-del`, and **0489** (platform hygiene:
+lock pid liveness with grace-for-all per human-confirmed CAMBIO
+wording and ADR 0061, wider discard window + sooner sweep,
+once-per-tree warnings, default-timeout retry) is closed on
+`feat/0489-la-plataforma-no` stacked on it. Both branches pending
+their PRs, in that order. `## Unreleased` names 0488 and 0489.
 
-total: 485 features · 1183 steps done of 1213 · 0 open questions
+total: 486 features · 1188 steps done of 1218 · 0 open questions
 
 ## The decision that waits
 
-1. **Open 0489 (platform hygiene) from the 0488 branch tip, then push
-   both PRs.** 0489 carries what the second report left: lock pid
-   liveness (today a dead pid blocks for up to 10 minutes of heartbeat
-   staleness), frozen-candidate grandchildren outliving the retry
-   window, repeated check warnings with no per-run silence, and
-   reviewer timeouts on large diffs. The 0488 branch is closed and
-   green (whole-feature verdict approved after a correction chain,
-   drive exam unaffected — no skill body moved in 0488).
+1. **Push and open PRs #0488 then #0489, stacked.** Both are closed
+   and green (whole-feature verdicts approved after correction
+   chains; 0489's reviews/verifications ran on
+   `opencode-go/muse-ember-1.1-free` per the human's session
+   instruction — the `opencode/` free variant had hit its usage
+   limit). Authored lines from base: 0488 ~4012, 0489 ~2061 — both
+   need the `size:exception` label with the reason in the body.
+   Push and PRs are the human's call. Afterwards: the next release
+   (v0.74.0 by the minor rule) whenever the human decides.
 2. **Choose the next feature after that.** Candidates carried over,
    in the order previous sessions left them:
    - pay down part of the exam debt (15 of 27 shipped skills have no
