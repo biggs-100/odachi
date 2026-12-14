@@ -13,6 +13,10 @@ R1 · "la comprobacion declarada corre sobre el candidato congelado y nunca sobr
 - ## Unreleased names it, patch (0492)
 
 ## Steps
+- [ ] T1 · las comprobaciones declaradas corren en el candidato congelado y nunca en el vivo   R1 · route:delegated/odachi-worker · skills:tests
+- [ ] T2 · el prompt del candidato dice que no trae dependencias y que no se corren compiladores dentro   R1 · route:delegated/odachi-worker · skills:tests
+- [ ] T3 · el aviso de slice sobre 400 aparece en el primer check --run y una vez por arbol   R1 · route:delegated/odachi-worker · skills:tests
+- [ ] T4 · registrar la feature en Unreleased del changelog, patch (0492)   R1 · route:inline
 
 ## History
 L1 · "la comprobacion declarada corre sobre el candidato congelado y nunca sobre el vivo, el aviso de 400 llega antes del commit y el prompt del candidato dice que no trae dependencias"
