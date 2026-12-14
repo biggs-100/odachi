@@ -237,7 +237,7 @@ func (r *runner) runLight() Result {
 	rel := filepath.ToSlash(path)
 	return Result{
 		Code:    CodeOK,
-		Message: "done: wrote " + rel + "; a light feature is one line, and it owes the same proof at its close",
+		Message: "done: wrote " + rel + "; slug: " + title + "; a light feature is one line, and it owes the same proof at its close",
 		Task:    rel,
 		Files:   []string{rel},
 	}

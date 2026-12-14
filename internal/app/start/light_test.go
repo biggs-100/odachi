@@ -60,6 +60,26 @@ func TestStartLightWritesOneLineAndTouchesNothingElse(t *testing.T) {
 	}
 }
 
+// TestStartLightSuccessMessageNamesTheSlug: the success line names the
+// feature's slug —the title the task document carries— so the person opening
+// a light feature can refer to it without opening the file it just wrote.
+func TestStartLightSuccessMessageNamesTheSlug(t *testing.T) {
+	files := newFakeFiles(nil, nil)
+
+	got := start.Run(start.Options{
+		Light:   true,
+		Outcome: lightOutcome,
+		Base:    "8ee3e55f31ee50a088bb1f8aa8bca4afdbc40319",
+	}, nil, files, nil)
+
+	if got.Code != start.CodeOK {
+		t.Fatalf("Code = %d, want %d (message: %s)", got.Code, start.CodeOK, got.Message)
+	}
+	if !strings.Contains(got.Message, "slug: el-saludo-dice") {
+		t.Errorf("message %q does not name the slug", got.Message)
+	}
+}
+
 // TestStartLightRefusesABrief: a light feature has no brief, because the line is
 // the vision. A run that brings both is refused before it writes anything, and the
 // answer names the flag to drop.

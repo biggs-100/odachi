@@ -13,7 +13,10 @@ On non-passive code, declare `Risk: none - <written reason>`; missing, unknown o
 
 1. `odachi review --show` inspects this tree's verdict and lenses. It runs no reviewer.
 2. `odachi review --exec "<command>"` runs the real reviewer and stores its verdict.
-   Printing a prompt or showing an old verdict is not approval. A causal `BLOCKER`
+   The command is the reviewer: it receives the prompt on stdin or as `{prompt}`,
+   `{model}` is replaced in it, and it must return the verdict JSON on stdout or
+   in the `{verdict}` file it names. Printing a prompt or showing an old verdict
+   is not approval. A causal `BLOCKER`
    blocks: fix it or `--refute` citing the diff. One correction owes one re-review;
    a `WARNING` or `SUGGESTION` goes to the task doc and earns no round.
 3. `odachi verify --exec "<command>"` runs the independent verifier and stores its

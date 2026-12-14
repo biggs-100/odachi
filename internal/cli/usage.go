@@ -334,9 +334,10 @@ after start:
   odachi check --run "<command>"                run the proof and save it with its tree
   odachi review                                 the review prompt for this candidate, also saved
                                                  in the clone's store and named on stderr
-  odachi review --exec "<command>"              run the reviewer with the prompt on stdin and save its verdict
+  odachi review --exec "<command>"              the command is the reviewer: the prompt reaches it on stdin or as {prompt},
+                                                 {model} is replaced in it, and it must return the verdict JSON, which is saved
   odachi review --exec "agent {prompt}"         the same, but the reviewer receives the prompt path
-  odachi review --exec "agent --write {verdict}"  the answer comes from that file, and stdout is diagnosis
+  odachi review --exec "agent --write {verdict}"  the answer comes from that file as verdict JSON, and stdout is diagnosis
   odachi review --attach <file>                 save a verdict or a refutation that is already written
   odachi review --fill --exec "<command>"       re-ask the kept answer's missing rows and a wrong
                                                   declaration, and merge them into the saved verdict
