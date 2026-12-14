@@ -1,8 +1,20 @@
 odachi 9.9.9 · modelos
-
   › verificador  (ninguno)
     OpenCode     (ninguno)
     Claude       (ninguno)
   ! no se pudo leer la lista de modelos del host: escribe e…
+
+
+
+
+
+
+
+
+
+
+
+
+
 
   enter cambiar · esc volver · al aplicar · ? ayuda

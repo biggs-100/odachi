@@ -1,5 +1,4 @@
 odachi 9.9.9 · perfil novato
-
   › brief_source interview    interview repo file
     questions    one-by-one   one-by-one batched all
     assumptions  never        never declare prefer-safe
@@ -7,5 +6,15 @@ odachi 9.9.9 · perfil novato
     proof        command      command suite-or-ci
     explain      why          why none
   ↓ más
+
+
+
+
+
+
+
+
+
+
 
   ↑↓ elegir · enter cambiar · esc volver · q salir · ? ayuda

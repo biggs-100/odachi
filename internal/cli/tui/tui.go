@@ -86,7 +86,7 @@ func Run(dir string, args []string, stdin io.Reader, stdout, stderr io.Writer) i
 	model := newTUIModel(state)
 	model.dir = dir
 	model.run = newTUIRunner(dir)
-	if _, err := tea.NewProgram(model, tea.WithInput(stdin), tea.WithOutput(stdout)).Run(); err != nil {
+	if _, err := tea.NewProgram(model, tea.WithInput(stdin), tea.WithOutput(stdout), tea.WithAltScreen()).Run(); err != nil {
 		_, _ = fmt.Fprintln(stderr, "odachi: la tui se cerró con un error: "+cli.OneLine(err.Error()))
 		return start.CodeBlocked
 	}

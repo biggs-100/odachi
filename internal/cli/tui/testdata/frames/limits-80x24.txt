@@ -5,4 +5,20 @@ odachi 9.9.9 · límites
     prompts      2
     timeout s    45
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
   enter cambiar · esc volver · al aplicar · ? ayuda
