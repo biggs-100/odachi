@@ -211,9 +211,33 @@ func (m tuiModel) modelPickKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 // (0337, 0338).
 func (m tuiModel) keepPickedModel(value string) tuiModel {
 	if m.step == stepModels {
-		return m.keepModelValue(m.modelRows()[m.modelsIndex()], value)
+		row := m.modelRows()[m.modelsIndex()]
+		if isLensRow(row) {
+			return m.keepHubLens(row, value)
+		}
+		return m.keepModelValue(row, value)
 	}
 	return m.keepLens(value)
+}
+
+// isLensRow names the rows that are review lenses rather than the verifier or
+// a client: the modelRows list ends with them, in the review screen's order,
+// and every dispatch -value, keeper, label- asks here instead of comparing
+// steps (0490).
+func isLensRow(row string) bool {
+	return slices.Contains(tuiLenses, row)
+}
+
+// keepHubLens records a lens kept from the models section. The value lands in
+// the same table the review screen reads and writes, so an edit on either
+// screen is the other's fact within the run; the mark is what lets the apply
+// write that table while the review is off (0490).
+func (m tuiModel) keepHubLens(lens, value string) tuiModel {
+	m = m.keepLensValue(lens, value)
+	if m.editErr == "" {
+		m.lensFromHub = true
+	}
+	return m
 }
 
 // modelCount says how many entries the host answered, so a person knows the list
@@ -371,7 +395,11 @@ func (m tuiModel) editKey(msg tea.KeyMsg) tuiModel {
 // that showed the row empty while the file kept its model would be lying about
 // what the run wrote. It refuses the empty value and names where the line lives.
 func (m tuiModel) keepModel() tuiModel {
-	return m.keepModelValue(m.modelRows()[m.modelsIndex()], strings.TrimSpace(m.buffer))
+	row := m.modelRows()[m.modelsIndex()]
+	if isLensRow(row) {
+		return m.keepHubLens(row, strings.TrimSpace(m.buffer))
+	}
+	return m.keepModelValue(row, strings.TrimSpace(m.buffer))
 }
 
 // keepModelValue is the one place a models row's choice is accepted: the editor
@@ -406,10 +434,15 @@ func (m tuiModel) keepModelValue(row, value string) tuiModel {
 }
 
 // keepLens records the review screen's model for the lens the editor or the
-// picker was opened on. An empty value removes the line, which is the only way a
-// lens goes back to the session's own model (0337).
+// picker was opened on, through the one keeper both screens share (0490).
 func (m tuiModel) keepLens(value string) tuiModel {
-	lens := tuiLenses[m.reviewCursor-1]
+	return m.keepLensValue(tuiLenses[m.reviewCursor-1], value)
+}
+
+// keepLensValue records a lens model in the shared table. An empty value
+// removes the line, which is the only way a lens goes back to the session's
+// own model (0337, 0490).
+func (m tuiModel) keepLensValue(lens, value string) tuiModel {
 	value = strings.TrimSpace(value)
 	if value == "" {
 		delete(m.state.Models, lens)
@@ -424,6 +457,9 @@ func (m tuiModel) keepLens(value string) tuiModel {
 		m.editErr = modelRefusal
 		return m
 	}
+	if m.state.Models == nil {
+		m.state.Models = map[string]string{}
+	}
 	m.state.Models[lens] = checked
 	m.editing = false
 	m.buffer = ""
@@ -433,18 +469,18 @@ func (m tuiModel) keepLens(value string) tuiModel {
 }
 
 // modelRows is the section's rows: the verifier and each client the hub already
-// detected, in the client table's order. The rows are the detection, never a
-// second copy of which clients this machine runs (0337).
+// detected, in the client table's order, then the four review lenses in the
+// order the review screen shows them. The client rows are the detection, never a
+// second copy of which clients this machine runs; the lens rows are the one
+// vocabulary, never a second spelling of it (0337, 0490).
 func (m tuiModel) modelRows() []string {
 	rows := []string{modelVerifier}
-	_, clients, err := persona.ResolveSelection(m.state.Clients)
-	if err != nil {
-		return rows
+	if _, clients, err := persona.ResolveSelection(m.state.Clients); err == nil {
+		for _, client := range clients {
+			rows = append(rows, client.Agent)
+		}
 	}
-	for _, client := range clients {
-		rows = append(rows, client.Agent)
-	}
-	return rows
+	return append(rows, tuiLenses...)
 }
 
 // modelsIndex is the row the cursor is on, clamped to the rows the section shows
@@ -455,8 +491,12 @@ func (m tuiModel) modelsIndex() int {
 }
 
 // modelValue is what a row shows: the value chosen in this run, or the one the
-// file carries today.
+// file carries today. A lens row reads the shared lens table, never the
+// pending map, so both screens show the one value (0490).
 func (m tuiModel) modelValue(row string) string {
+	if isLensRow(row) {
+		return m.state.Models[row]
+	}
 	if chosen, ok := m.modelPending[row]; ok {
 		return chosen
 	}
@@ -501,9 +541,9 @@ func modelLabel(row string) string {
 	return row
 }
 
-// viewModels renders the models section: who answers, and who answers each
-// client. The values are the file's, and a row that was edited shows the choice
-// until it is applied (0337).
+// viewModels renders the models section: who answers, who answers each client
+// and which model judges each lens. The values are the file's, and a row that
+// was edited shows the choice until it is applied (0337, 0490).
 func (m tuiModel) viewModels() string {
 	var out strings.Builder
 	out.WriteString(m.header("modelos"))
@@ -513,6 +553,13 @@ func (m tuiModel) viewModels() string {
 		row := rows[i]
 		value := shownModel(m.modelValue(row))
 		notice := value == "(ninguno)"
+		// An unset lens is the session's model judging it, the same fact the
+		// review screen names -not the "none" the verifier and client rows
+		// mean- so the hub says it the review screen's way (0490).
+		if isLensRow(row) && m.modelValue(row) == "" {
+			value = "(la sesión)"
+			notice = false
+		}
 		if m.modelUnreadable(row) != "" {
 			value = "(ilegible)"
 			notice = true

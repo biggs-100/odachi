@@ -479,6 +479,10 @@ type tuiModel struct {
 	// changed, which is what keeps the plan (and the disk) empty (0337).
 	modelsCursor int
 	modelPending map[string]string
+	// lensFromHub is set once a lens row was kept in the models section: the
+	// apply then writes the lens table even with the review off, which the
+	// install flow alone never does (0490).
+	lensFromHub bool
 	// The limits section: which row the cursor is on and the scalar the human
 	// chose but did not write yet, keyed by row. A row that is not here was never
 	// changed, which is what keeps the write (and the checks array) alone (0342).

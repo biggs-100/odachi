@@ -36,6 +36,11 @@ type State struct {
 	// LensModels is the table the review runs with. Nil means the caller did not
 	// touch it; an empty map means the human cleared it, and the operation runs.
 	LensModels map[string]string
+	// LensModelsFromHub marks the table as edited in the hub's models section.
+	// That section configures models whether the review runs or not, so an
+	// off switch still writes the table -inert config that flips nothing-
+	// where the install flow writes it only with the review on (0490).
+	LensModelsFromHub bool
 	// Verify is the verifier's row of the models section. Nil means the section
 	// was never opened: odd/review.toml keeps its line. The plan writes only a
 	// difference, so choosing the value the file already carries writes nothing.
@@ -244,8 +249,9 @@ func Plan(s State) []Operation {
 	// The models operation runs whenever the review is on and the table is not
 	// nil: an empty map is the human deleting the last model, and the file has to
 	// be told; nil is the caller that never touched it, and the file keeps what it
-	// has.
-	if strings.EqualFold(strings.TrimSpace(s.ReviewMode), review.ModeOn) && s.LensModels != nil {
+	// has. A table edited in the hub's models section runs it too, with the
+	// review off: configuring a model does not turn the review on (0490).
+	if s.LensModels != nil && (s.LensModelsFromHub || strings.EqualFold(strings.TrimSpace(s.ReviewMode), review.ModeOn)) {
 		ops = append(ops, Operation{ID: "models", Label: "fijar el modelo de cada lente"})
 	}
 	// The verifier's row is written only when it differs from the value the file

@@ -607,10 +607,13 @@ func TestAnUnchangedModelsSectionWritesNothing(t *testing.T) {
 // edits (0337).
 func TestTheModelsSectionKeepsTheCursorInsideItsRows(t *testing.T) {
 	m := toModels(t, newTUIModel(wizard()))
-	m, _ = press(t, m, downKey) // verifier -> opencode
-	m, _ = press(t, m, downKey) // opencode -> claude
+	for i := 0; i < 6; i++ { // verifier -> ... -> resilience, the last row
+		m, _ = press(t, m, downKey)
+	}
 	m, _ = press(t, m, escKey)
 
+	// Dropping Claude shrinks the rows by one: the cursor that stood on the
+	// last row is now past the end and clamps to the row that exists (0490).
 	m.state.Clients = persona.SelectionOpenCode
 	m = toModels(t, m)
 	if view := m.View(); strings.Contains(view, "Claude") {
@@ -623,8 +626,11 @@ func TestTheModelsSectionKeepsTheCursorInsideItsRows(t *testing.T) {
 	}
 	m = typeModel(t, m, "opencode-go/x")
 	m, _ = press(t, m, enterKey)
-	if got := m.modelPending[persona.SelectionOpenCode]; got != "opencode-go/x" {
-		t.Fatalf("pending = %v, want the OpenCode row", m.modelPending)
+	if got := m.state.Models["resilience"]; got != "opencode-go/x" {
+		t.Fatalf("resilience = %v, want the last row that exists", m.state.Models)
+	}
+	if _, ok := m.modelPending[persona.SelectionClaude]; ok {
+		t.Fatalf("the row that is gone was edited: %v", m.modelPending)
 	}
 }
 

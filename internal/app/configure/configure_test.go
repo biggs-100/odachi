@@ -132,6 +132,36 @@ func TestPlanSkipsTheModelsWhenTheReviewIsOff(t *testing.T) {
 	}
 }
 
+// TestPlanWritesHubLensModelsWhileTheReviewIsOff: a lens table edited in the
+// hub's models section is written even with the switch off -inert config
+// that flips nothing- while the install flow without that mark keeps the
+// skip above (0490).
+func TestPlanWritesHubLensModelsWhileTheReviewIsOff(t *testing.T) {
+	in := valid()
+	in.ReviewMode = review.ModeOff
+	in.LensModelsFromHub = true
+
+	if ids := planIDs(in); !slices.Contains(ids, "models") {
+		t.Fatalf("plan = %v, want the models operation for a hub lens table", ids)
+	}
+	run := &fakeRunner{}
+	got := configure.Apply(in, run)
+	if got.Code != configure.CodeOK {
+		t.Fatalf("Apply = %d, want OK: %s", got.Code, got.Message)
+	}
+	if calls := strings.Join(run.ops(), ","); calls != "install,voice,review,models" {
+		t.Fatalf("calls = %q, want the models operation after the review switch", calls)
+	}
+	if run.models["reliability"] != "opencode-go/deepseek-v4.1-flash" {
+		t.Fatalf("models = %v, want the hub lens table", run.models)
+	}
+	for _, call := range run.calls {
+		if call.op == "review" && call.value != review.ModeOff {
+			t.Fatalf("review = %q, want the switch left off", call.value)
+		}
+	}
+}
+
 // TestApplyRunsEveryOperationInOrder: the runner receives the operations in the
 // plan's order, and every step ends done.
 func TestApplyRunsEveryOperationInOrder(t *testing.T) {
