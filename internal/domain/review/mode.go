@@ -54,6 +54,11 @@ type ProjectConfig struct {
 	// absence of a choice: the shipped default applies, and a --timeout flag
 	// still overrides whatever the file says for that one run.
 	LensTimeout int
+	// Subagents is the model each generated subagent runs with, by the short
+	// name the hub edits (worker, verify, reviewer). A subagent without an
+	// entry inherits the session model, which is what every generated agent
+	// file meant before this table existed (0490).
+	Subagents map[string]string
 }
 
 // The numbers odachi ships, and the reason they are not the human's: a project
@@ -136,6 +141,63 @@ func AllLenses() []string {
 	out := make([]string, len(order))
 	copy(out, order)
 	return out
+}
+
+// subagentOrder is the subagent vocabulary in its fixed order: the short names
+// the hub edits and the file writes. The persona key -odachi-worker and its
+// kin- is that name with the tool's own prefix, and the renderer owns joining
+// the two spellings, so this table never spells a file name (0490).
+var subagentOrder = []string{"worker", "verify", "reviewer"}
+
+// AllSubagents is the subagent vocabulary in its fixed order, for a writer that
+// has to render the table without inventing an order of its own.
+func AllSubagents() []string {
+	out := make([]string, len(subagentOrder))
+	copy(out, subagentOrder)
+	return out
+}
+
+// IsSubagent answers whether a name is one of the generated subagents, folded
+// the way a human writes it in the file.
+func IsSubagent(name string) bool {
+	for _, known := range subagentOrder {
+		if strings.EqualFold(strings.TrimSpace(name), known) {
+			return true
+		}
+	}
+	return false
+}
+
+// NormalizeSubagentModels checks a subagent table and lowercases its keys, the
+// lens table's rule carried to the subagents: an unknown name is refused
+// naming the three, an empty model is refused saying to write one or remove
+// the line, and a value that is not an identifier is refused because it ends
+// up in a file a client parses (0490).
+func NormalizeSubagentModels(raw map[string]string) (map[string]string, error) {
+	if len(raw) == 0 {
+		return nil, nil
+	}
+
+	out := make(map[string]string, len(raw))
+	for name, model := range raw {
+		key := strings.ToLower(strings.TrimSpace(name))
+		if !IsSubagent(key) {
+			return nil, fmt.Errorf("%q is not a subagent: the subagents are %s", name, strings.Join(AllSubagents(), ", "))
+		}
+		if _, twice := out[key]; twice {
+			return nil, fmt.Errorf("the subagent %q appears twice: write it once", key)
+		}
+		model = strings.TrimSpace(model)
+		if model == "" {
+			return nil, fmt.Errorf("the subagent %q names no model: write one or remove the line", name)
+		}
+		checked, err := NormalizeModel(model)
+		if err != nil {
+			return nil, fmt.Errorf("the subagent %q: %w", name, err)
+		}
+		out[key] = checked
+	}
+	return out, nil
 }
 
 // ModelIdentity is the model behind a model value: the provider and the name, with

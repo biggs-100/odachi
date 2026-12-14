@@ -538,9 +538,7 @@ func TestTheLensTimeoutRowEditsAndAppliesOnlyOnApply(t *testing.T) {
 		}
 	}
 
-	for i := 0; i < 4; i++ { // prompt KB -> ... -> lente s, the last row
-		m, _ = press(t, m, downKey)
-	}
+	m = toLimitRow(t, m, "lente s")
 	m, _ = press(t, m, enterKey)
 	if !m.editing {
 		t.Fatal("enter did not open the number editor on the lens row")
@@ -574,9 +572,7 @@ func TestTheLensTimeoutRowEditsAndAppliesOnlyOnApply(t *testing.T) {
 // the editor open with the cap named on the screen, and nothing is pending.
 func TestSetLensTimeoutRefusesPastTheCap(t *testing.T) {
 	m := toLimits(t, newTUIModel(limitedState()))
-	for i := 0; i < 4; i++ {
-		m, _ = press(t, m, downKey)
-	}
+	m = toLimitRow(t, m, "lente s")
 	m, _ = press(t, m, enterKey)
 	m = typeModel(t, m, "3601")
 	m, _ = press(t, m, enterKey)

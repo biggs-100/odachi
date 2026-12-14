@@ -439,6 +439,47 @@ func TestValidateRefusesAModelThatIsNotAnIdentifierInTheModelsSection(t *testing
 	}
 }
 
+// TestPlanWritesHubSubagentModels: a subagent table edited in the hub's models
+// section runs its operation -it writes [subagents] and regenerates the agent
+// files- whether the review runs or not, while a table nobody touched is not
+// planned at all (0490).
+func TestPlanWritesHubSubagentModels(t *testing.T) {
+	in := valid()
+	in.ReviewMode = review.ModeOff
+	in.SubagentModels = map[string]string{"worker": "acme/worker-x"}
+	in.SubagentModelsFromHub = true
+
+	if ids := planIDs(in); !slices.Contains(ids, "subagents") {
+		t.Fatalf("plan = %v, want the subagents operation for a hub table", ids)
+	}
+	run := &fakeRunner{}
+	if got := configure.Apply(in, run); got.Code != configure.CodeOK {
+		t.Fatalf("Apply = %d, want OK: %s", got.Code, got.Message)
+	}
+	if run.subagents["worker"] != "acme/worker-x" {
+		t.Fatalf("subagents = %v, want the hub table", run.subagents)
+	}
+
+	in.SubagentModelsFromHub = false
+	if ids := planIDs(in); slices.Contains(ids, "subagents") {
+		t.Errorf("plan = %v, want no subagents operation for an untouched table", ids)
+	}
+}
+
+// TestValidateRefusesAnUnknownSubagent: the hub's rows are the three generated
+// subagents, and a name outside them is refused naming them (0490).
+func TestValidateRefusesAnUnknownSubagent(t *testing.T) {
+	in := valid()
+	in.SubagentModels = map[string]string{"builder": "acme/x"}
+
+	joined := strings.Join(configure.Validate(in), " ")
+	for _, want := range []string{"builder", "worker", "verify", "reviewer"} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("Validate = %q, want it to name %q", joined, want)
+		}
+	}
+}
+
 // planIDs names the operations a state runs.
 func planIDs(s configure.State) []string {
 	ops := configure.Plan(s)
@@ -456,6 +497,7 @@ type fakeRunner struct {
 	models       map[string]string
 	clientModels map[string]string
 	verify       string
+	subagents    map[string]string
 }
 
 type call struct {
@@ -495,6 +537,11 @@ func (f *fakeRunner) Models(models map[string]string) error {
 func (f *fakeRunner) Verify(model string) error {
 	f.verify = model
 	return f.record("verify", model)
+}
+
+func (f *fakeRunner) Subagents(models map[string]string) error {
+	f.subagents = models
+	return f.record("subagents", "")
 }
 
 func (f *fakeRunner) Field(field, value string) error {

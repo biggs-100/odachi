@@ -416,16 +416,18 @@ func (m tuiModel) apply() (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	state := configure.State{
-		Clients:           m.state.Clients,
-		Skills:            m.state.Skills,
-		Voice:             m.state.Voice,
-		VoiceScope:        m.state.VoiceScope,
-		ReviewMode:        m.state.Review,
-		LensModels:        m.state.Models,
-		LensModelsFromHub: m.lensFromHub,
-		Verify:            m.verifyChoice(),
-		ClientModels:      m.clientModelChoices(),
-		Project:           m.init,
+		Clients:               m.state.Clients,
+		Skills:                m.state.Skills,
+		Voice:                 m.state.Voice,
+		VoiceScope:            m.state.VoiceScope,
+		ReviewMode:            m.state.Review,
+		LensModels:            m.state.Models,
+		LensModelsFromHub:     m.lensFromHub,
+		SubagentModels:        m.state.Subagents,
+		SubagentModelsFromHub: m.subagentsFromHub,
+		Verify:                m.verifyChoice(),
+		ClientModels:          m.clientModelChoices(),
+		Project:               m.init,
 	}
 	m.step = stepApply
 	m.applied = false
@@ -580,7 +582,7 @@ func (m tuiModel) verifyChoice() *configure.ModelChoice {
 func (m tuiModel) clientModelChoices() map[string]configure.ModelChoice {
 	choices := map[string]configure.ModelChoice{}
 	for _, row := range m.modelRows() {
-		if row == modelVerifier || isLensRow(row) {
+		if row == modelVerifier || isLensRow(row) || isSubagentRow(row) {
 			continue
 		}
 		chosen, ok := m.modelPending[row]

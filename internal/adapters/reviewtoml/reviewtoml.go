@@ -43,6 +43,10 @@ type file struct {
 	// LensTimeout is how long one lens answer may take, in seconds. Absent means
 	// the shipped default; a --timeout flag still overrides it for one run.
 	LensTimeout int `toml:"lens_timeout_s"`
+	// Subagents is the model each generated subagent runs with. Absent means
+	// every subagent inherits the session model, which is what the generated
+	// files carried before this table existed (0490).
+	Subagents map[string]string `toml:"subagents"`
 }
 
 // check is one declared tool as the file writes it. The domain decides what a
@@ -78,7 +82,7 @@ func Decode(data []byte) (review.ProjectConfig, error) {
 		for _, key := range unknown {
 			keys = append(keys, key.String())
 		}
-		return review.ProjectConfig{}, fmt.Errorf("review: unknown keys: %s; this file configures mode, the model of each lens and of the verifier, the biggest prompt you pay for, how many records and prompts you keep, how long one lens answer and one declared tool may take, and the deterministic tools the review runs", strings.Join(keys, ", "))
+		return review.ProjectConfig{}, fmt.Errorf("review: unknown keys: %s; this file configures mode, the model of each lens, of the verifier and of each subagent, the biggest prompt you pay for, how many records and prompts you keep, how long one lens answer and one declared tool may take, and the deterministic tools the review runs", strings.Join(keys, ", "))
 	}
 
 	mode, err := review.NormalizeMode(f.Mode)
@@ -117,6 +121,10 @@ func Decode(data []byte) (review.ProjectConfig, error) {
 	if err != nil {
 		return review.ProjectConfig{}, fmt.Errorf("review: %w", err)
 	}
+	subagents, err := review.NormalizeSubagentModels(f.Subagents)
+	if err != nil {
+		return review.ProjectConfig{}, fmt.Errorf("review: %w", err)
+	}
 	return review.ProjectConfig{
 		Mode:         mode,
 		Verify:       verify,
@@ -127,6 +135,7 @@ func Decode(data []byte) (review.ProjectConfig, error) {
 		Checks:       checks,
 		CheckTimeout: timeout,
 		LensTimeout:  lensTimeout,
+		Subagents:    subagents,
 	}, nil
 }
 
@@ -237,6 +246,22 @@ func Render(config review.ProjectConfig) ([]byte, error) {
 		for _, lens := range review.AllLenses() {
 			if model, ok := config.Lenses[lens]; ok {
 				out.WriteString(lens + " = \"" + model + "\"\n")
+			}
+		}
+	}
+	// The subagent table is written only when the project named a model: a file
+	// that never declared it keeps the bytes it always had, and every generated
+	// subagent keeps inheriting the session model (0490).
+	subagents, err := review.NormalizeSubagentModels(config.Subagents)
+	if err != nil {
+		return nil, fmt.Errorf("review: %w", err)
+	}
+	if len(subagents) > 0 {
+		out.WriteString("# odachi: the model each generated subagent runs with; when a provider retires one, the generated file names it and this line is the fix\n")
+		out.WriteString("\n[subagents]\n")
+		for _, name := range review.AllSubagents() {
+			if model, ok := subagents[name]; ok {
+				out.WriteString(name + " = \"" + model + "\"\n")
 			}
 		}
 	}

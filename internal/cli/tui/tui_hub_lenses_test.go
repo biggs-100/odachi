@@ -4,7 +4,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
@@ -55,20 +54,6 @@ func hubLensModel(t *testing.T) (string, tuiModel) {
 	return dir, toModels(t, m)
 }
 
-// downToLens walks the models cursor from the verifier row to a lens row,
-// however many client rows the seeded selection drew before the lenses (0490).
-func downToLens(t *testing.T, m tuiModel, lens string) tuiModel {
-	t.Helper()
-	at := slices.Index(m.modelRows(), lens)
-	if at < 0 {
-		t.Fatalf("the models section has no %q row: %v", lens, m.modelRows())
-	}
-	for i := 0; i < at; i++ {
-		m, _ = press(t, m, downKey)
-	}
-	return m
-}
-
 // TestTheModelsSectionListsTheFourLensesSeededFromTheFile: the hub's models
 // section carries the four lens rows after the verifier and the clients, in
 // the review screen's order, showing the model the file declares and the
@@ -110,7 +95,7 @@ func TestTheHubLensPickerWritesTheSharedLensTable(t *testing.T) {
 	m, cmd := openModelsSection(t, m)
 	m = deliver(t, m, cmd)
 
-	m = downToLens(t, m, "risk")
+	m = downToModelRow(t, m, "risk")
 	m, _ = press(t, m, enterKey)
 	if !m.pickingModel {
 		t.Fatal("pickingModel = false, want the host's list open on the lens row")
@@ -145,7 +130,7 @@ func TestTheHubLensEditorClearsALensToTheSessionModel(t *testing.T) {
 	in := wizard()
 	in.Models = map[string]string{"reliability": "opencode-go/x"}
 	m := toModels(t, newTUIModel(in))
-	m = downToLens(t, m, "reliability")
+	m = downToModelRow(t, m, "reliability")
 
 	m, _ = press(t, m, enterKey)
 	if !m.editing {
@@ -172,7 +157,7 @@ func TestTheHubLensEditorClearsALensToTheSessionModel(t *testing.T) {
 // the lens table and the file's mode stays off (0490).
 func TestTheHubLensEditWritesTheReviewFileWhileTheReviewIsOff(t *testing.T) {
 	dir, m := hubLensModel(t)
-	m = downToLens(t, m, "risk")
+	m = downToModelRow(t, m, "risk")
 	m, _ = press(t, m, enterKey)
 	if !m.editing {
 		t.Fatal("editing = false, want the line editor open")
@@ -205,7 +190,7 @@ func TestTheHubLensEditWritesTheReviewFileWhileTheReviewIsOff(t *testing.T) {
 // switch stays off (0490).
 func TestTheHubLensClearWritesTheReviewFileWithoutTheLens(t *testing.T) {
 	dir, m := hubLensModel(t)
-	m = downToLens(t, m, "reliability")
+	m = downToModelRow(t, m, "reliability")
 	m, _ = press(t, m, enterKey)
 	if !m.editing {
 		t.Fatal("editing = false, want the line editor open")

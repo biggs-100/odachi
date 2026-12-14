@@ -206,6 +206,90 @@ func TestSetConfigRefusesAVerifierThatIsNotAnIdentifier(t *testing.T) {
 	}
 }
 
+// TestSetConfigWritesTheSubagentModels: the hub names the model each generated
+// subagent runs with, and the lens table and the numbers survive the write
+// (0490).
+func TestSetConfigWritesTheSubagentModels(t *testing.T) {
+	files := newFakeFiles(map[string]string{domainreview.ModePath: seeded})
+
+	result := review.SetConfig(review.ConfigOptions{
+		Dir:       dir,
+		Subagents: map[string]string{"worker": "acme/worker-x", "reviewer": "sharp/judge"},
+	}, files, modeCodec{})
+
+	if result.Code != 0 {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+	stored := string(files.files[fullPath(domainreview.ModePath)])
+	for _, want := range []string{
+		"[subagents]", `worker = "acme/worker-x"`, `reviewer = "sharp/judge"`,
+		`mode = "on"`, `max_prompt_kb = 120`, `risk = "old/model"`,
+	} {
+		if !strings.Contains(stored, want) {
+			t.Errorf("the write lost %q:\n%s", want, stored)
+		}
+	}
+}
+
+// TestSetConfigKeepsTheSubagentTableWhenItIsNil: a write that only flips the
+// switch must not delete the subagent assignments (0490).
+func TestSetConfigKeepsTheSubagentTableWhenItIsNil(t *testing.T) {
+	files := newFakeFiles(map[string]string{
+		domainreview.ModePath: "mode = \"on\"\n\n[subagents]\nworker = \"acme/worker-x\"\n",
+	})
+
+	result := review.SetConfig(review.ConfigOptions{Dir: dir, Mode: review.ModeOff}, files, modeCodec{})
+
+	if result.Code != 0 {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+	stored := string(files.files[fullPath(domainreview.ModePath)])
+	if !strings.Contains(stored, `worker = "acme/worker-x"`) {
+		t.Errorf("the subagent table was dropped:\n%s", stored)
+	}
+}
+
+// TestSetConfigClearsTheSubagentTableWithAnEmptyMap: clearing every row means
+// every subagent inherits the session model again, and the section goes away
+// (0490).
+func TestSetConfigClearsTheSubagentTableWithAnEmptyMap(t *testing.T) {
+	files := newFakeFiles(map[string]string{
+		domainreview.ModePath: "mode = \"on\"\n\n[subagents]\nworker = \"acme/worker-x\"\n",
+	})
+
+	result := review.SetConfig(review.ConfigOptions{
+		Dir:       dir,
+		Subagents: map[string]string{},
+	}, files, modeCodec{})
+
+	if result.Code != 0 {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+	stored := string(files.files[fullPath(domainreview.ModePath)])
+	if strings.Contains(stored, "[subagents]") || strings.Contains(stored, "acme/worker-x") {
+		t.Errorf("the cleared table survived:\n%s", stored)
+	}
+}
+
+// TestSetConfigRefusesASubagentItDoesNotKnow: an unknown name or a value that
+// is not an identifier blocks before any byte reaches the disk (0490).
+func TestSetConfigRefusesASubagentItDoesNotKnow(t *testing.T) {
+	cases := []map[string]string{
+		{"builder": "acme/x"},
+		{"worker": "a b"},
+	}
+	for _, subagents := range cases {
+		files := newFakeFiles(map[string]string{domainreview.ModePath: seeded})
+		result := review.SetConfig(review.ConfigOptions{Dir: dir, Subagents: subagents}, files, modeCodec{})
+		if result.Code == 0 {
+			t.Fatalf("subagents %v: code = 0, want blocked", subagents)
+		}
+		if len(files.writes) != 0 || len(files.backups) != 0 {
+			t.Fatalf("subagents %v: writes = %v, backups = %v; want none", subagents, files.written(), files.backups)
+		}
+	}
+}
+
 // TestSetConfigRendersAnUntouchedVerifierByteForByte: writing a field the wizard
 // did not change leaves the file exactly as it was, verifier included (0337).
 func TestSetConfigRendersAnUntouchedVerifierByteForByte(t *testing.T) {

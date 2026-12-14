@@ -518,6 +518,107 @@ func TestOnlyTheHumanChangesTheLanguage(t *testing.T) {
 	}
 }
 
+// TestSubagentFilesWithoutModelsAreByteIdenticalToToday: with no assignment, every
+// subagent file carries exactly the frontmatter it carried before assignments
+// existed -for both clients-, so a project that never named a model gains no byte
+// (0490).
+func TestSubagentFilesWithoutModelsAreByteIdenticalToToday(t *testing.T) {
+	want := map[string]string{
+		".opencode/agents/odachi-worker.md":   "---\ndescription: \"odachi-worker: implements a bounded task-doc step and returns evidence\"\nmode: subagent\npermission:\n  task: deny\n---\n",
+		".opencode/agents/odachi-verify.md":   "---\ndescription: \"odachi-verify: verifies a delegated step without editing or committing\"\nmode: subagent\npermission:\n  edit: deny\n  task: deny\n---\n",
+		".opencode/agents/odachi-reviewer.md": "---\ndescription: \"odachi-reviewer: answers the review prompt with its JSON, reading only the frozen candidate\"\nmode: subagent\npermission:\n  edit: deny\n  bash: deny\n  task: deny\n  webfetch: deny\n  websearch: deny\n---\n",
+		".claude/agents/odachi-worker.md":     "---\nname: odachi-worker\ndescription: \"odachi-worker: implements a bounded task-doc step and returns evidence\"\n---\n",
+		".claude/agents/odachi-verify.md":     "---\nname: odachi-verify\ndescription: \"odachi-verify: verifies a delegated step without editing or committing\"\ntools: Read, Grep, Glob, Bash\n---\n",
+		".claude/agents/odachi-reviewer.md":   "---\nname: odachi-reviewer\ndescription: \"odachi-reviewer: answers the review prompt with its JSON, reading only the frozen candidate\"\ntools: Read, Grep, Glob\n---\n",
+	}
+	if len(want) != 6 {
+		t.Fatalf("the pin names %d files, want the three subagents for both clients", len(want))
+	}
+	for _, file := range persona.SubagentFilesWithModels(nil) {
+		prefix, ok := want[file.Path]
+		if !ok || !strings.HasPrefix(file.Content, prefix) {
+			t.Errorf("%s does not start with its pre-assignment frontmatter:\n%s", file.Path, file.Content)
+		}
+		if strings.Contains(file.Content, "\nmodel:") {
+			t.Errorf("%s declares a model with no assignment:\n%s", file.Path, file.Content)
+		}
+	}
+	for _, file := range persona.GlobalSubagentFilesForWithModels("opencode", nil) {
+		if !strings.HasPrefix(file.Content, want[".opencode/agents/"+filepath.Base(file.Path)]) {
+			t.Errorf("global %s changed its frontmatter with no assignment", file.Path)
+		}
+	}
+	plain := persona.SubagentFiles()
+	withNone := persona.SubagentFilesWithModels(map[string]string{})
+	if len(plain) != len(withNone) {
+		t.Fatalf("SubagentFiles = %d files, WithModels(empty) = %d", len(plain), len(withNone))
+	}
+	for i := range plain {
+		if plain[i].Path != withNone[i].Path || plain[i].Content != withNone[i].Content {
+			t.Errorf("%s differs between no assignments and an empty assignment table", plain[i].Path)
+		}
+	}
+}
+
+// TestAnAssignedModelIsDeclaredOnlyOnItsSubagent: an assignment puts one model line
+// on that subagent's file for every client, and the other two files stay byte for
+// byte what they were -the session model answers for them (0490).
+func TestAnAssignedModelIsDeclaredOnlyOnItsSubagent(t *testing.T) {
+	plain := map[string]string{}
+	for _, file := range persona.SubagentFiles() {
+		plain[file.Path] = file.Content
+	}
+	assigned := persona.SubagentFilesWithModels(map[string]string{"worker": "acme/worker-x#fast"})
+	for _, file := range assigned {
+		if strings.HasSuffix(file.Path, "odachi-worker.md") {
+			if !strings.Contains(file.Content, "\nmodel: acme/worker-x#fast\n") {
+				t.Errorf("%s does not declare its assigned model:\n%s", file.Path, file.Content)
+			}
+			continue
+		}
+		if file.Content != plain[file.Path] {
+			t.Errorf("%s changed although only the worker was assigned a model", file.Path)
+		}
+	}
+	for _, client := range []string{"opencode", "claude"} {
+		for _, file := range persona.GlobalSubagentFilesForWithModels(client, map[string]string{"reviewer": "sharp/judge"}) {
+			if strings.HasSuffix(file.Path, "odachi-reviewer.md") && !strings.Contains(file.Content, "\nmodel: sharp/judge\n") {
+				t.Errorf("global %s does not declare its assigned model:\n%s", file.Path, file.Content)
+			}
+		}
+	}
+}
+
+// TestTheFullNameBeatsTheShortOneWhateverTheMapOrder: the table accepts either
+// spelling of a subagent, and when both are present the full agent name wins.
+// The check repeats because the old lookup ranged over the map: it would pass or
+// fail by the runtime's iteration order, which is exactly the ambiguity (0490).
+func TestTheFullNameBeatsTheShortOneWhateverTheMapOrder(t *testing.T) {
+	models := map[string]string{"worker": "short/one", "odachi-worker": "full/one"}
+	for run := 0; run < 100; run++ {
+		for _, file := range persona.SubagentFilesWithModels(models) {
+			if !strings.HasSuffix(file.Path, "odachi-worker.md") {
+				continue
+			}
+			if !strings.Contains(file.Content, "\nmodel: full/one\n") {
+				t.Fatalf("run %d: %s did not keep the full-name assignment over the short one:\n%s", run, file.Path, file.Content)
+			}
+		}
+	}
+	// Either spelling alone still finds its subagent.
+	for _, name := range []string{"worker", "odachi-worker"} {
+		found := false
+		for _, file := range persona.SubagentFilesWithModels(map[string]string{name: "acme/worker-x"}) {
+			if strings.HasSuffix(file.Path, "odachi-worker.md") {
+				found = strings.Contains(file.Content, "\nmodel: acme/worker-x\n")
+			}
+		}
+		if !found {
+			t.Errorf("the %q spelling did not reach the worker", name)
+		}
+	}
+}
+
 // TestSeniorIsAVoiceOfItsOwn: senior is not novato with the teaching taken out.
 // It still leads with the decision and now explains its why and its cost, defines
 // a concept the first time it appears and says what a question decides, in fewer

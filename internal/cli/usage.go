@@ -154,6 +154,12 @@ init flags:
                   ~/.config/opencode/opencode.json (or an existing .jsonc) and
                   ~/.claude/settings.json- which is the file the tui writes too.
                   A different value is replaced in place; every other byte stays.
+  --subagent-model s <name>=<model>, repeatable: the model a generated subagent
+                  runs with (worker, verify, reviewer). It is recorded in
+                  odd/review.toml's [subagents] and written into that
+                  subagent's generated file; a subagent the flag never names
+                  keeps the table the file already had, and one the file never
+                  names inherits the session model.
   --global        install the home door: the agent that shows up in any folder,
                   not only in this project, and make it OpenCode's default agent.
                   Nothing to choose: init always installs the home door since 0242,
@@ -188,6 +194,10 @@ setup flags:
                   The value goes where that client reads it -the root "model" of
                   ~/.config/opencode/opencode.json (or an existing .jsonc) and
                   ~/.claude/settings.json, which is created when missing.
+  --subagent-model s <name>=<model>, repeatable: the model a generated subagent
+                  runs with (worker, verify, reviewer), written into that
+                  subagent's home file; setup keeps no project file to record
+                  it in, so run it from the project -or odachi tui- to keep it.
   --dry-run       report every file this run would write, and write none: the
                   rehearsal names each destination, says "would write", and leaves
                   the bytes exactly as they were

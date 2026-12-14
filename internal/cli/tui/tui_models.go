@@ -215,6 +215,9 @@ func (m tuiModel) keepPickedModel(value string) tuiModel {
 		if isLensRow(row) {
 			return m.keepHubLens(row, value)
 		}
+		if isSubagentRow(row) {
+			return m.keepHubSubagent(row, value)
+		}
 		return m.keepModelValue(row, value)
 	}
 	return m.keepLens(value)
@@ -228,6 +231,13 @@ func isLensRow(row string) bool {
 	return slices.Contains(tuiLenses, row)
 }
 
+// isSubagentRow names the rows that are generated subagents: the modelRows
+// list ends with them, after the lenses, and every dispatch asks here the
+// same way it asks isLensRow (0490).
+func isSubagentRow(row string) bool {
+	return slices.Contains(tuiSubagents, row)
+}
+
 // keepHubLens records a lens kept from the models section. The value lands in
 // the same table the review screen reads and writes, so an edit on either
 // screen is the other's fact within the run; the mark is what lets the apply
@@ -237,6 +247,26 @@ func (m tuiModel) keepHubLens(lens, value string) tuiModel {
 	if m.editErr == "" {
 		m.lensFromHub = true
 	}
+	return m
+}
+
+// keepHubSubagent records a subagent kept from the models section, the lens
+// rows' rule carried over: the value lands in the shared table the apply
+// writes and regenerates from, and the mark is what lets it run (0490).
+func (m tuiModel) keepHubSubagent(name, value string) tuiModel {
+	m = m.keepSubagentValue(name, value)
+	if m.editErr == "" {
+		m.subagentsFromHub = true
+	}
+	return m
+}
+
+// keepSubagentValue records a subagent model in the shared table. An empty
+// value removes the assignment, which is the only way a subagent goes back
+// to inheriting the session's model (0490).
+func (m tuiModel) keepSubagentValue(name, value string) tuiModel {
+	m, table := m.keepAssignedModel(m.state.Subagents, name, value)
+	m.state.Subagents = table
 	return m
 }
 
@@ -399,6 +429,9 @@ func (m tuiModel) keepModel() tuiModel {
 	if isLensRow(row) {
 		return m.keepHubLens(row, strings.TrimSpace(m.buffer))
 	}
+	if isSubagentRow(row) {
+		return m.keepHubSubagent(row, strings.TrimSpace(m.buffer))
+	}
 	return m.keepModelValue(row, strings.TrimSpace(m.buffer))
 }
 
@@ -443,36 +476,47 @@ func (m tuiModel) keepLens(value string) tuiModel {
 // removes the line, which is the only way a lens goes back to the session's
 // own model (0337, 0490).
 func (m tuiModel) keepLensValue(lens, value string) tuiModel {
+	m, table := m.keepAssignedModel(m.state.Models, lens, value)
+	m.state.Models = table
+	return m
+}
+
+// keepAssignedModel is the one rule both model tables obey: the value is
+// trimmed, an empty one removes the line, and a value the domain refuses keeps
+// the editor open with the sentence. The table comes back because a nil one is
+// created here, and the caller is the field that has to keep it (0490).
+func (m tuiModel) keepAssignedModel(table map[string]string, name, value string) (tuiModel, map[string]string) {
 	value = strings.TrimSpace(value)
 	if value == "" {
-		delete(m.state.Models, lens)
+		delete(table, name)
 		m.editing = false
 		m.buffer = ""
 		m.editCursor = 0
 		m.editErr = ""
-		return m
+		return m, table
 	}
 	checked, err := review.NormalizeModel(value)
 	if err != nil {
 		m.editErr = modelRefusal
-		return m
+		return m, table
 	}
-	if m.state.Models == nil {
-		m.state.Models = map[string]string{}
+	if table == nil {
+		table = map[string]string{}
 	}
-	m.state.Models[lens] = checked
+	table[name] = checked
 	m.editing = false
 	m.buffer = ""
 	m.editCursor = 0
 	m.editErr = ""
-	return m
+	return m, table
 }
 
 // modelRows is the section's rows: the verifier and each client the hub already
 // detected, in the client table's order, then the four review lenses in the
-// order the review screen shows them. The client rows are the detection, never a
-// second copy of which clients this machine runs; the lens rows are the one
-// vocabulary, never a second spelling of it (0337, 0490).
+// order the review screen shows them, then the three generated subagents.
+// The client rows are the detection, never a second copy of which clients this
+// machine runs; the lens and subagent rows are the one vocabularies, never a
+// second spelling of them (0337, 0490).
 func (m tuiModel) modelRows() []string {
 	rows := []string{modelVerifier}
 	if _, clients, err := persona.ResolveSelection(m.state.Clients); err == nil {
@@ -480,7 +524,8 @@ func (m tuiModel) modelRows() []string {
 			rows = append(rows, client.Agent)
 		}
 	}
-	return append(rows, tuiLenses...)
+	rows = append(rows, tuiLenses...)
+	return append(rows, tuiSubagents...)
 }
 
 // modelsIndex is the row the cursor is on, clamped to the rows the section shows
@@ -492,10 +537,14 @@ func (m tuiModel) modelsIndex() int {
 
 // modelValue is what a row shows: the value chosen in this run, or the one the
 // file carries today. A lens row reads the shared lens table, never the
-// pending map, so both screens show the one value (0490).
+// pending map, so both screens show the one value; a subagent row reads the
+// shared subagent table the same way (0490).
 func (m tuiModel) modelValue(row string) string {
 	if isLensRow(row) {
 		return m.state.Models[row]
+	}
+	if isSubagentRow(row) {
+		return m.state.Subagents[row]
 	}
 	if chosen, ok := m.modelPending[row]; ok {
 		return chosen
@@ -541,9 +590,10 @@ func modelLabel(row string) string {
 	return row
 }
 
-// viewModels renders the models section: who answers, who answers each client
-// and which model judges each lens. The values are the file's, and a row that
-// was edited shows the choice until it is applied (0337, 0490).
+// viewModels renders the models section: who answers, who answers each client,
+// which model judges each lens and which model each generated subagent runs
+// with. The values are the file's, and a row that was edited shows the choice
+// until it is applied (0337, 0490).
 func (m tuiModel) viewModels() string {
 	var out strings.Builder
 	out.WriteString(m.header("modelos"))
@@ -555,8 +605,9 @@ func (m tuiModel) viewModels() string {
 		notice := value == "(ninguno)"
 		// An unset lens is the session's model judging it, the same fact the
 		// review screen names -not the "none" the verifier and client rows
-		// mean- so the hub says it the review screen's way (0490).
-		if isLensRow(row) && m.modelValue(row) == "" {
+		// mean- so the hub says it the review screen's way. An unset subagent
+		// inherits that same session model, so its row says it too (0490).
+		if (isLensRow(row) || isSubagentRow(row)) && m.modelValue(row) == "" {
 			value = "(la sesión)"
 			notice = false
 		}

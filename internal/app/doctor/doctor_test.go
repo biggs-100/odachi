@@ -1234,6 +1234,81 @@ func TestDoctorNamesAGlobalSubagentThatDoesNotMatch(t *testing.T) {
 	}
 }
 
+// doctorHomeWithAssignedWorker seeds the home with the files this binary would
+// install for a project that assigned the worker a model: the worker files
+// carry the model line, the other subagents keep their plain bytes (0490).
+func doctorHomeWithAssignedWorker(files *fakeFiles) {
+	assignments := map[string]string{"worker": "acme/worker-x"}
+	for _, client := range persona.Clients() {
+		for _, file := range persona.GlobalSubagentFilesForWithModels(client.Agent, assignments) {
+			files.putHome(file.Path, file.Content)
+		}
+	}
+}
+
+// TestDoctorAcceptsASubagentCarryingItsAssignedModel: a home file with the
+// model line odd/review.toml's [subagents] assigns is exactly what this binary
+// would install for this project, so the note says up to date instead of
+// stale forever (0490).
+func TestDoctorAcceptsASubagentCarryingItsAssignedModel(t *testing.T) {
+	files := configured()
+	doctorHomeWithAssignedWorker(files)
+	files.put("odd/review.toml", "mode = \"on\"\n\n[subagents]\nworker = \"acme/worker-x\"\n")
+
+	result := run(files, cleanLookup(), cleanProfiles(), "/home/ana/bin/odachi")
+	got := checkOf(t, result, domaindoctor.CheckVoice)
+	if !strings.Contains(got.Detail, "global subagents are up to date") {
+		t.Fatalf("an assigned-model home is not reported as clean: %q", got.Detail)
+	}
+}
+
+// TestDoctorNamesAnAssignedSubagentWhenTheProjectAssignsNone: the same home
+// file against a project whose review.toml declares no subagent model is
+// stale -this project would install the plain bytes (0490).
+func TestDoctorNamesAnAssignedSubagentWhenTheProjectAssignsNone(t *testing.T) {
+	files := configured()
+	doctorHomeWithAssignedWorker(files)
+	files.put("odd/review.toml", "mode = \"on\"\n")
+
+	result := run(files, cleanLookup(), cleanProfiles(), "/home/ana/bin/odachi")
+	got := checkOf(t, result, domaindoctor.CheckVoice)
+	if !strings.Contains(got.Detail, "global subagents do not match this binary") ||
+		!strings.Contains(got.Detail, "~/.config/opencode/agents/odachi-worker.md") {
+		t.Fatalf("the model-carrying worker is not named stale: %q", got.Detail)
+	}
+}
+
+// TestDoctorComparesPlainBytesWhenTheReviewFileIsBroken: a review.toml the
+// decoder refuses degrades to no assignments -the plain render- instead of
+// crashing or reporting the model-carrying home as clean; the broken file is
+// its own check's business (0490).
+func TestDoctorComparesPlainBytesWhenTheReviewFileIsBroken(t *testing.T) {
+	files := configured()
+	doctorHomeWithAssignedWorker(files)
+	files.put("odd/review.toml", "mode = \"on\n[subagents]\nworker = \"acme/worker-x\"\n")
+
+	result := run(files, cleanLookup(), cleanProfiles(), "/home/ana/bin/odachi")
+	got := checkOf(t, result, domaindoctor.CheckVoice)
+	if !strings.Contains(got.Detail, "~/.config/opencode/agents/odachi-worker.md") {
+		t.Fatalf("a broken table left the assigned worker unreported: %q", got.Detail)
+	}
+}
+
+// TestDoctorNamesAWorkerWhenAnotherSubagentIsAssigned: the compare is
+// per-file against the render this project's table produces, so a table that
+// assigns only the verifier still names the worker file stale (0490).
+func TestDoctorNamesAWorkerWhenAnotherSubagentIsAssigned(t *testing.T) {
+	files := configured()
+	doctorHomeWithAssignedWorker(files)
+	files.put("odd/review.toml", "mode = \"on\"\n\n[subagents]\nverify = \"cheap/checker\"\n")
+
+	result := run(files, cleanLookup(), cleanProfiles(), "/home/ana/bin/odachi")
+	got := checkOf(t, result, domaindoctor.CheckVoice)
+	if !strings.Contains(got.Detail, "~/.config/opencode/agents/odachi-worker.md") {
+		t.Fatalf("the worker is not named stale under a verify-only table: %q", got.Detail)
+	}
+}
+
 // TestDoctorDoesNotOverwriteARecordedWrite: the store says this project writes
 // its agents, so a missing mirror is the mirror's problem. Sending the human to
 // --no-project-agents would record the opposite of what the store already says.

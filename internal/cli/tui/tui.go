@@ -31,6 +31,11 @@ type tuiState struct {
 	VoiceScope string
 	Review     string
 	Models     map[string]string
+	// Subagents is the model each generated subagent runs with, read from the
+	// same file the lenses come from. A name absent here inherits the session
+	// model, which is what the generated files carried before the table
+	// existed (0490).
+	Subagents map[string]string
 	// Verify is the model odd/review.toml declares for the verifier, and
 	// ClientModels the model each client's own file carries today. The models
 	// section shows them and remembers them as the detected value, so a row that
@@ -149,6 +154,12 @@ func detectTUIState(dir string) (tuiState, error) {
 	for lens, model := range config.Lenses {
 		state.Models[lens] = model
 	}
+	if len(config.Subagents) > 0 {
+		state.Subagents = make(map[string]string, len(config.Subagents))
+		for name, model := range config.Subagents {
+			state.Subagents[name] = model
+		}
+	}
 	state.Verify = config.Verify
 	state.MaxPromptKB = config.MaxPromptKB
 	state.KeepVerdicts = config.KeepVerdicts
@@ -197,8 +208,8 @@ const (
 	// answers (0337).
 	stepModels
 	// stepLimits is the fourth section: the five scalars of odd/review.toml that
-	// decide the prompt budget, the two retention lifetimes and the check
-	// ceiling (0342).
+	// decide the prompt budget, the two retention lifetimes, the check
+	// ceiling and the lens budget (0342, 0490).
 	stepLimits
 	// stepChecks is the fifth section: the declared tools of odd/review.toml. A
 	// person can edit each one's name, command and remedy, but not its severity,
@@ -216,6 +227,7 @@ var (
 	tuiVoiceScopes   = []string{configure.VoiceMachine, configure.VoiceProject}
 	voiceScopeLabels = []string{"máquina (default)", "proyecto (solo aquí)"}
 	tuiLenses        = review.AllLenses()
+	tuiSubagents     = review.AllSubagents()
 
 	// tuiMenu is the hub: the sections the first screen offers, each with the
 	// screen it opens. The install section opens on the hub itself and walks the
@@ -487,6 +499,9 @@ type tuiModel struct {
 	// apply then writes the lens table even with the review off, which the
 	// install flow alone never does (0490).
 	lensFromHub bool
+	// subagentsFromHub is the same mark for a subagent row: the apply then
+	// writes the [subagents] table and regenerates the agent files (0490).
+	subagentsFromHub bool
 	// The limits section: which row the cursor is on and the scalar the human
 	// chose but did not write yet, keyed by row. A row that is not here was never
 	// changed, which is what keeps the write (and the checks array) alone (0342).
@@ -546,6 +561,9 @@ type tuiModel struct {
 func newTUIModel(state tuiState) tuiModel {
 	if state.Models == nil {
 		state.Models = map[string]string{}
+	}
+	if state.Subagents == nil {
+		state.Subagents = map[string]string{}
 	}
 	// A caller that did not read the file -a test, and the first day- still sees the
 	// axes of the profile it named: the screen never renders an empty list (0336).

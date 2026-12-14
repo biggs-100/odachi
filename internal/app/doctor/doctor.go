@@ -27,6 +27,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/biggs-100/odachi/internal/adapters/reviewtoml"
 	"github.com/biggs-100/odachi/internal/app/adoption"
 	"github.com/biggs-100/odachi/internal/app/tasks"
 	"github.com/biggs-100/odachi/internal/domain/brief"
@@ -1361,19 +1362,45 @@ func (r *runner) designPluginNote(clients []persona.Client) string {
 	return "the design plugin matches this binary in " + display
 }
 
+// subagentAssignments is the model table this project assigns its generated
+// subagents, read the way the quorum check reads the same file. An absent or
+// unreadable odd/review.toml -or one that does not decode- degrades to no
+// assignments: its own checks already name that problem, and this note only
+// ever compares, never refuses (0490).
+func (r *runner) subagentAssignments() map[string]string {
+	content, exists, err := r.read(layout.Review)
+	if err != nil || !exists {
+		return nil
+	}
+	config, err := reviewtoml.Decode([]byte(content))
+	if err != nil {
+		return nil
+	}
+	return config.Subagents
+}
+
 // globalSubagentsNote compares the subagents in the home with the files this
 // binary would install there. Like the door it is a note: the project works
 // without them, and what is lost is delegating and verifying in a project that
 // never writes `.opencode/`.
+//
+// The expected bytes are rendered with this project's [subagents] table, so a
+// home file carrying its assigned model line is up to date here and stale in a
+// project that assigns none. That is the per-project truth this check owes:
+// a setup --subagent-model run is machine scope and records no project table,
+// so its model lines read stale in a project that declares none -correct,
+// because this check answers for this project, and re-running init here
+// installs the bytes this project declares (0490).
 func (r *runner) globalSubagentsNote(clients []persona.Client) string {
 	if r.opts.Home == "" {
 		return ""
 	}
 
+	assignments := r.subagentAssignments()
 	missing, stale := []string{}, []string{}
 	dirs := []string{}
 	for _, client := range clients {
-		files := persona.GlobalSubagentFilesFor(client.Agent)
+		files := persona.GlobalSubagentFilesForWithModels(client.Agent, assignments)
 		if len(files) == 0 {
 			continue
 		}

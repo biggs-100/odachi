@@ -374,6 +374,7 @@ type fakeRun struct {
 	models       map[string]string
 	clientModels map[string]string
 	verify       string
+	subagents    map[string]string
 	limits       limitChoice
 	checks       []checkChoice
 	fields       []string
@@ -423,6 +424,11 @@ func (f *fakeRun) Models(models map[string]string) error {
 func (f *fakeRun) Verify(model string) error {
 	f.verify = model
 	return f.record("verify")
+}
+
+func (f *fakeRun) Subagents(models map[string]string) error {
+	f.subagents = models
+	return f.record("subagents")
 }
 
 func (f *fakeRun) Limits(choice limitChoice) error {

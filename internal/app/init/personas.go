@@ -1,6 +1,7 @@
 package init
 
 import (
+	"fmt"
 	"path/filepath"
 	"strings"
 
@@ -104,48 +105,111 @@ func (r *runner) installGlobalPersonas() {
 // a project that never writes `.opencode/` still has them.
 func (r *runner) installGlobalSubagents(home string) {
 	for _, client := range r.clients {
-		files := persona.GlobalSubagentFilesFor(client.Agent)
-		if len(files) == 0 {
+		if len(persona.GlobalSubagentFilesForWithModels(client.Agent, r.subagentModels)) == 0 {
 			continue
 		}
 
 		dir := "~/" + client.HomeSubagentDir
-		written := make([]string, 0, len(files))
-		kept := make([]string, 0, len(files))
-		for _, file := range files {
-			display := "~/" + file.Path
-			path := filepath.Join(home, filepath.FromSlash(file.Path))
-
-			exists, err := r.files.Exists(path)
-			if err != nil {
-				r.pendGlobal("could not check " + display + ": " + oneLine(err.Error()) + "; check the permissions and run odachi init again")
-				continue
-			}
-			if exists {
-				current, err := r.files.Read(path)
-				if err != nil {
-					r.pendGlobal("could not read " + display + ": " + oneLine(err.Error()) + "; check the permissions and run odachi init again")
-					continue
+		written := make([]string, 0)
+		kept := make([]string, 0)
+		// A failed file is reported and the next one still runs: init has
+		// always finished the client's set, and the line below says what
+		// arrived. The walk's error is that report, so it is never also
+		// returned.
+		_ = subagentSync{
+			files: r.files, home: home, clients: []persona.Client{client}, models: r.subagentModels,
+			file: func(_ persona.Client, display, base string, isKept bool) {
+				if isKept {
+					kept = append(kept, base)
+					return
 				}
-				if string(current) == file.Content {
-					kept = append(kept, filepath.Base(file.Path))
-					continue
-				}
-				if _, err := r.files.Backup(path); err != nil {
-					r.pendGlobal("could not back up " + display + " before rewriting it: " + oneLine(err.Error()) + "; check the permissions and run odachi init again")
-					continue
-				}
-			}
-
-			if err := r.files.Write(path, []byte(file.Content)); err != nil {
-				r.pendGlobal("could not write " + display + ": " + oneLine(err.Error()) + "; check the permissions and run odachi init again")
-				continue
-			}
-			written = append(written, filepath.Base(file.Path))
-			r.personaFiles = append(r.personaFiles, display)
-		}
+				written = append(written, base)
+				r.personaFiles = append(r.personaFiles, display)
+			},
+			fail: func(err error) bool {
+				r.pendGlobal(oneLine(err.Error()) + "; check the permissions and run odachi init again")
+				return true
+			},
+		}.run()
 		r.lines = append(r.lines, personaLine(dir, "", written, kept, true, r.dryRun))
 	}
+}
+
+// subagentSync brings the generated subagent files of the named clients to the
+// bytes the model table renders. It is the one walk `odachi init` and the
+// models hub's regeneration share, so the keep/backup/write rule cannot drift
+// between the full install and the hub's rewrite (0490).
+type subagentSync struct {
+	files   Files
+	home    string
+	clients []persona.Client
+	models  map[string]string
+	// file is told what each synced file did: which client, the path a human
+	// reads, its base name and whether it was already right.
+	file func(client persona.Client, display, base string, kept bool)
+	// fail is told a file that could not be synced, and answers whether the
+	// walk goes on. Nil stops at the first failure, which is the hub's rule;
+	// init reports it and keeps the rest of the set.
+	fail func(err error) bool
+}
+
+// run walks the set and returns the first error a caller asked to stop on.
+func (s subagentSync) run() error {
+	for _, client := range s.clients {
+		for _, file := range persona.GlobalSubagentFilesForWithModels(client.Agent, s.models) {
+			display := "~/" + file.Path
+			path := filepath.Join(s.home, filepath.FromSlash(file.Path))
+			kept, err := syncGeneratedFile(s.files, display, path, file.Content)
+			if err != nil {
+				if s.fail == nil || !s.fail(err) {
+					return err
+				}
+				continue
+			}
+			if s.file != nil {
+				s.file(client, display, filepath.Base(file.Path), kept)
+			}
+		}
+	}
+	return nil
+}
+
+// syncGeneratedFile writes one generated file: an identical file is kept without
+// a backup, a differing one is backed up before the rewrite, and a missing one is
+// written. The sentence it fails with names the file, because both callers show
+// it to a human.
+func syncGeneratedFile(files Files, display, path, content string) (bool, error) {
+	exists, err := files.Exists(path)
+	if err != nil {
+		return false, fmt.Errorf("could not check %s: %w", display, err)
+	}
+	if exists {
+		current, err := files.Read(path)
+		if err != nil {
+			return false, fmt.Errorf("could not read %s: %w", display, err)
+		}
+		if string(current) == content {
+			return true, nil
+		}
+		if _, err := files.Backup(path); err != nil {
+			return false, fmt.Errorf("could not back up %s before rewriting it: %w", display, err)
+		}
+	}
+	if err := files.Write(path, []byte(content)); err != nil {
+		return false, fmt.Errorf("could not write %s: %w", display, err)
+	}
+	return false, nil
+}
+
+// RegenerateSubagents rewrites the global subagent files of the named clients
+// with the assigned models declared -the same files installGlobalSubagents
+// writes, through the same walk, rendered from the same table. It is the writer
+// the models hub calls after it writes odd/review.toml's [subagents]: the file
+// is the record, and this is how the record reaches the agent files without a
+// full install (0490). A file already right is kept; a differing one is backed
+// up first; the first failure stops and is returned.
+func RegenerateSubagents(files Files, home string, clients []persona.Client, models map[string]string) error {
+	return subagentSync{files: files, home: home, clients: clients, models: models}.run()
 }
 
 // pendGlobal keeps one pending line for the home half. It never changes the exit

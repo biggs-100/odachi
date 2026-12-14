@@ -32,6 +32,10 @@ type ConfigOptions struct {
 	// key; a value replaces it, and an empty value removes the line, because a
 	// project that names no verifier pays for the session's model (0337).
 	Verify *string
+	// Subagents is the model each generated subagent runs with, by short name.
+	// Nil keeps the table; non-nil replaces it, and an empty map clears it, so
+	// every subagent inherits the session model again (0490).
+	Subagents map[string]string
 	// The five scalars are pointers because several of them have a meaningful
 	// zero: no prompt limit, keep no prompts, the shipped check timeout and no
 	// lens budget. Nil means the caller never named the field, so the file's
@@ -91,6 +95,16 @@ func SetConfig(opts ConfigOptions, files ModeFiles, codec ModeCodec) Result {
 			value = checked
 		}
 		current.Verify = value
+	}
+	// The subagent table follows the lens table's rule: nil keeps what the file
+	// has, a table replaces it, and an empty table is the project writing that
+	// every subagent inherits the session model (0490).
+	if opts.Subagents != nil {
+		subagents, err := domain.NormalizeSubagentModels(opts.Subagents)
+		if err != nil {
+			return modeBlocked(err)
+		}
+		current.Subagents = subagents
 	}
 	// The five scalars follow the rule the verifier set: a caller that names one
 	// has the domain check it before the codec writes it, and a caller that names
