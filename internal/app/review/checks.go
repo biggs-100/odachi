@@ -209,41 +209,29 @@ func (r *runner) ranChecks() ([]domain.CheckResult, string, *Result) {
 			// tool, so a clean reviewer answer cannot erase missing evidence.
 			r.off = offReason(len(r.opts.Checks), exists)
 			for _, check := range r.opts.Checks {
-				results = append(results, domain.CheckResult{
-					Name:     check.Name,
-					Command:  check.Command,
-					Severity: check.Severity,
-					Remedy:   check.Remedy,
-					Status:   domain.CheckBlocked,
-					Note:     r.off,
-				})
+				results = append(results, noRunResult(check, domain.CheckBlocked, r.off))
 			}
 			r.ran = &results
 			return results, r.off, nil
 		}
 		dir, run, note := r.dirForChecks()
-		if run != "" {
-			// The checks' own freeze dies with the checks: it was made only
-			// to measure in, and no prompt of this lane names it. A cleanup
-			// that fails leaves it to the next exec run's sweep.
-			defer func() { _ = r.git.Discard(run) }()
-		}
 		if note != "" {
 			// No frozen candidate, no run: every declaration becomes a
 			// broken row that says why, never a pass measured live.
 			for _, check := range r.opts.Checks {
-				results = append(results, domain.CheckResult{
-					Name:     check.Name,
-					Command:  check.Command,
-					Severity: check.Severity,
-					Remedy:   check.Remedy,
-					Status:   domain.CheckBroken,
-					Note:     note,
-				})
+				results = append(results, noRunResult(check, domain.CheckBroken, note))
 			}
 		} else {
 			for _, check := range r.opts.Checks {
 				results = append(results, r.runCheck(dir, check, timeout))
+			}
+		}
+		if run != "" {
+			// The checks' own freeze dies with the checks: it was made only
+			// to measure in, and no prompt of this lane names it. A cleanup
+			// that fails is named by Run, like the exec lanes name theirs.
+			if err := r.git.Discard(run); err != nil {
+				r.checksStayed = "the frozen candidate stayed in " + run + ": " + oneLine(err.Error())
 			}
 		}
 	}
@@ -263,20 +251,32 @@ func offReason(declared int, approved bool) string {
 		declared, plural(declared, "check", "checks"))
 }
 
-// dirForChecks is the directory the declared tools run in: the frozen candidate
-// this run already materialized for its reviewer, or -on a lane that freezes
-// none (the printed prompt, an attached answer)- that same candidate frozen
-// here for the checks and discarded with them. It never answers the live
-// project directory: a check measured there proves nothing about the tree the
-// verdict names, so a freeze that cannot be made answers a note instead, and
-// every check becomes the honest row that note speaks. The run it froze -when
-// the lane froze none of its own- is the second answer, for the caller to
-// discard.
-func (r *runner) dirForChecks() (string, string, string) {
-	if strings.TrimSpace(r.frozen) != "" {
-		return r.frozen, "", ""
+// noRunResult is the one row a declaration earns when its tool did not run
+// -the clone never approved it, or no candidate could be frozen for it-: the
+// declared name, command, severity and remedy with the status and the reason
+// that stopped it. One builder, so a field added to a no-run row reaches both
+// branches or neither.
+func noRunResult(check domain.Check, status domain.CheckStatus, note string) domain.CheckResult {
+	return domain.CheckResult{
+		Name:     check.Name,
+		Command:  check.Command,
+		Severity: check.Severity,
+		Remedy:   check.Remedy,
+		Status:   status,
+		Note:     note,
 	}
+}
 
+// dirForChecks is the directory the declared tools run in: a candidate frozen
+// for the checks alone, on every lane. Never the lane's own frozen candidate -
+// the exec lane measured that one's digest before paying its reviewer and
+// re-verifies it after, so a check writing in its working directory would move
+// the very bytes the verdict seals- and never the live project directory, where
+// a pass proves nothing about the tree the verdict names. A freeze that cannot
+// be made answers a note instead, and every check becomes the honest row that
+// note speaks. The run behind the freeze is the second answer, for the caller
+// to discard when the checks end.
+func (r *runner) dirForChecks() (string, string, string) {
 	tree := ""
 	if r.work != nil {
 		tree = r.work.tree
@@ -304,8 +304,9 @@ func (r *runner) dirForChecks() (string, string, string) {
 
 // runCheck runs one tool in the frozen candidate dirForChecks named and turns
 // its ending into a status. The command runs against exactly the bytes the
-// tree hash describes, never the live worktree: a check that edits the
-// candidate is out of contract, and the verdict is filed under the tree read
+// tree hash describes, never the live worktree and never the reviewer lane's
+// candidate: what a tool writes while it runs lands in the checks' own copy
+// and is discarded with it, and the verdict is filed under the tree read
 // before it.
 func (r *runner) runCheck(dir string, check domain.Check, timeout int) domain.CheckResult {
 	result := domain.CheckResult{Name: check.Name, Command: check.Command, Severity: check.Severity, Remedy: check.Remedy}

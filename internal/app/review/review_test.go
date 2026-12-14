@@ -496,7 +496,14 @@ func (g *fakeGit) ArchiveRun(root, tree string) (string, string, error) {
 	if g.archiveErr != nil {
 		return "", "", g.archiveErr
 	}
-	return g.run, g.candidateDir, nil
+	// A second freeze in one run is a different directory: the lane's
+	// candidate for its reviewer and the checks' own candidate must never
+	// be the same path, or no test can tell them apart.
+	candidate := g.candidateDir
+	if len(g.archived) > 1 {
+		candidate += "-checks"
+	}
+	return g.run, candidate, nil
 }
 
 func (g *fakeGit) Discard(dir string) error {
