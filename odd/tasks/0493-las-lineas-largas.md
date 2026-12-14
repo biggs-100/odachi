@@ -8,7 +8,7 @@ R1 · "las lineas largas del diff se recortan en el prompt y la heuristica de se
 ## Done when
 
 ## Steps
-- [ ] T1 · las lineas largas del diff se recortan en el prompt y la heuristica de secretos las ignora; el recorte se nombra   R1
+- [x] T1 · las lineas largas del diff se recortan en el prompt y la heuristica de secretos las ignora; el recorte se nombra   R1 · tree:7700e43161c492641f309c968ae77d3fbcc2b221
 
 ## History
 L1 · "las lineas largas del diff se recortan en el prompt y la heuristica de secretos las ignora; el recorte se nombra"
