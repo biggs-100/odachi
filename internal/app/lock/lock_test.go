@@ -65,15 +65,22 @@ func TestParseOwnerReadsWhatNewLineWrites(t *testing.T) {
 	if owner.Verb != "undo" || owner.PID != "7" || owner.Instant != "2026-10-21T15:47:03Z" {
 		t.Errorf("ParseOwner = %+v, want undo/7/2026-10-21T15:47:03Z", owner)
 	}
-	// An interim build wrote a fourth host token. The reader tolerates it and
-	// ignores it — the verb, pid and instant still read — so a lock left by
-	// that build is a lock with a known writer, not unreadable content.
-	interim, ok := lock.ParseOwner([]byte("undo 7 2026-10-21T15:47:03Z box1\n"))
-	if !ok {
-		t.Fatal("ParseOwner rejected an interim four-token line")
+	// A lock written when the hostname was readable carries it as a fourth
+	// token, and it round-trips: the recorded host is evidence for the human
+	// reading a refusal, never a namespace proof.
+	withHost := lock.NewLine("undo", 7, now(), "box1")
+	if want := "undo 7 2026-10-21T15:47:03Z box1\n"; withHost != want {
+		t.Errorf("NewLine with a host = %q, want %q", withHost, want)
 	}
-	if interim.Verb != "undo" || interim.PID != "7" || interim.Instant != "2026-10-21T15:47:03Z" {
-		t.Errorf("ParseOwner of a four-token line = %+v, want undo/7/2026-10-21T15:47:03Z", interim)
+	interim, ok := lock.ParseOwner([]byte(withHost))
+	if !ok {
+		t.Fatal("ParseOwner rejected what NewLine wrote with a host")
+	}
+	if interim.Verb != "undo" || interim.PID != "7" || interim.Instant != "2026-10-21T15:47:03Z" || interim.Host != "box1" {
+		t.Errorf("ParseOwner of a four-token line = %+v, want undo/7/2026-10-21T15:47:03Z on box1", interim)
+	}
+	if owner.Host != "" {
+		t.Errorf("ParseOwner of a three-field line = host %q, want empty (legacy shape)", owner.Host)
 	}
 
 	// Unexpected content is not an error: the lock is still a lock, and its age
@@ -144,15 +151,15 @@ func TestStaleLineIsTheAnnouncement(t *testing.T) {
 // the same shape as the stale one — one line, the verb when known, the dead
 // pid always.
 func TestGoneLineNamesTheDeadPid(t *testing.T) {
-	known := lock.Owner{Verb: "review", PID: "4242", Instant: "2026-10-21T15:47:03Z"}
-	if got, want := lock.GoneLine("store/lock", known), "there was an old lock from review, pid 4242 is gone; I took it"; got != want {
+	known := lock.Owner{Verb: "review", PID: "4242", Instant: "2026-10-21T15:47:03Z", Host: "box1"}
+	if got, want := lock.GoneLine("store/lock", known), "there was an old lock from review on box1, pid 4242 is gone; I took it"; got != want {
 		t.Errorf("GoneLine = %q, want %q", got, want)
 	}
 
 	// A pid with no readable verb still names the pid and the file: the cause
 	// of the takeover is the dead pid, and the human has to see both.
-	noVerb := lock.GoneLine("store/lock", lock.Owner{PID: "4242"})
-	for _, want := range []string{"store/lock", "pid 4242 is gone", "I took it"} {
+	noVerb := lock.GoneLine("store/lock", lock.Owner{PID: "4242", Host: "box1"})
+	for _, want := range []string{"store/lock", "on box1", "pid 4242 is gone", "I took it"} {
 		if !strings.Contains(noVerb, want) {
 			t.Errorf("GoneLine without a verb = %q, want it to contain %q", noVerb, want)
 		}
@@ -179,10 +186,10 @@ func TestGoneGraceFitsBetweenHeartbeatAndStaleAfter(t *testing.T) {
 // is gone here, names when the takeover opens, and offers the hand deletion
 // without claiming the writer lives.
 func TestGoneRefusalIsHonestAboutWhatWasProved(t *testing.T) {
-	owner := lock.Owner{Verb: "review", PID: "4242", Instant: "2026-10-21T15:47:03Z"}
+	owner := lock.Owner{Verb: "review", PID: "4242", Instant: "2026-10-21T15:47:03Z", Host: "otherbox"}
 	got := lock.GoneRefusal("store/lock", owner, 42*time.Second)
 
-	want := "the lock at store/lock names pid 4242, which is gone on this machine (from review, 42s ago); it is taken over once it is " +
+	want := "the lock at store/lock names pid 4242, which is gone on this machine (from review on otherbox, 42s ago); it is taken over once it is " +
 		lock.Age(lock.GoneGrace) + " old, or delete store/lock by hand if you know the writer is dead"
 	if got != want {
 		t.Errorf("GoneRefusal = %q, want %q", got, want)

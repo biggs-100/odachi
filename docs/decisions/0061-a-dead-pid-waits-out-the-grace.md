@@ -14,12 +14,15 @@ mtime then ages on nobody's heartbeat, and every later command refused for ten
 minutes with "another odachi run is writing … delete it by hand" — a human had
 to verify the pid dead and delete the file before the project moved again.
 
-Writing a hostname token into the lock was tried and dropped in review: it
-bought only message evidence, never shortened anything safely (hostname
-equality does not prove a shared pid namespace — WSL inherits the Windows
-computer name), and it broke lock readability for older binaries sharing a
-clone, which require exactly the three fields of 0002 and read a fourth as
-content they cannot read.
+Whether the lock should also record the writer's hostname was settled by the
+human-confirmed criterion for this feature: a dead pid is named with pid and
+registered host. The token buys message evidence only — hostname equality
+never proved a shared pid namespace (WSL inherits the Windows computer name),
+so it must never shorten the grace. Its compat cost is in the safe direction:
+an older binary, whose reader requires exactly the three fields of 0002,
+reads a four-token lock as content it cannot read and falls back to the full
+age rule — it never takes a lock early on evidence it does not have. Newer
+readers tolerate three or four fields; a fifth is not a lock line.
 
 ## Decision
 
@@ -41,9 +44,12 @@ content they cannot read.
   is the backstop — the same answer 0002 wanted, now reached by evidence
   instead of by refusing to look.
 - **No hostname shortcut, ever.** Hostname equality does not prove a shared
-  pid namespace, so no recorded host shortens the grace. The lock line stays
-  exactly three fields (verb, pid, instant) so older binaries keep reading new
-  locks; the reader tolerates an interim fourth token and ignores it.
+  pid namespace, so no recorded host shortens the grace or gates the takeover.
+  The lock line is verb, pid and instant, plus the writer's hostname as a
+  fourth token when it was readable (legacy three-field shape when it was
+  not). The token is registered evidence the refusals and the takeover notice
+  name; readers tolerate three or four fields, and an older binary that
+  cannot read the fourth falls back to the full age rule.
 
 ## Consequences
 

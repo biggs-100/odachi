@@ -43,6 +43,16 @@ func fakePidAlive(t *testing.T, alive bool) *[]int {
 	return asked
 }
 
+// fakeHostname replaces this machine's hostname for one test. An empty host
+// stands in for an unreadable hostname: the written lock keeps the legacy
+// three-field shape.
+func fakeHostname(t *testing.T, host string) {
+	t.Helper()
+	orig := hostnameOf
+	hostnameOf = func() string { return host }
+	t.Cleanup(func() { hostnameOf = orig })
+}
+
 // takeLock acquires path with one Lock and releases it at test end, so the
 // heartbeat goroutine never outlives the test.
 func takeLock(t *testing.T, path string) (*Lock, bool, string) {
@@ -70,13 +80,13 @@ func takeLock(t *testing.T, path string) (*Lock, bool, string) {
 // is not yours is something the human sees.
 func TestADeadPidLockWaitsOutTheGrace(t *testing.T) {
 	asked := fakePidAlive(t, false)
-	path := writeExistingLock(t, lock.NewLine("review", 4242, time.Now()), 3*time.Second)
+	path := writeExistingLock(t, lock.NewLine("review", 4242, time.Now(), "box1"), 3*time.Second)
 
 	_, held, line := takeLock(t, path)
 	if held {
 		t.Fatalf("Acquire took a fresh dead-pid lock inside the grace on pid evidence alone: %q", line)
 	}
-	for _, want := range []string{"pid 4242", "is gone on this machine", lock.Age(lock.GoneGrace)} {
+	for _, want := range []string{"pid 4242", "is gone on this machine", "on box1", lock.Age(lock.GoneGrace)} {
 		if !strings.Contains(line, want) {
 			t.Errorf("grace refusal = %q, want it to contain %q", line, want)
 		}
@@ -88,12 +98,12 @@ func TestADeadPidLockWaitsOutTheGrace(t *testing.T) {
 		t.Errorf("lock after grace refusal names pid %q (ok=%v), want the untouched 4242", owner.PID, ok)
 	}
 
-	old := writeExistingLock(t, lock.NewLine("review", 4242, time.Now()), lock.GoneGrace+time.Minute)
+	old := writeExistingLock(t, lock.NewLine("review", 4242, time.Now(), "box1"), lock.GoneGrace+time.Minute)
 	_, held, line = takeLock(t, old)
 	if !held {
 		t.Fatalf("Acquire refused a dead-pid lock past the grace: %q", line)
 	}
-	for _, want := range []string{"pid 4242 is gone", "I took it"} {
+	for _, want := range []string{"on box1", "pid 4242 is gone", "I took it"} {
 		if !strings.Contains(line, want) {
 			t.Errorf("takeover line = %q, want it to contain %q", line, want)
 		}
@@ -162,17 +172,40 @@ func TestADeadPidLockWithAHostTokenWaitsOutTheGrace(t *testing.T) {
 	if held {
 		t.Fatalf("Acquire took a fresh lock inside the grace on pid evidence alone: %q", line)
 	}
-	for _, want := range []string{"pid 4242", "is gone on this machine", lock.Age(lock.GoneGrace)} {
+	for _, want := range []string{"pid 4242", "is gone on this machine", "on otherbox", lock.Age(lock.GoneGrace)} {
 		if !strings.Contains(line, want) {
 			t.Errorf("grace refusal = %q, want it to contain %q", line, want)
 		}
 	}
 }
 
-// TestAWrittenLockIsExactlyThreeFields: the line this code writes is verb, pid
-// and instant and nothing else — the shape every binary sharing the clone,
-// including one that predates the dead-pid rule, must be able to read.
-func TestAWrittenLockIsExactlyThreeFields(t *testing.T) {
+// TestAWrittenLockCarriesTheHostnameWhenReadable: the line this code writes
+// is verb, pid, instant and — when this machine can name itself — the
+// hostname as a fourth token, registered so a later refusal can name it. The
+// token is evidence for the human only; it never gates the grace.
+func TestAWrittenLockCarriesTheHostnameWhenReadable(t *testing.T) {
+	fakeHostname(t, "box1")
+	path := filepath.Join(t.TempDir(), lock.File)
+	_, held, _ := takeLock(t, path)
+	if !held {
+		t.Fatal("Acquire refused a free lock")
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("reading the written lock: %v", err)
+	}
+	if fields := strings.Fields(string(data)); len(fields) != 4 || fields[3] != "box1" {
+		t.Errorf("written lock = %q, want four fields ending in the hostname box1", data)
+	}
+	if owner, ok := readOwner(path); !ok || owner.PID != strconv.Itoa(os.Getpid()) || owner.Host != "box1" {
+		t.Errorf("written lock owner = %+v ok=%v, want this run's pid %d on box1", owner, ok, os.Getpid())
+	}
+}
+
+// TestAWrittenLockIsThreeFieldsWhenTheHostnameCannotBeRead: an unreadable
+// hostname writes the legacy three-field line instead of inventing a token.
+func TestAWrittenLockIsThreeFieldsWhenTheHostnameCannotBeRead(t *testing.T) {
+	fakeHostname(t, "")
 	path := filepath.Join(t.TempDir(), lock.File)
 	_, held, _ := takeLock(t, path)
 	if !held {
@@ -184,9 +217,6 @@ func TestAWrittenLockIsExactlyThreeFields(t *testing.T) {
 	}
 	if fields := strings.Fields(string(data)); len(fields) != 3 {
 		t.Errorf("written lock = %q, want exactly three fields (verb, pid, instant)", data)
-	}
-	if owner, ok := readOwner(path); !ok || owner.PID != strconv.Itoa(os.Getpid()) {
-		t.Errorf("written lock owner = %+v ok=%v, want this run's pid %d", owner, ok, os.Getpid())
 	}
 }
 
