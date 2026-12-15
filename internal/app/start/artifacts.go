@@ -352,6 +352,7 @@ func (r *runner) writeArtifacts(in artifactInput) Result {
 		doc := taskdoc.TaskDoc{
 			Title:            slug,
 			Base:             r.opts.Base,
+			Mirror:           "odd/" + slug + "/tasks",
 			ReviewWaived:     r.opts.WaiveReview,
 			UndoWaived:       r.opts.WaiveUndo,
 			UndoWaiverReason: strings.TrimSpace(r.opts.WaiveUndoReason),
@@ -398,7 +399,7 @@ func (r *runner) writeArtifacts(in artifactInput) Result {
 
 	return Result{
 		Code:    CodeOK,
-		Message: "done: wrote " + humanList(r.written) + "; commit what start wrote (the plan) before you build",
+		Message: "done: wrote " + humanList(r.written) + "; commit what start wrote (the plan) before you build; mirror to odd/" + slug + "/tasks",
 		Lines:   lines,
 		Profile: r.profile.Name,
 		Task:    filepath.ToSlash(taskPath),

@@ -258,7 +258,7 @@ func TestPlanJSONReportsTheSameContent(t *testing.T) {
 	if payload.Code != 0 {
 		t.Errorf("code = %d, want 0", payload.Code)
 	}
-	if want := "step T1 added to " + taskPath; payload.Message != want {
+	if want := "step T1 added to " + taskPath + " · mirror to odd/quiero-reservar-turnos/tasks"; payload.Message != want {
 		t.Errorf("message = %q, want %q", payload.Message, want)
 	}
 	if payload.Task != taskPath {
@@ -454,6 +454,33 @@ func TestPlanInvalidSpecAtTheCLINamesTheValidOnes(t *testing.T) {
 	}
 	if got := len(planDoc(t, dir, taskPath).Steps); got != 0 {
 		t.Errorf("the refused spec landed a step: %d steps", got)
+	}
+}
+
+// TestPlanAddAndDoneNameTheMirrorTopicEndToEnd: both plan forms name the
+// Engram topic to mirror to, and the rewritten doc carries the locator.
+func TestPlanAddAndDoneNameTheMirrorTopicEndToEnd(t *testing.T) {
+	t.Parallel()
+	dir, taskPath := startedProject(t)
+	topic := "odd/" + planDoc(t, dir, taskPath).Title + "/tasks"
+
+	code, stdout, stderr := runDir(t, dir, []string{"plan", "primer paso", "--req", "R1"}, "")
+	if code != 0 {
+		t.Fatalf("plan add: exit %d, stderr=%s", code, stderr)
+	}
+	if !strings.Contains(stdout, "mirror to "+topic) {
+		t.Errorf("add stdout %q does not name the mirror topic %q", stdout, topic)
+	}
+	if got := planDoc(t, dir, taskPath).Mirror; got != topic {
+		t.Errorf("Mirror = %q, want %q after the add", got, topic)
+	}
+
+	code, stdout, stderr = runDir(t, dir, []string{"plan", "--done", "T1", "--commit", "deadbee"}, "")
+	if code != 0 {
+		t.Fatalf("plan --done: exit %d, stderr=%s", code, stderr)
+	}
+	if !strings.Contains(stdout, "mirror to "+topic) {
+		t.Errorf("done stdout %q does not name the mirror topic %q", stdout, topic)
 	}
 }
 

@@ -248,6 +248,7 @@ func add(current tasks.Document, files Files, opts Options) Result {
 		return blocked(oneLine(err.Error()) + " (en " + current.Rel + ")")
 	}
 	grown.Base = persist
+	topic := stampMirror(current, &grown)
 
 	if err := tasks.SaveWithBackup(files, current, grown); err != nil {
 		return blocked(err.Error())
@@ -258,6 +259,7 @@ func add(current tasks.Document, files Files, opts Options) Result {
 	if note != "" {
 		message += " · " + note
 	}
+	message += " · mirror to " + topic
 	return Result{
 		Code:    CodeOK,
 		Message: message,
@@ -365,14 +367,14 @@ func markDone(current tasks.Document, files Files, opts Options) Result {
 		case step.Commit != "":
 			return Result{
 				Code:    CodeOK,
-				Message: fmt.Sprintf("step %s was already done", id),
+				Message: fmt.Sprintf("step %s was already done · mirror to %s", id, mirrorTopic(current)),
 				Task:    current.Rel,
 			}
 		case given == "":
 			return Result{
 				Code: CodeOK,
-				Message: fmt.Sprintf("step %s was already done with no mark; pass --commit <sha> to record the tree it produced",
-					id),
+				Message: fmt.Sprintf("step %s was already done with no mark; pass --commit <sha> to record the tree it produced · mirror to %s",
+					id, mirrorTopic(current)),
 				Task: current.Rel,
 			}
 		}
@@ -389,11 +391,13 @@ func markDone(current tasks.Document, files Files, opts Options) Result {
 		// the next close counts against a recorded real base (0487).
 		_, persist := doneBase(current, opts, given, id)
 		grown.Base = persist
+		topic := stampMirror(current, &grown)
 		if err := tasks.SaveWithBackup(files, current, grown); err != nil {
 			return blocked(err.Error())
 		}
 		message := fmt.Sprintf("step %s already done · recorded %s", id, shortMark(mark))
 		message += closeGuidance(current, id, opts)
+		message += " · mirror to " + topic
 		return Result{
 			Code:    CodeOK,
 			Message: message,
@@ -465,6 +469,7 @@ func markDone(current tasks.Document, files Files, opts Options) Result {
 		return blocked(oneLine(err.Error()) + " (en " + current.Rel + ")")
 	}
 	grown.Base = persist
+	topic := stampMirror(current, &grown)
 	if err := tasks.SaveWithBackup(files, current, grown); err != nil {
 		return blocked(err.Error())
 	}
@@ -478,12 +483,33 @@ func markDone(current tasks.Document, files Files, opts Options) Result {
 	}
 	message += " · " + closingSentence(cost)
 	message += closeGuidance(current, id, opts)
+	message += " · mirror to " + topic
 	return Result{
 		Code:    CodeOK,
 		Message: message,
 		Task:    current.Rel,
 		Files:   []string{current.Rel},
 	}
+}
+
+// mirrorTopic names the Engram topic this feature's doc mirrors to: the
+// locator the doc records, else the topic derived from its slug (0496).
+func mirrorTopic(current tasks.Document) string {
+	if topic := current.Doc.MirrorTopic(); topic != "" {
+		return topic
+	}
+	return "odd/" + current.Slug + "/tasks"
+}
+
+// stampMirror records the mirror locator on a doc this run rewrites, so a
+// legacy doc gains in its header the line start writes from now on. It
+// returns the topic to name in the answer.
+func stampMirror(current tasks.Document, grown *taskdoc.TaskDoc) string {
+	topic := mirrorTopic(current)
+	if grown.Mirror == "" {
+		grown.Mirror = topic
+	}
+	return topic
 }
 
 // closeGuidance is the one line a close adds about the proof that follows it.

@@ -69,6 +69,11 @@ type TaskDoc struct {
 	// Base is the commit this feature started from: the gate asks for the review
 	// of that diff, not of the commit that closes the feature.
 	Base string
+	// Mirror is the Engram topic this document mirrors to, carried in the
+	// header so no reader has to guess it (0496). Empty on every document
+	// written before the locator existed; a rewrite through start or plan
+	// stamps it from the doc's slug.
+	Mirror string
 	// ReviewWaived is the human's decision that this feature lands without a
 	// review verdict. The gate names it instead of hiding it; the proof and the
 	// fence still apply.
@@ -138,6 +143,10 @@ const checkboxPrefix = "- ["
 // basePrefix opens the one preamble line Parse reads besides the title: the
 // commit the feature started from.
 const basePrefix = "Base: "
+
+// mirrorPrefix opens the preamble line that carries the document's mirror
+// locator: the Engram topic the agent mirrors the full doc to (0496).
+const mirrorPrefix = "Mirror: "
 
 // Separator between an id and its text, and between a requirement and its
 // commit. The human reads these documents, so the glyph is the one the
@@ -213,6 +222,13 @@ func Parse(md string) TaskDoc {
 		// prose the human wrote, not a field.
 		if preamble && strings.HasPrefix(line, basePrefix) {
 			d.Base = strings.TrimSpace(strings.TrimPrefix(line, basePrefix))
+			continue
+		}
+
+		// The mirror locator lives in the same preamble: a "Mirror: " line
+		// in the history is prose, not the topic this doc mirrors to.
+		if preamble && strings.HasPrefix(line, mirrorPrefix) {
+			d.Mirror = strings.TrimSpace(strings.TrimPrefix(line, mirrorPrefix))
 			continue
 		}
 
@@ -345,6 +361,9 @@ func (d TaskDoc) Render() string {
 	}
 	if d.Base != "" {
 		b.WriteString(basePrefix + d.Base + "\n")
+	}
+	if d.Mirror != "" {
+		b.WriteString(mirrorPrefix + d.Mirror + "\n")
 	}
 	if d.ReviewWaived {
 		b.WriteString(reviewWaivedLine + "\n")

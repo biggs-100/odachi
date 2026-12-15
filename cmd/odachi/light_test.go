@@ -102,6 +102,68 @@ func TestStartLightStepCitesS1(t *testing.T) {
 	}
 }
 
+// TestStartLightNamesItsMirrorTopicEndToEnd: opening a light feature
+// names the Engram topic its doc mirrors to, and the doc carries the
+// locator in its header.
+func TestStartLightNamesItsMirrorTopicEndToEnd(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	initRepoWithCommit(t, dir)
+
+	code, stdout, stderr := runDir(t, dir, []string{"start", "--light", "el saludo dice la versión"}, "")
+	if code != 0 {
+		t.Fatalf("start --light: exit %d, stderr=%s", code, stderr)
+	}
+	if !strings.Contains(stdout, "mirror to odd/el-saludo-dice/tasks") {
+		t.Errorf("stdout %q does not name the mirror topic", stdout)
+	}
+
+	entries, err := os.ReadDir(filepath.Join(dir, "odd", "tasks"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "odd", "tasks", entries[0].Name()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if doc := taskdoc.Parse(string(data)); doc.Mirror != "odd/el-saludo-dice/tasks" {
+		t.Errorf("Mirror = %q, want the locator in the header", doc.Mirror)
+	}
+}
+
+// TestStartNamesItsMirrorTopicEndToEnd: a full start names the topic its
+// new doc mirrors to, and the written doc carries the locator.
+func TestStartNamesItsMirrorTopicEndToEnd(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	initRepoWithCommit(t, dir)
+
+	args := append([]string{"start"}, allFlags()...)
+	code, stdout, stderr := runDir(t, dir, args, "")
+	if code != 0 {
+		t.Fatalf("start: exit %d, stderr=%s", code, stderr)
+	}
+
+	entries, err := os.ReadDir(filepath.Join(dir, "odd", "tasks"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 {
+		t.Fatalf("task documents = %d, want one", len(entries))
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "odd", "tasks", entries[0].Name()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := taskdoc.Parse(string(data))
+	if doc.Mirror == "" {
+		t.Fatalf("the written doc carries no mirror locator:\n%s", data)
+	}
+	if !strings.Contains(stdout, "mirror to "+doc.Mirror) {
+		t.Errorf("stdout %q does not name the mirror topic %q", stdout, doc.Mirror)
+	}
+}
+
 // TestStartLightNamesTheSeparatorWhenTheLineStartsWithADash: the refusal a human
 // meets first must say what to type, not what the flag package thought.
 func TestStartLightNamesTheSeparatorWhenTheLineStartsWithADash(t *testing.T) {

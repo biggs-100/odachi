@@ -78,8 +78,8 @@ func TestPlanKeepsAMarkedStepUntouched(t *testing.T) {
 	if res.Code != plan.CodeOK {
 		t.Fatalf("Code = %d, want %d (message: %s)", res.Code, plan.CodeOK, res.Message)
 	}
-	if res.Message != "step T1 was already done" {
-		t.Errorf("Message = %q, want the old sentence", res.Message)
+	if res.Message != "step T1 was already done"+mirrorSuffix {
+		t.Errorf("Message = %q, want the old sentence plus the mirror topic (0496)", res.Message)
 	}
 	if len(files.wrote) != 0 {
 		t.Errorf("a marked step wrote %v", files.wrote)
