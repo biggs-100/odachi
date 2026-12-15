@@ -248,6 +248,45 @@ func TestSetConfigProjectBackupFailureNamesTheProjectPath(t *testing.T) {
 	}
 }
 
+// TestSetConfigProjectOnlyBackupFailureClaimsNoLandedGlobal: a visit that
+// touches only the project's share never wrote the global file, so its
+// backup-failure refusal must not borrow the two-layer clause claiming a
+// global half landed -collapsing that branch back to the unconditional
+// clause would put a falsehood in exactly the message that exists to
+// state partial writes accurately (0495 review correction).
+func TestSetConfigProjectOnlyBackupFailureClaimsNoLandedGlobal(t *testing.T) {
+	project := "mode = \"on\"\nkeep_verdicts = 3\n"
+	files := backupFailFiles{
+		layerFakeFiles: layeredFiles(map[string]string{domainreview.ModePath: project}),
+		failOn:         fullPath(domainreview.ModePath),
+	}
+
+	verdicts := 5
+	result := review.SetConfig(review.ConfigOptions{
+		Dir:          dir,
+		KeepVerdicts: &verdicts,
+	}, files, modeCodec{})
+
+	if result.Code == 0 {
+		t.Fatal("SetConfig succeeded despite the project backup failure")
+	}
+	if !strings.Contains(result.Message, "could not back up "+domainreview.ModePath) {
+		t.Errorf("message = %q, want the project path blamed for its backup", result.Message)
+	}
+	if strings.Contains(result.Message, "already keeps the new values") {
+		t.Errorf("message = %q, claims a landed global half in a visit that wrote nothing global", result.Message)
+	}
+	if strings.Contains(result.Message, files.globalPath) {
+		t.Errorf("message = %q, names a global file this visit never touched", result.Message)
+	}
+	if stored := string(files.files[fullPath(domainreview.ModePath)]); stored != project {
+		t.Errorf("project file = %q, want untouched after its backup failed", stored)
+	}
+	if _, written := files.files[files.globalPath]; written {
+		t.Errorf("a global file was created by a project-only visit: %q", files.files[files.globalPath])
+	}
+}
+
 // TestSetConfigWritesModelsToTheGlobalFileAndLeavesTheProjectAlone: the hub's
 // lens models are the machine's judges now -editing one here changes it for
 // every project on this machine, and the project file keeps its exact bytes.
