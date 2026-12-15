@@ -437,6 +437,9 @@ func Run(opts Options, files Files, git Git, shell Shell, lenses Lenses, host Ho
 	default:
 		result = r.prompt()
 	}
+	if r.checksStayed != "" {
+		result.Lines = append(result.Lines, r.checksStayed)
+	}
 	return withNotice(result, held.Notice)
 }
 
@@ -523,6 +526,10 @@ type runner struct {
 	// --exec, which is what an attached answer carries: no measurement, no
 	// sealed digest.
 	snapshotDigest string
+	// checksStayed is the leftover line the checks' own freeze left when its
+	// Discard failed. Run names it beside the result, like the exec lanes name
+	// their own leftovers, so a checks-only freeze never stays unnamed.
+	checksStayed string
 }
 
 // worktree is one read of the candidate: its content tree, the paths that

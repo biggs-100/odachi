@@ -2,8 +2,13 @@ package check
 
 import (
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/biggs-100/odachi/internal/app/tasks"
+	"github.com/biggs-100/odachi/internal/domain/authorship"
+	"github.com/biggs-100/odachi/internal/domain/gate"
 )
 
 // The warnings a ready report names once per tree (0489). The self-judge
@@ -65,6 +70,70 @@ func (r *runner) loadSeenWarnings() seenWarnings {
 		return seenWarnings{}
 	}
 	return seen
+}
+
+// sliceWarning is sliceContext's early twin (0492): the same measurement and
+// the same sentence, asked of a proof run instead of a close that owes a
+// verifier. It exists because the close is too late for its reader: by the
+// time the number prints there, splitting the work means rewriting history,
+// while the `check --run` a feature takes mid-work is exactly where "this
+// slice is already past 400" can still change the plan. The warning starts
+// past gate.SliceLines -at the limit there is nothing to warn about- and it
+// names the number the task doc wrote, or the method's 400 when it wrote
+// none, exactly as the close's context does.
+func (r *runner) sliceWarning(feature *tasks.Document) string {
+	lines, expected, ok := r.sliceSize(feature)
+	if !ok || lines <= gate.SliceLines {
+		return ""
+	}
+	return sliceText(lines, expected)
+}
+
+// sliceSize measures the authored lines since the feature's base, and the
+// number they are measured against: the plan's own when it wrote one, the
+// method's 400 when it did not (0374). A feature with no base, or a diff git
+// cannot read, has no measurement: inventing a number here would describe
+// work nobody weighed, and the rows that read the tree already name what
+// cannot be read, so the slice stays silent instead.
+func (r *runner) sliceSize(feature *tasks.Document) (lines, expected int, ok bool) {
+	base, _, _, known := featureReview(feature)
+	if !known || base == "" {
+		return 0, 0, false
+	}
+	_, _, diff, err := r.candidate(r.opts.Dir, base)
+	if err != nil {
+		return 0, 0, false
+	}
+	expected = feature.Doc.SliceAccepted
+	if expected == 0 {
+		expected = gate.SliceLines
+	}
+	return authorship.Lines(diff), expected, true
+}
+
+// sliceText is the one sentence both slice readers print, so the early
+// warning and the close's context cannot drift apart in wording.
+func sliceText(lines, expected int) string {
+	return fmt.Sprintf("the candidate is %d authored lines; the task doc expects %d", lines, expected)
+}
+
+// earlySliceLine delivers the proof run's slice warning on a blocked report
+// (0492): the note a refusal would otherwise lose, which is precisely when
+// the plan is about to change. It is only ever set past the limit on a
+// --run, so a blocked report without one keeps printing no slice note, as
+// it always did (0489). The print is recorded through the same once-per-tree
+// record the ready branch uses, so the first ready run on this tree does
+// not say it again; a tree already told gets an empty line back.
+func (r *runner) earlySliceLine() string {
+	if r.sliceWarningNote == "" {
+		return ""
+	}
+	seen := r.loadSeenWarnings()
+	if seen.has(r.tree, warningSliceSize) {
+		return ""
+	}
+	r.recordSeenWarnings(seen, warningSliceSize)
+	return r.sliceWarningNote
 }
 
 // recordSeenWarnings adds the kinds this run printed for this tree to the

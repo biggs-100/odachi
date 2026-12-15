@@ -47,8 +47,8 @@ func requireChangesRequested(t *testing.T, verdict domainreview.Verdict) {
 	}
 }
 
-// TestTheDeclaredCheckRunsOnTheCandidate: the tool runs in the project the prompt
-// names, before the reviewer is paid, and its words travel into the prompt.
+// TestTheDeclaredCheckRunsOnTheCandidate: the tool runs in the frozen candidate
+// the prompt names, before the reviewer is paid, and its words travel into the prompt.
 func TestTheDeclaredCheckRunsOnTheCandidate(t *testing.T) {
 	p := newProject()
 	p.approveChecks([]domainreview.Check{lintCheck})
@@ -68,8 +68,8 @@ func TestTheDeclaredCheckRunsOnTheCandidate(t *testing.T) {
 	if p.shell.commands[0] != lintCheck.Command {
 		t.Errorf("the first command was %q, want the declared check", p.shell.commands[0])
 	}
-	if len(p.shell.dirs) == 0 || p.shell.dirs[0] != dir {
-		t.Errorf("the check ran in %v, want the candidate at %q", p.shell.dirs, dir)
+	if len(p.shell.dirs) == 0 || p.shell.dirs[0] != p.git.candidateDir {
+		t.Errorf("the check ran in %v, want the frozen candidate at %q", p.shell.dirs, p.git.candidateDir)
 	}
 	if !strings.Contains(result.Prompt, "## The checks (the tools this project declared, run before any lens)") {
 		t.Fatalf("the prompt does not carry the checks:\n%s", result.Prompt)

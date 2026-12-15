@@ -135,7 +135,10 @@ func Prompt(in PromptInput) string {
 		out.WriteString("Read only this directory: " + dir + "\n")
 		out.WriteString("It is a read-only copy of this exact tree, including files the diff did not\n")
 		out.WriteString("touch: callers, tests and configuration. Read it to check a claim before you\n")
-		out.WriteString("make it. Do not read the live worktree, git history, or any other path.\n\n")
+		out.WriteString("make it. Do not read the live worktree, git history, or any other path.\n")
+		out.WriteString("It carries no installed dependencies: do not expect a compiler or package\n")
+		out.WriteString("manager to run inside it. A command that needs one names that absence\n")
+		out.WriteString("instead of measuring the live tree.\n\n")
 	}
 
 	out.WriteString(floorSection(in.Floor))

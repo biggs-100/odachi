@@ -42,6 +42,145 @@ func TestTheReviewerRunsInsideItsOwnCandidate(t *testing.T) {
 	}
 }
 
+// candidateOnlyShell is a shell whose declared check passes only in the live
+// directory -where installed deps and dirty files stand- and fails in any
+// frozen candidate, which carries neither. Every other call answers as the
+// fake shell answers.
+type candidateOnlyShell struct {
+	*fakeShell
+}
+
+func (s candidateOnlyShell) Run(wd, command string, timeoutSeconds int) (string, string, int, bool, error) {
+	if command != lintCheck.Command {
+		return s.fakeShell.Run(wd, command, timeoutSeconds)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.asked, s.command, s.timeout = true, command, timeoutSeconds
+	s.commands = append(s.commands, command)
+	s.dirs = append(s.dirs, wd)
+	if wd != dir {
+		return "missing dependency: the candidate carries none\n", "", 1, false, nil
+	}
+	return "", "", 0, false, nil
+}
+
+// TestACheckThatOnlyPassesOnLiveStateDoesNotReadAsPassed: a tool that exits
+// zero live and fails in the candidate measured nothing about the candidate.
+// Running it live filed a pass the bytes never earned; shown the candidate,
+// the row must say it failed.
+func TestACheckThatOnlyPassesOnLiveStateDoesNotReadAsPassed(t *testing.T) {
+	p := newProject()
+	p.approveChecks([]domainreview.Check{lintCheck})
+	p.shell.output = cleanReviewerAnswer
+	shell := candidateOnlyShell{fakeShell: p.shell}
+
+	result := p.runWithPorts(review.Options{
+		Exec:   "revisor",
+		Checks: []domainreview.Check{lintCheck},
+	}, shell)
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+	// Neither the live directory nor the reviewer lane's frozen candidate:
+	// the checks measure in a candidate of their own, so nothing they write
+	// can move the bytes the reviewer was measured against.
+	if len(p.shell.dirs) == 0 || p.shell.dirs[0] == dir || p.shell.dirs[0] == p.git.candidateDir {
+		t.Fatalf("the check ran in %v, want the checks' own frozen candidate, not live %q nor the reviewer's %q",
+			p.shell.dirs, dir, p.git.candidateDir)
+	}
+	for _, want := range []string{"- lint: failed (exit 1)", "missing dependency"} {
+		if !strings.Contains(p.shell.input, want) {
+			t.Errorf("the prompt does not carry %q:\n%s", want, p.shell.input)
+		}
+	}
+	if strings.Contains(p.shell.input, "- lint: passed") {
+		t.Errorf("the prompt reads the check as passed on live-only state:\n%s", p.shell.input)
+	}
+	stored := p.storedVerdictOf(t)
+	if len(stored.Findings) != 1 {
+		t.Fatalf("findings = %+v, want the candidate check's row, not a live pass", stored.Findings)
+	}
+	requireCausalCheck(t, stored.Findings[0], "lint", domainreview.Warning, "missing dependency")
+}
+
+// writingCheckShell runs the declared check as a tool that writes in its
+// working directory -a cache, coverage, a --fix- and reports where the write
+// landed through write. Every other call answers as the fake shell answers.
+type writingCheckShell struct {
+	*fakeShell
+	write func(wd string)
+}
+
+func (s writingCheckShell) Run(wd, command string, timeoutSeconds int) (string, string, int, bool, error) {
+	if command != lintCheck.Command {
+		return s.fakeShell.Run(wd, command, timeoutSeconds)
+	}
+	s.mu.Lock()
+	s.asked, s.command, s.timeout = true, command, timeoutSeconds
+	s.commands = append(s.commands, command)
+	s.dirs = append(s.dirs, wd)
+	s.mu.Unlock()
+	if s.write != nil {
+		s.write(wd)
+	}
+	return "", "", 0, false, nil
+}
+
+// TestACheckThatWritesInItsDirectoryCannotMoveTheReviewersCandidate: the exec
+// lane measures its frozen candidate before paying and re-verifies it after,
+// so a check writing in the lane's candidate voids every paid answer. The
+// check's write must land in the checks' own copy: the lane's snapshot stays
+// the measured one and the run stores its verdict.
+func TestACheckThatWritesInItsDirectoryCannotMoveTheReviewersCandidate(t *testing.T) {
+	p := newProject()
+	p.approveChecks([]domainreview.Check{lintCheck})
+	p.shell.output = cleanReviewerAnswer
+	shell := writingCheckShell{fakeShell: p.shell, write: func(wd string) {
+		if wd == p.git.candidateDir {
+			p.git.snapshotMoved = true
+		}
+	}}
+
+	result := p.runWithPorts(review.Options{
+		Exec:   "revisor",
+		Checks: []domainreview.Check{lintCheck},
+	}, shell)
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0: a writing check moved the reviewer's candidate (%s)", result.Code, result.Message)
+	}
+	if strings.Contains(result.Message, "frozen candidate changed") {
+		t.Errorf("message = %q, want no frozen-moved refusal", result.Message)
+	}
+	if p.git.snapshotMoved {
+		t.Error("the check wrote into the reviewer's frozen candidate")
+	}
+	stored := p.storedVerdictOf(t)
+	if stored.Snapshot != frozenSnapshot {
+		t.Errorf("snapshot = %q, want the measured %q", stored.Snapshot, frozenSnapshot)
+	}
+}
+
+// TestAChecksFreezeThatCannotBeRemovedIsNamed: the checks' own freeze is
+// discarded by the checks, not by a lane that names its leftovers -so a
+// cleanup that fails there must still reach the human, in the same words the
+// exec lanes use, instead of staying in the temp folder unnamed.
+func TestAChecksFreezeThatCannotBeRemovedIsNamed(t *testing.T) {
+	p := newProject()
+	p.approveChecks([]domainreview.Check{lintCheck})
+	discardErr := errors.New("cannot remove the frozen run: still in use")
+	p.git.discardErr = discardErr
+	p.shell.script = []fakeAnswer{{}}
+
+	result := p.run(review.Options{Checks: []domainreview.Check{lintCheck}})
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+	if n := countLine(result.Lines, cleanupLine(p.git.run, discardErr)); n != 1 {
+		t.Errorf("Lines = %q, want exactly one cleanup line %q naming the checks' leftover", result.Lines, cleanupLine(p.git.run, discardErr))
+	}
+}
+
 // TestExecSealsTheFrozenSnapshotDigestItMeasured: the verdict carries the
 // digest of the frozen candidate the run measured before paying, stamped by
 // the tool the way the model and the draws are. A snapshot the reviewer claims

@@ -26,7 +26,6 @@ import (
 	"github.com/biggs-100/odachi/internal/app/check/changecontext"
 	"github.com/biggs-100/odachi/internal/app/clean"
 	"github.com/biggs-100/odachi/internal/app/tasks"
-	"github.com/biggs-100/odachi/internal/domain/authorship"
 	"github.com/biggs-100/odachi/internal/domain/brief"
 	"github.com/biggs-100/odachi/internal/domain/change"
 	"github.com/biggs-100/odachi/internal/domain/fence"
@@ -501,6 +500,10 @@ func Run(opts Options, files Files, git Git, shell Shell) Result {
 			r.sliceNote = r.sliceContext(feature, owed)
 			state.VerificationMissing, state.VerificationRefuted, state.VerificationRecordFound = r.verification(asking, owed)
 		}
+		// The proof run is the early reading (0492): past 400 while splitting is still a plan.
+		if opts.Run != "" {
+			r.sliceWarningNote = r.sliceWarning(feature)
+		}
 	}
 
 	// The message lane judges a commit that does not exist yet: the proof is owed
@@ -754,6 +757,9 @@ type runner struct {
 	// sliceNote is the size of the candidate beside the size its plan wrote: the
 	// number is context for the human and never a refusal (0374).
 	sliceNote string
+	// sliceWarningNote is sliceNote's early twin (0492): same sentence, past 400,
+	// measured on a proof run whether or not a verifier is owed.
+	sliceWarningNote string
 	// reviewNote is what the review has to say when it did not stop the close:
 	// the reminder the hook prints, and the line a ready report carries.
 	reviewNote string
@@ -2685,26 +2691,11 @@ func (r *runner) sliceContext(feature *tasks.Document, owed bool) string {
 	if !owed {
 		return ""
 	}
-	base, _, _, known := featureReview(feature)
-	if !known || base == "" {
+	lines, expected, ok := r.sliceSize(feature)
+	if !ok {
 		return ""
 	}
-	_, _, diff, err := r.candidate(r.opts.Dir, base)
-	if err != nil {
-		// A diff git cannot read is not a measurement, and a number invented here
-		// would describe work nobody weighed: the rows that read the tree already
-		// name what cannot be read, and this one stays silent.
-		return ""
-	}
-	lines := authorship.Lines(diff)
-	// The number the plan wrote when it wrote one; the method's own 400 when it did
-	// not. Either way the report names what the candidate was measured against,
-	// which is the fact a reader wants beside the close (0374).
-	expected := feature.Doc.SliceAccepted
-	if expected == 0 {
-		expected = gate.SliceLines
-	}
-	return fmt.Sprintf("the candidate is %d authored lines; the task doc expects %d", lines, expected)
+	return sliceText(lines, expected)
 }
 
 // verification is what an independent verifier left about this tree, or the reason
@@ -3533,6 +3524,10 @@ func (r *runner) report(verdict gate.Result, haveProof bool) Result {
 		if r.failedRel != "" {
 			result.Lines = append(result.Lines, "output: "+r.failedRel)
 		}
+		// The proof run's slice warning rides even on a refusal (0492).
+		if line := r.earlySliceLine(); line != "" {
+			result.Lines = append(result.Lines, line)
+		}
 		// The printed continuation comes from the gate's typed transition, with
 		// the plain Next as the fallback for a verdict that carries none (0348).
 		verdictNext := cmp.Or(verdict.Transition.Command, verdict.Next)
@@ -3620,8 +3615,13 @@ func (r *runner) report(verdict gate.Result, haveProof bool) Result {
 	// reloads before merging if it is handed nil -never an empty-based
 	// map over the store (warnings.go).
 	selfJudge := isSelfJudgeNote(r.reviewNote)
+	// One slice sentence per report: the close's context outranks the early warning.
+	sliceLine := r.sliceNote
+	if sliceLine == "" {
+		sliceLine = r.sliceWarningNote
+	}
 	var seen seenWarnings
-	if r.sliceNote != "" || selfJudge {
+	if sliceLine != "" || selfJudge {
 		seen = r.loadSeenWarnings()
 	}
 	var printed []string
@@ -3631,8 +3631,8 @@ func (r *runner) report(verdict gate.Result, haveProof bool) Result {
 	delivered := verdict.Code != gate.Ready || !r.opts.Quiet || r.opts.JSON
 	// The size of the candidate beside the size the plan wrote: context a human
 	// reads, never a refusal (0374).
-	if r.sliceNote != "" && !seen.has(r.tree, warningSliceSize) {
-		result.Lines = append(result.Lines, r.sliceNote)
+	if sliceLine != "" && !seen.has(r.tree, warningSliceSize) {
+		result.Lines = append(result.Lines, sliceLine)
 		if delivered {
 			printed = append(printed, warningSliceSize)
 		}

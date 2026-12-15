@@ -209,20 +209,30 @@ func (r *runner) ranChecks() ([]domain.CheckResult, string, *Result) {
 			// tool, so a clean reviewer answer cannot erase missing evidence.
 			r.off = offReason(len(r.opts.Checks), exists)
 			for _, check := range r.opts.Checks {
-				results = append(results, domain.CheckResult{
-					Name:     check.Name,
-					Command:  check.Command,
-					Severity: check.Severity,
-					Remedy:   check.Remedy,
-					Status:   domain.CheckBlocked,
-					Note:     r.off,
-				})
+				results = append(results, noRunResult(check, domain.CheckBlocked, r.off))
 			}
 			r.ran = &results
 			return results, r.off, nil
 		}
-		for _, check := range r.opts.Checks {
-			results = append(results, r.runCheck(check, timeout))
+		dir, run, note := r.dirForChecks()
+		if note != "" {
+			// No frozen candidate, no run: every declaration becomes a
+			// broken row that says why, never a pass measured live.
+			for _, check := range r.opts.Checks {
+				results = append(results, noRunResult(check, domain.CheckBroken, note))
+			}
+		} else {
+			for _, check := range r.opts.Checks {
+				results = append(results, r.runCheck(dir, check, timeout))
+			}
+		}
+		if run != "" {
+			// The checks' own freeze dies with the checks: it was made only
+			// to measure in, and no prompt of this lane names it. A cleanup
+			// that fails is named by Run, like the exec lanes name theirs.
+			if err := r.git.Discard(run); err != nil {
+				r.checksStayed = "the frozen candidate stayed in " + run + ": " + oneLine(err.Error())
+			}
 		}
 	}
 
@@ -241,14 +251,67 @@ func offReason(declared int, approved bool) string {
 		declared, plural(declared, "check", "checks"))
 }
 
-// runCheck runs one tool in the candidate the prompt names and turns its ending
-// into a status. The command runs in the project directory, exactly the bytes the
-// tree hash describes: a check that edits the candidate is out of contract, and the
-// verdict is filed under the tree read before it.
-func (r *runner) runCheck(check domain.Check, timeout int) domain.CheckResult {
+// noRunResult is the one row a declaration earns when its tool did not run
+// -the clone never approved it, or no candidate could be frozen for it-: the
+// declared name, command, severity and remedy with the status and the reason
+// that stopped it. One builder, so a field added to a no-run row reaches both
+// branches or neither.
+func noRunResult(check domain.Check, status domain.CheckStatus, note string) domain.CheckResult {
+	return domain.CheckResult{
+		Name:     check.Name,
+		Command:  check.Command,
+		Severity: check.Severity,
+		Remedy:   check.Remedy,
+		Status:   status,
+		Note:     note,
+	}
+}
+
+// dirForChecks is the directory the declared tools run in: a candidate frozen
+// for the checks alone, on every lane. Never the lane's own frozen candidate -
+// the exec lane measured that one's digest before paying its reviewer and
+// re-verifies it after, so a check writing in its working directory would move
+// the very bytes the verdict seals- and never the live project directory, where
+// a pass proves nothing about the tree the verdict names. A freeze that cannot
+// be made answers a note instead, and every check becomes the honest row that
+// note speaks. The run behind the freeze is the second answer, for the caller
+// to discard when the checks end.
+func (r *runner) dirForChecks() (string, string, string) {
+	tree := ""
+	if r.work != nil {
+		tree = r.work.tree
+	}
+	if strings.TrimSpace(tree) == "" {
+		work, problem := r.worktree()
+		if problem != nil {
+			return "", "", "could not freeze the candidate for the declared checks: " + oneLine(problem.Message)
+		}
+		tree = work.tree
+	}
+	if strings.TrimSpace(tree) == "" {
+		return "", "", "could not freeze the candidate for the declared checks: the candidate tree is missing"
+	}
+
+	run, frozen, err := r.git.ArchiveRun(r.opts.Dir, tree)
+	if err != nil {
+		return "", "", "could not freeze the candidate for the declared checks: " + oneLine(err.Error())
+	}
+	if strings.TrimSpace(frozen) == "" {
+		return "", run, "could not freeze the candidate for the declared checks: the freeze named no candidate directory"
+	}
+	return frozen, run, ""
+}
+
+// runCheck runs one tool in the frozen candidate dirForChecks named and turns
+// its ending into a status. The command runs against exactly the bytes the
+// tree hash describes, never the live worktree and never the reviewer lane's
+// candidate: what a tool writes while it runs lands in the checks' own copy
+// and is discarded with it, and the verdict is filed under the tree read
+// before it.
+func (r *runner) runCheck(dir string, check domain.Check, timeout int) domain.CheckResult {
 	result := domain.CheckResult{Name: check.Name, Command: check.Command, Severity: check.Severity, Remedy: check.Remedy}
 
-	stdout, stderr, exitCode, timedOut, err := r.shell.Run(r.opts.Dir, check.Command, timeout)
+	stdout, stderr, exitCode, timedOut, err := r.shell.Run(dir, check.Command, timeout)
 	result.Exit = exitCode
 
 	switch {
