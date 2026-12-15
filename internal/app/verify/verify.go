@@ -432,7 +432,10 @@ func prompt(opts Options, tree, frozen string) string {
 		b.WriteString("Read only this directory: " + dir + "\n")
 		b.WriteString("It is a read-only copy of this exact tree, including files the candidate did not\n")
 		b.WriteString("touch: callers, tests and configuration. Read it to check a claim before you\n")
-		b.WriteString("make it. Do not read the live worktree, git history, or any other path.\n\n")
+		b.WriteString("make it. Do not read the live worktree, git history, or any other path.\n")
+		b.WriteString("It carries no installed dependencies: do not expect a compiler or package\n")
+		b.WriteString("manager to run inside it. A probe that needs one is unverified: name that\n")
+		b.WriteString("absence instead of measuring the live tree.\n\n")
 		b.WriteString("Read the frozen candidate and derive the probes that would catch the requirement unmet: the command that exposes it, the file that contradicts it, the edge the code claims to handle. Run the ones you can, read the rest, and do not edit, commit or delegate.\n\n")
 	} else {
 		b.WriteString("Read the worktree and derive the probes that would catch the requirement unmet: the command that exposes it, the file that contradicts it, the edge the code claims to handle. Run the ones you can, read the rest, and do not edit, commit or delegate.\n\n")
