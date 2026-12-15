@@ -95,31 +95,28 @@ func Mode(opts ModeOptions, files ModeFiles, codec ModeCodec) Result {
 	}
 }
 
-// Enabled reports whether the project's switch requires review. A missing file
-// is off; a malformed one blocks instead of quietly turning the gate off.
+// Enabled reports whether review is required for this clone, resolved per
+// key: the clone's off, the machine's global switch, the project's, then the
+// shipped on. A global file that cannot be read blocks naming it instead of
+// quietly turning the gate off -or on- with invented values (0495).
 func Enabled(dir string, files ModeFiles, codec ModeCodec) (bool, error) {
-	if dir == "" {
-		dir = "."
-	}
-
-	path := filepath.Join(dir, filepath.FromSlash(domain.ModePath))
-	config, _, err := readConfig(path, files, codec)
+	resolved, err := ResolvedConfig(dir, files, codec)
 	if err != nil {
 		return false, err
 	}
-	return config.Mode == domain.ModeOn, nil
+	return resolved.Config.Mode == domain.ModeOn, nil
 }
 
-// Config is the whole file: the switch and the model of each lens. A missing
-// file is off with no assignments, which is what the project meant before the
-// table existed.
+// Config is the effective configuration: the switch and the model of each
+// lens as resolved across the layers, with the project's declared checks and
+// retention carried through. ResolvedConfig also names the layer each group
+// came from, for the outputs that print it.
 func Config(dir string, files ModeFiles, codec ModeCodec) (domain.ProjectConfig, error) {
-	if dir == "" {
-		dir = "."
+	resolved, err := ResolvedConfig(dir, files, codec)
+	if err != nil {
+		return domain.ProjectConfig{}, err
 	}
-	path := filepath.Join(dir, filepath.FromSlash(domain.ModePath))
-	config, _, err := readConfig(path, files, codec)
-	return config, err
+	return resolved.Config, nil
 }
 
 // readConfig reads and validates the file. The boolean says whether it exists,

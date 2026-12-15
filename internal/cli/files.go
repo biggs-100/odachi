@@ -424,7 +424,12 @@ type StagedModeFiles struct {
 	Root string
 }
 
+// Exists reads the project file from the index and the two layer files from
+// the disk they live on, so a commit is judged under the same resolution.
 func (f StagedModeFiles) Exists(path string) (bool, error) {
+	if f.layerPath(path) {
+		return Files{}.Exists(path)
+	}
 	if _, err := f.policyPath(path); err != nil {
 		return false, err
 	}
@@ -433,6 +438,9 @@ func (f StagedModeFiles) Exists(path string) (bool, error) {
 }
 
 func (f StagedModeFiles) Read(path string) ([]byte, error) {
+	if f.layerPath(path) {
+		return Files{}.Read(path)
+	}
 	if _, err := f.policyPath(path); err != nil {
 		return nil, err
 	}
@@ -444,14 +452,6 @@ func (f StagedModeFiles) Read(path string) ([]byte, error) {
 		return nil, &os.PathError{Op: "open", Path: path, Err: os.ErrNotExist}
 	}
 	return data, nil
-}
-
-func (StagedModeFiles) Write(path string, _ []byte) error {
-	return fmt.Errorf("cannot write the staged review policy %s during a commit-message check", path)
-}
-
-func (StagedModeFiles) Backup(path string) (string, error) {
-	return "", fmt.Errorf("cannot back up the staged review policy %s during a commit-message check", path)
 }
 
 func (f StagedModeFiles) policyPath(path string) (string, error) {

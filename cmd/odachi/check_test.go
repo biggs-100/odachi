@@ -62,12 +62,16 @@ func initRepo(t *testing.T, dir string) {
 	}
 }
 
-// seedProject writes the three artifacts `odachi start` would have written,
-// without running the interview.
+// seedProject writes the artifacts `odachi start` would have written,
+// without running the interview -and states the switch explicitly: these
+// fixtures judge the gate with review off unless a test turns it on (a flag
+// or its own file), and since 0495 a layer that says nothing resolves on, so
+// an unwritten switch would turn the gate on in every fixture.
 func seedProject(t *testing.T, dir string) {
 	t.Helper()
 	writeFile(t, dir, "brief.md", checkBrief)
 	writeFile(t, dir, "odd/fence.toml", checkFence)
+	writeFile(t, dir, "odd/review.toml", "mode = \"off\"\n")
 	writeFile(t, dir, "odd/tasks/0001-turnos.md", taskdoc.TaskDoc{
 		Title:        "turnos",
 		Requirements: []taskdoc.Requirement{{ID: "R1", Text: "reservar turnos"}},

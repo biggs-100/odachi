@@ -41,6 +41,9 @@ func TestInitUsageDoesNotHardCodeTheSkillCount(t *testing.T) {
 // test runs. `odachi init` writes the bootstrap skill into the human's home now,
 // and a suite that reaches the real home of whoever runs it has escaped the
 // repository. A test that needs its own home still overrides it with withHome.
+// ODACHI_HOME is pinned to the same owned home for the same reason: since
+// 0495 the machine's global review file is read from there when set, and a
+// developer's own override must not leak a machine policy into the fixtures.
 //
 // It also prepares one empty repository template: `git init` costs ~80ms per
 // process on Windows, and the e2e suite creates a repository per test. Copying
@@ -53,6 +56,11 @@ func TestMain(m *testing.M) {
 	}
 	previous := cli.HomeDir
 	cli.HomeDir = func() (string, error) { return home, nil }
+	previousODACHIHome, hadODACHIHome := os.LookupEnv("ODACHI_HOME")
+	if err := os.Setenv("ODACHI_HOME", filepath.Join(home, ".odachi")); err != nil {
+		fmt.Fprintln(os.Stderr, "could not pin ODACHI_HOME for the test home: "+err.Error())
+		os.Exit(1)
+	}
 
 	template, err := os.MkdirTemp("", "odachi-git-template-")
 	if err != nil {
@@ -68,6 +76,11 @@ func TestMain(m *testing.M) {
 	code := m.Run()
 
 	cli.HomeDir = previous
+	if hadODACHIHome {
+		_ = os.Setenv("ODACHI_HOME", previousODACHIHome)
+	} else {
+		_ = os.Unsetenv("ODACHI_HOME")
+	}
 	_ = os.RemoveAll(home)
 	_ = os.RemoveAll(template)
 	os.Exit(code)

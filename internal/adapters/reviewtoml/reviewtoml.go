@@ -63,10 +63,88 @@ type check struct {
 // Decode parses the file. Unknown keys are an error naming them; an empty or
 // misspelled mode is refused by the domain, which owns the vocabulary.
 func Decode(data []byte) (review.ProjectConfig, error) {
-	var f file
-	md, err := toml.Decode(string(data), &f)
+	partial, err := decodeLayer(data, false)
 	if err != nil {
-		return review.ProjectConfig{}, fmt.Errorf("review: invalid TOML: %w", err)
+		return review.ProjectConfig{}, err
+	}
+	if !partial.ModeSet {
+		// The whole-file answer keeps its old refusal: a project file with
+		// no switch at all is the same typo it always was, and only the
+		// layered reader below may call that silence.
+		_, err := review.NormalizeMode("")
+		return review.ProjectConfig{}, fmt.Errorf("review: %w", err)
+	}
+	timeout, err := review.NormalizeCheckTimeout(partial.CheckTimeout)
+	if err != nil {
+		return review.ProjectConfig{}, fmt.Errorf("review: %w", err)
+	}
+	return review.ProjectConfig{
+		Mode:         partial.Mode,
+		Verify:       partial.Verify,
+		Lenses:       partial.Lenses,
+		MaxPromptKB:  partial.MaxPromptKB,
+		KeepVerdicts: partial.KeepVerdicts,
+		KeepPrompts:  partial.KeepPrompts,
+		Checks:       partial.Checks,
+		CheckTimeout: timeout,
+		LensTimeout:  partial.LensTimeout,
+		Subagents:    partial.Subagents,
+	}, nil
+}
+
+// DecodePartial reads one project layer as declared: a file with no mode
+// says so (ModeSet false) instead of being refused, which is what lets
+// per-key resolution fall through it to the layers below. A mode that is
+// written is judged exactly as Decode judges it.
+func DecodePartial(data []byte) (review.PartialConfig, error) {
+	return decodeLayer(data, false)
+}
+
+// DecodeGlobal reads the machine's layer: the same vocabulary as the project
+// file minus the declared checks, which are the project's stack and never
+// the machine's. A check key there is invalid and named as such, because a
+// repository must not be able to run its tools on every machine that clones
+// it by way of a shared file.
+func DecodeGlobal(data []byte) (review.PartialConfig, error) {
+	return decodeLayer(data, true)
+}
+
+// globalFile is the file shape minus the checks: the key simply does not
+// exist here, so toml reports it undecoded and the layer refuses it by name.
+type globalFile struct {
+	Schema       int               `toml:"schema"`
+	Mode         string            `toml:"mode"`
+	Lenses       map[string]string `toml:"lenses"`
+	Verify       string            `toml:"verify"`
+	MaxPromptKB  int               `toml:"max_prompt_kb"`
+	KeepVerdicts int               `toml:"keep_verdicts"`
+	KeepPrompts  int               `toml:"keep_prompts"`
+	CheckTimeout int               `toml:"check_timeout_s"`
+	LensTimeout  int               `toml:"lens_timeout_s"`
+	Subagents    map[string]string `toml:"subagents"`
+}
+
+// decodeLayer is the one reader both layers share: presence is recorded from
+// the metadata, every written value is judged by the domain, and the check
+// timeout stays the raw number written -the default is resolution's to
+// apply, not the reader's to invent.
+func decodeLayer(data []byte, global bool) (review.PartialConfig, error) {
+	var f file
+	var md toml.MetaData
+	var err error
+	if global {
+		var g globalFile
+		md, err = toml.Decode(string(data), &g)
+		f = file{
+			Schema: g.Schema, Mode: g.Mode, Lenses: g.Lenses, Verify: g.Verify,
+			MaxPromptKB: g.MaxPromptKB, KeepVerdicts: g.KeepVerdicts, KeepPrompts: g.KeepPrompts,
+			CheckTimeout: g.CheckTimeout, LensTimeout: g.LensTimeout, Subagents: g.Subagents,
+		}
+	} else {
+		md, err = toml.Decode(string(data), &f)
+	}
+	if err != nil {
+		return review.PartialConfig{}, fmt.Errorf("review: invalid TOML: %w", err)
 	}
 
 	// The version is asked before the unknown keys are named: a file from a newer
@@ -74,69 +152,120 @@ func Decode(data []byte) (review.ProjectConfig, error) {
 	// human to fix.
 	version, err := schema.Read(f.Schema)
 	if err != nil {
-		return review.ProjectConfig{}, fmt.Errorf("review: %w", err)
+		return review.PartialConfig{}, fmt.Errorf("review: %w", err)
 	}
 
+	if unknown := md.Undecoded(); len(unknown) > 0 {
+		keys := make([]string, 0, len(unknown))
+		declaresChecks := false
+		for _, key := range unknown {
+			name := key.String()
+			keys = append(keys, name)
+			if name == "check" || strings.HasPrefix(name, "check.") {
+				declaresChecks = true
+			}
+		}
+		if global && declaresChecks {
+			return review.PartialConfig{}, fmt.Errorf("review: unknown keys: %s; the global file declares no checks: a check is the project's declared tools and lives in the project's odd/review.toml, never in the machine's file", strings.Join(keys, ", "))
+		}
+		return review.PartialConfig{}, fmt.Errorf("review: unknown keys: %s; this file configures mode, the model of each lens, of the verifier and of each subagent, the biggest prompt you pay for, how many records and prompts you keep, how long one lens answer and one declared tool may take, and the deterministic tools the review runs", strings.Join(keys, ", "))
+	}
+
+	partial := review.PartialConfig{
+		VerifySet:       md.IsDefined("verify"),
+		MaxPromptKBSet:  md.IsDefined("max_prompt_kb"),
+		LensTimeoutSet:  md.IsDefined("lens_timeout_s"),
+		CheckTimeoutSet: md.IsDefined("check_timeout_s"),
+	}
+	if md.IsDefined("mode") {
+		mode, err := review.NormalizeMode(f.Mode)
+		if err != nil {
+			return review.PartialConfig{}, fmt.Errorf("review: %w", err)
+		}
+		partial.Mode, partial.ModeSet = mode, true
+	}
+	verify, err := verifierModel(f.Verify, md.IsDefined("verify"))
+	if err != nil {
+		return review.PartialConfig{}, fmt.Errorf("review: %w", err)
+	}
+	partial.Verify = verify
+	lenses, err := review.NormalizeLensModels(f.Lenses)
+	if err != nil {
+		return review.PartialConfig{}, fmt.Errorf("review: %w", err)
+	}
+	partial.Lenses = lenses
+	limit, err := review.NormalizeMaxPromptKB(f.MaxPromptKB)
+	if err != nil {
+		return review.PartialConfig{}, fmt.Errorf("review: %w", err)
+	}
+	partial.MaxPromptKB = limit
+	verdicts, err := review.NormalizeKeepVerdicts(f.KeepVerdicts)
+	if err != nil {
+		return review.PartialConfig{}, fmt.Errorf("review: %w", err)
+	}
+	partial.KeepVerdicts = verdicts
+	prompts, err := review.NormalizeKeepPrompts(f.KeepPrompts)
+	if err != nil {
+		return review.PartialConfig{}, fmt.Errorf("review: %w", err)
+	}
+	partial.KeepPrompts = prompts
+	if !global {
+		checks, err := review.NormalizeChecksAt(declaredChecks(f.Checks), version)
+		if err != nil {
+			return review.PartialConfig{}, fmt.Errorf("review: %w", err)
+		}
+		partial.Checks = checks
+	}
+	if _, err := review.NormalizeCheckTimeout(f.CheckTimeout); err != nil {
+		return review.PartialConfig{}, fmt.Errorf("review: %w", err)
+	}
+	partial.CheckTimeout = f.CheckTimeout
+	lensTimeout, err := review.NormalizeLensTimeout(f.LensTimeout)
+	if err != nil {
+		return review.PartialConfig{}, fmt.Errorf("review: %w", err)
+	}
+	partial.LensTimeout = lensTimeout
+	subagents, err := review.NormalizeSubagentModels(f.Subagents)
+	if err != nil {
+		return review.PartialConfig{}, fmt.Errorf("review: %w", err)
+	}
+	partial.Subagents = subagents
+	return partial, nil
+}
+
+// cloneOverrideFile is the clone store file's whole shape: one key, because
+// the clone may only say off or inherit (0495).
+type cloneOverrideFile struct {
+	Mode string `toml:"mode"`
+}
+
+// DecodeCloneOverride reads the clone's override: off answers true, inherit
+// and silence answer false, and on is refused naming the global file -a
+// clone cannot turn review on, and pretending it merely inherited would hide
+// a decision nobody above it made.
+func DecodeCloneOverride(data []byte) (bool, error) {
+	var f cloneOverrideFile
+	md, err := toml.Decode(string(data), &f)
+	if err != nil {
+		return false, fmt.Errorf("review clone override: invalid TOML: %w", err)
+	}
 	if unknown := md.Undecoded(); len(unknown) > 0 {
 		keys := make([]string, 0, len(unknown))
 		for _, key := range unknown {
 			keys = append(keys, key.String())
 		}
-		return review.ProjectConfig{}, fmt.Errorf("review: unknown keys: %s; this file configures mode, the model of each lens, of the verifier and of each subagent, the biggest prompt you pay for, how many records and prompts you keep, how long one lens answer and one declared tool may take, and the deterministic tools the review runs", strings.Join(keys, ", "))
+		return false, fmt.Errorf("review clone override: unknown keys: %s; a clone override only ever says mode = \"off\" or mode = \"inherit\"", strings.Join(keys, ", "))
 	}
-
-	mode, err := review.NormalizeMode(f.Mode)
-	if err != nil {
-		return review.ProjectConfig{}, fmt.Errorf("review: %w", err)
+	switch review.NormalizeCloneMode(f.Mode) {
+	case review.ModeOff:
+		return true, nil
+	case "", review.CloneModeInherit:
+		return false, nil
+	case review.ModeOn:
+		return false, fmt.Errorf("review clone override: a clone cannot turn review on; the mode lives in the global review file (~/.odachi/review.toml) or the project's odd/review.toml")
+	default:
+		return false, fmt.Errorf("review clone override: invalid mode %q: use off or inherit", strings.TrimSpace(f.Mode))
 	}
-	verify, err := verifierModel(f.Verify, md.IsDefined("verify"))
-	if err != nil {
-		return review.ProjectConfig{}, fmt.Errorf("review: %w", err)
-	}
-	lenses, err := review.NormalizeLensModels(f.Lenses)
-	if err != nil {
-		return review.ProjectConfig{}, fmt.Errorf("review: %w", err)
-	}
-	limit, err := review.NormalizeMaxPromptKB(f.MaxPromptKB)
-	if err != nil {
-		return review.ProjectConfig{}, fmt.Errorf("review: %w", err)
-	}
-	verdicts, err := review.NormalizeKeepVerdicts(f.KeepVerdicts)
-	if err != nil {
-		return review.ProjectConfig{}, fmt.Errorf("review: %w", err)
-	}
-	prompts, err := review.NormalizeKeepPrompts(f.KeepPrompts)
-	if err != nil {
-		return review.ProjectConfig{}, fmt.Errorf("review: %w", err)
-	}
-	checks, err := review.NormalizeChecksAt(declaredChecks(f.Checks), version)
-	if err != nil {
-		return review.ProjectConfig{}, fmt.Errorf("review: %w", err)
-	}
-	timeout, err := review.NormalizeCheckTimeout(f.CheckTimeout)
-	if err != nil {
-		return review.ProjectConfig{}, fmt.Errorf("review: %w", err)
-	}
-	lensTimeout, err := review.NormalizeLensTimeout(f.LensTimeout)
-	if err != nil {
-		return review.ProjectConfig{}, fmt.Errorf("review: %w", err)
-	}
-	subagents, err := review.NormalizeSubagentModels(f.Subagents)
-	if err != nil {
-		return review.ProjectConfig{}, fmt.Errorf("review: %w", err)
-	}
-	return review.ProjectConfig{
-		Mode:         mode,
-		Verify:       verify,
-		Lenses:       lenses,
-		MaxPromptKB:  limit,
-		KeepVerdicts: verdicts,
-		KeepPrompts:  prompts,
-		Checks:       checks,
-		CheckTimeout: timeout,
-		LensTimeout:  lensTimeout,
-		Subagents:    subagents,
-	}, nil
 }
 
 // verifierModel reads the model `odachi verify` runs with. It obeys the rule a

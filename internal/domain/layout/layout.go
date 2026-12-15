@@ -10,7 +10,11 @@
 // twice is a path that drifts.
 package layout
 
-import "path/filepath"
+import (
+	"fmt"
+	"path/filepath"
+	"strings"
+)
 
 const (
 	// Odd is the folder the team reads: the plan and the rules.
@@ -33,6 +37,28 @@ const (
 	// `odachi doctor` reports.
 	Rules = "odd/rules.toml"
 )
+
+// GlobalReview is the machine's review file inside the machine folder: the
+// switch and the models this machine judges with, declared once instead of
+// once per repository (0495).
+const GlobalReview = "review.toml"
+
+// MachineDir is the machine's odachi folder: ODACHI_HOME when the human set
+// one, otherwise .odachi under the home folder. An override that is not an
+// absolute path is refused by name, because a relative one would follow
+// whatever folder the command ran from instead of the machine.
+func MachineDir(odachiHome, home string) (string, error) {
+	if override := strings.TrimSpace(odachiHome); override != "" {
+		if !filepath.IsAbs(override) {
+			return "", fmt.Errorf("ODACHI_HOME %q is not an absolute path: set ODACHI_HOME to an absolute path or unset it", odachiHome)
+		}
+		return override, nil
+	}
+	if strings.TrimSpace(home) == "" {
+		return "", fmt.Errorf("could not find the home folder for .odachi/%s: check the environment and run the command again", GlobalReview)
+	}
+	return filepath.Join(home, ".odachi"), nil
+}
 
 // LegacyDir is the folder older releases used for everything: the rules, the
 // store and the lock. It is read only to point a project at today's layout.
