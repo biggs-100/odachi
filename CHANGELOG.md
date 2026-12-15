@@ -7,7 +7,7 @@ tomorrow. Every `## vX.Y.Z` heading here names a tag: a version with no tag is
 not a release (`docs/releases.md`). `## Unreleased` is the worklog, and it is
 not a version.
 
-## Unreleased
+## v0.75.0 - 2026-12-15
 
 - **The wizard is full-screen and configures every model in one place.** `odachi tui` now runs on the alternate screen with one shared frame: each screen's existing title as the header, its key line pinned to the bottom row, a compact tier that yields blank rows to the body on short terminals, and the help overlay replacing only the body while the chrome stands. The models hub edits the four review lenses (same picker as the install flow, one shared state, applied even with review off); `lens_timeout_s` gained its row in Limits and its writer in `SetConfig` (clear returns to the 600s default and retry eligibility); and generated subagents can carry a declared model from `odd/review.toml` `[subagents]` — worker, verify, reviewer — set from the hub or `init/setup --subagent-model`, rendered into both clients' frontmatter only when assigned (default files stay byte-identical), resolved by `doctor`, and inherited from the session when unset. Minor (0490).
 
