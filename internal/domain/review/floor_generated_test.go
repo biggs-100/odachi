@@ -16,7 +16,7 @@ func floorAddedDiff(path string, added ...string) string {
 	diff.WriteString("diff --git a/" + path + " b/" + path + "\n")
 	diff.WriteString("--- a/" + path + "\n")
 	diff.WriteString("+++ b/" + path + "\n")
-	diff.WriteString(fmt.Sprintf("@@ -1,1 +1,%d @@\n", 1+len(added)))
+	fmt.Fprintf(&diff, "@@ -1,1 +1,%d @@\n", 1+len(added))
 	diff.WriteString(" package x\n")
 	for _, line := range added {
 		diff.WriteString("+" + line + "\n")
@@ -77,6 +77,63 @@ func TestFloorReadsCredentialContextAsSecrets(t *testing.T) {
 			}
 			if !found {
 				t.Errorf("a.go hits = %+v, want a secrets hit for term %q", row.Hits, tc.term)
+			}
+		})
+	}
+}
+
+// TestFloorReadsCredentialFormsWithoutAStructureBeforeTheSeparator: the
+// context grammar is wider than word-separator - a quoted value right after
+// the word, an identifier that continues past the word before its separator,
+// and quotes/brackets intervening before the separator are all credential
+// context, and each raises the signal and the class.
+func TestFloorReadsCredentialFormsWithoutAStructureBeforeTheSeparator(t *testing.T) {
+	for _, tc := range []struct{ name, line string }{
+		{name: "quoted value no separator", line: `token 'abc123'`},
+		{name: "screaming identifier continuation", line: `SECRET_KEY = 'x'`},
+		{name: "camel identifier continuation", line: `secretKey = 'x'`},
+		{name: "token value identifier", line: `tokenValue = 'x'`},
+		{name: "environ bracket", line: `os.environ['TOKEN'] = 'x'`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			floor := review.FloorFor([]string{"a.go"}, floorAddedDiff("a.go", tc.line))
+
+			row, ok := floor.Row("a.go")
+			if !ok {
+				t.Fatalf("floor has no row for a.go: %+v", floor.Rows)
+			}
+			if !slices.Contains(row.Signals, "secrets") {
+				t.Errorf("a.go signals = %v, want secrets from %q", row.Signals, tc.line)
+			}
+			if floor.Class != review.Full {
+				t.Errorf("floor class = %q, want full: %q is credential context", floor.Class, tc.line)
+			}
+		})
+	}
+}
+
+// TestFloorIgnoresGenericWordsInProseWithoutCredentialContext: broadening
+// the grammar must not resurrect the bare word - prose that merely names or
+// pluralizes the word, with ordinary words after it, stays silent.
+func TestFloorIgnoresGenericWordsInProseWithoutCredentialContext(t *testing.T) {
+	for _, tc := range []struct{ name, line string }{
+		{name: "bare word in prose", line: "// the token"},
+		{name: "word then prose verb", line: "the token is a string"},
+		{name: "plural then prose", line: "tokens are listed here"},
+		{name: "word list", line: "token, secret and password"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			floor := review.FloorFor([]string{"a.go"}, floorAddedDiff("a.go", tc.line))
+
+			row, ok := floor.Row("a.go")
+			if !ok {
+				t.Fatalf("floor has no row for a.go: %+v", floor.Rows)
+			}
+			if slices.Contains(row.Signals, "secrets") {
+				t.Errorf("a.go signals = %v, want no secrets from prose %q", row.Signals, tc.line)
+			}
+			if floor.Class != review.Focused {
+				t.Errorf("floor class = %q, want focused: prose raises nothing", floor.Class)
 			}
 		})
 	}

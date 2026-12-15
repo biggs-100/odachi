@@ -334,14 +334,20 @@ func addSignals(signals []string, hits []SignalHit, line string, lineNo int) ([]
 	return signals, hits
 }
 
+// secretContextLookahead bounds how far past a generic word the credential
+// grammar may look for its separator: an identifier continuation and the
+// intervening quotes, spaces and closing brackets are a short run, and past
+// the bound the line is prose again. (The line itself is at most the 0493
+// threshold here, so every scan is bounded regardless.)
+const secretContextLookahead = 64
+
 // secretTokenMatches is the secrets signal's own match rule (0494), on a
 // line the 0493 length guard already let through. The compound names -
 // api_key, apikey, private_key - are credential context by themselves and
 // match bare, as they always did. The generic words - password, secret,
-// token - match only with credential context on the line: the word followed
-// by an optional quote or spaces and then an assignment separator, `=` or
-// `:` (the colon covers `:=` and JSON `"password":`). A bare generic word in
-// prose or a comment names the subject; it is not a credential.
+// token - match only with credential context on the line, in one of the
+// forms credentialContextAfter reads. A bare generic word in prose or a
+// comment names the subject; it is not a credential.
 func secretTokenMatches(lower, token string) bool {
 	switch token {
 	case "api_key", "apikey", "private_key":
@@ -352,12 +358,56 @@ func secretTokenMatches(lower, token string) bool {
 		if rel < 0 {
 			return false
 		}
-		after := lower[at+rel+len(token):]
-		rest := strings.TrimLeft(after, " \t\"'")
-		if strings.HasPrefix(rest, "=") || strings.HasPrefix(rest, ":") {
+		if credentialContextAfter(lower[at+rel+len(token):]) {
 			return true
 		}
 		at += rel + len(token)
+	}
+	return false
+}
+
+// credentialContextAfter reads what follows one generic-word occurrence and
+// says whether it is credential context, in either of the brief's shapes:
+//
+//   - a quoted value right after the word (optional space): `token 'abc123'`;
+//   - an identifier continuing past the word - SECRET_KEY, secretKey,
+//     tokenValue - then spaces, quotes and closing brackets intervening,
+//     then an assignment separator, `=` or `:` (the colon covers `:=` and
+//     JSON `"password":`): `os.environ['TOKEN'] = 'x'`.
+//
+// Ordinary prose after the word is neither: the identifier run stops at the
+// first space, and what follows a space must be the separator itself, so
+// "the token is …" and "tokens are listed" stay silent.
+func credentialContextAfter(after string) bool {
+	trimmed := strings.TrimLeft(after, " \t")
+	if trimmed != "" && (trimmed[0] == '\'' || trimmed[0] == '"') {
+		if end := strings.IndexByte(trimmed[1:], trimmed[0]); end > 0 {
+			return true
+		}
+	}
+	i := 0
+	for i < len(after) && i < secretContextLookahead && isIdentifierByte(after[i]) {
+		i++
+	}
+	for i < len(after) && i < secretContextLookahead && isInterveningByte(after[i]) {
+		i++
+	}
+	return i < len(after) && (after[i] == '=' || after[i] == ':')
+}
+
+// isIdentifierByte is one byte an identifier continues with, on an already
+// lowercased line: a letter, a digit or an underscore.
+func isIdentifierByte(b byte) bool {
+	return b == '_' || ('a' <= b && b <= 'z') || ('0' <= b && b <= '9')
+}
+
+// isInterveningByte is one byte that may sit between a credential word (or
+// its continuation) and its separator: space, tab, a quote, or a closing
+// bracket.
+func isInterveningByte(b byte) bool {
+	switch b {
+	case ' ', '\t', '\'', '"', ']', ')', '}':
+		return true
 	}
 	return false
 }

@@ -15,13 +15,13 @@ func generatedDiff(path, distinctive string, lines int) string {
 	diff.WriteString("diff --git a/" + path + " b/" + path + "\n")
 	diff.WriteString("--- a/" + path + "\n")
 	diff.WriteString("+++ b/" + path + "\n")
-	diff.WriteString(fmt.Sprintf("@@ -0,0 +1,%d @@\n", lines))
+	fmt.Fprintf(&diff, "@@ -0,0 +1,%d @@\n", lines)
 	for i := 0; i < lines; i++ {
 		if i == lines/2 {
 			diff.WriteString("+" + distinctive + "\n")
 			continue
 		}
-		diff.WriteString(fmt.Sprintf("+line %d of the bundle\n", i))
+		fmt.Fprintf(&diff, "+line %d of the bundle\n", i)
 	}
 	return diff.String()
 }
