@@ -3580,3 +3580,27 @@
 - There is no sensitive data in the first version.
 - First usable version: no rush.
 - Wants to learn: que una proteccion sin deteccion de muerte se vuelve el bloqueo que decia prevenir.
+
+## 0490 · la-tui-interactiva
+
+## What must exist
+- la tui interactiva es pantalla completa y configura todo modelo desde el hub: lentes de review, verificador, clientes, timeouts y subagentes, sin tocar archivos a mano
+
+## Done when
+- odachi tui abre a pantalla completa con chrome compartido y degradacion responsive por ancho en cada pantalla
+- el hub de modelos edita las cuatro lentes de review y aplica sin pasar por el flujo de instalacion
+- lens_timeout_s se edita desde la tui de limites y persiste en odd/review.toml
+- cada subagente generado lleva su modelo declarado cuando el humano lo fija desde la tui o setup, y sin fijar hereda el de sesion como hoy
+- go test ./... is green and odachi check --run go test is green
+- ## Unreleased names it, minor (0490)
+
+## Not included (first version)
+- el contenido de los lentes en internal/assets/review/*.md no se toca
+- los perfiles de modelo con nombre son otro feature: este cierra pantalla completa y el hub
+- ningun modelo por defecto cambia: sin fijar nada, todo hereda como hoy
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: no rush.
+- Wants to learn: que la configuracion que no se ve en la ui termina viviendo en archivos editados a mano.

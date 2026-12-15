@@ -206,6 +206,90 @@ func TestSetConfigRefusesAVerifierThatIsNotAnIdentifier(t *testing.T) {
 	}
 }
 
+// TestSetConfigWritesTheSubagentModels: the hub names the model each generated
+// subagent runs with, and the lens table and the numbers survive the write
+// (0490).
+func TestSetConfigWritesTheSubagentModels(t *testing.T) {
+	files := newFakeFiles(map[string]string{domainreview.ModePath: seeded})
+
+	result := review.SetConfig(review.ConfigOptions{
+		Dir:       dir,
+		Subagents: map[string]string{"worker": "acme/worker-x", "reviewer": "sharp/judge"},
+	}, files, modeCodec{})
+
+	if result.Code != 0 {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+	stored := string(files.files[fullPath(domainreview.ModePath)])
+	for _, want := range []string{
+		"[subagents]", `worker = "acme/worker-x"`, `reviewer = "sharp/judge"`,
+		`mode = "on"`, `max_prompt_kb = 120`, `risk = "old/model"`,
+	} {
+		if !strings.Contains(stored, want) {
+			t.Errorf("the write lost %q:\n%s", want, stored)
+		}
+	}
+}
+
+// TestSetConfigKeepsTheSubagentTableWhenItIsNil: a write that only flips the
+// switch must not delete the subagent assignments (0490).
+func TestSetConfigKeepsTheSubagentTableWhenItIsNil(t *testing.T) {
+	files := newFakeFiles(map[string]string{
+		domainreview.ModePath: "mode = \"on\"\n\n[subagents]\nworker = \"acme/worker-x\"\n",
+	})
+
+	result := review.SetConfig(review.ConfigOptions{Dir: dir, Mode: review.ModeOff}, files, modeCodec{})
+
+	if result.Code != 0 {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+	stored := string(files.files[fullPath(domainreview.ModePath)])
+	if !strings.Contains(stored, `worker = "acme/worker-x"`) {
+		t.Errorf("the subagent table was dropped:\n%s", stored)
+	}
+}
+
+// TestSetConfigClearsTheSubagentTableWithAnEmptyMap: clearing every row means
+// every subagent inherits the session model again, and the section goes away
+// (0490).
+func TestSetConfigClearsTheSubagentTableWithAnEmptyMap(t *testing.T) {
+	files := newFakeFiles(map[string]string{
+		domainreview.ModePath: "mode = \"on\"\n\n[subagents]\nworker = \"acme/worker-x\"\n",
+	})
+
+	result := review.SetConfig(review.ConfigOptions{
+		Dir:       dir,
+		Subagents: map[string]string{},
+	}, files, modeCodec{})
+
+	if result.Code != 0 {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+	stored := string(files.files[fullPath(domainreview.ModePath)])
+	if strings.Contains(stored, "[subagents]") || strings.Contains(stored, "acme/worker-x") {
+		t.Errorf("the cleared table survived:\n%s", stored)
+	}
+}
+
+// TestSetConfigRefusesASubagentItDoesNotKnow: an unknown name or a value that
+// is not an identifier blocks before any byte reaches the disk (0490).
+func TestSetConfigRefusesASubagentItDoesNotKnow(t *testing.T) {
+	cases := []map[string]string{
+		{"builder": "acme/x"},
+		{"worker": "a b"},
+	}
+	for _, subagents := range cases {
+		files := newFakeFiles(map[string]string{domainreview.ModePath: seeded})
+		result := review.SetConfig(review.ConfigOptions{Dir: dir, Subagents: subagents}, files, modeCodec{})
+		if result.Code == 0 {
+			t.Fatalf("subagents %v: code = 0, want blocked", subagents)
+		}
+		if len(files.writes) != 0 || len(files.backups) != 0 {
+			t.Fatalf("subagents %v: writes = %v, backups = %v; want none", subagents, files.written(), files.backups)
+		}
+	}
+}
+
 // TestSetConfigRendersAnUntouchedVerifierByteForByte: writing a field the wizard
 // did not change leaves the file exactly as it was, verifier included (0337).
 func TestSetConfigRendersAnUntouchedVerifierByteForByte(t *testing.T) {
@@ -290,6 +374,7 @@ func TestSetConfigSetsEachLimitAndKeepsTheRest(t *testing.T) {
 		{"keep_verdicts", "keep_verdicts = 7", func(v *int) review.ConfigOptions { return review.ConfigOptions{KeepVerdicts: v} }},
 		{"keep_prompts", "keep_prompts = 3", func(v *int) review.ConfigOptions { return review.ConfigOptions{KeepPrompts: v} }},
 		{"check_timeout_s", "check_timeout_s = 90", func(v *int) review.ConfigOptions { return review.ConfigOptions{CheckTimeout: v} }},
+		{"lens_timeout_s", "lens_timeout_s = 900", func(v *int) review.ConfigOptions { return review.ConfigOptions{LensTimeout: v} }},
 	}
 	for _, tc := range cases {
 		t.Run(tc.key, func(t *testing.T) {
@@ -303,6 +388,8 @@ func TestSetConfigSetsEachLimitAndKeepsTheRest(t *testing.T) {
 				value = 3
 			case "check_timeout_s":
 				value = 90
+			case "lens_timeout_s":
+				value = 900
 			}
 			opts := tc.set(&value)
 			opts.Dir = dir
@@ -384,6 +471,120 @@ func TestSetConfigRefusesAnInvalidLimit(t *testing.T) {
 	}
 	if stored := string(files.files[fullPath(domainreview.ModePath)]); stored != canonical {
 		t.Errorf("the file moved on a refused write:\n--- before ---\n%s\n--- after ---\n%s", canonical, stored)
+	}
+}
+
+// TestSetConfigLensTimeoutWritesAnExplicitFileBudget: a budget named in the
+// limits section lands in the file as a number, and a number there is how the
+// review verb knows the budget was chosen: handlers_review copies it with
+// TimeoutExplicit = LensTimeout != 0 (0489), so a written lens_timeout_s is
+// faced once and never retried at double. The other keys survive the write.
+func TestSetConfigLensTimeoutWritesAnExplicitFileBudget(t *testing.T) {
+	canonical := seededWithChecks(t)
+	files := newFakeFiles(map[string]string{domainreview.ModePath: canonical})
+	budget := 900
+
+	result := review.SetConfig(review.ConfigOptions{Dir: dir, LensTimeout: &budget}, files, modeCodec{})
+
+	if result.Code != 0 {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+	stored := string(files.files[fullPath(domainreview.ModePath)])
+	if !strings.Contains(stored, "lens_timeout_s = 900") {
+		t.Errorf("the write lost the lens budget:\n%s", stored)
+	}
+	for _, keep := range []string{
+		`mode = "on"`, `verify = "cheap/model#fast"`, `risk = "old/model"`,
+		"max_prompt_kb = 120", "keep_verdicts = 4", "keep_prompts = 2", "check_timeout_s = 45",
+	} {
+		if !strings.Contains(stored, keep) {
+			t.Errorf("the write lost %q:\n%s", keep, stored)
+		}
+	}
+	back, err := reviewtoml.Decode([]byte(stored))
+	if err != nil {
+		t.Fatalf("Decode of the written file: %v", err)
+	}
+	if back.LensTimeout == 0 {
+		t.Errorf("LensTimeout = 0: the review verb would read the file budget as the shipped default and retry it at double (0489)")
+	}
+	if got := checkBlock(stored); got != checkBlock(canonical) {
+		t.Errorf("the CRITICAL check moved:\n--- before ---\n%s\n--- after ---\n%s", checkBlock(canonical), got)
+	}
+}
+
+// TestSetConfigClearsLensTimeoutWithZero: naming the scalar with zero removes
+// the line instead of writing 0 -the same convention max_prompt_kb obeys- so
+// the file carries no budget, the shipped default is effective again and the
+// review verb reads it as the default arriving (0489).
+func TestSetConfigClearsLensTimeoutWithZero(t *testing.T) {
+	canonical, err := reviewtoml.Render(domainreview.ProjectConfig{
+		Mode:         domainreview.ModeOn,
+		Lenses:       map[string]string{"risk": "old/model"},
+		MaxPromptKB:  120,
+		KeepVerdicts: 4,
+		KeepPrompts:  2,
+		LensTimeout:  900,
+	})
+	if err != nil {
+		t.Fatalf("reviewtoml.Render: %v", err)
+	}
+	files := newFakeFiles(map[string]string{domainreview.ModePath: string(canonical)})
+	zero := 0
+
+	result := review.SetConfig(review.ConfigOptions{Dir: dir, LensTimeout: &zero}, files, modeCodec{})
+
+	if result.Code != 0 {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+	stored := string(files.files[fullPath(domainreview.ModePath)])
+	if strings.Contains(stored, "lens_timeout_s") {
+		t.Errorf("the cleared budget survived as a line:\n%s", stored)
+	}
+	back, err := reviewtoml.Decode([]byte(stored))
+	if err != nil {
+		t.Fatalf("Decode of the written file: %v", err)
+	}
+	if back.LensTimeout != 0 {
+		t.Errorf("LensTimeout = %d, want 0: no file budget, so the default applies again", back.LensTimeout)
+	}
+	for _, keep := range []string{`mode = "on"`, `risk = "old/model"`, "max_prompt_kb = 120"} {
+		if !strings.Contains(stored, keep) {
+			t.Errorf("the write lost %q:\n%s", keep, stored)
+		}
+	}
+}
+
+// TestSetConfigRefusesLensTimeoutTheDomainCannotAccept: a negative budget or
+// one past the domain ceiling (MaxLensTimeout, mode.go) blocks before any byte
+// reaches the disk, naming the cap, so a typo cannot half-change the gate.
+func TestSetConfigRefusesLensTimeoutTheDomainCannotAccept(t *testing.T) {
+	cases := []struct {
+		budget int
+		want   string
+	}{
+		{3601, "3600"},
+		{-1, "lens_timeout_s"},
+	}
+	for _, tc := range cases {
+		canonical := seededWithChecks(t)
+		files := newFakeFiles(map[string]string{domainreview.ModePath: canonical})
+		budget := tc.budget
+
+		result := review.SetConfig(review.ConfigOptions{Dir: dir, LensTimeout: &budget}, files, modeCodec{})
+
+		if result.Code == 0 {
+			t.Fatalf("budget %d: code = 0, want blocked", tc.budget)
+		}
+		if !strings.Contains(result.Message, tc.want) {
+			t.Errorf("budget %d: message = %q, want it to name %q", tc.budget, result.Message, tc.want)
+		}
+		if len(files.writes) != 0 || len(files.backups) != 0 {
+			t.Fatalf("budget %d: writes = %v, backups = %v; want none", tc.budget, files.written(), files.backups)
+		}
+		if stored := string(files.files[fullPath(domainreview.ModePath)]); stored != canonical {
+			t.Errorf("budget %d: the file moved on a refused write", tc.budget)
+		}
 	}
 }
 

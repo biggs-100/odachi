@@ -307,6 +307,102 @@ func TestInitWritesTheHomeOnly(t *testing.T) {
 	}
 }
 
+// TestInitGlobalSubagentsCarryTheirAssignedModels: an assignment from
+// odd/review.toml's [subagents] lands as a model line on that subagent's home
+// file for every client, and the subagents without one keep their exact bytes
+// (0490).
+func TestInitGlobalSubagentsCarryTheirAssignedModels(t *testing.T) {
+	home := "hogar"
+	files := newFakeFiles(map[string]string{".git/HEAD": "ref: refs/heads/main\n"})
+
+	got := initapp.Run(initapp.Options{
+		Dir:            dir,
+		Home:           fakeHome{dir: home},
+		Global:         true,
+		SubagentModels: map[string]string{"worker": "acme/worker-x"},
+	}, files, &fakeSkills{})
+
+	if got.Code != 0 {
+		t.Fatalf("Code = %d, want 0 (message %q)", got.Code, got.Message)
+	}
+	for _, client := range persona.Clients() {
+		for _, file := range persona.GlobalSubagentFilesForWithModels(client.Agent, map[string]string{"worker": "acme/worker-x"}) {
+			content, ok := files.files[filepath.Join(home, filepath.FromSlash(file.Path))]
+			if !ok {
+				t.Errorf("%s was not installed in the home", file.Path)
+				continue
+			}
+			if string(content) != file.Content {
+				t.Errorf("%s is not the assigned subagent", file.Path)
+			}
+		}
+	}
+	worker := files.files[homeFile(home, ".config/opencode/agents/odachi-worker.md")]
+	if !strings.Contains(string(worker), "\nmodel: acme/worker-x\n") {
+		t.Errorf("the worker file does not declare its model:\n%s", worker)
+	}
+	verify := files.files[homeFile(home, ".config/opencode/agents/odachi-verify.md")]
+	for _, plain := range persona.GlobalSubagentFilesFor("opencode") {
+		if strings.HasSuffix(plain.Path, "odachi-verify.md") && string(verify) != plain.Content {
+			t.Errorf("the unassigned verifier changed its bytes")
+		}
+	}
+}
+
+// TestSetupSubagentsCarryTheirAssignedModels: setup renders the same
+// assignments it was handed, so a machine refresh writes the model lines the
+// project named (0490).
+func TestSetupSubagentsCarryTheirAssignedModels(t *testing.T) {
+	home := "hogar"
+	files := newFakeFiles(nil)
+	files.files[homeFile(home, ".config/opencode/opencode.json")] = []byte("{}")
+
+	got := initapp.RunSetup(initapp.Options{
+		Home:           fakeHome{dir: home},
+		SubagentModels: map[string]string{"reviewer": "sharp/judge"},
+	}, files, &fakeSkills{})
+
+	if got.Code != 0 {
+		t.Fatalf("Code = %d, want 0 (message %q)", got.Code, got.Message)
+	}
+	reviewer := files.files[homeFile(home, ".config/opencode/agents/odachi-reviewer.md")]
+	if !strings.Contains(string(reviewer), "\nmodel: sharp/judge\n") {
+		t.Errorf("the reviewer file does not declare its model:\n%s", reviewer)
+	}
+	worker := files.files[homeFile(home, ".config/opencode/agents/odachi-worker.md")]
+	if strings.Contains(string(worker), "\nmodel:") {
+		t.Errorf("the unassigned worker declares a model:\n%s", worker)
+	}
+}
+
+// TestParseSubagentModels: the flag grammar is name=model with the three
+// subagent names, and every refusal names the form (0490).
+func TestParseSubagentModels(t *testing.T) {
+	got, err := initapp.ParseSubagentModels([]string{"Worker=acme/x#fast"})
+	if err != nil {
+		t.Fatalf("ParseSubagentModels = %v", err)
+	}
+	if got["worker"] != "acme/x#fast" {
+		t.Errorf("models = %v, want the folded name and the model", got)
+	}
+	for _, bad := range []string{"worker", "builder=acme/x", "worker=a b", "worker="} {
+		if _, err := initapp.ParseSubagentModels([]string{bad}); err == nil {
+			t.Errorf("ParseSubagentModels(%q) accepted, want a refusal", bad)
+		}
+	}
+
+	// A repeated name with two models is refused naming both: keeping the
+	// last one silently would erase what the human typed first (0490).
+	if _, err := initapp.ParseSubagentModels([]string{"worker=acme/x", "worker=acme/y"}); err == nil ||
+		!strings.Contains(err.Error(), "acme/x") || !strings.Contains(err.Error(), "acme/y") {
+		t.Errorf("a repeated --subagent-model = %v, want a refusal naming both models", err)
+	}
+	// The same pair typed twice is one decision, not a conflict.
+	if got, err := initapp.ParseSubagentModels([]string{"worker=acme/x", "worker=acme/x"}); err != nil || got["worker"] != "acme/x" {
+		t.Errorf("the same value twice = %v, %v; want it accepted", got, err)
+	}
+}
+
 // TestTheGlobalSubagentLineHasNoEmptyClause: the subagents are not selected with
 // a key, so the line must not leave the switch clause empty.
 func TestTheGlobalSubagentLineHasNoEmptyClause(t *testing.T) {

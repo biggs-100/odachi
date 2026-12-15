@@ -10,6 +10,7 @@ import (
 	"github.com/biggs-100/odachi/internal/app/level"
 	"github.com/biggs-100/odachi/internal/app/pack"
 	"github.com/biggs-100/odachi/internal/app/plan"
+	reviewapp "github.com/biggs-100/odachi/internal/app/review"
 	"github.com/biggs-100/odachi/internal/app/start"
 	"github.com/biggs-100/odachi/internal/app/summary"
 	"github.com/biggs-100/odachi/internal/app/undo"
@@ -37,16 +38,18 @@ func RunInit(dir string, args []string, stdout, stderr io.Writer) int {
 	flags.SetOutput(io.Discard)
 
 	var (
-		asJSON      bool
-		skillsScope string
-		agents      string
-		models      ModelFlag
-		global      bool
+		asJSON         bool
+		skillsScope    string
+		agents         string
+		models         ModelFlag
+		subagentModels ModelFlag
+		global         bool
 	)
 	flags.BoolVar(&asJSON, "json", false, "machine output")
 	flags.StringVar(&skillsScope, "skills", "", "where to install the skills: home | project (default: the stored choice, the copy already here, or home)")
 	flags.StringVar(&agents, "agents", "", "which clients receive the home door: opencode | claude | both")
 	flags.Var(&models, "model", "client=model (repeatable): the model opencode or claude reads")
+	flags.Var(&subagentModels, "subagent-model", "name=model (repeatable): the model a generated subagent runs with (worker, verify, reviewer)")
 	// --global was the only way to install the door until 0242 and it is now what
 	// every run does. It stays accepted, and hidden from the help, so a script
 	// written for an older version keeps working; a flag that cannot change the
@@ -83,6 +86,19 @@ func RunInit(dir string, args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintln(stderr, "odachi: "+OneLine(err.Error()))
 		return start.CodeBlocked
 	}
+	flaggedSubagents, err := initapp.ParseSubagentModels(subagentModels)
+	if err != nil {
+		_, _ = fmt.Fprintln(stderr, "odachi: "+OneLine(err.Error()))
+		return start.CodeBlocked
+	}
+	// The assignments this run renders are the file's table with the flag
+	// merged over it: a rerun keeps what the project chose, and naming one
+	// subagent does not clear the others (0490).
+	mergedSubagents, mergeProblem := mergeSubagentModels(dir, flaggedSubagents)
+	if mergeProblem != "" {
+		_, _ = fmt.Fprintln(stderr, "odachi: "+mergeProblem+"; the subagent models were left alone - fix it and run odachi init again")
+		return start.CodeBlocked
+	}
 
 	created, err := EnsureHistory(dir)
 	if err != nil {
@@ -117,6 +133,7 @@ func RunInit(dir string, args []string, stdout, stderr io.Writer) int {
 		Profiles:       WrittenProfile{},
 		Agents:         agents,
 		Models:         selectedModels,
+		SubagentModels: mergedSubagents,
 		AgentSelection: AgentSelection{},
 		Home:           Home{},
 		Global:         true,
@@ -124,6 +141,17 @@ func RunInit(dir string, args []string, stdout, stderr io.Writer) int {
 		Skills:         skillsScope,
 		Existing:       existing,
 	}, Disk(dir), &InitSkills{dir: dir, verb: "odachi init"})
+	// A flag that named an assignment is recorded in odd/review.toml, the file
+	// the next run reads it from: the rendered files already carry the lines,
+	// and this write is what keeps a later plain init from stripping them
+	// (0490).
+	if flaggedSubagents != nil && result.Code == start.CodeOK {
+		written := reviewapp.SetConfig(reviewapp.ConfigOptions{Dir: dir, Subagents: mergedSubagents}, Disk(dir), ReviewModeCodec{})
+		if written.Code != start.CodeOK {
+			_, _ = fmt.Fprintln(stderr, "odachi: "+OneLine(written.Message))
+			return start.CodeBlocked
+		}
+	}
 	if created {
 		line := "project history: I created it in this folder (git init); it is what lets me prove that a proof belongs to this state of the code"
 		result.Lines = append([]string{line}, result.Lines...)
@@ -139,6 +167,34 @@ func RunInit(dir string, args []string, stdout, stderr io.Writer) int {
 	return ReportInit(result, voice, asJSON, stdout, stderr)
 }
 
+// mergeSubagentModels is the table a run renders: the project's [subagents]
+// with the flag's assignments over it. A file the tool cannot read is refused
+// when the flag asks to merge into it -the base would be empty and the flag's
+// assignments would replace the project's table wholesale- while a run without
+// the flag keeps what it always did: nothing merged, and init's own path keeps
+// such a file byte for byte. The refusal is the sentence CleanLimits already
+// gives a broken file (0490).
+func mergeSubagentModels(dir string, flagged map[string]string) (map[string]string, string) {
+	config, _, problem := CleanLimits(dir)
+	if problem != "" {
+		if flagged != nil {
+			return nil, problem
+		}
+		return nil, ""
+	}
+	merged := map[string]string{}
+	for name, model := range config.Subagents {
+		merged[name] = model
+	}
+	for name, model := range flagged {
+		merged[name] = model
+	}
+	if len(merged) == 0 {
+		return nil, ""
+	}
+	return merged, ""
+}
+
 // RunSetup parses the flags and installs the global half. It takes no directory:
 // the point is that the folder the human is in is not touched. The installer
 // runs it after copying the binary, so the first conversation already has an
@@ -148,13 +204,15 @@ func RunSetup(args []string, stdout, stderr io.Writer) int {
 	flags.SetOutput(io.Discard)
 
 	var (
-		agents string
-		models ModelFlag
-		asJSON bool
-		dryRun bool
+		agents         string
+		models         ModelFlag
+		subagentModels ModelFlag
+		asJSON         bool
+		dryRun         bool
 	)
 	flags.StringVar(&agents, "agents", "", "opencode | claude | both (default: the clients installed in the home)")
 	flags.Var(&models, "model", "client=model (repeatable): the model opencode or claude reads")
+	flags.Var(&subagentModels, "subagent-model", "name=model (repeatable): the model a generated subagent runs with (worker, verify, reviewer)")
 	flags.BoolVar(&dryRun, "dry-run", false, "report every file this run would write, and write none")
 	flags.BoolVar(&asJSON, "json", false, "machine output")
 
@@ -175,6 +233,11 @@ func RunSetup(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintln(stderr, "odachi: "+OneLine(err.Error()))
 		return start.CodeBlocked
 	}
+	flaggedSubagents, err := initapp.ParseSubagentModels(subagentModels)
+	if err != nil {
+		_, _ = fmt.Fprintln(stderr, "odachi: "+OneLine(err.Error()))
+		return start.CodeBlocked
+	}
 
 	if os.Getenv("ODACHI_NO_SETUP") != "" {
 		_, _ = fmt.Fprintln(stderr, "odachi: ODACHI_NO_SETUP=1 is set: this machine's home is not touched; unset it to run setup")
@@ -182,11 +245,12 @@ func RunSetup(args []string, stdout, stderr io.Writer) int {
 	}
 
 	result := initapp.RunSetup(initapp.Options{
-		Profiles: WrittenProfile{},
-		Agents:   agents,
-		Models:   selectedModels,
-		Home:     Home{},
-		DryRun:   dryRun,
+		Profiles:       WrittenProfile{},
+		Agents:         agents,
+		Models:         selectedModels,
+		SubagentModels: flaggedSubagents,
+		Home:           Home{},
+		DryRun:         dryRun,
 	}, SetupFiles(dryRun), &InitSkills{dir: ".", verb: "odachi setup"})
 	// setup is a different verb; only init, start and level are translated (0359).
 	return ReportInit(result, "", asJSON, stdout, stderr)

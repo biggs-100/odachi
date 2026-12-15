@@ -1,8 +1,20 @@
 odachi 9.9.9 · límites
-
   › prompt KB    120
     veredictos   4
     prompts      2
     timeout s    45
+    lente s      1200
+
+
+
+
+
+
+
+
+
+
+
+
 
   enter cambiar · esc volver · al aplicar · ? ayuda

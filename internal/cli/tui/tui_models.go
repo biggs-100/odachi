@@ -211,9 +211,63 @@ func (m tuiModel) modelPickKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 // (0337, 0338).
 func (m tuiModel) keepPickedModel(value string) tuiModel {
 	if m.step == stepModels {
-		return m.keepModelValue(m.modelRows()[m.modelsIndex()], value)
+		row := m.modelRows()[m.modelsIndex()]
+		if isLensRow(row) {
+			return m.keepHubLens(row, value)
+		}
+		if isSubagentRow(row) {
+			return m.keepHubSubagent(row, value)
+		}
+		return m.keepModelValue(row, value)
 	}
 	return m.keepLens(value)
+}
+
+// isLensRow names the rows that are review lenses rather than the verifier or
+// a client: the modelRows list ends with them, in the review screen's order,
+// and every dispatch -value, keeper, label- asks here instead of comparing
+// steps (0490).
+func isLensRow(row string) bool {
+	return slices.Contains(tuiLenses, row)
+}
+
+// isSubagentRow names the rows that are generated subagents: the modelRows
+// list ends with them, after the lenses, and every dispatch asks here the
+// same way it asks isLensRow (0490).
+func isSubagentRow(row string) bool {
+	return slices.Contains(tuiSubagents, row)
+}
+
+// keepHubLens records a lens kept from the models section. The value lands in
+// the same table the review screen reads and writes, so an edit on either
+// screen is the other's fact within the run; the mark is what lets the apply
+// write that table while the review is off (0490).
+func (m tuiModel) keepHubLens(lens, value string) tuiModel {
+	m = m.keepLensValue(lens, value)
+	if m.editErr == "" {
+		m.lensFromHub = true
+	}
+	return m
+}
+
+// keepHubSubagent records a subagent kept from the models section, the lens
+// rows' rule carried over: the value lands in the shared table the apply
+// writes and regenerates from, and the mark is what lets it run (0490).
+func (m tuiModel) keepHubSubagent(name, value string) tuiModel {
+	m = m.keepSubagentValue(name, value)
+	if m.editErr == "" {
+		m.subagentsFromHub = true
+	}
+	return m
+}
+
+// keepSubagentValue records a subagent model in the shared table. An empty
+// value removes the assignment, which is the only way a subagent goes back
+// to inheriting the session's model (0490).
+func (m tuiModel) keepSubagentValue(name, value string) tuiModel {
+	m, table := m.keepAssignedModel(m.state.Subagents, name, value)
+	m.state.Subagents = table
+	return m
 }
 
 // modelCount says how many entries the host answered, so a person knows the list
@@ -371,7 +425,14 @@ func (m tuiModel) editKey(msg tea.KeyMsg) tuiModel {
 // that showed the row empty while the file kept its model would be lying about
 // what the run wrote. It refuses the empty value and names where the line lives.
 func (m tuiModel) keepModel() tuiModel {
-	return m.keepModelValue(m.modelRows()[m.modelsIndex()], strings.TrimSpace(m.buffer))
+	row := m.modelRows()[m.modelsIndex()]
+	if isLensRow(row) {
+		return m.keepHubLens(row, strings.TrimSpace(m.buffer))
+	}
+	if isSubagentRow(row) {
+		return m.keepHubSubagent(row, strings.TrimSpace(m.buffer))
+	}
+	return m.keepModelValue(row, strings.TrimSpace(m.buffer))
 }
 
 // keepModelValue is the one place a models row's choice is accepted: the editor
@@ -406,45 +467,65 @@ func (m tuiModel) keepModelValue(row, value string) tuiModel {
 }
 
 // keepLens records the review screen's model for the lens the editor or the
-// picker was opened on. An empty value removes the line, which is the only way a
-// lens goes back to the session's own model (0337).
+// picker was opened on, through the one keeper both screens share (0490).
 func (m tuiModel) keepLens(value string) tuiModel {
-	lens := tuiLenses[m.reviewCursor-1]
+	return m.keepLensValue(tuiLenses[m.reviewCursor-1], value)
+}
+
+// keepLensValue records a lens model in the shared table. An empty value
+// removes the line, which is the only way a lens goes back to the session's
+// own model (0337, 0490).
+func (m tuiModel) keepLensValue(lens, value string) tuiModel {
+	m, table := m.keepAssignedModel(m.state.Models, lens, value)
+	m.state.Models = table
+	return m
+}
+
+// keepAssignedModel is the one rule both model tables obey: the value is
+// trimmed, an empty one removes the line, and a value the domain refuses keeps
+// the editor open with the sentence. The table comes back because a nil one is
+// created here, and the caller is the field that has to keep it (0490).
+func (m tuiModel) keepAssignedModel(table map[string]string, name, value string) (tuiModel, map[string]string) {
 	value = strings.TrimSpace(value)
 	if value == "" {
-		delete(m.state.Models, lens)
+		delete(table, name)
 		m.editing = false
 		m.buffer = ""
 		m.editCursor = 0
 		m.editErr = ""
-		return m
+		return m, table
 	}
 	checked, err := review.NormalizeModel(value)
 	if err != nil {
 		m.editErr = modelRefusal
-		return m
+		return m, table
 	}
-	m.state.Models[lens] = checked
+	if table == nil {
+		table = map[string]string{}
+	}
+	table[name] = checked
 	m.editing = false
 	m.buffer = ""
 	m.editCursor = 0
 	m.editErr = ""
-	return m
+	return m, table
 }
 
 // modelRows is the section's rows: the verifier and each client the hub already
-// detected, in the client table's order. The rows are the detection, never a
-// second copy of which clients this machine runs (0337).
+// detected, in the client table's order, then the four review lenses in the
+// order the review screen shows them, then the three generated subagents.
+// The client rows are the detection, never a second copy of which clients this
+// machine runs; the lens and subagent rows are the one vocabularies, never a
+// second spelling of them (0337, 0490).
 func (m tuiModel) modelRows() []string {
 	rows := []string{modelVerifier}
-	_, clients, err := persona.ResolveSelection(m.state.Clients)
-	if err != nil {
-		return rows
+	if _, clients, err := persona.ResolveSelection(m.state.Clients); err == nil {
+		for _, client := range clients {
+			rows = append(rows, client.Agent)
+		}
 	}
-	for _, client := range clients {
-		rows = append(rows, client.Agent)
-	}
-	return rows
+	rows = append(rows, tuiLenses...)
+	return append(rows, tuiSubagents...)
 }
 
 // modelsIndex is the row the cursor is on, clamped to the rows the section shows
@@ -455,8 +536,16 @@ func (m tuiModel) modelsIndex() int {
 }
 
 // modelValue is what a row shows: the value chosen in this run, or the one the
-// file carries today.
+// file carries today. A lens row reads the shared lens table, never the
+// pending map, so both screens show the one value; a subagent row reads the
+// shared subagent table the same way (0490).
 func (m tuiModel) modelValue(row string) string {
+	if isLensRow(row) {
+		return m.state.Models[row]
+	}
+	if isSubagentRow(row) {
+		return m.state.Subagents[row]
+	}
 	if chosen, ok := m.modelPending[row]; ok {
 		return chosen
 	}
@@ -501,9 +590,10 @@ func modelLabel(row string) string {
 	return row
 }
 
-// viewModels renders the models section: who answers, and who answers each
-// client. The values are the file's, and a row that was edited shows the choice
-// until it is applied (0337).
+// viewModels renders the models section: who answers, who answers each client,
+// which model judges each lens and which model each generated subagent runs
+// with. The values are the file's, and a row that was edited shows the choice
+// until it is applied (0337, 0490).
 func (m tuiModel) viewModels() string {
 	var out strings.Builder
 	out.WriteString(m.header("modelos"))
@@ -513,6 +603,14 @@ func (m tuiModel) viewModels() string {
 		row := rows[i]
 		value := shownModel(m.modelValue(row))
 		notice := value == "(ninguno)"
+		// An unset lens is the session's model judging it, the same fact the
+		// review screen names -not the "none" the verifier and client rows
+		// mean- so the hub says it the review screen's way. An unset subagent
+		// inherits that same session model, so its row says it too (0490).
+		if (isLensRow(row) || isSubagentRow(row)) && m.modelValue(row) == "" {
+			value = "(la sesión)"
+			notice = false
+		}
 		if m.modelUnreadable(row) != "" {
 			value = "(ilegible)"
 			notice = true
@@ -574,10 +672,11 @@ func (m tuiModel) modelsKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 }
 
 // limitRows is the section's rows, in the order the file writes them: the prompt
-// budget, the two retention lifetimes and the check ceiling. The [[check]] array
-// is not among them -it fixes the gate's severity and belongs to the file (0342).
+// budget, the two retention lifetimes, the check ceiling and the lens budget.
+// The [[check]] array is not among them -it fixes the gate's severity and
+// belongs to the file (0342).
 func limitRows() []string {
-	return []string{limitMaxPromptKB, limitKeepVerdicts, limitKeepPrompts, limitCheckTimeout}
+	return []string{limitMaxPromptKB, limitKeepVerdicts, limitKeepPrompts, limitCheckTimeout, limitLensTimeout}
 }
 
 // limitLabel is the name a human reads for a row. It carries the unit so a value
@@ -593,6 +692,8 @@ func limitLabel(row string) string {
 		return "prompts"
 	case limitCheckTimeout:
 		return "timeout s"
+	case limitLensTimeout:
+		return "lente s"
 	}
 	return row
 }
@@ -608,6 +709,8 @@ func (m tuiModel) limitDetected(row string) int {
 		return m.state.KeepPrompts
 	case limitCheckTimeout:
 		return m.state.CheckTimeout
+	case limitLensTimeout:
+		return m.state.LensTimeout
 	}
 	return 0
 }
@@ -621,12 +724,12 @@ func (m tuiModel) limitValue(row string) int {
 	return m.limitDetected(row)
 }
 
-// limitsIndex is the row the cursor is on, clamped to the four the section shows.
+// limitsIndex is the row the cursor is on, clamped to the five the section shows.
 func (m tuiModel) limitsIndex() int {
 	return clamp(m.limitsCursor, len(limitRows()))
 }
 
-// viewLimits renders the four scalars in the same dense, label-aligned shape as
+// viewLimits renders the five scalars in the same dense, label-aligned shape as
 // the models section. The values are the file's until a row is edited, and a
 // refused value keeps its sentence on the screen (0342).
 func (m tuiModel) viewLimits() string {
@@ -650,6 +753,6 @@ func (m tuiModel) viewLimits() string {
 	return out.String()
 }
 
-// limitsKey drives the section: the four rows and the number editor they open.
+// limitsKey drives the section: the five rows and the number editor they open.
 // Esc leaves with the file untouched; what is typed here is written only by the
 // apply (0342).

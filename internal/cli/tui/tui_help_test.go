@@ -33,7 +33,9 @@ func TestTUIHelpOpensWithQuestionMarkAndEscRestoresTheHubExactly(t *testing.T) {
 		"supr borra", "esc descarta",
 		"checks", "campo", "enter abre o edita",
 		"al aplicar: ni esc ni q abandonan",
-		"esc o ? volver · ctrl+c salir",
+		// The frame's footer stays standing under the overlay (0490): the
+		// keys that close it are named in the body, not in a footer of its own.
+		"↑↓ elegir · enter abrir · q salir · ? ayuda",
 	} {
 		if !strings.Contains(view, want) {
 			t.Errorf("the help opened by ? does not carry %q:\n%s", want, view)
@@ -230,8 +232,9 @@ func TestTUINavigationFootersNameHelpAndControlFootersDoNot(t *testing.T) {
 }
 
 // TestTUIHelpFitsSixtyColumnsAtTwentyRows: the help is composed for the
-// smallest designed size, so at 60x20 -header and its own one-row footer
-// included- no line passes the width and the frame keeps every row (0482).
+// smallest designed size, so at 60x20 -the standing chrome header and footer
+// included, the overlay replacing only the body between them (0490)- no line
+// passes the width and the frame keeps every row (0482).
 func TestTUIHelpFitsSixtyColumnsAtTwentyRows(t *testing.T) {
 	plainTUI(t)
 	question := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("?")}
@@ -249,7 +252,7 @@ func TestTUIHelpFitsSixtyColumnsAtTwentyRows(t *testing.T) {
 	if len(lines) > 20 {
 		t.Errorf("the help draws %d lines at 20 rows, so its footer scrolls away:\n%s", len(lines), view)
 	}
-	if !strings.HasSuffix(view, "esc o ? volver · ctrl+c salir") {
-		t.Errorf("the help does not end with its own footer:\n%s", view)
+	if !strings.HasSuffix(view, "↑↓ elegir · enter abrir · q salir · ? ayuda") {
+		t.Errorf("the help does not end with the standing chrome footer:\n%s", view)
 	}
 }

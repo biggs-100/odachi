@@ -36,10 +36,23 @@ type State struct {
 	// LensModels is the table the review runs with. Nil means the caller did not
 	// touch it; an empty map means the human cleared it, and the operation runs.
 	LensModels map[string]string
+	// LensModelsFromHub marks the table as edited in the hub's models section.
+	// That section configures models whether the review runs or not, so an
+	// off switch still writes the table -inert config that flips nothing-
+	// where the install flow writes it only with the review on (0490).
+	LensModelsFromHub bool
 	// Verify is the verifier's row of the models section. Nil means the section
 	// was never opened: odd/review.toml keeps its line. The plan writes only a
 	// difference, so choosing the value the file already carries writes nothing.
 	Verify *ModelChoice
+	// SubagentModels is the table the generated subagents run with, by short
+	// name. Nil means the caller did not touch it; an empty map means every
+	// row was cleared, and the operation runs (0490).
+	SubagentModels map[string]string
+	// SubagentModelsFromHub marks the table as edited in the hub's models
+	// section, which configures models whether the review runs or not -the
+	// lens table's rule (0490).
+	SubagentModelsFromHub bool
 	// ClientModels is the row of each client the section showed, by client. Only
 	// a client whose choice differs reaches the install operation, which is why
 	// an unchanged section never names one (0337).
@@ -105,6 +118,10 @@ type Runner interface {
 	// Verify writes the verifier's model into odd/review.toml, keeping the lens
 	// table and the numbers the section does not touch (0337).
 	Verify(model string) error
+	// Subagents writes the subagent model table into odd/review.toml and
+	// regenerates the generated agent files with the assignments declared
+	// (0490).
+	Subagents(models map[string]string) error
 	// Field writes one axis of the profile: the editor changes one row and this is
 	// the only write it makes (0336).
 	Field(field, value string) error
@@ -162,6 +179,17 @@ func normalize(s State) (State, []string) {
 			s.LensModels = map[string]string{}
 		default:
 			s.LensModels = models
+		}
+	}
+	if s.SubagentModels != nil {
+		models, err := review.NormalizeSubagentModels(s.SubagentModels)
+		switch {
+		case err != nil:
+			problems = append(problems, err.Error())
+		case models == nil:
+			s.SubagentModels = map[string]string{}
+		default:
+			s.SubagentModels = models
 		}
 	}
 	// The models section obeys the rule each writer already obeys: the verifier's
@@ -244,14 +272,21 @@ func Plan(s State) []Operation {
 	// The models operation runs whenever the review is on and the table is not
 	// nil: an empty map is the human deleting the last model, and the file has to
 	// be told; nil is the caller that never touched it, and the file keeps what it
-	// has.
-	if strings.EqualFold(strings.TrimSpace(s.ReviewMode), review.ModeOn) && s.LensModels != nil {
+	// has. A table edited in the hub's models section runs it too, with the
+	// review off: configuring a model does not turn the review on (0490).
+	if s.LensModels != nil && (s.LensModelsFromHub || strings.EqualFold(strings.TrimSpace(s.ReviewMode), review.ModeOn)) {
 		ops = append(ops, Operation{ID: "models", Label: "fijar el modelo de cada lente"})
 	}
 	// The verifier's row is written only when it differs from the value the file
 	// showed: a section that was opened and left alone is not a write (0337).
 	if s.Verify != nil && s.Verify.Chosen != s.Verify.Detected {
 		ops = append(ops, Operation{ID: "verify", Label: "fijar el modelo del verificador"})
+	}
+	// The subagent table edited in the hub runs whether the review runs or
+	// not -configuring a model flips no switch- and it is last, because it
+	// regenerates the agent files from the table it just wrote (0490).
+	if s.SubagentModels != nil && s.SubagentModelsFromHub {
+		ops = append(ops, Operation{ID: "subagents", Label: "fijar el modelo de cada subagente"})
 	}
 	return ops
 }
@@ -331,6 +366,8 @@ func applyOne(s State, id string, run Runner) error {
 		return run.Models(s.LensModels)
 	case "verify":
 		return run.Verify(s.Verify.Chosen)
+	case "subagents":
+		return run.Subagents(s.SubagentModels)
 	}
 	return nil
 }

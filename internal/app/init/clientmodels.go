@@ -9,6 +9,7 @@ import (
 	"github.com/biggs-100/odachi/internal/domain/jsonmember"
 	domainopencode "github.com/biggs-100/odachi/internal/domain/opencode"
 	"github.com/biggs-100/odachi/internal/domain/persona"
+	"github.com/biggs-100/odachi/internal/domain/review"
 )
 
 // modelClients is the two clients a model can be written for, in the order the
@@ -58,6 +59,34 @@ func NormalizeModels(models map[string]string) (map[string]string, error) {
 		out[name] = checked
 	}
 	return out, nil
+}
+
+// ParseSubagentModels turns the repeated `--subagent-model <name>=<model>`
+// values into the map a run renders. The names are the three generated
+// subagents by their short names, and every refusal names the form (0490).
+func ParseSubagentModels(values []string) (map[string]string, error) {
+	if len(values) == 0 {
+		return nil, nil
+	}
+	raw := make(map[string]string, len(values))
+	for _, value := range values {
+		name, model, found := strings.Cut(value, "=")
+		if !found {
+			return nil, fmt.Errorf("--subagent-model takes name=model, and %q has no =; the subagents are %s", value, strings.Join(review.AllSubagents(), ", "))
+		}
+		// A repeated name would silently keep the last value before the
+		// normalizer ever saw the earlier one, so the refusal happens here,
+		// naming both values (0490).
+		if prior, ok := raw[name]; ok && prior != model {
+			return nil, fmt.Errorf("--subagent-model names %q twice (%q and %q): give one model per subagent", name, prior, model)
+		}
+		raw[name] = model
+	}
+	checked, err := review.NormalizeSubagentModels(raw)
+	if err != nil {
+		return nil, fmt.Errorf("--subagent-model: %w", err)
+	}
+	return checked, nil
 }
 
 // installClientModels writes the model each client was told to use, in the file

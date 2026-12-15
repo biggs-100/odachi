@@ -1,5 +1,20 @@
 odachi 9.9.9 · checks
-
   › lint         severity CRITICAL · fijo
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
   enter editar · esc volver · al aplicar · ? ayuda

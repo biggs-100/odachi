@@ -404,11 +404,18 @@ func globalFileFor(row Client) File {
 // SubagentFiles returns the native subagents every client gets. Unlike the
 // primary agent, they are not selected by the human: the parent invokes them
 // through the client's subagent mechanism, with the handoff `slices` describes.
-func SubagentFiles() []File {
+func SubagentFiles() []File { return SubagentFilesWithModels(nil) }
+
+// SubagentFilesWithModels returns the same files with the model each subagent
+// was assigned declared in its frontmatter. The map is keyed by the short name
+// the hub edits -worker, verify, reviewer- or by the full agent name; a
+// subagent with no entry inherits the session model and its file is byte for
+// byte the one SubagentFiles writes (0490).
+func SubagentFilesWithModels(models map[string]string) []File {
 	out := make([]File, 0, len(clients)*len(subagents))
 	for _, row := range clients {
 		for _, sub := range subagents {
-			out = append(out, subagentFile(row, sub))
+			out = append(out, subagentFile(row, sub, subagentModel(sub, models)))
 		}
 	}
 	return out
@@ -417,6 +424,12 @@ func SubagentFiles() []File {
 // SubagentFilesFor returns the subagent files one client gets, or none for a
 // client without a native subagent mechanism.
 func SubagentFilesFor(client string) []File {
+	return SubagentFilesForWithModels(client, nil)
+}
+
+// SubagentFilesForWithModels is SubagentFilesFor with the assigned models
+// declared, for the one client named.
+func SubagentFilesForWithModels(client string, models map[string]string) []File {
 	key := strings.ToLower(strings.TrimSpace(client))
 	for _, row := range clients {
 		if row.Agent != key {
@@ -424,30 +437,73 @@ func SubagentFilesFor(client string) []File {
 		}
 		out := make([]File, 0, len(subagents))
 		for _, sub := range subagents {
-			out = append(out, subagentFile(row, sub))
+			out = append(out, subagentFile(row, sub, subagentModel(sub, models)))
 		}
 		return out
 	}
 	return nil
 }
 
+// subagentModel answers the model one subagent was assigned, under either
+// spelling of its name. The full name is asked first and the short one after,
+// so an assignment keyed odachi-worker and one keyed worker cannot beat each
+// other by map order. Empty means no assignment: the client runs the subagent
+// on the session model, exactly as it did before assignments existed (0490).
+func subagentModel(sub Subagent, models map[string]string) string {
+	short := strings.TrimPrefix(sub.Name, "odachi-")
+	for _, name := range []string{sub.Name, short} {
+		if model, ok := findModel(models, strings.ToLower(strings.TrimSpace(name))); ok {
+			return model
+		}
+	}
+	return ""
+}
+
+// findModel answers the model stored under one folded name. The table is
+// iterated in no fixed order, so two keys that fold to the same name are
+// resolved by the alphabetical first instead of by the runtime's mood; the
+// writer already refuses that duplicate, and this keeps a hand-built map
+// deterministic too (0490).
+func findModel(models map[string]string, folded string) (string, bool) {
+	best := ""
+	found := false
+	for key := range models {
+		if strings.ToLower(strings.TrimSpace(key)) != folded {
+			continue
+		}
+		if !found || key < best {
+			best, found = key, true
+		}
+	}
+	if !found {
+		return "", false
+	}
+	return strings.TrimSpace(models[best]), true
+}
+
 // subagentFile composes one client's wrapper around the shared prompt. The
 // generated note comes after the frontmatter, where the client expects the body.
-func subagentFile(row Client, sub Subagent) File {
+func subagentFile(row Client, sub Subagent, model string) File {
 	return File{
 		Path:    row.SubagentDir + "/" + sub.Name + ".md",
-		Content: subagentWrapper(row.Agent, sub) + generated + "\n\n" + sub.Prompt,
+		Content: subagentWrapper(row.Agent, sub, model) + generated + "\n\n" + sub.Prompt,
 	}
 }
 
 // subagentWrapper is the frontmatter each client needs. OpenCode uses `mode:
 // subagent` and a permission block; Claude Code uses `name`, `description` and,
-// for the verifier, a tools allowlist that leaves out Edit and Write.
-func subagentWrapper(client string, sub Subagent) string {
-	if client == "opencode" {
-		return "---\ndescription: \"" + sub.Description + "\"\nmode: subagent\n" + sub.OpenCodePermission + "---\n"
+// for the verifier, a tools allowlist that leaves out Edit and Write. An
+// assigned model is one more line both clients read; with none the wrapper is
+// byte for byte the one written before assignments existed (0490).
+func subagentWrapper(client string, sub Subagent, model string) string {
+	line := ""
+	if model != "" {
+		line = "model: " + model + "\n"
 	}
-	return "---\nname: " + sub.Name + "\ndescription: \"" + sub.Description + "\"\n" + sub.ClaudeTools + "---\n"
+	if client == "opencode" {
+		return "---\ndescription: \"" + sub.Description + "\"\nmode: subagent\n" + line + sub.OpenCodePermission + "---\n"
+	}
+	return "---\nname: " + sub.Name + "\ndescription: \"" + sub.Description + "\"\n" + line + sub.ClaudeTools + "---\n"
 }
 
 // VoiceName resolves the voice a profile gets: novato and senior are their own,
@@ -529,6 +585,12 @@ func DeprecatedDirs() []string {
 // project that never writes `.opencode/` still has a worker, a verifier and a
 // reviewer available.
 func GlobalSubagentFilesFor(client string) []File {
+	return GlobalSubagentFilesForWithModels(client, nil)
+}
+
+// GlobalSubagentFilesForWithModels is GlobalSubagentFilesFor with the assigned
+// models declared in each home file's frontmatter (0490).
+func GlobalSubagentFilesForWithModels(client string, models map[string]string) []File {
 	key := strings.ToLower(strings.TrimSpace(client))
 	for _, row := range clients {
 		if row.Agent != key {
@@ -538,7 +600,7 @@ func GlobalSubagentFilesFor(client string) []File {
 		for _, sub := range subagents {
 			out = append(out, File{
 				Path:    row.HomeSubagentDir + "/" + sub.Name + ".md",
-				Content: subagentWrapper(row.Agent, sub) + generated + "\n\n" + sub.Prompt,
+				Content: subagentWrapper(row.Agent, sub, subagentModel(sub, models)) + generated + "\n\n" + sub.Prompt,
 			})
 		}
 		return out

@@ -496,6 +496,98 @@ func TestTheLensTimeoutSurvivesARoundTrip(t *testing.T) {
 	}
 }
 
+// TestDecodeReadsASubagentTable: the file may name the model each generated
+// subagent runs with, keyed by the short names the hub edits. The table reads
+// back lowercased and survives the round trip in the fixed order (0490).
+func TestDecodeReadsASubagentTable(t *testing.T) {
+	data := []byte("mode = \"on\"\n\n[subagents]\nReviewer = \"sharp/judge\"\nworker = \"acme/worker-x\"\n")
+	got, err := reviewtoml.Decode(data)
+	if err != nil {
+		t.Fatalf("Decode = %v", err)
+	}
+	if got.Subagents["worker"] != "acme/worker-x" || got.Subagents["reviewer"] != "sharp/judge" {
+		t.Fatalf("Subagents = %v, want both entries with the name lowercased", got.Subagents)
+	}
+
+	rendered, err := reviewtoml.Render(got)
+	if err != nil {
+		t.Fatalf("Render = %v", err)
+	}
+	worker := strings.Index(string(rendered), "worker = ")
+	reviewer := strings.Index(string(rendered), "reviewer = ")
+	if worker < 0 || reviewer < 0 || worker > reviewer {
+		t.Errorf("Render =\n%s\nwant the subagent table in the fixed order", rendered)
+	}
+	back, err := reviewtoml.Decode(rendered)
+	if err != nil {
+		t.Fatalf("Decode(Render(x)) = %v", err)
+	}
+	if back.Subagents["worker"] != "acme/worker-x" || back.Subagents["reviewer"] != "sharp/judge" {
+		t.Errorf("the table did not survive the round trip: %v", back.Subagents)
+	}
+}
+
+// TestDecodeRefusesABrokenSubagentTable: an unknown subagent is refused naming
+// the three that exist, and an entry with no model or shell code is refused the
+// same way a lens entry is (0490).
+func TestDecodeRefusesABrokenSubagentTable(t *testing.T) {
+	cases := map[string]string{
+		"unknown subagent": "mode = \"on\"\n[subagents]\nbuilder = \"m\"\n",
+		"no model":         "mode = \"on\"\n[subagents]\nworker = \"\"\n",
+		"shell code":       "mode = \"on\"\n[subagents]\nworker = \"x; rm -rf ~\"\n",
+		"two spellings":    "mode = \"on\"\n[subagents]\nworker = \"a\"\nWorker = \"b\"\n",
+	}
+	for name, data := range cases {
+		t.Run(name, func(t *testing.T) {
+			if _, err := reviewtoml.Decode([]byte(data)); err == nil {
+				t.Fatal("Decode accepted a broken subagent table")
+			}
+		})
+	}
+	_, err := reviewtoml.Decode([]byte("mode = \"on\"\n[subagents]\nbuilder = \"m\"\n"))
+	if err == nil || !strings.Contains(err.Error(), "worker") || !strings.Contains(err.Error(), "verify") || !strings.Contains(err.Error(), "reviewer") {
+		t.Errorf("error = %v, want the three valid subagents named", err)
+	}
+}
+
+// TestRenderRefusesASubagentTableItCannotWrite: a table built by code, not
+// read from a file, is judged by the same rule on the way out -an unknown
+// subagent never reaches the file (0490).
+func TestRenderRefusesASubagentTableItCannotWrite(t *testing.T) {
+	cfg := review.ProjectConfig{Mode: review.ModeOn, Subagents: map[string]string{"builder": "acme/x"}}
+	if _, err := reviewtoml.Render(cfg); err == nil {
+		t.Fatal("Render wrote a subagent table naming an unknown subagent")
+	}
+}
+
+// TestRenderWithoutSubagentsKeepsTheSameBytes: the section is optional, and a
+// project that never declared it must not gain a line from this binary -the
+// session model answers for every subagent, as it did before the table existed
+// (0490).
+func TestRenderWithoutSubagentsKeepsTheSameBytes(t *testing.T) {
+	plain, err := reviewtoml.Render(review.ProjectConfig{Mode: review.ModeOn})
+	if err != nil {
+		t.Fatalf("Render = %v", err)
+	}
+	if strings.Contains(string(plain), "[subagents]") {
+		t.Errorf("Render =\n%s\nwant no subagent section for an empty table", plain)
+	}
+	decoded, err := reviewtoml.Decode([]byte("mode = \"on\"\n"))
+	if err != nil {
+		t.Fatalf("Decode of a file with no section = %v", err)
+	}
+	if len(decoded.Subagents) != 0 {
+		t.Errorf("Subagents = %v, want none for a file that never declared the section", decoded.Subagents)
+	}
+	// An older-schema file (no schema line at all) still parses beside the new
+	// section: the table rides without a schema move, the way lens_timeout_s
+	// did, and an absent section from an older writer reads as no assignment.
+	old, err := reviewtoml.Decode([]byte("[subagents]\nverify = \"cheap/checker\"\n"))
+	if err == nil {
+		t.Errorf("Decode without a mode = %v, want the switch refusal unchanged", old)
+	}
+}
+
 // TestTheLensTimeoutRefusesWhatCannotBeOne: a negative or unaffordable budget
 // is a typo, not a rule.
 func TestTheLensTimeoutRefusesWhatCannotBeOne(t *testing.T) {

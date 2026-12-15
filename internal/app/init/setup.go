@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/biggs-100/odachi/internal/domain/persona"
+	"github.com/biggs-100/odachi/internal/domain/review"
 )
 
 // RunSetup installs the half a machine needs before a project exists: the
@@ -38,6 +39,12 @@ func RunSetup(opts Options, files Files, skills Skills) Result {
 		return blocked("the model flag is not valid: " + oneLine(err.Error()) +
 			"; run odachi setup --model opencode=<id> or --model claude=<id>")
 	}
+	subagentModels, err := review.NormalizeSubagentModels(opts.SubagentModels)
+	if err != nil {
+		return blocked("the subagent model flag is not valid: " + oneLine(err.Error()) +
+			"; run odachi setup --subagent-model worker=<id>")
+	}
+	r.subagentModels = subagentModels
 
 	r.installGlobalPersonas()
 	r.installOpenCodeDefault()

@@ -29,6 +29,7 @@ import (
 	"github.com/biggs-100/odachi/internal/domain/layout"
 	"github.com/biggs-100/odachi/internal/domain/oneline"
 	"github.com/biggs-100/odachi/internal/domain/persona"
+	"github.com/biggs-100/odachi/internal/domain/review"
 )
 
 // Exit codes: the same two every verb uses when nothing needs a human answer.
@@ -126,6 +127,11 @@ type Options struct {
 	// `--model <client>=<model>`. The flag names a client explicitly, so a model
 	// is written whatever --agents says, and only for the clients it names.
 	Models map[string]string
+	// SubagentModels is the model each generated subagent was assigned, by
+	// short name: the table odd/review.toml's [subagents] carries, or the one
+	// --subagent-model named. A subagent with no entry renders exactly as it
+	// did before assignments existed (0490).
+	SubagentModels map[string]string
 	// AgentSelection is the store of that choice. nil behaves like a project
 	// without a file: both clients, and nothing written.
 	AgentSelection AgentSelection
@@ -262,6 +268,14 @@ func Run(opts Options, files Files, skills Skills) Result {
 		return blocked("the model flag is not valid: " + oneLine(err.Error()) +
 			"; run odachi init --model opencode=<id> or --model claude=<id>")
 	}
+	// The subagent assignments are checked before the first write for the same
+	// reason: a name that is not a subagent is a question about the command.
+	subagentModels, err := review.NormalizeSubagentModels(opts.SubagentModels)
+	if err != nil {
+		return blocked("the subagent model flag is not valid: " + oneLine(err.Error()) +
+			"; run odachi init --subagent-model worker=<id>")
+	}
+	r.subagentModels = subagentModels
 	// The footprint is an inference, and an inference may not be drawn from a
 	// question odachi did not get an answer to: the facts are read here, before the
 	// first byte, and a failed read stops the run naming the path.
@@ -651,6 +665,9 @@ type runner struct {
 	// homePending is the sentence for a home that could not take the global
 	// agent. It is said in the message and never changes the exit code.
 	homePending string
+	// subagentModels are the assignments the global subagent files declare,
+	// resolved once so every client renders the same table (0490).
+	subagentModels map[string]string
 }
 
 // installHook installs the commit-msg hook, keeps odachi's own hook up to date,

@@ -65,14 +65,15 @@ func (m tuiModel) helpKeys(section string) string {
 	}
 }
 
-// View renders the screen the wizard is on. The copy is Spanish because the human
-// reads it; the identifiers and the code stay English.
+// View renders the screen the wizard is on inside the shared chrome. The copy
+// is Spanish because the human reads it; the identifiers and the code stay
+// English.
 func (m tuiModel) View() string {
-	// Every screen is drawn, then passed through the width the terminal
-	// reported: single-token values are middle-truncated by their own rows,
-	// and this pass is the backstop that keeps prose -hub facts, notices,
-	// remedies- inside the columns (0479).
-	return m.fitWidth(m.screen())
+	// Every screen is drawn inside the frame, then passed through the width
+	// the terminal reported: single-token values are middle-truncated by
+	// their own rows, and this pass is the backstop that keeps prose -hub
+	// facts, notices, remedies- inside the columns (0479, 0490).
+	return m.fitWidth(m.frame())
 }
 
 func (m tuiModel) screen() string {
@@ -111,9 +112,10 @@ func (m tuiModel) screen() string {
 // grouped by context, inventoried from the Update handlers -the global quit,
 // the wizard's navigation, the sections and their controls, the filtering
 // model picker, the line editor, the checks fields and the apply block. It
-// is composed for the smallest designed size, 60x20: header, sixteen body
-// lines and its own one-row footer, with no folder subtitle under the title,
-// so nothing scrolls away at twenty rows (0482).
+// is composed for the smallest designed size, 60x20, so nothing scrolls away
+// at twenty rows (0482). The frame lifts its heading into the body it
+// replaces and keeps the standing chrome's header and footer around it
+// (0490).
 func (m tuiModel) viewHelp() string {
 	var out strings.Builder
 	out.WriteString(tuiLook.titleLine("odachi "+m.state.Version+" · teclas") + "\n\n")
@@ -414,15 +416,18 @@ func (m tuiModel) apply() (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	state := configure.State{
-		Clients:      m.state.Clients,
-		Skills:       m.state.Skills,
-		Voice:        m.state.Voice,
-		VoiceScope:   m.state.VoiceScope,
-		ReviewMode:   m.state.Review,
-		LensModels:   m.state.Models,
-		Verify:       m.verifyChoice(),
-		ClientModels: m.clientModelChoices(),
-		Project:      m.init,
+		Clients:               m.state.Clients,
+		Skills:                m.state.Skills,
+		Voice:                 m.state.Voice,
+		VoiceScope:            m.state.VoiceScope,
+		ReviewMode:            m.state.Review,
+		LensModels:            m.state.Models,
+		LensModelsFromHub:     m.lensFromHub,
+		SubagentModels:        m.state.Subagents,
+		SubagentModelsFromHub: m.subagentsFromHub,
+		Verify:                m.verifyChoice(),
+		ClientModels:          m.clientModelChoices(),
+		Project:               m.init,
 	}
 	m.step = stepApply
 	m.applied = false
@@ -577,7 +582,7 @@ func (m tuiModel) verifyChoice() *configure.ModelChoice {
 func (m tuiModel) clientModelChoices() map[string]configure.ModelChoice {
 	choices := map[string]configure.ModelChoice{}
 	for _, row := range m.modelRows() {
-		if row == modelVerifier {
+		if row == modelVerifier || isLensRow(row) || isSubagentRow(row) {
 			continue
 		}
 		chosen, ok := m.modelPending[row]

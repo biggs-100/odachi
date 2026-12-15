@@ -308,7 +308,7 @@ func TestTUIRunnerCatalogAsksTheProbeFromTheProject(t *testing.T) {
 	}
 }
 
-// limitedState is a wizard state with the four scalars the new section shows, so
+// limitedState is a wizard state with the five scalars the section shows, so
 // a row kept as it was compares equal to what the file carries (0342).
 func limitedState() tuiState {
 	in := wizard()
@@ -316,6 +316,7 @@ func limitedState() tuiState {
 	in.KeepVerdicts = 4
 	in.KeepPrompts = 2
 	in.CheckTimeout = 45
+	in.LensTimeout = 1200
 	return in
 }
 
@@ -470,7 +471,7 @@ func TestTUILimitsSectionIsInTheMenuAndRoute(t *testing.T) {
 		t.Errorf("the limits route = %+v, want back to the menu", route)
 	}
 	opened := toLimits(t, m)
-	for _, want := range []string{"prompt KB", "veredictos", "prompts", "timeout s"} {
+	for _, want := range []string{"prompt KB", "veredictos", "prompts", "timeout s", "lente s"} {
 		if view := opened.View(); !strings.Contains(view, want) {
 			t.Errorf("the section does not show %q:\n%s", want, view)
 		}
@@ -512,8 +513,77 @@ func TestTheLimitsSectionEditsAndAppliesOnlyOnApply(t *testing.T) {
 	if run.limits.MaxPromptKB == nil || *run.limits.MaxPromptKB != 200 {
 		t.Errorf("MaxPromptKB = %v, want 200", run.limits.MaxPromptKB)
 	}
-	if run.limits.KeepVerdicts != nil || run.limits.KeepPrompts != nil || run.limits.CheckTimeout != nil {
+	if run.limits.KeepVerdicts != nil || run.limits.KeepPrompts != nil || run.limits.CheckTimeout != nil || run.limits.LensTimeout != nil {
 		t.Errorf("untouched scalars were written: %+v", run.limits)
+	}
+}
+
+// TestTheLensTimeoutRowEditsAndAppliesOnlyOnApply: the fifth row is seeded
+// from the value the file carries, a value typed there stays in the model
+// until the apply, and only that scalar reaches the review writer (0490).
+func TestTheLensTimeoutRowEditsAndAppliesOnlyOnApply(t *testing.T) {
+	run := &fakeRun{}
+	m := toLimits(t, newTUIModel(limitedState()))
+	m.run = run
+
+	if got := len(limitRows()); got != 5 {
+		t.Fatalf("limit rows = %d, want 5: prompt KB, two lifetimes, check timeout and lens timeout", got)
+	}
+	if got := m.limitValue(limitLensTimeout); got != 1200 {
+		t.Fatalf("the lens row shows %d, want the seeded file value 1200", got)
+	}
+	for _, want := range []string{"lente s", "1200"} {
+		if view := m.View(); !strings.Contains(view, want) {
+			t.Errorf("the section does not show the seeded %q:\n%s", want, view)
+		}
+	}
+
+	m = toLimitRow(t, m, "lente s")
+	m, _ = press(t, m, enterKey)
+	if !m.editing {
+		t.Fatal("enter did not open the number editor on the lens row")
+	}
+	m = typeModel(t, m, "900")
+	m, _ = press(t, m, enterKey)
+	if got := m.limitsPending[limitLensTimeout]; got != 900 {
+		t.Fatalf("pending lens timeout = %d, want the kept 900", got)
+	}
+	if len(run.calls) != 0 {
+		t.Fatalf("choosing a value wrote %v", run.calls)
+	}
+
+	m.step = stepSummary
+	m, _ = press(t, m, enterKey)
+	if m.step != stepApply {
+		t.Fatalf("step = %d, want the apply screen", m.step)
+	}
+	if !slices.Contains(run.calls, "limits") {
+		t.Fatalf("calls = %v, want the limits write", run.calls)
+	}
+	if run.limits.LensTimeout == nil || *run.limits.LensTimeout != 900 {
+		t.Errorf("LensTimeout = %v, want 900", run.limits.LensTimeout)
+	}
+	if run.limits.MaxPromptKB != nil || run.limits.KeepVerdicts != nil || run.limits.KeepPrompts != nil || run.limits.CheckTimeout != nil {
+		t.Errorf("untouched scalars were written: %+v", run.limits)
+	}
+}
+
+// TestSetLensTimeoutRefusesPastTheCap: a budget past the domain ceiling keeps
+// the editor open with the cap named on the screen, and nothing is pending.
+func TestSetLensTimeoutRefusesPastTheCap(t *testing.T) {
+	m := toLimits(t, newTUIModel(limitedState()))
+	m = toLimitRow(t, m, "lente s")
+	m, _ = press(t, m, enterKey)
+	m = typeModel(t, m, "3601")
+	m, _ = press(t, m, enterKey)
+	if !m.editing || m.editErr == "" {
+		t.Fatalf("editing = %v editErr = %q, want the refusal on the screen", m.editing, m.editErr)
+	}
+	if !strings.Contains(m.editErr, "3600") {
+		t.Errorf("editErr = %q, want it to name the 3600 cap", m.editErr)
+	}
+	if _, ok := m.limitsPending[limitLensTimeout]; ok {
+		t.Fatalf("a refused budget was kept: %v", m.limitsPending)
 	}
 }
 

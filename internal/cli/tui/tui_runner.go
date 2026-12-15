@@ -3,15 +3,18 @@ package tui
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"sort"
 	"strings"
 
 	"github.com/biggs-100/odachi/internal/adapters/hostmodel"
+	initapp "github.com/biggs-100/odachi/internal/app/init"
 	"github.com/biggs-100/odachi/internal/app/level"
 	appreview "github.com/biggs-100/odachi/internal/app/review"
 	"github.com/biggs-100/odachi/internal/app/start"
 	"github.com/biggs-100/odachi/internal/cli"
+	"github.com/biggs-100/odachi/internal/domain/persona"
 	"github.com/biggs-100/odachi/internal/domain/profile"
 )
 
@@ -118,7 +121,42 @@ func (r tuiRunner) Verify(model string) error {
 	return nil
 }
 
-// Limits writes the four scalars through the same review app the models section
+// Subagents writes the subagent table through the review app and regenerates
+// the generated agent files from it, through the same writer setup uses: the
+// file is the record, and the regeneration is how the record reaches the files
+// a client reads. The clients are the stored selection, which the install step
+// of this same apply just wrote (0490).
+//
+// The record lands first on purpose: it is what a later run regenerates from, so
+// a failure in the second half is retried from the first instead of leaving the
+// files ahead of the table. Every failure after the write says what landed, what
+// did not and the exact command that retries it, because a written table with
+// stale files and no line about it is the silent half-state (0490).
+func (r tuiRunner) Subagents(models map[string]string) error {
+	result := appreview.SetConfig(appreview.ConfigOptions{Dir: r.dir, Subagents: models}, cli.Disk(r.dir), cli.ReviewModeCodec{})
+	if result.Code != 0 {
+		return errors.New(result.Message)
+	}
+	const notRegenerated = "odd/review.toml keeps the subagent table, but the agent files were not regenerated"
+	home, err := cli.Home{}.Home()
+	if err != nil {
+		return fmt.Errorf("%s: the home could not be resolved (%s); run odachi setup or odachi init", notRegenerated, err)
+	}
+	stored, err := cli.AgentSelection{}.Written(r.dir)
+	if err != nil {
+		return fmt.Errorf("%s: the stored client selection could not be read (%s); fix %s, then run odachi setup or odachi init", notRegenerated, err, persona.SelectionPath)
+	}
+	_, clients, err := persona.ResolveSelection(stored.Agents)
+	if err != nil {
+		return fmt.Errorf("%s: the stored client selection could not be resolved (%s); fix %s or run odachi init --agents both, then run odachi setup or odachi init", notRegenerated, err, persona.SelectionPath)
+	}
+	if err := initapp.RegenerateSubagents(cli.Disk(r.dir), home, clients, models); err != nil {
+		return fmt.Errorf("%s: %s; run odachi setup or odachi init", notRegenerated, err)
+	}
+	return nil
+}
+
+// Limits writes the five scalars through the same review app the models section
 // uses: SetConfig reads the file, changes only the named fields and renders the
 // rest, so the [[check]] array keeps the gate severity the project declared. A
 // pointer left nil keeps the value the file carried (0342).
@@ -129,6 +167,7 @@ func (r tuiRunner) Limits(choice limitChoice) error {
 		KeepVerdicts: choice.KeepVerdicts,
 		KeepPrompts:  choice.KeepPrompts,
 		CheckTimeout: choice.CheckTimeout,
+		LensTimeout:  choice.LensTimeout,
 	}, cli.Disk(r.dir), cli.ReviewModeCodec{})
 	if result.Code != 0 {
 		return errors.New(result.Message)
