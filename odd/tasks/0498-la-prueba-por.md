@@ -9,7 +9,7 @@ R1 · "la prueba por defecto espera lo que la suite tarda y verify nombra las de
 ## Done when
 
 ## Steps
-- [ ] T1 · la prueba por defecto espera lo que la suite tarda y verify nombra las dependencias ausentes del candidato   R1 · S1
+- [x] T1 · la prueba por defecto espera lo que la suite tarda y verify nombra las dependencias ausentes del candidato   R1 · S1 · tree:bf1bc8b326ac215368e53e4ff467285b1c41f672
 
 ## History
 L1 · "la prueba por defecto espera lo que la suite tarda y verify nombra las dependencias ausentes del candidato"
