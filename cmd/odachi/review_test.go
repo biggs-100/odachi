@@ -342,7 +342,7 @@ func TestReviewModelFlagReplacesThePlaceholder(t *testing.T) {
 	if !strings.Contains(out+errOut, "human/model") {
 		t.Errorf("the resolved command is not shown (stdout: %q, stderr: %q)", out, errOut)
 	}
-	if strings.Contains(out+errOut, "{model}") {
+	if strings.Contains(strings.ReplaceAll(out+errOut, "the command receives {prompt} and {model}", ""), "{model}") { // strip the refusal's contract hint: it names {model} as what was expected, so only a placeholder reaching the reviewer fails
 		t.Errorf("the placeholder reached the reviewer (stdout: %q, stderr: %q)", out, errOut)
 	}
 }

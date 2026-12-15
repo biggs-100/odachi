@@ -1765,7 +1765,7 @@ func (r *runner) exec() (result Result) {
 			parsed, err := domain.Parse([]byte(answerText))
 			if err != nil {
 				remember(func(saved []string) Result {
-					return r.unreadable(lost(command+" did not give a verdict: "+err.Error(), saved), diagnosis, []byte(answerText), rel, len(settled), selected, todo, saved)
+					return r.unreadable(lost(command+" did not give a verdict: "+err.Error()+"; expected the verdict JSON on stdout or in the "+answerToken+" file; the command receives {prompt} and "+modelToken, saved), diagnosis, []byte(answerText), rel, len(settled), selected, todo, saved)
 				})
 				continue
 			}
