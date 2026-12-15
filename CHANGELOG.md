@@ -7,7 +7,7 @@ tomorrow. Every `## vX.Y.Z` heading here names a tag: a version with no tag is
 not a release (`docs/releases.md`). `## Unreleased` is the worklog, and it is
 not a version.
 
-## Unreleased
+## v0.77.1 - 2026-12-15
 
 - **The fill lane pays its missing lens groups at once.** `review --fill --exec` now runs the groups that owe rows through the same bounded pool the main `--exec` round has used since 0489 — at most four calls in flight, answers merged in call order — instead of re-asking one group after another. Everything else is unchanged: a fill attempt is a single try at the run's budget (no retry at double), the first failure in call order refuses with the rows merged so far kept, and the stored verdict bytes do not depend on which group finished first. The price is the exec round's own: groups after a failing one are paid where they were not started before. Patch (0497).
 
