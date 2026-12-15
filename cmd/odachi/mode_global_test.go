@@ -128,6 +128,72 @@ func TestCheckCloneOffOverridesGlobalOnAtTheBinaryLevel(t *testing.T) {
 	}
 }
 
+// TestReviewShowBlockedNamesTheModeLayer: the human --show output names
+// the layer that decided the mode even in the blocked shape -the verdict
+// -less tree whose report goes to stderr- and not only in --json (0495
+// review correction).
+func TestReviewShowBlockedNamesTheModeLayer(t *testing.T) {
+	machine := machineHome(t)
+	dir := changedProject(t)
+	writeFile(t, dir, "odd/review.toml", "mode = \"off\"\n")
+	if err := os.WriteFile(globalReviewPath(t, machine), []byte("mode = \"on\"\n"), 0o644); err != nil {
+		t.Fatalf("write the global file: %v", err)
+	}
+
+	_, out, errOut := runDir(t, dir, []string{"review", "--show"}, "")
+	combined := out + errOut
+	if !strings.Contains(combined, "the global review file declares on") {
+		t.Errorf("human --show output does not name the deciding layer:\nstdout: %s\nstderr: %s", out, errOut)
+	}
+}
+
+// TestCloneOverrideWithModelsRefusesNamingTheGlobalFile: a clone override
+// that tries to fix lens models is refused naming where models live -the
+// machine global file, by its resolved path- instead of a bare unknown-key
+// complaint (0495 review correction).
+func TestCloneOverrideWithModelsRefusesNamingTheGlobalFile(t *testing.T) {
+	machine := machineHome(t)
+	dir := changedProject(t)
+	writeFile(t, dir, ".git/odachi/review-mode.toml", "mode = \"off\"\n\n[lenses]\nrisk = \"clone/model\"\n")
+
+	code, _, errOut := runDir(t, dir, []string{"review", "mode", "status"}, "")
+	if code == 0 {
+		t.Fatal("status over a clone override carrying models succeeded")
+	}
+	want := globalReviewPath(t, machine)
+	if !strings.Contains(errOut, want) {
+		t.Errorf("stderr = %q, want the global file path %s named as where models are set", errOut, want)
+	}
+}
+
+// TestReviewModeFlipPreservesAnExplicitZeroInTheGlobal: a global layer
+// that declared max_prompt_kb = 0 and lens_timeout_s = 0 decided those
+// zeros over the project; flipping the switch through the real CLI must
+// not drop them and resurrect the project's numbers underneath (0495
+// review correction).
+func TestReviewModeFlipPreservesAnExplicitZeroInTheGlobal(t *testing.T) {
+	machine := machineHome(t)
+	dir := changedProject(t)
+	writeFile(t, dir, "odd/review.toml", "mode = \"on\"\nmax_prompt_kb = 96\nlens_timeout_s = 900\n")
+	path := globalReviewPath(t, machine)
+	if err := os.WriteFile(path, []byte("mode = \"off\"\nmax_prompt_kb = 0\nlens_timeout_s = 0\n"), 0o644); err != nil {
+		t.Fatalf("write the global file: %v", err)
+	}
+
+	if code, _, errOut := runDir(t, dir, []string{"review", "mode", "on"}, ""); code != 0 {
+		t.Fatalf("mode on: code = %d (stderr: %q)", code, errOut)
+	}
+	global, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read the global file: %v", err)
+	}
+	for _, want := range []string{`mode = "on"`, "max_prompt_kb = 0", "lens_timeout_s = 0"} {
+		if !strings.Contains(string(global), want) {
+			t.Errorf("global after the flip = %q, want %q preserved", global, want)
+		}
+	}
+}
+
 // TestReviewModeWriteRefusesACorruptGlobalNamingIt: a machine file nobody
 // can parse is never overwritten blind -the refusal names it and its bytes
 // survive for the human to fix or remove.

@@ -272,10 +272,10 @@ func DecodeCloneOverride(data []byte) (bool, error) {
 // RenderGlobal writes one machine layer as declared: only the keys its
 // presence flags carry, in the canonical order Render uses, and never a
 // declared check -a partial that carries checks asked for the wrong file,
-// and refusing beats dropping the project's tools in silence. A scalar
-// written as zero keeps its line only where zero is a choice the layer
-// made (the retention, the check ceiling as normalized); the prompt budget
-// and the lens budget follow Render's rule and a zero writes no line.
+// and refusing beats dropping the project's tools in silence. Every scalar
+// renders by presence, zero included: an explicit zero is a declared
+// answer resolution honors over the layer below, so dropping it here
+// would resurrect that layer's number on the next read.
 func RenderGlobal(partial review.PartialConfig) ([]byte, error) {
 	if len(partial.Checks) > 0 {
 		return nil, fmt.Errorf("review: the global file declares no checks: a check is the project's declared tools and lives in the project's odd/review.toml, never in the machine's file")
@@ -309,17 +309,18 @@ func RenderPartial(partial review.PartialConfig, global bool) ([]byte, error) {
 		out.WriteString("# odachi: the model the verifier runs with, where its command writes {model}; when a provider retires one, the run names the model and this line is the fix\n")
 		out.WriteString("verify = \"" + verify + "\"\n")
 	}
-	if partial.MaxPromptKBSet && partial.MaxPromptKB != 0 {
+	// Presence renders, zero included: an explicit max_prompt_kb = 0 is a
+	// declared "no limit" that resolution honors over the layer below, and
+	// dropping it on a read-modify-write would silently resurrect that
+	// layer's number. Clearing the key is the writer's job (it unsets the
+	// flag), never the renderer's omission.
+	if partial.MaxPromptKBSet {
 		limit, err := review.NormalizeMaxPromptKB(partial.MaxPromptKB)
 		if err != nil {
 			return nil, fmt.Errorf("review: %w", err)
 		}
 		out.WriteString("# the biggest prompt this project pays a reviewer for; a reviewer that stalls at a size does not answer late\n")
 		out.WriteString("max_prompt_kb = " + strconv.Itoa(limit) + "\n")
-	} else if partial.MaxPromptKBSet {
-		if _, err := review.NormalizeMaxPromptKB(partial.MaxPromptKB); err != nil {
-			return nil, fmt.Errorf("review: %w", err)
-		}
 	}
 
 	verdicts, err := review.NormalizeKeepVerdicts(partial.KeepVerdicts)
@@ -369,17 +370,16 @@ func RenderPartial(partial review.PartialConfig, global bool) ([]byte, error) {
 		}
 	}
 
-	if partial.LensTimeoutSet && partial.LensTimeout != 0 {
+	// Presence renders here too: an explicit lens_timeout_s = 0 is the
+	// layer declaring the shipped budget over the layer below, and the
+	// render must not drop it for the same reason max_prompt_kb renders.
+	if partial.LensTimeoutSet {
 		lensTimeout, err := review.NormalizeLensTimeout(partial.LensTimeout)
 		if err != nil {
 			return nil, fmt.Errorf("review: %w", err)
 		}
 		out.WriteString("# how long one lens answer may take before the review stops waiting for it; a --timeout flag still overrides it for one run\n")
 		out.WriteString("lens_timeout_s = " + strconv.Itoa(lensTimeout) + "\n")
-	} else if partial.LensTimeoutSet {
-		if _, err := review.NormalizeLensTimeout(partial.LensTimeout); err != nil {
-			return nil, fmt.Errorf("review: %w", err)
-		}
 	}
 
 	lenses, err := review.NormalizeLensModels(partial.Lenses)

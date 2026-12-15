@@ -204,6 +204,13 @@ func readCloneOverride(dir string, files ModeFiles, paths layerFiles, codec part
 	}
 	off, err := codec.DecodeCloneOverride(data)
 	if err != nil {
+		// The refusal names where the rejected content belongs: a clone
+		// override that tries to fix models (or turn review on) is told
+		// the resolved global file path, the one exit that can hold them
+		// (0495). One refusal, one exit, no silent inheritance.
+		if globalPath, gerr := paths.GlobalReviewPath(); gerr == nil && globalPath != "" {
+			return false, fmt.Errorf("%s: %w; models and the mode are set in the global review file %s (odachi review mode on|off writes it there, or remove the clone override)", path, err, globalPath)
+		}
 		return false, fmt.Errorf("%s: %w", path, err)
 	}
 	return off, nil

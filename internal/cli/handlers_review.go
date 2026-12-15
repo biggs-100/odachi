@@ -199,7 +199,11 @@ func RunReview(dir string, args []string, stdout, stderr io.Writer) int {
 		result.Lines = reviewapp.ForecastModelLinesWithSources(result.Lines, forecastRuns, forecastModel, opts.LensModels, resolved.Sources.Lenses, func() string {
 			return HostModel{}.Model(dir)
 		})
-		result.Lines = append([]string{reviewapp.DescribeResolvedMode(resolved)}, result.Lines...)
+		// The mode line rides LAST, not first: the blocked report prints the
+		// message plus Lines[1:], reserving the first slot for the message
+		// it already printed -a prepended mode line would be exactly the
+		// line that branch drops, leaving the layer named only in --json.
+		result.Lines = append(result.Lines, reviewapp.DescribeResolvedMode(resolved))
 	}
 	return ReportReview(result, asJSON, stdout, stderr)
 }
