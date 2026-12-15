@@ -1518,12 +1518,15 @@ func TestRunWithoutATaskDocumentStillWritesAProof(t *testing.T) {
 
 // TestTheDefaultTimeoutFitsARealSuite: the suite this project calls its proof
 // takes minutes on a real machine -cmd/odachi alone took 207 seconds on
-// 2026-11-06- and a default that kills it is a gate that lies about a slow host.
-// Nine hundred seconds bounds a hang and leaves room for a machine shared with
-// another heavy run, and --timeout tightens it (0209, 0217).
+// 2026-11-06, and a full `go test ./...` repeatedly outlived the old 900s
+// default on this machine- and a default that kills it is a gate that lies
+// about a slow host. The shipped default is the one the resolved
+// proof_timeout_s names (1800, 0498): no layer writing the key and no
+// --timeout flag hands the runner that budget, and --timeout still tightens
+// it for one run (0209, 0217).
 func TestTheDefaultTimeoutFitsARealSuite(t *testing.T) {
-	if check.DefaultTimeout != 900 {
-		t.Fatalf("DefaultTimeout = %d, want 900", check.DefaultTimeout)
+	if check.DefaultTimeout != 1800 {
+		t.Fatalf("DefaultTimeout = %d, want the shipped 1800", check.DefaultTimeout)
 	}
 
 	files := newFakeFiles(map[string]string{"brief.md": completeBrief})
@@ -1534,8 +1537,8 @@ func TestTheDefaultTimeoutFitsARealSuite(t *testing.T) {
 	if got.Code != int(gate.Ready) {
 		t.Fatalf("Code = %d, want 0 (reason %q, message %q)", got.Code, got.Reason, got.Message)
 	}
-	if !shell.wasAsked || shell.timeout != 900 {
-		t.Fatalf("the command got %d seconds, want the default 900", shell.timeout)
+	if !shell.wasAsked || shell.timeout != 1800 {
+		t.Fatalf("the command got %d seconds, want the shipped default 1800", shell.timeout)
 	}
 }
 

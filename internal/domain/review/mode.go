@@ -54,6 +54,11 @@ type ProjectConfig struct {
 	// absence of a choice: the shipped default applies, and a --timeout flag
 	// still overrides whatever the file says for that one run.
 	LensTimeout int
+	// ProofTimeout is how long the proof command (`check --run`) may take, in
+	// seconds. Zero on disk is the absence of a choice: ResolveLayers answers
+	// the shipped DefaultProofTimeout, and a --timeout flag still overrides
+	// whatever the layers say for that one run (0498).
+	ProofTimeout int
 	// Subagents is the model each generated subagent runs with, by the short
 	// name the hub edits (worker, verify, reviewer). A subagent without an
 	// entry inherits the session model, which is what every generated agent
@@ -131,6 +136,33 @@ func NormalizeLensTimeout(value int) (int, error) {
 		return 0, fmt.Errorf("lens_timeout_s is %d: a budget is zero (the default) or a positive number of seconds", value)
 	case value > MaxLensTimeout:
 		return 0, fmt.Errorf("lens_timeout_s is %d: the most one lens answer may take is %d seconds", value, MaxLensTimeout)
+	}
+	return value, nil
+}
+
+// DefaultProofTimeout is how long the proof command may run when no layer
+// and no --timeout flag named a budget: thirty minutes. The old shipped 900
+// was measured against a suite that has since outgrown it — every close on a
+// loaded machine needed --timeout 1800 by hand, and a gate that kills a real
+// suite lies about a slow host. One hour is the ceiling a layer may ask for
+// (MaxProofTimeout): past it a proof is not slow, it is stuck (0498).
+const DefaultProofTimeout = 1800
+
+// MaxProofTimeout is the ceiling one proof may ask for, the same hour the
+// lens and check ceilings share.
+const MaxProofTimeout = 3600
+
+// NormalizeProofTimeout checks how long the proof command may take. Zero is
+// the absence of a choice and stays zero here — a file written before the
+// key existed spends the shipped default exactly as it did yesterday, and
+// ResolveLayers is where that default is applied — a negative number or one
+// past the ceiling is a typo.
+func NormalizeProofTimeout(value int) (int, error) {
+	switch {
+	case value < 0:
+		return 0, fmt.Errorf("proof_timeout_s is %d: a budget is zero (the default) or a positive number of seconds", value)
+	case value > MaxProofTimeout:
+		return 0, fmt.Errorf("proof_timeout_s is %d: the most a proof may run is %d seconds", value, MaxProofTimeout)
 	}
 	return value, nil
 }
@@ -353,13 +385,15 @@ type PartialConfig struct {
 	Lenses    map[string]string
 	Verify    string
 	VerifySet bool
-	// MaxPromptKB, LensTimeout and CheckTimeout are the raw numbers the
-	// layer wrote: zero with the Set flag is an explicit answer, zero
-	// without it is silence.
+	// MaxPromptKB, LensTimeout, ProofTimeout and CheckTimeout are the raw
+	// numbers the layer wrote: zero with the Set flag is an explicit answer,
+	// zero without it is silence.
 	MaxPromptKB     int
 	MaxPromptKBSet  bool
 	LensTimeout     int
 	LensTimeoutSet  bool
+	ProofTimeout    int
+	ProofTimeoutSet bool
 	CheckTimeout    int
 	CheckTimeoutSet bool
 	Subagents       map[string]string
@@ -387,6 +421,7 @@ type Sources struct {
 	Subagents    map[string]Source
 	MaxPromptKB  Source
 	LensTimeout  Source
+	ProofTimeout Source
 	CheckTimeout Source
 }
 
@@ -445,6 +480,19 @@ func ResolveLayers(cloneOff bool, global, project PartialConfig) ResolvedConfig 
 
 	config.MaxPromptKB, sources.MaxPromptKB = pickNumber(global.MaxPromptKB, global.MaxPromptKBSet, project.MaxPromptKB, project.MaxPromptKBSet)
 	config.LensTimeout, sources.LensTimeout = pickNumber(global.LensTimeout, global.LensTimeoutSet, project.LensTimeout, project.LensTimeoutSet)
+
+	// The proof budget resolves like the check ceiling below it, not like
+	// the lens budget: zero —silence, or an explicit layer zero declaring
+	// the shipped default over the layer below (0495 presence)— answers
+	// DefaultProofTimeout here, so a resolved config never carries zero
+	// and the handler hands the runner the number itself (0498). The lens
+	// budget keeps its own rule: zero stays zero at resolution and the
+	// review app applies its shipped budget downstream.
+	proofTimeout, proofSource := pickNumber(global.ProofTimeout, global.ProofTimeoutSet, project.ProofTimeout, project.ProofTimeoutSet)
+	if normalized, err := NormalizeProofTimeout(proofTimeout); err == nil && normalized == 0 {
+		proofTimeout = DefaultProofTimeout
+	}
+	config.ProofTimeout, sources.ProofTimeout = proofTimeout, proofSource
 
 	checkTimeout, checkSource := pickNumber(global.CheckTimeout, global.CheckTimeoutSet, project.CheckTimeout, project.CheckTimeoutSet)
 	if normalized, err := NormalizeCheckTimeout(checkTimeout); err == nil {

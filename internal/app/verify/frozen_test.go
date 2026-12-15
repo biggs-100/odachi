@@ -59,6 +59,32 @@ func TestTheVerifierRunsInsideItsFrozenCandidate(t *testing.T) {
 	}
 }
 
+// TestTheVerifierPromptNamesTheCandidatesMissingDependencies: the frozen
+// candidate carries no installed dependencies, and the prompt says so the way
+// the review prompt has since 0492 — adapted to the verifier's voice, where a
+// probe that needs a compiler or package manager is unverified, never a
+// guess measured on the live tree (0498).
+func TestTheVerifierPromptNamesTheCandidatesMissingDependencies(t *testing.T) {
+	files := newFakeFiles()
+	git := &fakeGit{tree: tree}
+	shell := &fakeShell{stdout: answer("")}
+
+	result := verify.Run(options(), files, git, shell)
+	if result.Code != verify.CodeOK {
+		t.Fatalf("Code = %d, want %d (message: %s)", result.Code, verify.CodeOK, result.Message)
+	}
+	for _, want := range []string{
+		"no installed dependencies",
+		"do not expect a compiler or package",
+		"unverified",
+		"name that\nabsence instead of measuring the live tree",
+	} {
+		if !strings.Contains(shell.input, want) {
+			t.Errorf("the prompt does not name %q:\n%s", want, shell.input)
+		}
+	}
+}
+
 // TestExecSealsTheFrozenSnapshotDigestItMeasured: the record carries the
 // digest measured over the frozen candidate before the verifier was paid,
 // stamped by the tool. A snapshot the verifier claims for itself is not

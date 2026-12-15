@@ -33,7 +33,7 @@ check flags:
   --ci            judge the tree the way CI does: the fence and the base come from the
                   remote's default branch, so a policy that lands before the feature is
                   verified before a push; it takes no --base or --fence-from beside it
-  --timeout n     seconds --run may take (default 900)
+  --timeout n     seconds --run may take (default: proof_timeout_s, shipped 1800)
   --quiet         prints nothing when ready except the reminder the hook must read
   --require-review  requires a valid verdict and, for a named Risk, independent
                   verification at a non-passive close (default: the project mode)

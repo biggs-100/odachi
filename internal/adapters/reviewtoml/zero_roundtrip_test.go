@@ -52,3 +52,42 @@ func TestRenderGlobalPreservesAnExplicitZeroBudgetAndTimeout(t *testing.T) {
 		t.Errorf("lens_timeout_s resolved = %d from %q, want the global zero (the shipped budget arriving as a global choice)", resolved.Config.LensTimeout, resolved.Sources.LensTimeout)
 	}
 }
+
+// TestRenderGlobalPreservesAnExplicitZeroProofTimeout: the proof budget's
+// zero is presence too — a global layer that wrote proof_timeout_s = 0
+// declared the shipped default over the project's number, and a
+// read-modify-write must not drop the line and resurrect the project value
+// (0495 presence semantics, 0498).
+func TestRenderGlobalPreservesAnExplicitZeroProofTimeout(t *testing.T) {
+	partial, err := reviewtoml.DecodeGlobal([]byte("proof_timeout_s = 0\n"))
+	if err != nil {
+		t.Fatalf("DecodeGlobal = %v", err)
+	}
+	if !partial.ProofTimeoutSet || partial.ProofTimeout != 0 {
+		t.Fatalf("DecodeGlobal = %+v, want the explicit zero declared", partial)
+	}
+
+	rendered, err := reviewtoml.RenderGlobal(partial)
+	if err != nil {
+		t.Fatalf("RenderGlobal = %v", err)
+	}
+	if !strings.Contains(string(rendered), "proof_timeout_s = 0") {
+		t.Fatalf("RenderGlobal dropped the explicit zero:\n%s", rendered)
+	}
+
+	back, err := reviewtoml.DecodeGlobal(rendered)
+	if err != nil {
+		t.Fatalf("DecodeGlobal(RenderGlobal) = %v", err)
+	}
+	if !back.ProofTimeoutSet || back.ProofTimeout != 0 {
+		t.Errorf("round trip = %+v, want the zero still declared", back)
+	}
+
+	resolved := review.ResolveLayers(false, back, review.PartialConfig{
+		ProofTimeout: 1200, ProofTimeoutSet: true,
+	})
+	if resolved.Config.ProofTimeout != review.DefaultProofTimeout || resolved.Sources.ProofTimeout != review.SourceGlobal {
+		t.Errorf("proof_timeout_s resolved = %d from %q, want the shipped default %d declared by the global zero",
+			resolved.Config.ProofTimeout, resolved.Sources.ProofTimeout, review.DefaultProofTimeout)
+	}
+}

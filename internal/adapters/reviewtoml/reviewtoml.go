@@ -43,6 +43,10 @@ type file struct {
 	// LensTimeout is how long one lens answer may take, in seconds. Absent means
 	// the shipped default; a --timeout flag still overrides it for one run.
 	LensTimeout int `toml:"lens_timeout_s"`
+	// ProofTimeout is how long the proof command may take, in seconds. Absent
+	// means the shipped default (1800, 0498); a --timeout flag still
+	// overrides it for one run.
+	ProofTimeout int `toml:"proof_timeout_s"`
 	// Subagents is the model each generated subagent runs with. Absent means
 	// every subagent inherits the session model, which is what the generated
 	// files carried before this table existed (0490).
@@ -87,6 +91,7 @@ func Decode(data []byte) (review.ProjectConfig, error) {
 		Checks:       partial.Checks,
 		CheckTimeout: timeout,
 		LensTimeout:  partial.LensTimeout,
+		ProofTimeout: partial.ProofTimeout,
 		Subagents:    partial.Subagents,
 	}, nil
 }
@@ -120,6 +125,7 @@ type globalFile struct {
 	KeepPrompts  int               `toml:"keep_prompts"`
 	CheckTimeout int               `toml:"check_timeout_s"`
 	LensTimeout  int               `toml:"lens_timeout_s"`
+	ProofTimeout int               `toml:"proof_timeout_s"`
 	Subagents    map[string]string `toml:"subagents"`
 }
 
@@ -137,7 +143,7 @@ func decodeLayer(data []byte, global bool) (review.PartialConfig, error) {
 		f = file{
 			Schema: g.Schema, Mode: g.Mode, Lenses: g.Lenses, Verify: g.Verify,
 			MaxPromptKB: g.MaxPromptKB, KeepVerdicts: g.KeepVerdicts, KeepPrompts: g.KeepPrompts,
-			CheckTimeout: g.CheckTimeout, LensTimeout: g.LensTimeout, Subagents: g.Subagents,
+			CheckTimeout: g.CheckTimeout, LensTimeout: g.LensTimeout, ProofTimeout: g.ProofTimeout, Subagents: g.Subagents,
 		}
 	} else {
 		md, err = toml.Decode(string(data), &f)
@@ -167,13 +173,14 @@ func decodeLayer(data []byte, global bool) (review.PartialConfig, error) {
 		if global && declaresChecks {
 			return review.PartialConfig{}, fmt.Errorf("review: unknown keys: %s; the global file declares no checks: a check is the project's declared tools and lives in the project's odd/review.toml, never in the machine's file", strings.Join(keys, ", "))
 		}
-		return review.PartialConfig{}, fmt.Errorf("review: unknown keys: %s; this file configures mode, the model of each lens, of the verifier and of each subagent, the biggest prompt you pay for, how many records and prompts you keep, how long one lens answer and one declared tool may take, and the deterministic tools the review runs", strings.Join(keys, ", "))
+		return review.PartialConfig{}, fmt.Errorf("review: unknown keys: %s; this file configures mode, the model of each lens, of the verifier and of each subagent, the biggest prompt you pay for, how many records and prompts you keep, how long one lens answer, one declared tool and the proof command may take, and the deterministic tools the review runs", strings.Join(keys, ", "))
 	}
 
 	partial := review.PartialConfig{
 		VerifySet:       md.IsDefined("verify"),
 		MaxPromptKBSet:  md.IsDefined("max_prompt_kb"),
 		LensTimeoutSet:  md.IsDefined("lens_timeout_s"),
+		ProofTimeoutSet: md.IsDefined("proof_timeout_s"),
 		CheckTimeoutSet: md.IsDefined("check_timeout_s"),
 		KeepVerdictsSet: md.IsDefined("keep_verdicts"),
 		KeepPromptsSet:  md.IsDefined("keep_prompts"),
@@ -226,6 +233,11 @@ func decodeLayer(data []byte, global bool) (review.PartialConfig, error) {
 		return review.PartialConfig{}, fmt.Errorf("review: %w", err)
 	}
 	partial.LensTimeout = lensTimeout
+	proofTimeout, err := review.NormalizeProofTimeout(f.ProofTimeout)
+	if err != nil {
+		return review.PartialConfig{}, fmt.Errorf("review: %w", err)
+	}
+	partial.ProofTimeout = proofTimeout
 	subagents, err := review.NormalizeSubagentModels(f.Subagents)
 	if err != nil {
 		return review.PartialConfig{}, fmt.Errorf("review: %w", err)
@@ -380,6 +392,18 @@ func RenderPartial(partial review.PartialConfig, global bool) ([]byte, error) {
 		}
 		out.WriteString("# how long one lens answer may take before the review stops waiting for it; a --timeout flag still overrides it for one run\n")
 		out.WriteString("lens_timeout_s = " + strconv.Itoa(lensTimeout) + "\n")
+	}
+
+	// Presence renders here too, for the same reason: an explicit
+	// proof_timeout_s = 0 declares the shipped budget over the layer below,
+	// and dropping it would resurrect that layer's number on the next read.
+	if partial.ProofTimeoutSet {
+		proofTimeout, err := review.NormalizeProofTimeout(partial.ProofTimeout)
+		if err != nil {
+			return nil, fmt.Errorf("review: %w", err)
+		}
+		out.WriteString("# how long the proof command may run before check stops waiting for it; a --timeout flag still overrides it for one run\n")
+		out.WriteString("proof_timeout_s = " + strconv.Itoa(proofTimeout) + "\n")
 	}
 
 	lenses, err := review.NormalizeLensModels(partial.Lenses)
@@ -537,6 +561,14 @@ func Render(config review.ProjectConfig) ([]byte, error) {
 	if lensTimeout > 0 {
 		out.WriteString("# how long one lens answer may take before the review stops waiting for it; a --timeout flag still overrides it for one run\n")
 		out.WriteString("lens_timeout_s = " + strconv.Itoa(lensTimeout) + "\n")
+	}
+	proofTimeout, err := review.NormalizeProofTimeout(config.ProofTimeout)
+	if err != nil {
+		return nil, fmt.Errorf("review: %w", err)
+	}
+	if proofTimeout > 0 {
+		out.WriteString("# how long the proof command may run before check stops waiting for it; a --timeout flag still overrides it for one run\n")
+		out.WriteString("proof_timeout_s = " + strconv.Itoa(proofTimeout) + "\n")
 	}
 	if len(config.Lenses) > 0 {
 		out.WriteString("# odachi: the model that judges each lens; when a provider retires one, the run names the model and the lens it served, and this line is the fix\n")

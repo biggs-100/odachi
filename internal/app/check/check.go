@@ -43,13 +43,16 @@ import (
 	verifydomain "github.com/biggs-100/odachi/internal/domain/verify"
 )
 
-// DefaultTimeout is how long the proof command may take when --timeout is not
-// given, in seconds. A gate that can hang is a gate nobody trusts; a gate that
-// kills a real suite is a gate that lies. Nine hundred seconds bounds the hang
-// and leaves room for a machine shared with another heavy run: cmd/odachi alone
-// took 207 seconds on 2026-11-06, and the 686 seconds seen that day ran beside
-// another heavy suite, not alone. --timeout still tightens it (0209, 0217).
-const DefaultTimeout = 900
+// DefaultTimeout is how long the proof command may take when the caller
+// handed no budget at all, in seconds. The shipped number lives once, in the
+// domain's DefaultProofTimeout (1800 since 0498: a full suite repeatedly
+// outlived the old 900 on a loaded machine, and every close needed
+// --timeout 1800 by hand); this alias is only the app-level fallback for a
+// direct caller that set no TimeoutSeconds. The CLI resolves
+// proof_timeout_s — flag over global over project over that same default —
+// and hands the runner the resolved number. --timeout still tightens it for
+// one run (0209, 0217).
+const DefaultTimeout = reviewdomain.DefaultProofTimeout
 
 // EmptyTree is git's well-known hash of the empty tree. Comparing against it is
 // what "no commits: everything uncommitted" means: every file is new because

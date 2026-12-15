@@ -512,6 +512,54 @@ func TestTheLensTimeoutSurvivesARoundTrip(t *testing.T) {
 	}
 }
 
+// TestTheProofTimeoutSurvivesARoundTrip: the proof budget is the human's
+// measurement of what their suite takes, and every rewrite of this file must
+// carry it (0498).
+func TestTheProofTimeoutSurvivesARoundTrip(t *testing.T) {
+	data, err := reviewtoml.Render(review.ProjectConfig{Mode: review.ModeOn, ProofTimeout: 2400})
+	if err != nil {
+		t.Fatalf("Render = %v", err)
+	}
+	if !strings.Contains(string(data), "proof_timeout_s = 2400") {
+		t.Errorf("Render = %q, want the proof budget written", data)
+	}
+
+	decoded, err := reviewtoml.Decode(data)
+	if err != nil {
+		t.Fatalf("Decode(Render) = %v", err)
+	}
+	if decoded.ProofTimeout != 2400 {
+		t.Errorf("ProofTimeout = %d, want 2400", decoded.ProofTimeout)
+	}
+
+	plain, err := reviewtoml.Render(review.ProjectConfig{Mode: review.ModeOn})
+	if err != nil {
+		t.Fatalf("Render(no budget) = %v", err)
+	}
+	if strings.Contains(string(plain), "proof_timeout_s") {
+		t.Errorf("Render = %q, want no proof budget line for zero", plain)
+	}
+}
+
+// TestTheProofTimeoutRefusesWhatCannotBeOne: a negative or unaffordable
+// budget is a typo, refused naming the key and the range like its siblings
+// (0498).
+func TestTheProofTimeoutRefusesWhatCannotBeOne(t *testing.T) {
+	if _, err := reviewtoml.Decode([]byte("mode = \"on\"\nproof_timeout_s = -3\n")); err == nil {
+		t.Fatal("Decode accepted proof_timeout_s = -3")
+	} else if !strings.Contains(err.Error(), "proof_timeout_s") {
+		t.Errorf("refusal = %q, want the key named", err)
+	}
+	if _, err := reviewtoml.Decode([]byte("mode = \"on\"\nproof_timeout_s = 3601\n")); err == nil {
+		t.Fatal("Decode accepted proof_timeout_s above the ceiling")
+	} else if !strings.Contains(err.Error(), "3600") {
+		t.Errorf("refusal = %q, want the ceiling named", err)
+	}
+	if _, err := reviewtoml.DecodeGlobal([]byte("proof_timeout_s = -1\n")); err == nil {
+		t.Fatal("DecodeGlobal accepted a negative proof_timeout_s")
+	}
+}
+
 // TestDecodeReadsASubagentTable: the file may name the model each generated
 // subagent runs with, keyed by the short names the hub edits. The table reads
 // back lowercased and survives the round trip in the fixed order (0490).

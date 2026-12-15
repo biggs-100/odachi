@@ -429,7 +429,11 @@ func RunCheck(dir string, args []string, stdout, stderr io.Writer) int {
 	flags.StringVar(&opts.Base, "base", "HEAD", "what to compare the fence against (empty: against nothing, everything counts as new)")
 	flags.StringVar(&opts.FenceFrom, "fence-from", "", "read the fence from this git ref instead of the worktree (CI: the base branch)")
 	flags.BoolVar(&ci, "ci", false, "judge the tree the way CI does: the fence and the base come from the remote's default branch")
-	flags.IntVar(&opts.TimeoutSeconds, "timeout", check.DefaultTimeout, "seconds --run may take")
+	// The flag's zero is "not typed": the budget a run obeys is the resolved
+	// proof_timeout_s (global over project over the shipped default), and a
+	// typed --timeout outranks every layer for this one run (0498). FlagSet
+	// below tells a typed zero from this sentinel.
+	flags.IntVar(&opts.TimeoutSeconds, "timeout", 0, "seconds --run may take")
 	flags.BoolVar(&opts.Quiet, "quiet", false, "prints nothing when ready (for the hook)")
 	flags.BoolVar(&opts.RequireReview, "require-review", false, "requires a valid review verdict and, for a named Risk, independent verification (default: project mode at a non-passive close)")
 	flags.BoolVar(&noReview, "no-review", false, "bypasses this run's review and verification gate (CI: no clone store and no model calls)")
@@ -454,7 +458,9 @@ func RunCheck(dir string, args []string, stdout, stderr io.Writer) int {
 		return start.CodeBlocked
 	}
 	opts.Feature = feature
-	if opts.TimeoutSeconds <= 0 {
+	// Only a typed --timeout is refused at zero or below: untyped, the zero
+	// is the sentinel the resolved proof_timeout_s replaces below (0498).
+	if FlagSet(flags, "timeout") && opts.TimeoutSeconds <= 0 {
 		_, _ = fmt.Fprintln(stderr, "odachi: --timeout has to be greater than zero seconds; run odachi check -h to see the flags")
 		return start.CodeBlocked
 	}
@@ -505,7 +511,12 @@ func RunCheck(dir string, args []string, stdout, stderr io.Writer) int {
 	// the gate's lines name it instead of crediting the project file
 	// (0495).
 	opts.NoReview = noReview
-	if !opts.RequireReview && !noReview {
+	// The resolved chain is read when the mode decision needs it or when the
+	// proof budget does: an untyped --timeout takes proof_timeout_s from the
+	// layers (global over project over the shipped default), a typed one
+	// already outranks them, and a malformed layer refuses either way
+	// instead of quietly spending a number nobody chose (0498).
+	if !FlagSet(flags, "timeout") || (!opts.RequireReview && !noReview) {
 		var modeFiles reviewapp.ModeFiles = Files{}
 		if opts.Message != "" {
 			modeFiles = StagedModeFiles{Root: dir}
@@ -515,8 +526,13 @@ func RunCheck(dir string, args []string, stdout, stderr io.Writer) int {
 			_, _ = fmt.Fprintln(stderr, "odachi: "+OneLine(err.Error()))
 			return start.CodeBlocked
 		}
-		opts.ReviewMode = resolved.Config.Mode == reviewapp.ModeOn
-		opts.ReviewModeSource = resolved.Sources.Mode
+		if !FlagSet(flags, "timeout") {
+			opts.TimeoutSeconds = resolved.Config.ProofTimeout
+		}
+		if !opts.RequireReview && !noReview {
+			opts.ReviewMode = resolved.Config.Mode == reviewapp.ModeOn
+			opts.ReviewModeSource = resolved.Sources.Mode
+		}
 	}
 
 	opts.Dir = dir

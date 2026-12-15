@@ -147,6 +147,58 @@ func TestResolveTimeoutsAndBudgetGlobalWinsAndAbsenceIsTheDefault(t *testing.T) 
 	}
 }
 
+// TestResolveProofTimeoutGlobalBeatsProjectAndAbsenceIsTheDefault: the proof
+// budget globalizes like the sibling numbers, and a budget nobody wrote
+// resolves to the shipped 1800 -what a full suite actually takes on a loaded
+// machine- with the default named as its source (0498).
+func TestResolveProofTimeoutGlobalBeatsProjectAndAbsenceIsTheDefault(t *testing.T) {
+	got := review.Resolve(false,
+		review.PartialConfig{ProofTimeout: 2400, ProofTimeoutSet: true},
+		review.PartialConfig{ProofTimeout: 1200, ProofTimeoutSet: true})
+	if got.Config.ProofTimeout != 2400 || got.Sources.ProofTimeout != review.SourceGlobal {
+		t.Errorf("proof_timeout_s = %d from %q, want 2400 from global", got.Config.ProofTimeout, got.Sources.ProofTimeout)
+	}
+
+	projectOnly := review.Resolve(false, review.PartialConfig{},
+		review.PartialConfig{ProofTimeout: 1200, ProofTimeoutSet: true})
+	if projectOnly.Config.ProofTimeout != 1200 || projectOnly.Sources.ProofTimeout != review.SourceProject {
+		t.Errorf("proof_timeout_s = %d from %q, want 1200 from project", projectOnly.Config.ProofTimeout, projectOnly.Sources.ProofTimeout)
+	}
+
+	none := review.Resolve(false, review.PartialConfig{}, review.PartialConfig{})
+	if none.Config.ProofTimeout != review.DefaultProofTimeout || none.Sources.ProofTimeout != review.SourceDefault {
+		t.Errorf("proof_timeout_s = %d from %q, want the default %d from default", none.Config.ProofTimeout, none.Sources.ProofTimeout, review.DefaultProofTimeout)
+	}
+	if review.DefaultProofTimeout != 1800 {
+		t.Errorf("DefaultProofTimeout = %d, want the shipped 1800", review.DefaultProofTimeout)
+	}
+}
+
+// TestResolveProofTimeoutExplicitZeroDeclaresTheShippedDefault: presence
+// wins, exactly as the sibling numbers behave under 0495 — a global
+// proof_timeout_s = 0 outranks the project's 1200 and resolves to the shipped
+// default with the global layer as its source. The value follows
+// check_timeout_s here, not lens_timeout_s: lens zero stays zero at
+// resolution and the app layer applies its shipped budget, while check
+// timeout normalizes zero to its default inside ResolveLayers — proof
+// resolves 1800 the same way, so a resolved config never carries zero (0498).
+func TestResolveProofTimeoutExplicitGlobalZeroDeclaresTheShippedDefault(t *testing.T) {
+	got := review.Resolve(false,
+		review.PartialConfig{ProofTimeout: 0, ProofTimeoutSet: true},
+		review.PartialConfig{ProofTimeout: 1200, ProofTimeoutSet: true})
+	if got.Config.ProofTimeout != review.DefaultProofTimeout || got.Sources.ProofTimeout != review.SourceGlobal {
+		t.Errorf("proof_timeout_s = %d from %q, want the shipped default %d declared by the global zero",
+			got.Config.ProofTimeout, got.Sources.ProofTimeout, review.DefaultProofTimeout)
+	}
+
+	projectZero := review.Resolve(false, review.PartialConfig{},
+		review.PartialConfig{ProofTimeout: 0, ProofTimeoutSet: true})
+	if projectZero.Config.ProofTimeout != review.DefaultProofTimeout || projectZero.Sources.ProofTimeout != review.SourceProject {
+		t.Errorf("proof_timeout_s = %d from %q, want the shipped default %d declared by the project zero",
+			projectZero.Config.ProofTimeout, projectZero.Sources.ProofTimeout, review.DefaultProofTimeout)
+	}
+}
+
 // TestResolveKeepsChecksAndRetentionFromTheProject: the declared tools and
 // the lifetimes never globalize in this step -they are the project's stack
 // and the project's store, so the project layer carries them through even
