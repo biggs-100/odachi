@@ -2184,32 +2184,47 @@ func (r *runner) prepareRound(tree string, round drawing) ([]prepared, *Result) 
 }
 
 // payRound runs the paid calls of one round at the same time and returns each
-// answer in its unit's own slot. The goroutine does one thing - the call - and
-// touches nothing else: the store, the caches and the notes belong to the
-// processing that runs after the whole round answered, and stay single-threaded.
-// A round is therefore as slow as its slowest reviewer, not as slow as their sum,
-// and its fan-out is bounded: at most maxParallel calls are in flight, because a
-// split candidate's parts are not lenses of their own.
+// answer in its unit's own slot. A round is therefore as slow as its slowest
+// reviewer, not as slow as their sum, and its fan-out is bounded: at most
+// maxParallel calls are in flight, because a split candidate's parts are not
+// lenses of their own. The attempt one unit makes is payUnit, with its
+// timeout retry inside it.
 func (r *runner) payRound(units []prepared) []reply {
-	answers := make([]reply, len(units))
 	shell, dir, timeout := r.shell, r.frozen, r.execTimeout()
+	return r.payBounded(len(units), func(i int) reply {
+		return r.payUnit(shell, dir, units[i], timeout)
+	})
+}
+
+// payBounded is the one bounded pool both paid lanes share: it runs attempt(i)
+// for every i at the same time, at most maxParallel in flight, and returns
+// each answer in its own slot. The goroutine does one thing - the call - and
+// touches nothing else: the store, the caches and the notes belong to the
+// processing that runs after every call answered, and stay single-threaded in
+// call order, so the stored verdict cannot depend on which call finished
+// first. What one attempt is — one try, or payUnit's retry a default-budget
+// timeout earns — is the caller's choice, and the pool does not care: fill
+// pays a single attempt per group, because its timeout refusal names the one
+// budget it waited and a granted retry would change that sentence (0497).
+func (r *runner) payBounded(n int, attempt func(i int) reply) []reply {
+	answers := make([]reply, n)
 
 	limit := maxParallel
-	if len(units) < limit {
-		limit = len(units)
+	if n < limit {
+		limit = n
 	}
 	slots := make(chan struct{}, limit)
 
 	var wait sync.WaitGroup
-	wait.Add(len(units))
-	for i := range units {
+	wait.Add(n)
+	for i := range n {
 		// The slot is taken before the goroutine starts, so the run never has more
-		// paid processes in flight than the cap, however many parts were prepared.
+		// paid processes in flight than the cap, however many calls were prepared.
 		slots <- struct{}{}
 		go func(i int) {
 			defer wait.Done()
 			defer func() { <-slots }()
-			answers[i] = r.payUnit(shell, dir, units[i], timeout)
+			answers[i] = attempt(i)
 		}(i)
 	}
 	wait.Wait()
