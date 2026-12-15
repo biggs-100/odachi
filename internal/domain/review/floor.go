@@ -83,19 +83,30 @@ var floorSignals = []struct {
 // The class is the content-aware one: the path class is the floor and these
 // rows can raise it, never lower it (see Assess).
 func FloorFor(paths []string, diff string) Floor {
-	floor := Floor{Rows: withoutPlumbing(readRows(diff))}
+	rows, texts := readRows(diff)
+	floor := Floor{Rows: withoutDropped(rows, texts)}
 	floor.Class = assessClass(paths, floor.Rows)
 	return floor
 }
 
-// withoutPlumbing drops the rows of the files the tool installed. Their text
-// talks about secrets and commands because that is their job, and a signal read
-// there would raise the class of the project that adopted the tool: a skill that
-// says "never hardcode a secret" is not a security change in this repository.
-func withoutPlumbing(rows []FloorRow) []FloorRow {
+// withoutDropped drops the rows that contribute no signals, for either of
+// two reasons. Plumbing is the files the tool installed: their text talks
+// about secrets and commands because that is their job, and a signal read
+// there would raise the class of the project that adopted the tool - a skill
+// that says "never hardcode a secret" is not a security change in this
+// repository. Generated files are the built-in catalog of generated.go
+// (0494): nobody wrote their lines by hand, so no signal - secrets,
+// concurrency or any other - may be read from them; the header half of the
+// catalog is recognized from the row's own diff lines, which readRows
+// collected for exactly this filter and then discards.
+func withoutDropped(rows []FloorRow, texts []string) []FloorRow {
 	kept := rows[:0]
-	for _, row := range rows {
-		if isPlumbing(row.Path) {
+	for i, row := range rows {
+		text := ""
+		if i < len(texts) {
+			text = texts[i]
+		}
+		if isPlumbing(row.Path) || IsGenerated(row.Path, text) {
 			continue
 		}
 		kept = append(kept, row)
@@ -143,12 +154,16 @@ func (f Floor) rowsFor(path string) []FloorRow {
 }
 
 // readRows is the diff parser: the candidate's added lines, with the signals
-// their text carries. File headers are read only outside a hunk: the hunk
-// header's own counts say where the hunk ends, so an added line that merely
-// starts like a header stays the candidate's writing instead of opening a
-// file that does not exist.
-func readRows(diff string) []FloorRow {
+// their text carries. It also returns, per row, the row's candidate lines
+// (added and context, in order) so the caller can recognize a generated
+// header from the lines the diff itself carries; that text is used for the
+// filter and never kept in a row. File headers are read only outside a hunk:
+// the hunk header's own counts say where the hunk ends, so an added line
+// that merely starts like a header stays the candidate's writing instead of
+// opening a file that does not exist.
+func readRows(diff string) ([]FloorRow, []string) {
 	var rows []FloorRow
+	var texts []string
 
 	var row *FloorRow
 	newLine := 0
@@ -176,6 +191,7 @@ func readRows(diff string) []FloorRow {
 				continue
 			}
 			rows = append(rows, FloorRow{Path: path})
+			texts = append(texts, "")
 			row = &rows[len(rows)-1]
 
 		case !inHunk && strings.HasPrefix(line, "@@ "):
@@ -201,6 +217,7 @@ func readRows(diff string) []FloorRow {
 		case strings.HasPrefix(line, "+"):
 			row.Lines = append(row.Lines, newLine)
 			row.Signals, row.Hits = addSignals(row.Signals, row.Hits, strings.TrimPrefix(line, "+"), newLine)
+			texts[len(texts)-1] += strings.TrimPrefix(line, "+") + "\n"
 			newLine++
 			spend(false, true)
 
@@ -212,12 +229,13 @@ func readRows(diff string) []FloorRow {
 			// "\ No newline at end of file" is metadata, not a line.
 
 		case strings.HasPrefix(line, " "):
+			texts[len(texts)-1] += strings.TrimPrefix(line, " ") + "\n"
 			newLine++
 			spend(true, true)
 		}
 	}
 
-	return rows
+	return rows, texts
 }
 
 // hunkSpan reads a hunk header `@@ -a,b +c,d @@`: the new file's first line
@@ -286,10 +304,15 @@ func addSignals(signals []string, hits []SignalHit, line string, lineNo int) ([]
 		}
 		term := ""
 		for _, token := range signal.tokens {
-			if strings.Contains(lower, token) {
-				term = token
-				break
+			if signal.name == "secrets" {
+				if !secretTokenMatches(lower, token) {
+					continue
+				}
+			} else if !strings.Contains(lower, token) {
+				continue
 			}
+			term = token
+			break
 		}
 		if term == "" {
 			continue
@@ -309,6 +332,34 @@ func addSignals(signals []string, hits []SignalHit, line string, lineNo int) ([]
 		}
 	}
 	return signals, hits
+}
+
+// secretTokenMatches is the secrets signal's own match rule (0494), on a
+// line the 0493 length guard already let through. The compound names -
+// api_key, apikey, private_key - are credential context by themselves and
+// match bare, as they always did. The generic words - password, secret,
+// token - match only with credential context on the line: the word followed
+// by an optional quote or spaces and then an assignment separator, `=` or
+// `:` (the colon covers `:=` and JSON `"password":`). A bare generic word in
+// prose or a comment names the subject; it is not a credential.
+func secretTokenMatches(lower, token string) bool {
+	switch token {
+	case "api_key", "apikey", "private_key":
+		return strings.Contains(lower, token)
+	}
+	for at := 0; at < len(lower); {
+		rel := strings.Index(lower[at:], token)
+		if rel < 0 {
+			return false
+		}
+		after := lower[at+rel+len(token):]
+		rest := strings.TrimLeft(after, " \t\"'")
+		if strings.HasPrefix(rest, "=") || strings.HasPrefix(rest, ":") {
+			return true
+		}
+		at += rel + len(token)
+	}
+	return false
 }
 
 // Earned applies the floor's citation rule to the findings that can block: a
