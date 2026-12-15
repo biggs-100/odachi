@@ -1,6 +1,7 @@
 package review_test
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -170,6 +171,80 @@ func TestModeStatusNamesTheLayerThatDecided(t *testing.T) {
 				t.Errorf("writes = %v, want none: status writes nothing", files.written())
 			}
 		})
+	}
+}
+
+// TestResolvedConfigCorruptProjectNamesFixOrRemoveNotModeRewrite: the
+// project layer's refusal must cure the project file -following a remedy
+// that rewrites the machine global's switch leaves the corrupt project
+// untouched and the next resolution blocks again (0495 review correction).
+func TestResolvedConfigCorruptProjectNamesFixOrRemoveNotModeRewrite(t *testing.T) {
+	files := layeredFiles(map[string]string{domainreview.ModePath: "mode = \"on\n"})
+
+	_, err := review.ResolvedConfig(dir, files, modeCodec{})
+	if err == nil {
+		t.Fatal("ResolvedConfig accepted a corrupt project layer")
+	}
+	for _, want := range []string{domainreview.ModePath, "remove"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error = %q, want %q named", err, want)
+		}
+	}
+	if strings.Contains(err.Error(), "review mode on|off") {
+		t.Errorf("error = %q, presents the global mode writer as the cure for the project layer", err)
+	}
+}
+
+// backupFailFiles fails Backup for exactly one path, so a test can break
+// the second write of a two-layer visit while the first still lands.
+type backupFailFiles struct {
+	layerFakeFiles
+	failOn string
+}
+
+func (f backupFailFiles) Backup(path string) (string, error) {
+	if path == f.failOn {
+		return "", fmt.Errorf("backup boom")
+	}
+	return f.layerFakeFiles.Backup(path)
+}
+
+// TestSetConfigProjectBackupFailureNamesTheProjectPath: when the global
+// half of a split visit has landed and backing up the PROJECT file fails,
+// the refusal must blame the project backup -not the global file it
+// misnames today- and say accurately what landed and what did not.
+func TestSetConfigProjectBackupFailureNamesTheProjectPath(t *testing.T) {
+	project := "mode = \"on\"\nkeep_verdicts = 3\n"
+	files := backupFailFiles{
+		layerFakeFiles: layeredFiles(map[string]string{domainreview.ModePath: project}),
+		failOn:         fullPath(domainreview.ModePath),
+	}
+	files.files[files.globalPath] = []byte("mode = \"on\"\n")
+
+	budget, verdicts := 64, 5
+	result := review.SetConfig(review.ConfigOptions{
+		Dir:          dir,
+		MaxPromptKB:  &budget,
+		KeepVerdicts: &verdicts,
+	}, files, modeCodec{})
+
+	if result.Code == 0 {
+		t.Fatal("SetConfig succeeded despite the project backup failure")
+	}
+	if !strings.Contains(result.Message, "could not back up "+domainreview.ModePath) {
+		t.Errorf("message = %q, want the project path blamed for its backup", result.Message)
+	}
+	if strings.Contains(result.Message, "could not back up "+files.globalPath) {
+		t.Errorf("message = %q, blames the global backup, which succeeded", result.Message)
+	}
+	if !strings.Contains(result.Message, "already keeps the new values") {
+		t.Errorf("message = %q, want the accurate landed/did-not state", result.Message)
+	}
+	if global := string(files.files[files.globalPath]); !strings.Contains(global, "max_prompt_kb = 64") {
+		t.Errorf("global file = %q, want the landed global half of the visit", global)
+	}
+	if stored := string(files.files[fullPath(domainreview.ModePath)]); stored != project {
+		t.Errorf("project file = %q, want untouched after its backup failed", stored)
 	}
 }
 

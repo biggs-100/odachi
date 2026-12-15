@@ -122,7 +122,10 @@ func readPartialLayer(dir string, files ModeFiles, codec partialCodec) (domain.P
 	}
 	partial, err := codec.DecodePartial(data)
 	if err != nil {
-		return domain.PartialConfig{}, fmt.Errorf("%s: %w; fix the file or write the mode again with odachi review mode on|off", domain.ModePath, err)
+		// The remedy cures THIS layer: the mode writer writes the machine
+		// global now, so presenting it as the cure for a corrupt project
+		// file would loop -the next resolution blocks again.
+		return domain.PartialConfig{}, fmt.Errorf("%s: %w; fix the file or remove it and run the command again", domain.ModePath, err)
 	}
 	return partial, nil
 }

@@ -211,7 +211,16 @@ func layeredSetConfig(opts ConfigOptions, files ModeFiles, layers partialCodec, 
 	if projectData != nil {
 		if projectExists {
 			if _, err := files.Backup(projectPath); err != nil {
-				return modeBlocked(fmt.Errorf("could not back up %s before changing it: %w; %s already keeps the new values", globalPath, err, globalPath))
+				// Name the file whose backup failed -the project's- and
+				// state the split accurately: the global half already
+				// landed in this visit, this one did not. Claiming the
+				// global keeps the values when nothing global was
+				// written would be its own falsehood, so the clause
+				// rides only on a landed global write.
+				if len(written) > 0 {
+					return modeBlocked(fmt.Errorf("could not back up %s before changing it: %w; the global review file %s already keeps the new values, this one does not", domain.ModePath, err, globalPath))
+				}
+				return modeBlocked(fmt.Errorf("could not back up %s before changing it: %w", domain.ModePath, err))
 			}
 		}
 		if err := files.Write(projectPath, projectData); err != nil {
