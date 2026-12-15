@@ -1,0 +1,21 @@
+# la-configuracion-de
+Base: 2ec25dc1051a460ef41e32bc364ba75adb89b26d
+
+## Requirements (verbatim, from the user)
+R1 · "la configuracion de review y modelos vive una vez en la maquina, en ~/.odachi/review.toml con el mismo vocabulario que odd/review.toml: modo, modelos por lente, verificador, subagentes, timeouts y presupuesto, sin las comprobaciones declaradas"
+
+## Done when
+- un proyecto fixture sin claves de modo ni modelos en su odd/review.toml juzga con el modo y los modelos del global de la maquina, con el home redirigido a una carpeta temporal en el test
+- cambiar un modelo en el global cambia el juez en dos proyectos fixture sin tocarlos, y una clave ausente en el global sigue saliendo del proyecto
+- sin decision en el clon, el global ni el proyecto, el modo resuelve encendido; un off global o de clon se respeta aunque el proyecto diga encendido
+- un clon con override off no exige review aunque global y proyecto digan on, y un intento de fijar modelos por clon se rechaza nombrando la salida global
+- un global ilegible o invalido bloquea nombrando el archivo: nunca se juzga con valores inventados ni se cae al proyecto en silencio
+- review --show y el estado del modo nombran la capa de donde salieron el modo y cada modelo en un fixture con las capas mezcladas
+- odachi init en una carpeta nueva deja un odd/review.toml sin modo ni modelos y con las comprobaciones que siembra hoy
+- go test ./... is green and odachi check --run "go test ./..." is green
+- ## Unreleased names it, minor (0495)
+
+## Steps
+
+## History
+L1 · "la configuracion de review y modelos vive una vez en la maquina, en ~/.odachi/review.toml con el mismo vocabulario que odd/review.toml: modo, modelos por lente, verificador, subagentes, timeouts y presupuesto, sin las comprobaciones declaradas"
