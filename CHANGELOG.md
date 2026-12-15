@@ -7,7 +7,7 @@ tomorrow. Every `## vX.Y.Z` heading here names a tag: a version with no tag is
 not a release (`docs/releases.md`). `## Unreleased` is the worklog, and it is
 not a version.
 
-## Unreleased
+## v0.77.0 - 2026-12-15
 
 - **Steps cite numbered specs, and task docs mirror to Engram.** Each bullet of a feature's `What must exist` in `brief.md` is a numbered spec (S1, S2, … by order within the block), and steps cite specs by number instead of copying text; `start --light` stamps S1 on its single step, an invalid citation is refused naming the valid specs, and `ask --change --spec S2` reopens only the steps citing that spec while the by-requirement form keeps today's behavior. Task docs carry a `Mirror: odd/<slug>/tasks` locator stamped by rewriting verbs, `start`/`plan`/`plan --done` name the topic to mirror, and the drive skill instructs mirroring the full doc to Engram on create, add and step close; documents written before citations parse and close exactly as today. Minor (0496).
 
