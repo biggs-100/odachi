@@ -49,6 +49,10 @@ type Options struct {
 	// Requirement names the R it changes: the steps that cite it reopen.
 	Change      string
 	Requirement string
+	// Spec names the brief spec the change is about instead of the
+	// requirement: only the steps that cite it reopen (0496). Requirement
+	// and Spec never ride together: a change reopens by one link.
+	Spec string
 	// Feature is the number of the task document to write to. Zero means the
 	// highest, which is the feature the human is working on now.
 	Feature int
@@ -82,7 +86,7 @@ const (
 
 // usage is the one-line reminder of the four shapes, repeated in errors because
 // a blocked message must name the command that unblocks it.
-const usage = `odachi ask "<question>" · odachi ask --answer "<answer>" [--for P1] · odachi ask --craft "<decision>" --because "<reason>" · odachi ask --change "<words>" --req R1`
+const usage = `odachi ask "<question>" · odachi ask --answer "<answer>" [--for P1] · odachi ask --craft "<decision>" --because "<reason>" · odachi ask --change "<words>" --req R1 · odachi ask --change "<words>" --spec S2`
 
 // Run performs one `odachi ask`.
 func Run(opts Options, files Files) Result {
@@ -128,6 +132,7 @@ func validate(opts Options) (string, *Result) {
 	which := strings.TrimSpace(opts.For)
 	change := strings.TrimSpace(opts.Change)
 	requirement := strings.TrimSpace(opts.Requirement)
+	spec := strings.TrimSpace(opts.Spec)
 
 	given := 0
 	for _, value := range []string{question, answer, craft, change} {
@@ -143,8 +148,12 @@ func validate(opts Options) (string, *Result) {
 		return "", failure(blocked(`missing --because: a decision without a reason teaches nothing; run odachi ask --craft "<decision>" --because "<reason>"`))
 	case craft == "" && because != "":
 		return "", failure(blocked(`--because only goes with --craft: run odachi ask --craft "<decision>" --because "<reason>"`))
-	case change != "" && requirement == "":
+	case change != "" && requirement == "" && spec == "":
 		return "", failure(blocked(`missing --req: a change names the requirement it changes, and that is what reopens its steps; run odachi ask --change "<words>" --req R1`))
+	case change != "" && requirement != "" && spec != "":
+		return "", failure(blocked(`--req and --spec name two different links, and a change reopens by one of them: run odachi ask --change "<words>" --req R1, or odachi ask --change "<words>" --spec S2`))
+	case change == "" && spec != "":
+		return "", failure(blocked(`--spec only goes with --change: run odachi ask --change "<words>" --spec S1`))
 	case change == "" && requirement != "":
 		return "", failure(blocked(`--req only goes with --change: run odachi ask --change "<words>" --req ` + requirement))
 	case which != "" && answer == "":
@@ -193,6 +202,10 @@ func answer(current tasks.Document, files Files, opts Options) Result {
 // as given, and every done step that cites the requirement reopens: a step that
 // claimed it cannot stay closed over a requirement that moved.
 func change(current tasks.Document, files Files, opts Options) Result {
+	if strings.TrimSpace(opts.Spec) != "" {
+		return changeBySpec(current, files, opts)
+	}
+
 	requirement := strings.ToUpper(strings.TrimSpace(opts.Requirement))
 	if !current.Doc.HasRequirement(requirement) {
 		return blocked(fmt.Sprintf("%s has no requirement %s; the requirements are %s",

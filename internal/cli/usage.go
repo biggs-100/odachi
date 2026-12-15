@@ -315,7 +315,8 @@ after start:
   odachi ask --answer "<answer>" [--for P1]     record your answer
   odachi ask --craft "<decision>" --because "<reason>"  record a decision the agent took
   odachi ask --change "<words>" --req R1        record the requirement the human changed; its steps reopen
-  odachi plan "<text>" [--req R1] [--route inline | delegated --agent <name> --skill <name>]   add the next step to the task doc
+  odachi ask --change "<words>" --spec S2       record the spec the human changed; only the steps that cite it reopen
+  odachi plan "<text>" [--req R1] [--spec S1,S2] [--route inline | delegated --agent <name> --skill <name>]   add the next step to the task doc
   odachi plan --done T2 [--commit abc1234]      mark a step done; the tree of its commit is recorded
   odachi level                                  see your facts; it proposes senior when earned
   odachi level --to <profile>                   apply a profile and its voice (both are backed up)

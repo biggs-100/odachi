@@ -2,6 +2,8 @@ package main
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -163,6 +165,83 @@ func TestAskChangeReopensTheStepThatCitedTheRequirementEndToEnd(t *testing.T) {
 	}
 	if doc.Requirements[0].Text != "Quiero reservar turnos desde el teléfono" {
 		t.Errorf("R1 = %q, want the vision untouched", doc.Requirements[0].Text)
+	}
+}
+
+// specBriefFor writes a numbered brief block with three specs over the
+// started project's own feature, so --spec has a block to resolve against.
+func specBriefFor(t *testing.T, dir, taskPath string) {
+	t.Helper()
+	doc := planDoc(t, dir, taskPath)
+	number := filepath.Base(taskPath)[:4]
+	brief := "# otra-cosa\n\n## " + number + " · " + doc.Title + "\n\n## What must exist\n" +
+		"- primera cosa que debe existir\n" +
+		"- segunda cosa que debe existir\n" +
+		"- tercera cosa que debe existir\n\n" +
+		"## Done when\n- algo observable\n"
+	if err := os.WriteFile(filepath.Join(dir, "brief.md"), []byte(brief), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestAskChangeBySpecReopensOnlyItsStepsEndToEnd: with S1 and S2 steps
+// both done, a change to S2 reopens only the S2 step and records CAMBIO S2.
+func TestAskChangeBySpecReopensOnlyItsStepsEndToEnd(t *testing.T) {
+	t.Parallel()
+	dir, taskPath := startedProject(t)
+	specBriefFor(t, dir, taskPath)
+
+	steps := [][]string{
+		{"plan", "reservar un turno", "--req", "R1", "--spec", "S1"},
+		{"plan", "--done", "T1"},
+		{"plan", "ver la agenda", "--req", "R1", "--spec", "S2"},
+		{"plan", "--done", "T2"},
+	}
+	for _, args := range steps {
+		if code, _, stderr := runDir(t, dir, args, ""); code != 0 {
+			t.Fatalf("%v: exit %d, stderr=%s", args, code, stderr)
+		}
+	}
+
+	code, stdout, stderr := runDir(t, dir, []string{"ask", "--change", "la agenda se ve por semana", "--spec", "S2"}, "")
+	if code != 0 {
+		t.Fatalf("ask --change --spec: exit %d, stderr=%s stdout=%s", code, stderr, stdout)
+	}
+	if !strings.Contains(stdout, "reopened T2") {
+		t.Errorf("stdout %q does not name the reopened step", stdout)
+	}
+
+	doc := taskdoc.Parse(tree(t, dir)[taskPath])
+	if last := doc.History[len(doc.History)-1]; last != `L2 · CAMBIO S2 · "la agenda se ve por semana"` {
+		t.Errorf("history last line = %q, want the change naming S2", last)
+	}
+	if !doc.Steps[0].Done {
+		t.Errorf("T1 = %+v, want it still done: it cites S1", doc.Steps[0])
+	}
+	if doc.Steps[1].Done {
+		t.Errorf("T2 = %+v, want it reopened: it cites S2", doc.Steps[1])
+	}
+}
+
+// TestAskChangeByInvalidSpecAtTheCLINamesTheValidOnes: S9 against a block
+// of three is refused at the CLI naming S1..S3, and history does not grow.
+func TestAskChangeByInvalidSpecAtTheCLINamesTheValidOnes(t *testing.T) {
+	t.Parallel()
+	dir, taskPath := startedProject(t)
+	specBriefFor(t, dir, taskPath)
+	before := len(historyOf(t, dir, taskPath))
+
+	code, _, stderr := runDir(t, dir, []string{"ask", "--change", "palabras", "--spec", "S9"}, "")
+	if code != 1 {
+		t.Fatalf("ask --change --spec S9: exit %d, want 1 (stderr=%s)", code, stderr)
+	}
+	for _, want := range []string{"S9", "S1..S3"} {
+		if !strings.Contains(stderr, want) {
+			t.Errorf("stderr %q does not name %s", stderr, want)
+		}
+	}
+	if got := len(historyOf(t, dir, taskPath)); got != before {
+		t.Errorf("history grew to %d lines, want %d: a refused change records nothing", got, before)
 	}
 }
 

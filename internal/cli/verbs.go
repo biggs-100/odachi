@@ -32,13 +32,14 @@ var VerbCatalog = []verb{
 			`  odachi ask --answer "<answer>" [--for P1]`,
 			`  odachi ask --craft "<decision>" --because "<reason>"`,
 			`  odachi ask --change "<words>" --req R1`,
+			`  odachi ask --change "<words>" --spec S2`,
 		},
 		example: `odachi ask "<question>"`,
 	},
 	{
 		Name: "plan",
 		Usage: []string{
-			`  odachi plan "<text>" [--req R1] [--route inline | delegated --agent <name> --skill <name>]`,
+			`  odachi plan "<text>" [--req R1] [--spec S1,S2] [--route inline | delegated --agent <name> --skill <name>]`,
 			`  odachi plan --done T2 [--commit abc1234]`,
 		},
 		example: `odachi plan "<text>" | odachi plan --done T2`,

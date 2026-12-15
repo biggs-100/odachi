@@ -191,6 +191,32 @@ func (d TaskDoc) Reopen(requirement string) (TaskDoc, []string) {
 	return d, reopened
 }
 
+// ReopenSpec unchecks every done step that cites the spec and drops its
+// mark, exactly as Reopen does for a requirement (0496). An empty spec
+// reopens nothing: without a citation there is no step to blame.
+func (d TaskDoc) ReopenSpec(spec string) (TaskDoc, []string) {
+	link := strings.ToUpper(strings.TrimSpace(spec))
+	if link == "" {
+		return d, nil
+	}
+
+	steps := make([]Step, len(d.Steps))
+	copy(steps, d.Steps)
+
+	reopened := []string{}
+	for i, s := range steps {
+		if !s.Done || !s.CitesSpec(link) {
+			continue
+		}
+		steps[i].Done = false
+		steps[i].Commit = ""
+		reopened = append(reopened, s.ID)
+	}
+
+	d.Steps = steps
+	return d, reopened
+}
+
 // canonicalStepText validates and normalizes a step's text: one line, no
 // leading dash (the render adds the checkbox), at most MaxStepText characters.
 func canonicalStepText(text string) (string, error) {

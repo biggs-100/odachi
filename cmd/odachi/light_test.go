@@ -62,6 +62,46 @@ func TestStartLightTakesALineThatStartsWithADash(t *testing.T) {
 	}
 }
 
+// TestStartLightStepCitesS1: the single step a light feature generates
+// cites S1 -its one line is its only spec- and the line parses back with
+// that citation, the document keeping its one-line shape.
+func TestStartLightStepCitesS1(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	initRepoWithCommit(t, dir)
+
+	const line = "el saludo dice la versión"
+	code, _, stderr := runDir(t, dir, []string{"start", "--light", line}, "")
+	if code != 0 {
+		t.Fatalf("start --light: exit %d, stderr=%s", code, stderr)
+	}
+
+	entries, err := os.ReadDir(filepath.Join(dir, "odd", "tasks"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 {
+		t.Fatalf("task documents = %d, want one", len(entries))
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "odd", "tasks", entries[0].Name()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), "· S1") {
+		t.Errorf("the generated step line does not cite S1:\n%s", data)
+	}
+	doc := taskdoc.Parse(string(data))
+	if len(doc.Steps) != 1 {
+		t.Fatalf("Steps = %+v, want one", doc.Steps)
+	}
+	if len(doc.Steps[0].Specs) != 1 || doc.Steps[0].Specs[0] != "S1" {
+		t.Errorf("Specs = %v, want [S1]", doc.Steps[0].Specs)
+	}
+	if !doc.Light || len(doc.Requirements) != 1 || doc.Requirements[0].Text != line {
+		t.Errorf("document = %+v, want the light one-line shape kept", doc)
+	}
+}
+
 // TestStartLightNamesTheSeparatorWhenTheLineStartsWithADash: the refusal a human
 // meets first must say what to type, not what the flag package thought.
 func TestStartLightNamesTheSeparatorWhenTheLineStartsWithADash(t *testing.T) {

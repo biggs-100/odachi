@@ -224,8 +224,10 @@ func (r *runner) runLight() Result {
 		History:      []string{`L1 · "` + outcome + `"`},
 	}
 	// The plan of a one-line change is one line. Without a step the gate treats
-	// the feature as open forever and never asks for its proof.
-	grown, err := doc.AddStep(outcome, "R1")
+	// the feature as open forever and never asks for its proof. The step
+	// cites S1: a light feature's one line is its only spec, and there is
+	// no brief block to read it from (0496).
+	grown, err := doc.AddStepBySkillsSpecs(outcome, "R1", taskdoc.Route{}, nil, []string{"S1"})
 	if err != nil {
 		return blocked(oneLine(err.Error()))
 	}
