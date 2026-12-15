@@ -199,9 +199,11 @@ func TestFloorIgnoresSecretsInALineOverTheThreshold(t *testing.T) {
 }
 
 // TestFloorReadsSecretsInALineAtTheThreshold: at exactly 500 chars the line is
-// still scanned, so the same word still raises the category.
+// still scanned, so a credential with context still raises the category. The
+// fixture carries an assignment because a bare generic word no longer
+// signals at any length (0494); the threshold is what this test measures.
 func TestFloorReadsSecretsInALineAtTheThreshold(t *testing.T) {
-	content := "token " + strings.Repeat("x", 500-len("token "))
+	content := `token = "` + strings.Repeat("x", 500-len(`token = ""`)) + `"`
 	diff := "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -1,1 +1,2 @@\n package a\n+" + content + "\n"
 
 	floor := review.FloorFor([]string{"a.go"}, diff)

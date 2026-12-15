@@ -242,10 +242,12 @@ func SealRefutation(r Refutation, findings []Finding, evidence CitationEvidence,
 	for i := range r.Refutations {
 		r.Refutations[i] = normalized(r.Refutations[i], strings.TrimSpace(r.Refutations[i].ID))
 	}
-	// The refuter judged the clipped diff its prompt showed, marker included:
-	// seal against that shown text and store it, so a quote of the cut seals
-	// and the sealed evidence is the same text inheritance will check against.
-	evidence.Diff = clipLongLines(evidence.Diff)
+	// The refuter judged the shown diff its prompt carried, markers included:
+	// clipped long lines (0493) and generated files summarized (0494). Seal
+	// against that shown text and store it, so a quote of the cut or of the
+	// summary seals and the sealed evidence is the same text inheritance
+	// will check against.
+	evidence.Diff = shownDiff(evidence.Diff)
 	if err := r.validateCitationResults(findings, evidence); err != nil {
 		return Refutation{}, err
 	}
@@ -398,10 +400,12 @@ func validateLocatedCitation(in CitationInput, located citation) CitationResult 
 			return CitationResult{CitationInvalid, fmt.Sprintf("cites %s, which is not in the available candidate diff", located.path)}
 		}
 		// The evidence may carry either era's text - the raw diff a refutation
-		// sealed before clipping existed, or the clipped diff the prompt has
-		// shown since: a quote validates against the form it was taken from.
+		// sealed before the shown text existed, or the shown diff the prompt
+		// has carried since (long lines clipped, generated files summarized):
+		// a quote validates against the form it was taken from.
 		candidate := candidateDiffText(file.text)
-		if !strings.Contains(candidate, quote) && !strings.Contains(clipLongLines(candidate), quote) {
+		shown := candidateDiffText(shownDiff(file.text))
+		if !strings.Contains(candidate, quote) && !strings.Contains(clipLongLines(candidate), quote) && !strings.Contains(shown, quote) {
 			return CitationResult{CitationInvalid, fmt.Sprintf("quotes %q, which is not a fragment in the candidate's %s", quote, located.path)}
 		}
 	} else if !strings.Contains(source, quote) {
@@ -896,7 +900,7 @@ func RefutePrompt(in RefuteInput) string {
 	}
 
 	out.WriteString("## The diff (the only evidence that counts)\n")
-	out.WriteString(section(clipLongLines(in.Diff)))
+	out.WriteString(section(shownDiff(in.Diff)))
 	out.WriteString("\n")
 
 	out.WriteString("## The three questions, one answer per finding\n")

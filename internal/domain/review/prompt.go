@@ -207,7 +207,7 @@ func Prompt(in PromptInput) string {
 	}
 
 	out.WriteString("## The diff (the whole candidate, against the base)\n")
-	out.WriteString(section(clipLongLines(in.Diff)))
+	out.WriteString(section(shownDiff(in.Diff)))
 	out.WriteString("\n")
 
 	out.WriteString("## The six rules\n")

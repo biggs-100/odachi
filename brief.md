@@ -3626,3 +3626,29 @@
 - It is used from the computer.
 - There is no sensitive data in the first version.
 - First usable version: this week.
+
+## 0494 · el-codigo-generado
+
+## What must exist
+- el codigo generado por convencion incorporada no entra entero al prompt: cabecera estandar de generado, dist/, build/, *.min.* y lockfiles se resumen en pocas lineas que nombran la ruta, su tamaño y que es generado
+- una linea agregada en un archivo generado por convencion no levanta senales del piso: ni secretos ni concurrencia salen de texto que nadie escribio a mano
+- la senal de secretos exige contexto de credencial: la palabra generica suelta en prosa o en un comentario no levanta la clase; con asignacion, dos puntos o valor entre comillas, si
+- el candidato congelado sigue llevando los archivos generados completos: se resume lo que se le muestra al modelo, no lo que puede leer cuando una afirmacion lo cita
+
+## Done when
+- un diff con un bundle bajo dist/ o con cabecera de generado llega al prompt resumido nombrando ruta, tamaño y que es generado, sin su contenido entero
+- una linea con token dentro de un archivo generado por convencion no levanta la senal de secretos ni sube la clase a Full
+- la palabra token suelta en una linea de prosa no levanta Full, y token con asignacion o valor entre comillas si lo levanta
+- un secreto con contexto en codigo normal sigue levantando Full y las cuatro lentes
+- go test ./... is green and odachi check --run "go test ./..." is green
+- ## Unreleased names it, patch (0494)
+
+## Not included (first version)
+- declarar rutas generadas por proyecto en review.toml: vuelve cuando un proyecto pague dos veces una convencion que el catalogo incorporado no reconoce - back when hay un segundo proyecto real con ese costo
+- enlazar dependencias instaladas dentro del candidato: es una feature de plataforma propia - back when un cierre necesite compilar dentro del candidato y la ausencia cueste una corrida
+- reconocer comentarios por lenguaje para escanear solo codigo: vuelve si el contexto de credencial sigue dejando falsos positivos repetidos en prosa con asignaciones - back when se midan dos cierres con ese ruido
+
+## Decisions taken
+- Generado es un catalogo cerrado de convenciones incorporadas, sin configuracion nueva: la cabecera estandar y los patrones conocidos se miden hoy; una convencion propia se suma al catalogo con evidencia de un proyecto real, no por anticipacion.
+- La senal de secretos es el valor asignado, no la palabra: «token» en prosa costo cuatro lentes en 0492, en 0493 y en el reporte externo; la credencial se reconoce por su contexto, no por su nombre.
+- El archivo generado se resume en el prompt pero viaja completo en el candidato: resumir la exhibicion no debe impedir verificar una afirmacion que lo cita.
