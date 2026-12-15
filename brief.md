@@ -3686,3 +3686,33 @@
 - Sin decision en ningun lado el review esta encendido: es lo que init siembra hoy en cada proyecto nuevo, y un off explicito en clon o global siempre se respeta.
 - Las comprobaciones declaradas quedan por proyecto: son del stack del repo, no de la maquina; lo que se globaliza es quien juzga, cuanto espera y cuanto paga.
 - Global corrupto bloquea nombrando el archivo en vez de proyectar un modo en silencio: la compuerta de odachi ya rechaza registros invalidos nombrando la salida, y una politica de review inventada es peor que ninguna.
+
+## 0496 · los-pasos-de
+
+## What must exist
+- los pasos de una feature citan specs numeradas de su bloque del brief sin copiar el texto: cada bullet de What must exist es una S# por orden dentro del bloque, y el paso nombra la suya
+- en una feature light, S1 es su unica linea: el paso la cita igual y no hay bloque que leer
+- un cambio de requisito sobre una spec reabre solo los pasos que citan esa spec, con ask --change --spec; sin --spec, el comportamiento actual por requisito se conserva
+- el task doc lleva el locator de su espejo en Engram (odd/<slug>/tasks) y start, plan y plan --done nombran el topic a espejar al crear y al cerrar cada paso
+- los documentos ya escritos, con o sin citas S#, se siguen leyendo y cerrando igual que hoy
+
+## Done when
+- un paso nuevo cita S2 y el parser resuelve S2 al segundo bullet del bloque del brief de esa feature, sin que el task doc copie la frase
+- una cita a una spec inexistente se rechaza nombrando las specs validas del bloque
+- ask --change --spec S2 reabre solo los pasos que citan S2 y deja cerrados los demas; sin --spec reabre por requisito como hoy
+- una feature light cita S1 en su paso y el documento conserva su forma actual de una linea
+- start, plan y plan --done imprimen el topic odd/<slug>/tasks que hay que espejar, y el task doc lleva ese locator en su cabecera
+- un task doc anterior a esta feature, sin citas S#, sigue parseando, sumariando y cerrando sin cambios
+- go test ./... is green and odachi check --run "go test ./..." is green
+- ## Unreleased names it, minor (0496)
+
+## Not included (first version)
+- que el binario escriba el espejo en Engram con un cliente propio: en esta slice espeja el agente por protocolo - back when el espejo deba ocurrir sin agente en el medio, en una corrida desatendida o en CI
+- reanudar una sesion reconciliando memoria, archivo y codigo de forma automatica: el espejo existe, la lectura reconciliada es otra pieza - back when una sesion haya sufrido la deriva entre las tres fuentes
+- renumerar o anotar las specs de features ya cerradas: el numero es por bloque y por orden, y el pasado no se reescribe - back when una feature cerrada necesite citarse en un reclamo nuevo
+
+## Decisions taken
+- La fuente unica de cada spec es su bullet en el brief: el task doc cita el numero y nunca copia la frase, porque dos copias de una misma oracion ya se desincronizaron una vez y el gate tuvo que vigilarlas (0314).
+- S# reinicia en cada bloque de feature: el task doc es el contexto que desambigua, igual que R1 reinicia por documento.
+- El espejo lo escribe el agente siguiendo la skill drive, y el binario solo nombra el topic: odachi no gana un cliente de Engram en esta slice, y el locator queda en la cabecera para que ningun lector tenga que adivinarlo.
+- Compatibilidad total hacia atras: un documento sin citas se lee como hoy, porque el formato viejo es la mayoria del archivo y ningun cierre puede depender de reescribir el pasado.
