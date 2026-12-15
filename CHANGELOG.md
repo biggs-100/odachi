@@ -7,7 +7,7 @@ tomorrow. Every `## vX.Y.Z` heading here names a tag: a version with no tag is
 not a release (`docs/releases.md`). `## Unreleased` is the worklog, and it is
 not a version.
 
-## Unreleased
+## v0.76.0 - 2026-12-15
 
 - **Review and models are configured once per machine, not per project.** The mode, lens and verifier models, subagent models, timeouts and prompt budget now live in `~/.odachi/review.toml` and resolve per key — flag or environment, a clone-local override that can only turn review off, the machine global, the project's `odd/review.toml` as fallback, then the shipped defaults, with no decision anywhere meaning review on. `odachi review mode` and the TUI hub write the global file once; a clone can only opt out locally, never force review or models onto a machine. Declared checks stay per project, new projects are seeded without mode or models and inherit the machine, a corrupt global file blocks naming its path instead of falling back silently, and `review --show`, the mode status and the gate name the layer each value came from. Minor (0495).
 
