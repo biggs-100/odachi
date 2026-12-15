@@ -7,6 +7,10 @@ tomorrow. Every `## vX.Y.Z` heading here names a tag: a version with no tag is
 not a release (`docs/releases.md`). `## Unreleased` is the worklog, and it is
 not a version.
 
+## Unreleased
+
+- **The fill lane pays its missing lens groups at once.** `review --fill --exec` now runs the groups that owe rows through the same bounded pool the main `--exec` round has used since 0489 — at most four calls in flight, answers merged in call order — instead of re-asking one group after another. Everything else is unchanged: a fill attempt is a single try at the run's budget (no retry at double), the first failure in call order refuses with the rows merged so far kept, and the stored verdict bytes do not depend on which group finished first. The price is the exec round's own: groups after a failing one are paid where they were not started before. Patch (0497).
+
 ## v0.77.0 - 2026-12-15
 
 - **Steps cite numbered specs, and task docs mirror to Engram.** Each bullet of a feature's `What must exist` in `brief.md` is a numbered spec (S1, S2, … by order within the block), and steps cite specs by number instead of copying text; `start --light` stamps S1 on its single step, an invalid citation is refused naming the valid specs, and `ask --change --spec S2` reopens only the steps citing that spec while the by-requirement form keeps today's behavior. Task docs carry a `Mirror: odd/<slug>/tasks` locator stamped by rewriting verbs, `start`/`plan`/`plan --done` name the topic to mirror, and the drive skill instructs mirroring the full doc to Engram on create, add and step close; documents written before citations parse and close exactly as today. Minor (0496).

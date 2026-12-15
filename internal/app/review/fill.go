@@ -395,8 +395,9 @@ type fillCall struct {
 }
 
 // execFill re-asks the missing rows, one lens group at a time under the
-// exec placeholder contract, merges each partial answer into the kept one,
-// and saves through the same store an attached answer uses. The candidate
+// exec placeholder contract: every group is paid through the shared bounded
+// pool first, then the answers merge into the kept one in call order, and the
+// result saves through the same store an attached answer uses. The candidate
 // is frozen and measured exactly as an exec run's is: the reviewer reads
 // the same bytes the kept answer judged, and the sealed verdict carries
 // that measurement.
@@ -492,11 +493,27 @@ func (r *runner) execFill(cand candidate, work *worktree, kept domain.Verdict, k
 		return *problem
 	}
 
+	// Every group is paid before any answer is processed, through the same
+	// bounded pool an exec round uses: the missing lens groups answer at the
+	// same time, as slow as the slowest of them and not their sum. The attempt
+	// is a single one — a fill timeout is refused at the budget it waited by
+	// the sentences below, and payUnit's retry at a doubled default budget
+	// would change that sentence, so the fill does not take it. Processing
+	// stays in call order after the pool returns: an earlier group's failure
+	// refuses with the merge built so far kept (fillStop), exactly as the
+	// sequential loop did — the later groups were paid where they were not
+	// started before, which is the price of paying them at once (0497).
+	shell, dir, timeout := r.shell, r.frozen, r.execTimeout()
+	answers := r.payBounded(len(calls), func(i int) reply {
+		return replyOf(shell.RunInput(dir, calls[i].command, calls[i].prompt, timeout))
+	})
+
 	merged := kept
 	joined, replaced := false, false
 	var notes []string
-	for _, call := range calls {
-		stdout, stderr, exitCode, timedOut, runErr := r.shell.RunInput(r.frozen, call.command, call.prompt, r.execTimeout())
+	for ci, call := range calls {
+		answer := answers[ci]
+		stdout, stderr, exitCode, timedOut, runErr := answer.stdout, answer.stderr, answer.exitCode, answer.timedOut, answer.err
 		diagnosis := stdout + stderr
 		switch {
 		case runErr != nil:
