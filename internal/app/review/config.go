@@ -127,19 +127,26 @@ func layeredSetConfig(opts ConfigOptions, files ModeFiles, layers partialCodec, 
 		}
 		global.Subagents = subagents
 	}
+	// A pointer names a chosen limits value, zero included: 0 written to
+	// the global file is the shipped no-limit / shipped-budget decision
+	// resolution honors over the project, exactly as check_timeout_s
+	// below and as a hand-written global zero. Unsetting the flag here
+	// would resurrect the project's number under the human's choice; a
+	// visit that never chose (nil pointer) leaves the key absent, which
+	// is how the limits rows are told from every other hub visit.
 	if opts.MaxPromptKB != nil {
 		limit, err := domain.NormalizeMaxPromptKB(*opts.MaxPromptKB)
 		if err != nil {
 			return modeBlocked(err)
 		}
-		global.MaxPromptKB, global.MaxPromptKBSet = limit, limit != 0
+		global.MaxPromptKB, global.MaxPromptKBSet = limit, true
 	}
 	if opts.LensTimeout != nil {
 		timeout, err := domain.NormalizeLensTimeout(*opts.LensTimeout)
 		if err != nil {
 			return modeBlocked(err)
 		}
-		global.LensTimeout, global.LensTimeoutSet = timeout, timeout != 0
+		global.LensTimeout, global.LensTimeoutSet = timeout, true
 	}
 	if opts.CheckTimeout != nil {
 		timeout, err := domain.NormalizeCheckTimeout(*opts.CheckTimeout)

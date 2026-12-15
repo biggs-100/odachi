@@ -277,7 +277,12 @@ func TestTheHubSaysWhatLandedWhenRegenerationFails(t *testing.T) {
 	if !strings.Contains(global, `worker = "acme/worker-x"`) {
 		t.Errorf("the record did not land before the failure:\n%s", global)
 	}
-	if _, statErr := os.Stat(filepath.Join(home, ".config", "opencode", "agents", "odachi-worker.md")); !os.IsNotExist(statErr) {
-		t.Errorf("an agent file exists despite the blocked destination (stat err = %v), want regeneration to have written nothing", statErr)
+	// Absence is proven by ANY stat error, not os.IsNotExist alone: on
+	// Windows stat-ing under the blocking file reports not-exist (ENOENT),
+	// but on Unix it reports ENOTDIR ("not a directory") -both mean no
+	// agent file was written, and IsNotExist rejects the Unix answer.
+	// Only a successful stat is the failure here.
+	if _, statErr := os.Stat(filepath.Join(home, ".config", "opencode", "agents", "odachi-worker.md")); statErr == nil {
+		t.Errorf("an agent file exists despite the blocked destination, want regeneration to have written nothing")
 	}
 }

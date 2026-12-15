@@ -166,6 +166,36 @@ func TestCloneOverrideWithModelsRefusesNamingTheGlobalFile(t *testing.T) {
 	}
 }
 
+// TestDoctorNamesTheGlobalLayerAtTheBinaryLevel: through the real CLI,
+// doctor resolves the same chain the gate obeys -global on with no
+// project file reads on-from-global (never "off by default"), and the
+// quorum counts the global's lens models (0495 review correction).
+func TestDoctorNamesTheGlobalLayerAtTheBinaryLevel(t *testing.T) {
+	machine := machineHome(t)
+	dir := changedProject(t)
+	if err := os.Remove(filepath.Join(dir, "odd", "review.toml")); err != nil {
+		t.Fatalf("remove the seeded project file: %v", err)
+	}
+	if err := os.WriteFile(globalReviewPath(t, machine), []byte("mode = \"on\"\n\n[lenses]\nrisk = \"machine/one\"\nreliability = \"machine/two\"\n"), 0o644); err != nil {
+		t.Fatalf("write the global file: %v", err)
+	}
+
+	code, out, errOut := runDir(t, dir, []string{"doctor"}, "")
+	body := out + errOut
+	if !strings.Contains(body, "the global review file declares on") {
+		t.Errorf("doctor does not name the global layer:\n%s", body)
+	}
+	if strings.Contains(body, "off by default") {
+		t.Errorf("doctor narrates an off-by-absence under a global on:\n%s", body)
+	}
+	for _, want := range []string{"2 of 2", "machine/one", "machine/two"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("doctor quorum does not count the global models (%q):\n%s", want, body)
+		}
+	}
+	_ = code
+}
+
 // TestReviewModeFlipPreservesAnExplicitZeroInTheGlobal: a global layer
 // that declared max_prompt_kb = 0 and lens_timeout_s = 0 decided those
 // zeros over the project; flipping the switch through the real CLI must

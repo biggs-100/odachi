@@ -37,7 +37,7 @@ func TestOneModelIsAWarningThatNamesItAndTheFix(t *testing.T) {
 	if check.Status != domaindoctor.StatusWarning {
 		t.Fatalf("check 17 is %v with one model, want a warning: %s", check.Status, domaindoctor.Line(check))
 	}
-	for _, want := range []string{"opencode-go/deepseek-v4.1-flash", "1 of 4", "odd/review.toml"} {
+	for _, want := range []string{"opencode-go/deepseek-v4.1-flash", "1 of 4", "global review file"} {
 		if !strings.Contains(check.Detail, want) {
 			t.Errorf("the line does not name %q: %s", want, check.Detail)
 		}
@@ -85,16 +85,38 @@ func TestTwoModelsAreNoWarning(t *testing.T) {
 	}
 }
 
-// TestNoReviewTableHasNoQuorumToCount: a project that runs no review has no lens
-// table, and this check does not invent a warning about a quorum nobody declared.
-func TestNoReviewTableHasNoQuorumToCount(t *testing.T) {
+// TestNoDeclaredLensModelHasNoQuorumToCount: no layer declared a lens
+// model -no project file, nothing in the machine global- and this check
+// does not invent a warning about a quorum nobody declared. The line
+// speaks of layers, not of one file's absence (0495).
+func TestNoDeclaredLensModelHasNoQuorumToCount(t *testing.T) {
 	check := checkOf(t, run(configured(), cleanLookup(), cleanProfiles(), "/home/ana/bin/odachi"), domaindoctor.CheckQuorum)
 
 	if check.Status != domaindoctor.StatusOK {
-		t.Fatalf("check 17 is %v with no review file, want ok: %s", check.Status, domaindoctor.Line(check))
+		t.Fatalf("check 17 is %v with no declared model, want ok: %s", check.Status, domaindoctor.Line(check))
 	}
-	if !strings.Contains(check.Detail, "no "+"odd/review.toml") {
-		t.Errorf("the line does not say the file is missing: %s", check.Detail)
+	if !strings.Contains(check.Detail, "no lens model is declared in any layer") {
+		t.Errorf("the line does not say no layer declared a model: %s", check.Detail)
+	}
+}
+
+// TestTheQuorumCountsTheGlobalLensModels: with no project lens table, the
+// machine global's models are the effective judges and the quorum counts
+// them -reading the project file alone would report no quorum while the
+// gate pays two distinct models (0495).
+func TestTheQuorumCountsTheGlobalLensModels(t *testing.T) {
+	files := configured()
+	files.putHome(".odachi/review.toml", "mode = \"on\"\n\n[lenses]\nrisk = \"machine/one\"\nreliability = \"machine/two\"\n")
+
+	check := checkOf(t, run(files, cleanLookup(), cleanProfiles(), "/home/ana/bin/odachi"), domaindoctor.CheckQuorum)
+
+	if check.Status != domaindoctor.StatusOK {
+		t.Fatalf("check 17 is %v with two global models, want ok: %s", check.Status, domaindoctor.Line(check))
+	}
+	for _, want := range []string{"2 of 2", "machine/one", "machine/two"} {
+		if !strings.Contains(check.Detail, want) {
+			t.Errorf("the line does not count the global models (%q): %s", want, check.Detail)
+		}
 	}
 }
 
@@ -109,8 +131,8 @@ func TestABrokenTableIsAProblem(t *testing.T) {
 	if check.Status != domaindoctor.StatusProblem {
 		t.Fatalf("check 17 is %v with a broken table, want a problem: %s", check.Status, domaindoctor.Line(check))
 	}
-	if !strings.Contains(check.Fix, "odd/review.toml") {
-		t.Errorf("the fix does not name the file: %q", check.Fix)
+	if !strings.Contains(check.Detail, "odd/review.toml") {
+		t.Errorf("the problem does not name the file: %s", check.Detail)
 	}
 }
 

@@ -287,6 +287,75 @@ func TestSetConfigProjectOnlyBackupFailureClaimsNoLandedGlobal(t *testing.T) {
 	}
 }
 
+// TestSetConfigExplicitZeroLimitsWriteGlobalZeros: choosing 0 in the
+// limits rows is a decision -no prompt limit, the shipped lens budget-
+// that must land in the global file as an explicit zero, exactly like
+// check_timeout_s and like a hand-written global zero; treating it as
+// "clear the key" would resurrect the project's numbers underneath the
+// human's choice (0495 review correction).
+func TestSetConfigExplicitZeroLimitsWriteGlobalZeros(t *testing.T) {
+	files := layeredFiles(map[string]string{
+		domainreview.ModePath: "mode = \"on\"\nmax_prompt_kb = 96\nlens_timeout_s = 900\n",
+	})
+	files.files[files.globalPath] = []byte("mode = \"on\"\n")
+
+	zero := 0
+	result := review.SetConfig(review.ConfigOptions{
+		Dir:         dir,
+		MaxPromptKB: &zero,
+		LensTimeout: &zero,
+	}, files, modeCodec{})
+	if result.Code != 0 {
+		t.Fatalf("code = %d (%s)", result.Code, result.Message)
+	}
+
+	global := string(files.files[files.globalPath])
+	for _, want := range []string{"max_prompt_kb = 0", "lens_timeout_s = 0"} {
+		if !strings.Contains(global, want) {
+			t.Errorf("global file = %q, want the explicit zero %q written", global, want)
+		}
+	}
+
+	resolved, err := review.ResolvedConfig(dir, files, modeCodec{})
+	if err != nil {
+		t.Fatalf("ResolvedConfig = %v", err)
+	}
+	if resolved.Config.MaxPromptKB != 0 || resolved.Sources.MaxPromptKB != domainreview.SourceGlobal {
+		t.Errorf("max_prompt_kb resolved = %d from %q, want the global zero, not the project's 96", resolved.Config.MaxPromptKB, resolved.Sources.MaxPromptKB)
+	}
+	if resolved.Config.LensTimeout != 0 || resolved.Sources.LensTimeout != domainreview.SourceGlobal {
+		t.Errorf("lens_timeout_s resolved = %d from %q, want the global zero, not the project's 900", resolved.Config.LensTimeout, resolved.Sources.LensTimeout)
+	}
+}
+
+// TestSetConfigVisitWithoutLimitsWritesNoBudgetKeys: the distinction the
+// zero-write relies on is the pointer: a visit that never chose a limits
+// value (nil) leaves the global budget and timeout keys absent, so an
+// unrelated hub edit -subagents here- does not manufacture zeros nobody
+// chose.
+func TestSetConfigVisitWithoutLimitsWritesNoBudgetKeys(t *testing.T) {
+	files := layeredFiles(map[string]string{domainreview.ModePath: "mode = \"on\"\n"})
+	files.files[files.globalPath] = []byte("mode = \"on\"\n")
+
+	result := review.SetConfig(review.ConfigOptions{
+		Dir:       dir,
+		Subagents: map[string]string{"worker": "machine/worker"},
+	}, files, modeCodec{})
+	if result.Code != 0 {
+		t.Fatalf("code = %d (%s)", result.Code, result.Message)
+	}
+
+	global := string(files.files[files.globalPath])
+	if !strings.Contains(global, `worker = "machine/worker"`) {
+		t.Errorf("global file = %q, want the subagent edit landed", global)
+	}
+	for _, banned := range []string{"max_prompt_kb", "lens_timeout_s", "check_timeout_s"} {
+		if strings.Contains(global, banned) {
+			t.Errorf("global file gained %q from a visit that never chose limits:\n%s", banned, global)
+		}
+	}
+}
+
 // TestSetConfigWritesModelsToTheGlobalFileAndLeavesTheProjectAlone: the hub's
 // lens models are the machine's judges now -editing one here changes it for
 // every project on this machine, and the project file keeps its exact bytes.

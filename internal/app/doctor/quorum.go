@@ -19,6 +19,18 @@ import (
 // that makes four answers look like a jury when they are one opinion with four
 // names (0316).
 func (r *runner) quorum() domaindoctor.Check {
+	// The effective lens models resolve through the same chain the gate
+	// obeys: counting the project file alone would report no quorum while
+	// the machine global's judges are already paid for (0495). A corrupt
+	// layer is this check's problem, naming its file.
+	if resolved, ok, err := r.effectiveReview(); ok {
+		if err != nil {
+			return domaindoctor.Broken(domaindoctor.CheckQuorum, oneLine(err.Error()),
+				"fix the file named above, or remove it and run odachi doctor again")
+		}
+		return quorumOf(resolved.Config.Lenses)
+	}
+
 	content, exists, err := r.read(layout.Review)
 	if err != nil {
 		return r.unreadable(domaindoctor.CheckQuorum, layout.Review, err)
@@ -33,23 +45,28 @@ func (r *runner) quorum() domaindoctor.Check {
 		return domaindoctor.Broken(domaindoctor.CheckQuorum, oneLine(err.Error()),
 			"fix the row the message names in "+layout.Review+", or delete it when this project runs no review")
 	}
+	return quorumOf(config.Lenses)
+}
 
-	distinct, shared := review.Quorum(config.Lenses)
-	lenses := len(config.Lenses)
+// quorumOf counts distinct models over one lens table -the effective one
+// when resolution answered, the project's own on the legacy fallback.
+func quorumOf(lensesMap map[string]string) domaindoctor.Check {
+	distinct, shared := review.Quorum(lensesMap)
+	lenses := len(lensesMap)
 	switch {
 	case lenses == 0:
-		// A review with no lens table runs every lens with the model the reviewer
-		// command names, and this check does not invent a quorum for a table the
-		// project never wrote.
+		// No layer declared a lens model: every lens runs with the
+		// session's model, and this check does not invent a quorum for a
+		// table nobody wrote.
 		return domaindoctor.OK(domaindoctor.CheckQuorum,
-			"no lens table in "+layout.Review+": the reviewer runs with the session's model and no lens has its own")
+			"no lens model is declared in any layer: the reviewer runs with the session's model and no lens has its own")
 	case distinct == 1:
 		return domaindoctor.Warning(domaindoctor.CheckQuorum, fmt.Sprintf(
-			"%s: the quorum is 1 of %d, one opinion in %d costumes; one model is enough to review; a second is optional, put it in a lens row of %s to buy independence",
-			shared, lenses, lenses, layout.Review))
+			"%s: the quorum is 1 of %d, one opinion in %d costumes; one model is enough to review; a second is optional, put it in a lens row of the global review file to buy independence",
+			shared, lenses, lenses))
 	default:
 		return domaindoctor.OK(domaindoctor.CheckQuorum,
-			fmt.Sprintf("the quorum is %d of %d: %s judge the lenses", distinct, lenses, strings.Join(judgedBy(config.Lenses), ", ")))
+			fmt.Sprintf("the quorum is %d of %d: %s judge the lenses", distinct, lenses, strings.Join(judgedBy(lensesMap), ", ")))
 	}
 }
 
