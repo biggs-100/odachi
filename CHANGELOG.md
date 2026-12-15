@@ -7,6 +7,10 @@ tomorrow. Every `## vX.Y.Z` heading here names a tag: a version with no tag is
 not a release (`docs/releases.md`). `## Unreleased` is the worklog, and it is
 not a version.
 
+## Unreleased
+
+- **Review and models are configured once per machine, not per project.** The mode, lens and verifier models, subagent models, timeouts and prompt budget now live in `~/.odachi/review.toml` and resolve per key — flag or environment, a clone-local override that can only turn review off, the machine global, the project's `odd/review.toml` as fallback, then the shipped defaults, with no decision anywhere meaning review on. `odachi review mode` and the TUI hub write the global file once; a clone can only opt out locally, never force review or models onto a machine. Declared checks stay per project, new projects are seeded without mode or models and inherit the machine, a corrupt global file blocks naming its path instead of falling back silently, and `review --show`, the mode status and the gate name the layer each value came from. Minor (0495).
+
 ## v0.75.0 - 2026-12-15
 
 - **The wizard is full-screen and configures every model in one place.** `odachi tui` now runs on the alternate screen with one shared frame: each screen's existing title as the header, its key line pinned to the bottom row, a compact tier that yields blank rows to the body on short terminals, and the help overlay replacing only the body while the chrome stands. The models hub edits the four review lenses (same picker as the install flow, one shared state, applied even with review off); `lens_timeout_s` gained its row in Limits and its writer in `SetConfig` (clear returns to the 600s default and retry eligibility); and generated subagents can carry a declared model from `odd/review.toml` `[subagents]` — worker, verify, reviewer — set from the hub or `init/setup --subagent-model`, rendered into both clients' frontmatter only when assigned (default files stay byte-identical), resolved by `doctor`, and inherited from the session when unset. Minor (0490).

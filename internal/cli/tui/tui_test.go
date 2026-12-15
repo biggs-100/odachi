@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/biggs-100/odachi/internal/adapters/agentstoml"
 	"github.com/biggs-100/odachi/internal/adapters/reviewtoml"
+	"github.com/biggs-100/odachi/internal/cli"
 	"github.com/biggs-100/odachi/internal/domain/persona"
 	"github.com/biggs-100/odachi/internal/domain/profile"
 	"github.com/biggs-100/odachi/internal/domain/review"
@@ -43,6 +45,35 @@ func seedTUIProject(t *testing.T, dir string) {
 		t.Fatalf("reviewtoml.Render: %v", err)
 	}
 	writeFile(t, dir, filepath.FromSlash(review.ModePath), string(config))
+}
+
+// readGlobalReview reads the machine-global review file the hub writes to
+// since 0495: the layer a hub edit lands in, under the temp home
+// withTempHome pinned. It fails the test when the file was never written,
+// because a hub write that stayed in the project is exactly the regression
+// these tests exist to catch.
+func readGlobalReview(t *testing.T) string {
+	t.Helper()
+	path, err := cli.GlobalReviewPath()
+	if err != nil {
+		t.Fatalf("GlobalReviewPath: %v", err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read the global review file %s: %v", path, err)
+	}
+	return string(data)
+}
+
+// projectReview reads the project's odd/review.toml bytes as they stand, so
+// a hub test can prove its write left the project file exactly alone.
+func projectReview(t *testing.T, dir string) string {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(dir, "odd", "review.toml"))
+	if err != nil {
+		t.Fatalf("read odd/review.toml: %v", err)
+	}
+	return string(data)
 }
 
 // keys the wizard answers, in the form the program delivers them.

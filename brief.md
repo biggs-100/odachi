@@ -3652,3 +3652,37 @@
 - Generado es un catalogo cerrado de convenciones incorporadas, sin configuracion nueva: la cabecera estandar y los patrones conocidos se miden hoy; una convencion propia se suma al catalogo con evidencia de un proyecto real, no por anticipacion.
 - La senal de secretos es el valor asignado, no la palabra: «token» en prosa costo cuatro lentes en 0492, en 0493 y en el reporte externo; la credencial se reconoce por su contexto, no por su nombre.
 - El archivo generado se resume en el prompt pero viaja completo en el candidato: resumir la exhibicion no debe impedir verificar una afirmacion que lo cita.
+
+## 0495 · la-configuracion-de
+
+## What must exist
+- la configuracion de review y modelos vive una vez en la maquina, en ~/.odachi/review.toml con el mismo vocabulario que odd/review.toml: modo, modelos por lente, verificador, subagentes, timeouts y presupuesto, sin las comprobaciones declaradas
+- la resolucion es por clave y en este orden: flag o entorno, clon local, global de la maquina, odd/review.toml del proyecto, defaults compilados; una clave ausente en una capa cae a la siguiente sin pisar las demas
+- el clon solo puede apagar: su override vive fuera del repo en el store del clon y solo admite off o heredar; nunca enciende review ni fija modelos
+- sin decision en ningun lado, el review esta encendido: un off explicito en el clon o en lo global siempre manda, y el proyecto solo decide cuando lo global no decidio
+- la TUI y odachi review mode escriben lo global una sola vez, y cada salida que usa un modelo o el modo dice de que capa salio
+- un proyecto nuevo se inicia sin modo ni modelos sembrados en su review.toml: hereda la maquina; las comprobaciones declaradas siguen siendo del proyecto
+
+## Done when
+- un proyecto fixture sin claves de modo ni modelos en su odd/review.toml juzga con el modo y los modelos del global de la maquina, con el home redirigido a una carpeta temporal en el test
+- cambiar un modelo en el global cambia el juez en dos proyectos fixture sin tocarlos, y una clave ausente en el global sigue saliendo del proyecto
+- sin decision en el clon, el global ni el proyecto, el modo resuelve encendido; un off global o de clon se respeta aunque el proyecto diga encendido
+- un clon con override off no exige review aunque global y proyecto digan on, y un intento de fijar modelos por clon se rechaza nombrando la salida global
+- un global ilegible o invalido bloquea nombrando el archivo: nunca se juzga con valores inventados ni se cae al proyecto en silencio
+- review --show y el estado del modo nombran la capa de donde salieron el modo y cada modelo en un fixture con las capas mezcladas
+- odachi init en una carpeta nueva deja un odd/review.toml sin modo ni modelos y con las comprobaciones que siembra hoy
+- go test ./... is green and odachi check --run "go test ./..." is green
+- ## Unreleased names it, minor (0495)
+
+## Not included (first version)
+- borrar o migrar las claves viejas de los proyectos existentes: sus valores quedan como capa de respaldo legible - back when doctor cuente proyectos con claves que nadie limpia tras un ciclo completo de features
+- perfiles con nombre de modelos, un paquete que se aplica entero de una vez: es su propia feature - back when el hub tenga que cambiar de proveedor completo sin editar lente por lente
+- descubrir la lista de modelos en vivo desde el picker de la TUI: el hub sigue eligiendo con el catalogo que ya usa - back when un host no exponga modelos y el texto libre sea el unico camino
+- enlazar dependencias dentro del candidato congelado: feature de plataforma propia - back when un cierre necesite compilar dentro del candidato y la ausencia cueste una corrida
+
+## Decisions taken
+- Lo global gana por clave sobre el proyecto commiteado: un repositorio no puede imponer modelos ni gasto a una maquina que lo clona; el archivo del proyecto queda como respaldo cuando lo global no decidio esa clave.
+- El clon solo apaga, como en gentle-ai: la excepcion local es "aca no", nunca "aca si con estos modelos", porque encender y elegir juez son decisiones de la persona en su maquina.
+- Sin decision en ningun lado el review esta encendido: es lo que init siembra hoy en cada proyecto nuevo, y un off explicito en clon o global siempre se respeta.
+- Las comprobaciones declaradas quedan por proyecto: son del stack del repo, no de la maquina; lo que se globaliza es quien juzga, cuanto espera y cuanto paga.
+- Global corrupto bloquea nombrando el archivo en vez de proyectar un modo en silencio: la compuerta de odachi ya rechaza registros invalidos nombrando la salida, y una politica de review inventada es peor que ninguna.

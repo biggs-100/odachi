@@ -11,7 +11,6 @@ import (
 
 	"github.com/biggs-100/odachi/internal/adapters/reviewtoml"
 	"github.com/biggs-100/odachi/internal/app/configure"
-	"github.com/biggs-100/odachi/internal/cli"
 	"github.com/biggs-100/odachi/internal/domain/review"
 )
 
@@ -90,9 +89,10 @@ func TestTheModelsSectionListsTheSubagentsAfterTheLenses(t *testing.T) {
 }
 
 // TestTheHubSubagentEditWritesTheFileAndRegeneratesTheAgent: a subagent fixed
-// in the hub is written to [subagents] with the switch left off, and the
-// generated home agent file carries the model line while an unassigned
-// subagent's file does not (0490).
+// in the hub is written to the machine global's [subagents] with no switch
+// written anywhere -the project's off stands- and the generated home agent
+// file carries the model line while an unassigned subagent's file does not
+// (0490, retargeted by 0495).
 func TestTheHubSubagentEditWritesTheFileAndRegeneratesTheAgent(t *testing.T) {
 	dir, home, m := hubSubagentModel(t)
 	m = downToModelRow(t, m, "reviewer")
@@ -102,6 +102,7 @@ func TestTheHubSubagentEditWritesTheFileAndRegeneratesTheAgent(t *testing.T) {
 	}
 	m = typeModel(t, m, "sharp/judge")
 	m, _ = press(t, m, enterKey)
+	before := projectReview(t, dir)
 
 	m.step = stepSummary
 	m, _ = press(t, m, enterKey)
@@ -109,14 +110,17 @@ func TestTheHubSubagentEditWritesTheFileAndRegeneratesTheAgent(t *testing.T) {
 		t.Fatalf("apply = step %d applied %v code %d (%s), want a clean apply", m.step, m.applied, m.result.Code, m.result.Message)
 	}
 
-	stored, err := os.ReadFile(filepath.Join(dir, "odd", "review.toml"))
-	if err != nil {
-		t.Fatalf("read odd/review.toml: %v", err)
-	}
-	for _, want := range []string{`mode = "off"`, "[subagents]", `worker = "acme/worker-x"`, `reviewer = "sharp/judge"`} {
-		if !strings.Contains(string(stored), want) {
-			t.Errorf("the file does not carry %q:\n%s", want, stored)
+	global := readGlobalReview(t)
+	for _, want := range []string{"[subagents]", `worker = "acme/worker-x"`, `reviewer = "sharp/judge"`} {
+		if !strings.Contains(global, want) {
+			t.Errorf("the global file does not carry %q:\n%s", want, global)
 		}
+	}
+	if strings.Contains(global, "mode =") {
+		t.Errorf("writing subagents wrote a switch into the global file:\n%s", global)
+	}
+	if stored := projectReview(t, dir); stored != before {
+		t.Errorf("the hub subagent write touched the project file:\n%s\nwant untouched:\n%s", stored, before)
 	}
 
 	reviewer, err := os.ReadFile(filepath.Join(home, ".config", "opencode", "agents", "odachi-reviewer.md"))
@@ -159,18 +163,19 @@ func TestTheHubSubagentClearRemovesTheAssignment(t *testing.T) {
 	if _, ok := m.state.Subagents["worker"]; ok {
 		t.Fatalf("worker = %q, want the assignment removed", m.state.Subagents["worker"])
 	}
+	before := projectReview(t, dir)
 
 	m.step = stepSummary
 	m, _ = press(t, m, enterKey)
 	if m.step != stepApply || !m.applied || m.result.Code != 0 {
 		t.Fatalf("apply = step %d applied %v code %d (%s), want a clean apply", m.step, m.applied, m.result.Code, m.result.Message)
 	}
-	stored, err := os.ReadFile(filepath.Join(dir, "odd", "review.toml"))
-	if err != nil {
-		t.Fatalf("read odd/review.toml: %v", err)
+	global := readGlobalReview(t)
+	if strings.Contains(global, "acme/worker-x") {
+		t.Errorf("the cleared assignment kept its line in the global file:\n%s", global)
 	}
-	if strings.Contains(string(stored), "acme/worker-x") {
-		t.Errorf("the cleared assignment kept its line:\n%s", stored)
+	if stored := projectReview(t, dir); stored != before {
+		t.Errorf("clearing a subagent touched the project file:\n%s\nwant untouched:\n%s", stored, before)
 	}
 	worker, err := os.ReadFile(filepath.Join(home, ".config", "opencode", "agents", "odachi-worker.md"))
 	if err != nil {
@@ -210,9 +215,9 @@ func TestTheHubSubagentFailureReachesTheApplyLine(t *testing.T) {
 }
 
 // TestTheHubNamesAnUnresolvableSelectionAndKeepsTheFiles: a stored client choice
-// the store cannot decode is never replaced by "all clients". The review table is
-// written -it is the record- and the agent files are left alone, with the failure
-// and the retry on the line (0490).
+// the store cannot decode is never replaced by "all clients". The subagent
+// table is written to the machine global -it is the record- and the agent
+// files are left alone, with the failure and the retry on the line (0490).
 func TestTheHubNamesAnUnresolvableSelectionAndKeepsTheFiles(t *testing.T) {
 	dir := t.TempDir()
 	seedTUIProject(t, dir)
@@ -224,18 +229,15 @@ func TestTheHubNamesAnUnresolvableSelectionAndKeepsTheFiles(t *testing.T) {
 	if err == nil {
 		t.Fatal("Subagents = nil, want the client selection it could not resolve named")
 	}
-	for _, want := range []string{"odd/review.toml", "not regenerated", "agents.toml", "odachi setup or odachi init"} {
+	for _, want := range []string{"the global review file keeps the subagent table", "not regenerated", "agents.toml", "odachi setup or odachi init"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("the failure does not name %q: %v", want, err)
 		}
 	}
-	stored, readErr := os.ReadFile(filepath.Join(dir, "odd", "review.toml"))
-	if readErr != nil {
-		t.Fatalf("read odd/review.toml: %v", readErr)
-	}
+	global := readGlobalReview(t)
 	for _, want := range []string{"[subagents]", `worker = "acme/worker-x"`} {
-		if !strings.Contains(string(stored), want) {
-			t.Errorf("the written table lost %q:\n%s", want, stored)
+		if !strings.Contains(global, want) {
+			t.Errorf("the written global table lost %q:\n%s", want, global)
 		}
 	}
 	agents := filepath.Join(home, ".config", "opencode", "agents")
@@ -244,37 +246,43 @@ func TestTheHubNamesAnUnresolvableSelectionAndKeepsTheFiles(t *testing.T) {
 	}
 }
 
-// TestTheHubSaysWhatLandedWhenRegenerationFails: the review table is the record
-// and lands first; when the agent files cannot be rewritten the failure says what
-// was written, what was not, and the exact command that retries it (0490).
+// TestTheHubSaysWhatLandedWhenRegenerationFails: the subagent table is the
+// record and lands first -in the machine global since 0495-; when the agent
+// files cannot be rewritten the failure says what was written, what was
+// not, and the exact command that retries it (0490).
+//
+// The failure is injected at the agents destination only: a regular file
+// where the agents folder belongs. Blocking the whole home (the pre-0495
+// setup) no longer works, because the record itself now lands under the
+// home and would fail first -the failure under test is regeneration's, and
+// the landed-files report must stay accurate about the record that did
+// land.
 func TestTheHubSaysWhatLandedWhenRegenerationFails(t *testing.T) {
 	dir := t.TempDir()
 	seedTUIProject(t, dir)
-	// A home that is a file: every path under it fails to be checked, which is
-	// the same answer a home with a permission problem gives.
-	blockedHome := filepath.Join(t.TempDir(), "home-is-a-file")
-	if err := os.WriteFile(blockedHome, []byte("x"), 0o644); err != nil {
-		t.Fatalf("write the blocked home: %v", err)
-	}
-	previous := cli.HomeDir
-	cli.HomeDir = func() (string, error) { return blockedHome, nil }
-	t.Cleanup(func() { cli.HomeDir = previous })
+	home := withTempHome(t)
+	writeFile(t, home, ".config/opencode/agents", "x")
 	r := newTUIRunner(dir)
 
 	err := r.Subagents(map[string]string{"worker": "acme/worker-x"})
 	if err == nil {
 		t.Fatal("Subagents = nil, want the regeneration failure reported")
 	}
-	for _, want := range []string{"odd/review.toml keeps the subagent table", "not regenerated", "odachi setup or odachi init"} {
+	for _, want := range []string{"the global review file keeps the subagent table", "not regenerated", "odachi setup or odachi init"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("the failure does not name %q: %v", want, err)
 		}
 	}
-	stored, readErr := os.ReadFile(filepath.Join(dir, "odd", "review.toml"))
-	if readErr != nil {
-		t.Fatalf("read odd/review.toml: %v", readErr)
+	global := readGlobalReview(t)
+	if !strings.Contains(global, `worker = "acme/worker-x"`) {
+		t.Errorf("the record did not land before the failure:\n%s", global)
 	}
-	if !strings.Contains(string(stored), `worker = "acme/worker-x"`) {
-		t.Errorf("the record did not land before the failure:\n%s", stored)
+	// Absence is proven by ANY stat error, not os.IsNotExist alone: on
+	// Windows stat-ing under the blocking file reports not-exist (ENOENT),
+	// but on Unix it reports ENOTDIR ("not a directory") -both mean no
+	// agent file was written, and IsNotExist rejects the Unix answer.
+	// Only a successful stat is the failure here.
+	if _, statErr := os.Stat(filepath.Join(home, ".config", "opencode", "agents", "odachi-worker.md")); statErr == nil {
+		t.Errorf("an agent file exists despite the blocked destination, want regeneration to have written nothing")
 	}
 }

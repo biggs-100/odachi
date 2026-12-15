@@ -29,6 +29,7 @@ import (
 
 	"github.com/biggs-100/odachi/internal/adapters/reviewtoml"
 	"github.com/biggs-100/odachi/internal/app/adoption"
+	reviewapp "github.com/biggs-100/odachi/internal/app/review"
 	"github.com/biggs-100/odachi/internal/app/tasks"
 	"github.com/biggs-100/odachi/internal/domain/brief"
 	domaindoctor "github.com/biggs-100/odachi/internal/domain/doctor"
@@ -36,6 +37,7 @@ import (
 	"github.com/biggs-100/odachi/internal/domain/oneline"
 	domainopencode "github.com/biggs-100/odachi/internal/domain/opencode"
 	"github.com/biggs-100/odachi/internal/domain/persona"
+	reviewdomain "github.com/biggs-100/odachi/internal/domain/review"
 	"github.com/biggs-100/odachi/internal/domain/rules"
 	"github.com/biggs-100/odachi/internal/domain/skill"
 	"github.com/biggs-100/odachi/internal/domain/store"
@@ -236,6 +238,13 @@ type runner struct {
 	files    Files
 	lookup   Lookup
 	profiles Profiles
+	// resolved caches the one resolution the mode and quorum checks
+	// share: resolvedOK false means no home seam could locate the
+	// machine layer, and resolvedErr carries a corrupt layer's refusal.
+	resolved     reviewdomain.ResolvedConfig
+	resolvedOK   bool
+	resolvedErr  error
+	resolvedDone bool
 	// bundled is the binary's own copy of the craft, read once for the skills
 	// check. It is the source a project without skills/ is compared against, and
 	// a skill is its folder: name -> path -> bytes.
@@ -1362,12 +1371,20 @@ func (r *runner) designPluginNote(clients []persona.Client) string {
 	return "the design plugin matches this binary in " + display
 }
 
-// subagentAssignments is the model table this project assigns its generated
-// subagents, read the way the quorum check reads the same file. An absent or
-// unreadable odd/review.toml -or one that does not decode- degrades to no
-// assignments: its own checks already name that problem, and this note only
-// ever compares, never refuses (0490).
+// subagentAssignments is the effective model table the generated
+// subagents run with, resolved through the same chain as the quorum
+// check: since 0495 the machine global wins per agent over the project's
+// fallback, and the home files were regenerated from those effective
+// values. An absent or unreadable resolution degrades to no assignments:
+// its own checks already name that problem, and this note only ever
+// compares, never refuses (0490).
 func (r *runner) subagentAssignments() map[string]string {
+	if resolved, ok, err := r.effectiveReview(); ok {
+		if err != nil {
+			return nil
+		}
+		return resolved.Config.Subagents
+	}
 	content, exists, err := r.read(layout.Review)
 	if err != nil || !exists {
 		return nil
@@ -1805,14 +1822,25 @@ func (r *runner) environment() domaindoctor.Check {
 	return domaindoctor.Environment(r.opts.Path, r.opts.GOOS)
 }
 
-// reviewMode is check 20: whether odd/review.toml exists at all. Existence is
-// the whole question -a present file decides the mode, on or off, and this
-// check does not re-read that decision; a file nobody can decode is check
-// 17's problem to name-. Absence warns rather than breaks: it is the adopted
-// project's legitimate off (ADR 0010), and a warning that fails the run would
-// punish every adopted project for a default. The remedy rides in the detail
-// because a warning renders no Fix line (0473).
+// reviewMode is check 20: the RESOLVED mode and the layer that decided it,
+// through the same chain the gate obeys (0495). A silent seeded file
+// declares nothing and is never credited with a decision; no file at all
+// resolves on-from-global or on-by-default exactly as the gate resolves
+// it. A corrupt layer is this check's problem, naming its file. Only when
+// no home seam can locate the machine layer at all does the legacy
+// project-file reading answer.
 func (r *runner) reviewMode() domaindoctor.Check {
+	resolved, ok, err := r.effectiveReview()
+	if ok && err != nil {
+		return domaindoctor.Broken(domaindoctor.CheckReviewMode, oneLine(err.Error()),
+			"fix the file named above, or remove it and run odachi doctor again")
+	}
+	if ok {
+		phrase := reviewapp.ModeSourcePhrase(resolved.Sources.Mode, resolved.Config.Mode)
+		return domaindoctor.OK(domaindoctor.CheckReviewMode,
+			"review: "+resolved.Config.Mode+" ("+phrase+")")
+	}
+
 	exists, err := r.exists(layout.Review)
 	if err != nil {
 		return r.unreadable(domaindoctor.CheckReviewMode, layout.Review, err)

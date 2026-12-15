@@ -310,6 +310,188 @@ func DescribeMode(mode string, exists bool) string {
 	return mode + " (" + ModeSource(mode, exists) + ")"
 }
 
+// CloneOverrideName is the file inside the clone's store that can only turn
+// the review off for this clone: its presence with mode = "off" outranks the
+// machine and the project, and its absence -or mode = "inherit"- decides
+// nothing. The writer is a later step; the reader and the name are this one
+// (0495).
+const CloneOverrideName = "review-mode.toml"
+
+// CloneModeInherit is the clone override's other answer: decide nothing here,
+// let the layers below speak.
+const CloneModeInherit = "inherit"
+
+// NormalizeCloneMode folds the clone override's word the way a human writes
+// it -case and surrounding space aside- without judging it: the switch
+// vocabulary belongs to NormalizeMode, and inherit is not a switch value.
+func NormalizeCloneMode(value string) string {
+	return strings.ToLower(strings.TrimSpace(value))
+}
+
+// Source names the layer one resolved value came from, in the words a later
+// step prints beside it. One layer per value, because resolution is per key:
+// the machine may supply the switch while the project still supplies a lens.
+type Source string
+
+// The layers, highest first: the clone's off, the machine's global file, the
+// project's file, and the defaults odachi ships when nobody decided.
+const (
+	SourceClone   Source = "clone"
+	SourceGlobal  Source = "global"
+	SourceProject Source = "project"
+	SourceDefault Source = "default"
+)
+
+// PartialConfig is one layer as it was declared: only the keys the file
+// actually wrote, so an absent key can fall through to the next layer instead
+// of arriving as a zero that looks like a decision. The scalars carry their
+// presence beside their value because zero is a real answer for two of them
+// (no prompt limit, keep no prompts) and the shipped default for the third.
+type PartialConfig struct {
+	Mode      string
+	ModeSet   bool
+	Lenses    map[string]string
+	Verify    string
+	VerifySet bool
+	// MaxPromptKB, LensTimeout and CheckTimeout are the raw numbers the
+	// layer wrote: zero with the Set flag is an explicit answer, zero
+	// without it is silence.
+	MaxPromptKB     int
+	MaxPromptKBSet  bool
+	LensTimeout     int
+	LensTimeoutSet  bool
+	CheckTimeout    int
+	CheckTimeoutSet bool
+	Subagents       map[string]string
+	// Checks and the retention stay the project's in this step: the layer
+	// that carries them is the project file, and Resolve passes them
+	// through untouched.
+	Checks       []Check
+	KeepVerdicts int
+	// KeepVerdictsSet and KeepPromptsSet say whether the layer wrote a
+	// retention number at all: a global writer preserving an untouched
+	// layer must not invent the defaults into a file that never declared
+	// them, while Resolve keeps reading the project's numbers either way.
+	KeepVerdictsSet bool
+	KeepPrompts     int
+	KeepPromptsSet  bool
+}
+
+// Sources is where each resolved group came from: the mode's own layer, one
+// per lens and per subagent that resolved, and one per number. A group with
+// no entry resolved to the session model or to nothing, and needs no source.
+type Sources struct {
+	Mode         Source
+	Lenses       map[string]Source
+	Verify       Source
+	Subagents    map[string]Source
+	MaxPromptKB  Source
+	LensTimeout  Source
+	CheckTimeout Source
+}
+
+// ResolvedConfig is the effective configuration and the layer each group of
+// it came from: the value a run obeys, and the provenance a later step
+// prints. Nothing here prints.
+type ResolvedConfig struct {
+	Config  ProjectConfig
+	Sources Sources
+}
+
+// ResolveLayers applies the one order resolution obeys, per key: the clone's
+// off, then the machine's global file, then the project's file, then the
+// shipped defaults. A key one layer never wrote falls through to the next
+// without disturbing the keys it did write. The mode's chain is the same
+// order with the shipped answer on at the end: no layer deciding means the
+// review is on, which is what a born project has always been seeded with.
+func ResolveLayers(cloneOff bool, global, project PartialConfig) ResolvedConfig {
+	config := ProjectConfig{
+		Checks:       project.Checks,
+		KeepVerdicts: project.KeepVerdicts,
+		KeepPrompts:  project.KeepPrompts,
+	}
+	if config.KeepVerdicts == 0 {
+		config.KeepVerdicts = DefaultKeepVerdicts
+	}
+	sources := Sources{
+		Lenses:    map[string]Source{},
+		Subagents: map[string]Source{},
+	}
+
+	switch {
+	case cloneOff:
+		config.Mode, sources.Mode = ModeOff, SourceClone
+	case global.ModeSet:
+		config.Mode, sources.Mode = global.Mode, SourceGlobal
+	case project.ModeSet:
+		config.Mode, sources.Mode = project.Mode, SourceProject
+	default:
+		config.Mode, sources.Mode = ModeOn, SourceDefault
+	}
+
+	// The lens and subagent tables resolve one name at a time: the global
+	// table wins the names it writes, the project's keep the rest.
+	config.Lenses = mergeModels(project.Lenses, global.Lenses, sources.Lenses)
+	config.Subagents = mergeModels(project.Subagents, global.Subagents, sources.Subagents)
+
+	switch {
+	case global.VerifySet:
+		config.Verify, sources.Verify = global.Verify, SourceGlobal
+	case project.VerifySet:
+		config.Verify, sources.Verify = project.Verify, SourceProject
+	default:
+		sources.Verify = SourceDefault
+	}
+
+	config.MaxPromptKB, sources.MaxPromptKB = pickNumber(global.MaxPromptKB, global.MaxPromptKBSet, project.MaxPromptKB, project.MaxPromptKBSet)
+	config.LensTimeout, sources.LensTimeout = pickNumber(global.LensTimeout, global.LensTimeoutSet, project.LensTimeout, project.LensTimeoutSet)
+
+	checkTimeout, checkSource := pickNumber(global.CheckTimeout, global.CheckTimeoutSet, project.CheckTimeout, project.CheckTimeoutSet)
+	if normalized, err := NormalizeCheckTimeout(checkTimeout); err == nil {
+		checkTimeout = normalized
+	}
+	config.CheckTimeout, sources.CheckTimeout = checkTimeout, checkSource
+
+	return ResolvedConfig{Config: config, Sources: sources}
+}
+
+// Resolve is ResolveLayers under the name the callers read first.
+func Resolve(cloneOff bool, global, project PartialConfig) ResolvedConfig {
+	return ResolveLayers(cloneOff, global, project)
+}
+
+// mergeModels overlays the global table on the project's, recording each
+// name's layer. A name neither layer wrote has no entry and no source: the
+// session model answers for it, as it always did.
+func mergeModels(project, global map[string]string, sources map[string]Source) map[string]string {
+	if len(project) == 0 && len(global) == 0 {
+		return nil
+	}
+	out := make(map[string]string, len(project)+len(global))
+	for name, model := range project {
+		out[name] = model
+		sources[name] = SourceProject
+	}
+	for name, model := range global {
+		out[name] = model
+		sources[name] = SourceGlobal
+	}
+	return out
+}
+
+// pickNumber is the scalar form of the order: global's written number wins,
+// then the project's, then silence -zero with the default as its source.
+func pickNumber(global int, globalSet bool, project int, projectSet bool) (int, Source) {
+	switch {
+	case globalSet:
+		return global, SourceGlobal
+	case projectSet:
+		return project, SourceProject
+	default:
+		return 0, SourceDefault
+	}
+}
+
 // NormalizeMode accepts the two values the switch knows. Matching is case
 // insensitive and ignores surrounding space because a human writes this file;
 // anything else is refused, naming the two values, instead of being guessed.

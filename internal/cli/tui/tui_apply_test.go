@@ -299,22 +299,24 @@ func TestTUIRunnerReportsTheVerbError(t *testing.T) {
 	}
 }
 
-// TestTUIRunnerModelsWritesTheFile: the lens table reaches the review file
-// through the same writer `review mode` uses.
+// TestTUIRunnerModelsWritesTheFile: the lens table reaches the machine's
+// global review file through the same writer `review mode` uses, and the
+// project gains no review file from the write (0495).
 func TestTUIRunnerModelsWritesTheFile(t *testing.T) {
 	dir := t.TempDir()
 	initRepo(t, dir)
+	withTempHome(t)
 	r := newTUIRunner(dir)
 
 	if err := r.Models(map[string]string{"reliability": "opencode-go/x"}); err != nil {
 		t.Fatalf("Models: %v", err)
 	}
-	stored, err := os.ReadFile(filepath.Join(dir, "odd", "review.toml"))
-	if err != nil {
-		t.Fatalf("read odd/review.toml: %v", err)
+	global := readGlobalReview(t)
+	if !strings.Contains(global, `reliability = "opencode-go/x"`) {
+		t.Errorf("the global file does not carry the model:\n%s", global)
 	}
-	if !strings.Contains(string(stored), `reliability = "opencode-go/x"`) {
-		t.Errorf("the file does not carry the model:\n%s", stored)
+	if _, err := os.Stat(filepath.Join(dir, "odd", "review.toml")); !os.IsNotExist(err) {
+		t.Errorf("the hub write created the project's review file (stat err = %v), want it untouched", err)
 	}
 }
 

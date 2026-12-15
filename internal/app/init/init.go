@@ -532,10 +532,13 @@ func (r *runner) writeAgentStore(explicit bool) *Result {
 // seeds no model, it only names who judges until one is written.
 const sessionJudgesWarning = "the session model will judge every lens unless [lenses] names another model: a second reading, not a second opinion"
 
-// writeReview leaves odd/review.toml with the switch on. It is a file and not an
-// absence on purpose: a project that never wrote one keeps the behaviour it had,
-// and a project that already has one is never met by this code. The file is the
-// human's decision, so an existing one is kept byte for byte and the run says so.
+// writeReview seeds odd/review.toml silent on the switch and the models:
+// since 0495 those are the machine's layer to decide, and a born project
+// inherits them (or the shipped on). The file still exists on purpose -it
+// carries what stays per-project, the retention and any declared checks-
+// and a project that already has one is never met by this code: the file
+// is the human's decision, so an existing one is kept byte for byte and
+// the run says so.
 func (r *runner) writeReview() *Result {
 	if r.review == nil {
 		return nil
@@ -570,7 +573,7 @@ func (r *runner) writeReview() *Result {
 		return &problem
 	}
 	r.changed = append(r.changed, name)
-	r.lines = append(r.lines, name+": on; a non-passive close requires a verdict and a named risk requires verification; odachi review mode off makes both optional")
+	r.lines = append(r.lines, name+": seeded without a switch or models; the review follows ~/.odachi/review.toml when it decides, else on: a non-passive close requires a verdict and a named risk requires verification; odachi review mode off makes both optional")
 	if !r.review.HasLensModels(data) {
 		r.lines = append(r.lines, name+": "+sessionJudgesWarning)
 	}

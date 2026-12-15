@@ -9,17 +9,122 @@ import (
 	"strings"
 
 	"github.com/biggs-100/odachi/internal/adapters/profiletoml"
+	"github.com/biggs-100/odachi/internal/adapters/reviewtoml"
 	appconfigure "github.com/biggs-100/odachi/internal/app/configure"
 	"github.com/biggs-100/odachi/internal/app/start"
+	"github.com/biggs-100/odachi/internal/domain/layout"
 	"github.com/biggs-100/odachi/internal/domain/persona"
 	"github.com/biggs-100/odachi/internal/domain/profile"
+	"github.com/biggs-100/odachi/internal/domain/review"
 	"github.com/biggs-100/odachi/internal/domain/rules"
+	"github.com/biggs-100/odachi/internal/domain/store"
 )
 
 // globalProfileRel is the machine's default, outside every repository. A
 // project's odd/profile.toml still wins: a default must never rewrite a choice
 // somebody committed in another folder (0357).
 const globalProfileRel = ".odachi/profile.toml"
+
+// GlobalReviewPath is the machine's review file, ~/.odachi/review.toml: the
+// switch and the models this machine judges with, declared once (0495). The
+// folder is ODACHI_HOME when set -an absolute path only, refused by name
+// when relative- and .odachi under the home folder otherwise, through the
+// same HomeDir seam the global profile reads.
+func GlobalReviewPath() (string, error) {
+	override := os.Getenv("ODACHI_HOME")
+	home := ""
+	if strings.TrimSpace(override) == "" {
+		if found, err := HomeDir(); err == nil {
+			home = found
+		}
+	}
+	dir, err := layout.MachineDir(override, home)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, layout.GlobalReview), nil
+}
+
+// GlobalReviewPath is the machine layer's path, for the review resolution:
+// the one place the layered read learns where the machine's file lives.
+func (Files) GlobalReviewPath() (string, error) { return GlobalReviewPath() }
+
+// CloneReviewPath is this clone's override path inside its store, or empty
+// when the folder has no store to hold one: no repository, no clone layer.
+func (f Files) CloneReviewPath(dir string) (string, error) {
+	root := f.store
+	if root == "" {
+		root = StoreRoot(dir)
+	}
+	if root == "" {
+		return "", nil
+	}
+	return store.Path(root, review.CloneOverrideName), nil
+}
+
+// GlobalReviewPath names the same machine file the worktree read uses: the
+// staged lane layers the index's project file under the same machine and
+// clone answers a plain check obeys.
+func (StagedModeFiles) GlobalReviewPath() (string, error) { return GlobalReviewPath() }
+
+// CloneReviewPath is this clone's override in its real store: a commit
+// message is judged in the clone that will carry it, so its off counts here
+// too.
+func (f StagedModeFiles) CloneReviewPath(string) (string, error) {
+	root := StoreRoot(f.Root)
+	if root == "" {
+		return "", nil
+	}
+	return store.Path(root, review.CloneOverrideName), nil
+}
+
+// layerPath says whether path is one of the two layer files the staged lane
+// still reads from the real disk: the index holds the project's file, never
+// the machine's or the clone's.
+func (f StagedModeFiles) layerPath(path string) bool {
+	if global, err := GlobalReviewPath(); err == nil && filepath.Clean(global) == filepath.Clean(path) {
+		return true
+	}
+	if clone, err := f.CloneReviewPath(f.Root); err == nil && clone != "" && filepath.Clean(clone) == filepath.Clean(path) {
+		return true
+	}
+	return false
+}
+
+// DecodePartial, DecodeGlobal and DecodeCloneOverride are the layered reads
+// the review resolution asks for: one layer as declared, the machine's file
+// without declared checks, and the clone override's two answers.
+func (ReviewModeCodec) DecodePartial(data []byte) (review.PartialConfig, error) {
+	return reviewtoml.DecodePartial(data)
+}
+
+func (ReviewModeCodec) DecodeGlobal(data []byte) (review.PartialConfig, error) {
+	return reviewtoml.DecodeGlobal(data)
+}
+
+func (ReviewModeCodec) DecodeCloneOverride(data []byte) (bool, error) {
+	return reviewtoml.DecodeCloneOverride(data)
+}
+
+func (ReviewModeCodec) RenderPartial(partial review.PartialConfig, global bool) ([]byte, error) {
+	return reviewtoml.RenderPartial(partial, global)
+}
+
+func (ReviewModeCodec) RenderGlobal(partial review.PartialConfig) ([]byte, error) {
+	return reviewtoml.RenderGlobal(partial)
+}
+
+func (ReviewModeCodec) RenderCloneOverride(mode string) ([]byte, error) {
+	return reviewtoml.RenderCloneOverride(mode)
+}
+
+func (StagedModeFiles) Write(path string, _ []byte) error {
+	return fmt.Errorf("cannot write the staged review policy %s during a commit-message check", path)
+}
+
+func (StagedModeFiles) Backup(path string) (string, error) {
+	return "", fmt.Errorf("cannot back up the staged review policy %s during a commit-message check", path)
+}
 
 func globalProfilePath() (string, error) {
 	home, err := HomeDir()

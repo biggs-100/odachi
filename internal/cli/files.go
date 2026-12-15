@@ -18,6 +18,7 @@ import (
 	"github.com/biggs-100/odachi/internal/adapters/reviewtoml"
 	"github.com/biggs-100/odachi/internal/adapters/shellcmd"
 	"github.com/biggs-100/odachi/internal/app/clean"
+	reviewapp "github.com/biggs-100/odachi/internal/app/review"
 	"github.com/biggs-100/odachi/internal/app/start"
 	verifyapp "github.com/biggs-100/odachi/internal/app/verify"
 	"github.com/biggs-100/odachi/internal/domain/layout"
@@ -369,33 +370,25 @@ func StoredAgents(dir, verb string) (string, int, string) {
 	return stored.Agents, start.CodeOK, ""
 }
 
-// cleanLimits reads the lifetimes `odachi clean` obeys from the project's
-// odd/review.toml, and names where they came from. A missing file is the defaults
-// odachi ships; a file that cannot be read or parsed is a refusal that names it,
-// because the numbers are the project's decision and half of one is worse than an
-// answer nobody chose.
+// CleanLimits reads the effective review configuration the hub opens with
+// and `odachi clean` obeys: the resolved chain, so a machine-global model
+// or switch shows beside the project's own, while the retention and the
+// declared checks still come from the project layer resolution carries
+// through. The from-label names odd/review.toml when the project file
+// exists -the retention's home- and the shipped defaults when it does not.
+// A layer that cannot be read or parsed is a refusal naming that file.
 func CleanLimits(dir string) (review.ProjectConfig, string, string) {
 	const defaults = "odachi's defaults"
 
-	path := filepath.Join(dir, filepath.FromSlash(layout.Review))
-	data, err := os.ReadFile(path)
+	resolved, err := reviewapp.ResolvedConfig(dir, Files{}, ReviewModeCodec{})
 	if err != nil {
-		if os.IsNotExist(err) {
-			return review.ProjectConfig{
-				KeepVerdicts: review.DefaultKeepVerdicts,
-				KeepPrompts:  review.DefaultKeepPrompts,
-			}, defaults, ""
-		}
-		return review.ProjectConfig{}, "", "could not read " + filepath.ToSlash(layout.Review) + ": " + OneLine(err.Error()) +
-			"; check the permissions, or remove the file to use the defaults"
+		return review.ProjectConfig{}, "", OneLine(err.Error()) + "; fix the file named above and run the command again"
 	}
-
-	config, err := reviewtoml.Decode(data)
-	if err != nil {
-		return review.ProjectConfig{}, "", filepath.ToSlash(layout.Review) + " " + OneLine(err.Error()) +
-			"; fix it, or remove it to use the defaults"
+	from := defaults
+	if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(layout.Review))); err == nil {
+		from = filepath.ToSlash(layout.Review)
 	}
-	return config, filepath.ToSlash(layout.Review), ""
+	return resolved.Config, from, ""
 }
 
 // StoreGrowth is check's port to the verb that owns the store's policy: the
@@ -424,7 +417,12 @@ type StagedModeFiles struct {
 	Root string
 }
 
+// Exists reads the project file from the index and the two layer files from
+// the disk they live on, so a commit is judged under the same resolution.
 func (f StagedModeFiles) Exists(path string) (bool, error) {
+	if f.layerPath(path) {
+		return Files{}.Exists(path)
+	}
 	if _, err := f.policyPath(path); err != nil {
 		return false, err
 	}
@@ -433,6 +431,9 @@ func (f StagedModeFiles) Exists(path string) (bool, error) {
 }
 
 func (f StagedModeFiles) Read(path string) ([]byte, error) {
+	if f.layerPath(path) {
+		return Files{}.Read(path)
+	}
 	if _, err := f.policyPath(path); err != nil {
 		return nil, err
 	}
@@ -444,14 +445,6 @@ func (f StagedModeFiles) Read(path string) ([]byte, error) {
 		return nil, &os.PathError{Op: "open", Path: path, Err: os.ErrNotExist}
 	}
 	return data, nil
-}
-
-func (StagedModeFiles) Write(path string, _ []byte) error {
-	return fmt.Errorf("cannot write the staged review policy %s during a commit-message check", path)
-}
-
-func (StagedModeFiles) Backup(path string) (string, error) {
-	return "", fmt.Errorf("cannot back up the staged review policy %s during a commit-message check", path)
 }
 
 func (f StagedModeFiles) policyPath(path string) (string, error) {
