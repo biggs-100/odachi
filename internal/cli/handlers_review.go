@@ -154,13 +154,16 @@ func RunReview(dir string, args []string, stdout, stderr io.Writer) int {
 
 	opts.Dir = dir
 	opts.Store = StoreRoot(dir)
-	// The project's lens table is read here, not inside the verb: a malformed file
-	// blocks with the path and the fix, which is the CLI's job to say.
-	config, err := reviewapp.Config(dir, Files{}, ReviewModeCodec{})
+	// The effective configuration is read here, not inside the verb: a
+	// malformed layer blocks with its path and the fix, which is the CLI's
+	// job to say. The resolved provenance travels with it, so --show below
+	// can name the layer each model and the mode itself came from (0495).
+	resolved, err := reviewapp.ResolvedConfig(dir, Files{}, ReviewModeCodec{})
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "odachi: "+OneLine(err.Error()))
 		return start.CodeBlocked
 	}
+	config := resolved.Config
 	opts.LensModels = config.Lenses
 	opts.MaxPromptKB = config.MaxPromptKB
 	opts.KeepPrompts = config.KeepPrompts
@@ -193,9 +196,10 @@ func RunReview(dir string, args []string, stdout, stderr io.Writer) int {
 	}
 	result := reviewapp.Run(opts, Disk(dir), Git{}, Shell{}, ReviewLenses{}, HostModel{}, &Lock{})
 	if opts.Show {
-		result.Lines = reviewapp.ForecastModelLines(result.Lines, forecastRuns, forecastModel, opts.LensModels, func() string {
+		result.Lines = reviewapp.ForecastModelLinesWithSources(result.Lines, forecastRuns, forecastModel, opts.LensModels, resolved.Sources.Lenses, func() string {
 			return HostModel{}.Model(dir)
 		})
+		result.Lines = append([]string{reviewapp.DescribeResolvedMode(resolved)}, result.Lines...)
 	}
 	return ReportReview(result, asJSON, stdout, stderr)
 }

@@ -7,11 +7,13 @@ import (
 	"github.com/biggs-100/odachi/internal/cli"
 )
 
-// TestReviewDefaultSeedsNoLensModel: the file a project is born with asks for the
-// verdict and shows the lens rows commented -init warns that the session model
-// will judge until [lenses] names others, and this adapter is what answers that
-// question, so the seeded bytes and the answer cannot disagree.
-func TestReviewDefaultSeedsNoLensModel(t *testing.T) {
+// TestReviewDefaultSeedsNoModeOrModels: the file a project is born with
+// carries only what stays per-project -the retention defaults and the
+// commented lens rows that show the choice- and no active switch or model:
+// since 0495 the machine's global file decides those, and the seed must not
+// shadow it with a born-on switch (0495). HasLensModels answers over the
+// same bytes, so the seed and the answer cannot disagree.
+func TestReviewDefaultSeedsNoModeOrModels(t *testing.T) {
 	seed := cli.ReviewDefault{}
 	data, err := seed.Default()
 	if err != nil {
@@ -22,6 +24,22 @@ func TestReviewDefaultSeedsNoLensModel(t *testing.T) {
 	}
 	if !strings.Contains(string(data), `# risk = "provider/model"`) {
 		t.Errorf("Default() =\n%s\nwant the commented lens rows", data)
+	}
+	for _, line := range strings.Split(string(data), "\n") {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, "#") {
+			continue
+		}
+		for _, banned := range []string{"mode =", "verify =", "max_prompt_kb", "check_timeout_s", "lens_timeout_s", "[lenses]", "[subagents]"} {
+			if strings.HasPrefix(trimmed, banned) {
+				t.Errorf("Default() seeds the active line %q: a born project inherits the machine layer (0495):\n%s", line, data)
+			}
+		}
+	}
+	for _, want := range []string{"keep_verdicts = 10", "keep_prompts = 0"} {
+		if !strings.Contains(string(data), want) {
+			t.Errorf("Default() =\n%s\nwant the retention default %q exactly as today", data, want)
+		}
 	}
 }
 

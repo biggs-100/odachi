@@ -306,6 +306,47 @@ func TestTheReadyReportSaysNothingExtraForADeclaredOff(t *testing.T) {
 	}
 }
 
+// TestTheBlockedLineNamesTheResolvedLayerNotTheProjectFile: with the
+// machine's global switch on and the project's saying off, the refusal
+// names the layer that actually required the verdict -reading
+// "odd/review.toml declares on" here would send the human to edit a file
+// that never decided (0495).
+func TestTheBlockedLineNamesTheResolvedLayerNotTheProjectFile(t *testing.T) {
+	const base = "8ee3e55f31ee50a088bb1f8aa8bca4afdbc40319"
+
+	born := readyFiles()
+	born["odd/tasks/0007-turnos.md"] = reviewableDoc(base, true)
+	born[domainreview.ModePath] = "mode = \"off\"\n"
+	docs := &fakeGit{tree: currentTree, changed: []string{"odd/tasks/0007-turnos.md"}, between: []string{"internal/app/check/check.go", "odd/tasks/0007-turnos.md"}}
+
+	got := run(t, newFakeFiles(born), docs, check.Options{ReviewMode: true, ReviewModeSource: domainreview.SourceGlobal})
+
+	if got.Code != 2 || got.Reason != check.ReasonReviewMissing {
+		t.Fatalf("the closing tree without a verdict = %d/%q, want review_missing", got.Code, got.Reason)
+	}
+	if want := "the global review file declares on"; !strings.Contains(got.Message, want) {
+		t.Errorf("the blocked line does not name the deciding layer %q: %q", want, got.Message)
+	}
+	if strings.Contains(got.Message, domainreview.ModePath+" declares") {
+		t.Errorf("the blocked line credits the project file, which said off: %q", got.Message)
+	}
+}
+
+// TestTheReadyReportSaysNothingExtraForACloneOff: a clone override off is a
+// decision by a layer above the project, not an absence: even with no
+// project file at all, the ready report must not narrate the missing file
+// as the reason review stayed optional (0495).
+func TestTheReadyReportSaysNothingExtraForACloneOff(t *testing.T) {
+	got := run(t, newFakeFiles(readyFiles()), codeChange(), check.Options{ReviewModeSource: domainreview.SourceClone})
+
+	if got.Code != int(gate.Ready) {
+		t.Fatalf("the clone-off tree = %d/%q, want ready (%s)", got.Code, got.Reason, got.Message)
+	}
+	if lines := strings.Join(got.Lines, "\n"); strings.Contains(lines, "without "+domainreview.ModePath) {
+		t.Errorf("a clone's off was reported as a missing project file:\n%s", lines)
+	}
+}
+
 // TestTheReadyReportNamesAWaiverInsteadOfTheAbsence: the human waived this
 // feature's review in its document. That decision is the whole review story;
 // an absence line beside it would name a file nobody consulted (0473).

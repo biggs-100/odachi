@@ -61,18 +61,17 @@ type check struct {
 }
 
 // Decode parses the file. Unknown keys are an error naming them; an empty or
-// misspelled mode is refused by the domain, which owns the vocabulary.
+// misspelled mode is refused by the domain, which owns the vocabulary. A
+// mode the file never wrote reads as unset (Mode ""), not as a typo: since
+// 0495 the switch is resolved across layers and a project file is one
+// layer among them, so whole-file readers -doctor's quorum among them-
+// must parse a born project's silent layer instead of refusing it. An
+// explicitly empty mode stays refused: writing the key and naming nothing
+// is still a typo, not silence.
 func Decode(data []byte) (review.ProjectConfig, error) {
 	partial, err := decodeLayer(data, false)
 	if err != nil {
 		return review.ProjectConfig{}, err
-	}
-	if !partial.ModeSet {
-		// The whole-file answer keeps its old refusal: a project file with
-		// no switch at all is the same typo it always was, and only the
-		// layered reader below may call that silence.
-		_, err := review.NormalizeMode("")
-		return review.ProjectConfig{}, fmt.Errorf("review: %w", err)
 	}
 	timeout, err := review.NormalizeCheckTimeout(partial.CheckTimeout)
 	if err != nil {
@@ -577,15 +576,30 @@ func Render(config review.ProjectConfig) ([]byte, error) {
 	return []byte(out.String()), nil
 }
 
-// Seed writes the file a project is born with: the canonical Render, plus -when
-// no lens names a model- the lens table as commented example rows. The template
-// is born with the project because birth is when the choice is cheapest: the
-// human sees how independence is bought and what unset means, and no model is
-// seeded for them. Comments only, so the seed still parses to no lenses. Render
-// itself never gains the template: a rewrite that toggles the mode or clears the
-// table writes the configuration that is, not the example it replaced.
+// Seed writes the file a project is born with: only what stays per-project
+// -the retention defaults and any declared checks the caller seeds, with
+// their ceiling as Render writes them- plus the lens table as commented
+// example rows. Since 0495 the switch and the models are the machine's:
+// a born project inherits them from the global layer (or the shipped
+// default, on), so the seed writes no mode, no lens or verifier or
+// subagent model, and no budget or timeout -whatever configuration the
+// caller hands it. The template is born with the project because birth is
+// when the choice is cheapest: the human sees how independence is bought
+// and what unset means, and no model is seeded for them. Comments only,
+// so the seed still parses to a silent partial layer. Render itself never
+// gains the template: a rewrite that toggles the mode or clears the table
+// writes the configuration that is, not the example it replaced.
 func Seed(config review.ProjectConfig) ([]byte, error) {
-	rendered, err := Render(config)
+	partial := review.PartialConfig{
+		Checks:          config.Checks,
+		CheckTimeout:    config.CheckTimeout,
+		CheckTimeoutSet: len(config.Checks) > 0,
+		KeepVerdicts:    config.KeepVerdicts,
+		KeepVerdictsSet: true,
+		KeepPrompts:     config.KeepPrompts,
+		KeepPromptsSet:  true,
+	}
+	rendered, err := RenderPartial(partial, false)
 	if err != nil {
 		return nil, err
 	}

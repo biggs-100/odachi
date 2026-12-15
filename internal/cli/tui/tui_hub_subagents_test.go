@@ -229,7 +229,7 @@ func TestTheHubNamesAnUnresolvableSelectionAndKeepsTheFiles(t *testing.T) {
 	if err == nil {
 		t.Fatal("Subagents = nil, want the client selection it could not resolve named")
 	}
-	for _, want := range []string{"odd/review.toml", "not regenerated", "agents.toml", "odachi setup or odachi init"} {
+	for _, want := range []string{"the global review file keeps the subagent table", "not regenerated", "agents.toml", "odachi setup or odachi init"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("the failure does not name %q: %v", want, err)
 		}
@@ -268,7 +268,7 @@ func TestTheHubSaysWhatLandedWhenRegenerationFails(t *testing.T) {
 	if err == nil {
 		t.Fatal("Subagents = nil, want the regeneration failure reported")
 	}
-	for _, want := range []string{"odd/review.toml keeps the subagent table", "not regenerated", "odachi setup or odachi init"} {
+	for _, want := range []string{"the global review file keeps the subagent table", "not regenerated", "odachi setup or odachi init"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("the failure does not name %q: %v", want, err)
 		}

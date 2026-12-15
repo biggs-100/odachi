@@ -85,6 +85,49 @@ func TestReviewModeStatusNamesTheGlobalLayer(t *testing.T) {
 	}
 }
 
+// TestCheckBlockedLineNamesTheGlobalLayer: at the binary level, with the
+// machine global on and the project seeded off, the gate's refusal names
+// the layer that required the verdict -not the project file that said the
+// opposite (0495/T3 seam).
+func TestCheckBlockedLineNamesTheGlobalLayer(t *testing.T) {
+	machine := machineHome(t)
+	dir := changedProject(t)
+	writeFile(t, dir, "odd/review.toml", "mode = \"off\"\n")
+	if err := os.WriteFile(globalReviewPath(t, machine), []byte("mode = \"on\"\n"), 0o644); err != nil {
+		t.Fatalf("write the global file: %v", err)
+	}
+
+	code, _, errOut := runDir(t, dir, []string{"check", "--run", "echo ok"}, "")
+	if code != 2 {
+		t.Fatalf("check under the global on: code = %d, want 2 (stderr: %q)", code, errOut)
+	}
+	if !strings.Contains(errOut, "the global review file declares on") {
+		t.Errorf("stderr = %q, want the global layer named as the decider", errOut)
+	}
+	if strings.Contains(errOut, "odd/review.toml declares on") {
+		t.Errorf("stderr = %q, credits the project file, which said off", errOut)
+	}
+}
+
+// TestCheckCloneOffOverridesGlobalOnAtTheBinaryLevel: the full chain through
+// the CLI -global on, project on, clone off written by `review mode off
+// --clone`- and the gate stands down.
+func TestCheckCloneOffOverridesGlobalOnAtTheBinaryLevel(t *testing.T) {
+	machine := machineHome(t)
+	dir := changedProject(t)
+	writeFile(t, dir, "odd/review.toml", "mode = \"on\"\n")
+	if err := os.WriteFile(globalReviewPath(t, machine), []byte("mode = \"on\"\n"), 0o644); err != nil {
+		t.Fatalf("write the global file: %v", err)
+	}
+
+	if code, _, errOut := runDir(t, dir, []string{"review", "mode", "off", "--clone"}, ""); code != 0 {
+		t.Fatalf("mode off --clone: code = %d (stderr: %q)", code, errOut)
+	}
+	if code, out, errOut := runDir(t, dir, []string{"check", "--run", "echo ok"}, ""); code != 0 {
+		t.Fatalf("check under the clone off: code = %d, want 0 (stdout: %q, stderr: %q)", code, out, errOut)
+	}
+}
+
 // TestReviewModeWriteRefusesACorruptGlobalNamingIt: a machine file nobody
 // can parse is never overwritten blind -the refusal names it and its bytes
 // survive for the human to fix or remove.

@@ -20,6 +20,20 @@ import (
 // the line says "session model" instead of inventing a name. A count below
 // one means the caller never chose one and prices the default single draw.
 func ForecastModelLines(lines []string, runs int, flagModel string, lensModels map[string]string, session func() string) []string {
+	return forecastModelLines(lines, runs, flagModel, lensModels, nil, false, session)
+}
+
+// ForecastModelLinesWithSources is ForecastModelLines with provenance: each
+// repriced line also names the layer its model came from -the --model flag
+// for this run, the machine's global file, the project's fallback, the
+// session's model, or the shipped default when nobody declared one- so a
+// human reads whose decision each price rests on (0495). Sources is the
+// resolved per-lens map; a lens with no entry declared no model anywhere.
+func ForecastModelLinesWithSources(lines []string, runs int, flagModel string, lensModels map[string]string, sources map[string]domain.Source, session func() string) []string {
+	return forecastModelLines(lines, runs, flagModel, lensModels, sources, true, session)
+}
+
+func forecastModelLines(lines []string, runs int, flagModel string, lensModels map[string]string, sources map[string]domain.Source, withSources bool, session func() string) []string {
 	if len(lines) == 0 {
 		return lines
 	}
@@ -46,16 +60,48 @@ func ForecastModelLines(lines []string, runs int, flagModel string, lensModels m
 		// The host is asked only when neither the flag nor the project's
 		// table declared this lens's model; ResolveLensModel then reads
 		// the same order the paid run will.
-		model := domain.ResolveLensModel(flagModel, lensModels, lens, "")
+		declared := domain.ResolveLensModel(flagModel, lensModels, lens, "")
+		model := declared
 		if model == "" {
 			model = domain.ResolveLensModel(flagModel, lensModels, lens, sessionOnce())
 		}
 		if model == "" {
 			model = domain.SessionModelLabel
 		}
-		out[i] = "model " + lens + ": " + model + " (" + drawCount(draws) + ")"
+		line := "model " + lens + ": " + model + " (" + drawCount(draws) + ")"
+		if withSources {
+			line += " · from " + forecastSource(flagModel, declared, sources[lens], model)
+		}
+		out[i] = line
 	}
 	return out
+}
+
+// forecastSource is the layer one repriced model came from, in the words
+// the line carries: the flag first (it outranks every layer for this run),
+// then the resolved layer that declared the lens, then the session whose
+// model answered undeclared, else the shipped default.
+func forecastSource(flagModel, declared string, source domain.Source, model string) string {
+	if strings.TrimSpace(flagModel) != "" {
+		return "--model"
+	}
+	if declared != "" {
+		switch source {
+		case domain.SourceGlobal:
+			return "the global file"
+		case domain.SourceProject:
+			return "odd/review.toml"
+		case domain.SourceClone:
+			return "this clone"
+		}
+		// A declared model arriving without its source entry came through
+		// the effective table, whose fallback layer is the project file.
+		return "odd/review.toml"
+	}
+	if model != domain.SessionModelLabel {
+		return "the session model"
+	}
+	return "the default"
 }
 
 // modelLineLens reads the lens one model-plan line is about, or refuses the

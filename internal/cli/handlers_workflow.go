@@ -358,11 +358,12 @@ func RunProgress(dir string, args []string, stdout, stderr io.Writer) int {
 		return start.CodeBlocked
 	}
 
-	enabled, err := reviewapp.Enabled(dir, Files{}, ReviewModeCodec{})
+	resolved, err := reviewapp.ResolvedConfig(dir, Files{}, ReviewModeCodec{})
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "odachi: "+OneLine(err.Error()))
 		return start.CodeBlocked
 	}
+	enabled := resolved.Config.Mode == reviewapp.ModeOn
 
 	result := progress.Run(progress.Options{
 		Dir:        dir,
@@ -371,7 +372,7 @@ func RunProgress(dir string, args []string, stdout, stderr io.Writer) int {
 		Feature:    feature,
 		// The gate's own rule, asked instead of re-derived: one owner, one answer.
 		Review: func() (bool, string, error) {
-			return check.ReviewOwed(check.Options{Dir: dir, Store: StoreRoot(dir), ReviewMode: enabled, Feature: feature}, Files{}, Git{})
+			return check.ReviewOwed(check.Options{Dir: dir, Store: StoreRoot(dir), ReviewMode: enabled, ReviewModeSource: resolved.Sources.Mode, Feature: feature}, Files{}, Git{})
 		},
 	}, Files{}, Git{})
 
@@ -495,21 +496,25 @@ func RunCheck(dir string, args []string, stdout, stderr io.Writer) int {
 	}
 	opts.ChangeBase = changeBase
 
-	// The project owns the default; the flags are the exception for one run.
-	// A malformed switch blocks instead of quietly reading as off: a human who
-	// wrote `mode = "on"` must not get a gate that never opened.
+	// The resolved chain owns the default; the flags are the exception for
+	// one run. A malformed switch in any layer blocks instead of quietly
+	// reading as off: a human who wrote `mode = "on"` must not get a gate
+	// that never opened. The deciding layer travels with the answer, so
+	// the gate's lines name it instead of crediting the project file
+	// (0495).
 	opts.NoReview = noReview
 	if !opts.RequireReview && !noReview {
 		var modeFiles reviewapp.ModeFiles = Files{}
 		if opts.Message != "" {
 			modeFiles = StagedModeFiles{Root: dir}
 		}
-		enabled, err := reviewapp.Enabled(dir, modeFiles, ReviewModeCodec{})
+		resolved, err := reviewapp.ResolvedConfig(dir, modeFiles, ReviewModeCodec{})
 		if err != nil {
 			_, _ = fmt.Fprintln(stderr, "odachi: "+OneLine(err.Error()))
 			return start.CodeBlocked
 		}
-		opts.ReviewMode = enabled
+		opts.ReviewMode = resolved.Config.Mode == reviewapp.ModeOn
+		opts.ReviewModeSource = resolved.Sources.Mode
 	}
 
 	opts.Dir = dir

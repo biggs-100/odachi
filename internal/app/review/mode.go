@@ -102,15 +102,29 @@ func layeredMode(opts ModeOptions, files ModeFiles, codec ModeCodec, layers part
 // words a human reads at the command: one phrasing per layer, so status and
 // a later --show cannot tell the story two ways.
 func statusMessage(resolved domain.ResolvedConfig) string {
-	switch resolved.Sources.Mode {
+	return DescribeResolvedMode(resolved)
+}
+
+// DescribeResolvedMode is the effective mode with its deciding layer in one
+// phrase -what status prints, what --show prepends, and what the gate's
+// source line names when it decides (0495).
+func DescribeResolvedMode(resolved domain.ResolvedConfig) string {
+	return "review: " + resolved.Config.Mode + " (" + ModeSourcePhrase(resolved.Sources.Mode, resolved.Config.Mode) + ")"
+}
+
+// ModeSourcePhrase names the layer that decided the mode in the words every
+// surface shares: the clone's off, the machine's global declaration, the
+// project's file, or the shipped default when no layer decided.
+func ModeSourcePhrase(source domain.Source, mode string) string {
+	switch source {
 	case domain.SourceClone:
-		return "review: off (this clone declares off)"
+		return "this clone declares off"
 	case domain.SourceGlobal:
-		return fmt.Sprintf("review: %s (the global review file declares %s)", resolved.Config.Mode, resolved.Config.Mode)
+		return "the global review file declares " + mode
 	case domain.SourceProject:
-		return "review: " + domain.DescribeMode(resolved.Config.Mode, true)
+		return domain.ModePath + " declares " + mode
 	default:
-		return "review: " + resolved.Config.Mode + " (no layer decided: the default is on)"
+		return "no layer decided: the default is on"
 	}
 }
 

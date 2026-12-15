@@ -31,8 +31,10 @@ func (f fakeReview) HasLensModels(data []byte) bool {
 }
 
 // TestInitLeavesTheReviewOnForANewProject: a project with no review policy is
-// born with the switch on, so a non-passive close requires a verdict and a named
-// risk requires independent verification instead of discovering the gate late.
+// born silent on the switch and the models, so the chain decides -the
+// machine's global file when it decided, else the shipped on- and a
+// non-passive close requires a verdict and a named risk requires
+// independent verification instead of discovering the gate late (0495).
 func TestInitLeavesTheReviewOnForANewProject(t *testing.T) {
 	files := newFakeFiles(map[string]string{".git/HEAD": "ref: refs/heads/main\n"})
 
@@ -46,7 +48,9 @@ func TestInitLeavesTheReviewOnForANewProject(t *testing.T) {
 	}
 	lines := strings.Join(got.Lines, "\n")
 	for _, want := range []string{
-		"on; a non-passive close requires a verdict and a named risk requires verification",
+		"seeded without a switch or models",
+		"the review follows ~/.odachi/review.toml when it decides, else on",
+		"a non-passive close requires a verdict and a named risk requires verification",
 		"odachi review mode off makes both optional",
 	} {
 		if !strings.Contains(lines, want) {

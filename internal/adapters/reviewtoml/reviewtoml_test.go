@@ -1,8 +1,6 @@
 package reviewtoml_test
 
 import (
-	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -265,56 +263,74 @@ func TestSeedWithoutLensesShowsCommentedLensRows(t *testing.T) {
 		if trimmed == "[lenses]" {
 			t.Errorf("Seed writes an active [lenses] header: the template must be comments only:\n%s", text)
 		}
+		if strings.HasPrefix(trimmed, "mode =") {
+			t.Errorf("Seed writes an active mode line %q: a born project inherits the machine's switch (0495):\n%s", line, text)
+		}
 	}
 
-	back, err := reviewtoml.Decode(rendered)
+	// The seeded file is a valid partial layer that decided nothing: no
+	// mode, no lenses -resolution falls through it to the machine and the
+	// shipped default, which is on.
+	back, err := reviewtoml.DecodePartial(rendered)
 	if err != nil {
-		t.Fatalf("Decode(Seed(x)) = %v", err)
+		t.Fatalf("DecodePartial(Seed(x)) = %v", err)
 	}
-	if back.Mode != review.ModeOn || len(back.Lenses) != 0 {
-		t.Errorf("the template parsed to mode %q and lenses %v, want on and none", back.Mode, back.Lenses)
+	if back.ModeSet || len(back.Lenses) != 0 {
+		t.Errorf("the seed parsed to mode set=%v and lenses %v, want silence on both", back.ModeSet, back.Lenses)
+	}
+	if back.KeepVerdicts != review.DefaultKeepVerdicts || back.KeepPrompts != review.DefaultKeepPrompts {
+		t.Errorf("the seed parsed to retention %d/%d, want the shipped defaults exactly as before", back.KeepVerdicts, back.KeepPrompts)
 	}
 }
 
-// TestSeedOfAConfiguredFileKeepsItsLensRows: this repository's own file names a
-// model per lens, and the commented template must never reach a configured file.
-// A re-render of what it declares carries the same active lens block it always
-// carried, byte for byte -Seed with lenses configured is Render, byte for byte.
-func TestSeedOfAConfiguredFileKeepsItsLensRows(t *testing.T) {
-	data, err := os.ReadFile(filepath.Join("..", "..", "..", "odd", "review.toml"))
-	if err != nil {
-		t.Fatalf("read this repository's review.toml: %v", err)
-	}
-	config, err := reviewtoml.Decode(data)
-	if err != nil {
-		t.Fatalf("Decode(this repository's review.toml) = %v", err)
-	}
-	if len(config.Lenses) != len(review.AllLenses()) {
-		t.Fatalf("this repository's review.toml names %d lens models, want one per lens", len(config.Lenses))
-	}
-
-	rendered, err := reviewtoml.Render(config)
-	if err != nil {
-		t.Fatalf("Render = %v", err)
+// TestSeedNeverSeedsModeModelsOrTimeouts: Seed is the born file's writer,
+// and since 0495 a born project inherits the machine's judges - whatever
+// configuration the caller hands it, the seed carries only what stays
+// per-project: the retention it was given and the declared checks, with
+// their ceiling as Render writes them today. Mode, lens models, verifier,
+// subagents, budgets and timeouts never reach a newborn file.
+func TestSeedNeverSeedsModeModelsOrTimeouts(t *testing.T) {
+	config := review.ProjectConfig{
+		Mode:         review.ModeOn,
+		Verify:       "seed/verifier",
+		Lenses:       map[string]string{"risk": "seed/judge"},
+		Subagents:    map[string]string{"worker": "seed/worker"},
+		MaxPromptKB:  96,
+		LensTimeout:  1200,
+		KeepVerdicts: 3,
+		KeepPrompts:  1,
+		Checks: []review.Check{
+			{Name: "lint", Command: "lint ./...", Severity: review.Warning, Remedy: "fix it"},
+		},
 	}
 	seeded, err := reviewtoml.Seed(config)
 	if err != nil {
 		t.Fatalf("Seed = %v", err)
 	}
-	if string(seeded) != string(rendered) {
-		t.Errorf("Seed =\n%s\nwant the configured file byte-identical to its Render:\n%s", seeded, rendered)
+	text := string(seeded)
+	for _, banned := range []string{
+		`mode = "on"`, `verify = "seed/verifier"`, `risk = "seed/judge"`,
+		`worker = "seed/worker"`, "max_prompt_kb", "lens_timeout_s",
+	} {
+		if strings.Contains(text, banned) {
+			t.Errorf("Seed writes %q, a machine-layer key a born project must inherit instead (0495):\n%s", banned, text)
+		}
 	}
-	text := string(rendered)
-	if strings.Contains(text, "# risk =") || strings.Contains(text, "# [lenses]") {
-		t.Errorf("Render =\n%s\nwant no commented lens template in a configured file", text)
+	for _, want := range []string{"keep_verdicts = 3", "keep_prompts = 1", `name = "lint"`, `command = "lint ./..."`} {
+		if !strings.Contains(text, want) {
+			t.Errorf("Seed = %q, want the per-project key %q preserved as today", text, want)
+		}
 	}
 
-	wantBlock := "# odachi: the model that judges each lens; when a provider retires one, the run names the model and the lens it served, and this line is the fix\n\n[lenses]\n"
-	for _, lens := range review.AllLenses() {
-		wantBlock += lens + " = \"" + config.Lenses[lens] + "\"\n"
+	back, err := reviewtoml.DecodePartial(seeded)
+	if err != nil {
+		t.Fatalf("DecodePartial(Seed) = %v", err)
 	}
-	if !strings.Contains(text, wantBlock) {
-		t.Errorf("Render =\n%s\nwant the configured lens block byte-identical:\n%s", text, wantBlock)
+	if back.ModeSet || len(back.Lenses) != 0 || back.VerifySet || len(back.Subagents) != 0 || back.MaxPromptKBSet || back.LensTimeoutSet {
+		t.Errorf("the seed parsed to a layer that decided machine keys: %+v", back)
+	}
+	if back.KeepVerdicts != 3 || back.KeepPrompts != 1 || len(back.Checks) != 1 {
+		t.Errorf("the seed parsed to retention %d/%d and %d checks, want the project's own", back.KeepVerdicts, back.KeepPrompts, len(back.Checks))
 	}
 }
 
@@ -582,9 +598,15 @@ func TestRenderWithoutSubagentsKeepsTheSameBytes(t *testing.T) {
 	// An older-schema file (no schema line at all) still parses beside the new
 	// section: the table rides without a schema move, the way lens_timeout_s
 	// did, and an absent section from an older writer reads as no assignment.
+	// A file with no mode line at all parses to an unset switch since 0495:
+	// the project file is one layer of the resolution, and a born project
+	// seeds exactly that silence -only an explicitly empty mode is refused.
 	old, err := reviewtoml.Decode([]byte("[subagents]\nverify = \"cheap/checker\"\n"))
-	if err == nil {
-		t.Errorf("Decode without a mode = %v, want the switch refusal unchanged", old)
+	if err != nil {
+		t.Fatalf("Decode without a mode = %v, want the unset switch read, not a refusal", err)
+	}
+	if old.Mode != "" || old.Subagents["verify"] != "cheap/checker" {
+		t.Errorf("Decode without a mode = %+v, want unset mode with its subagent table", old)
 	}
 }
 

@@ -137,7 +137,7 @@ func (r tuiRunner) Subagents(models map[string]string) error {
 	if result.Code != 0 {
 		return errors.New(result.Message)
 	}
-	const notRegenerated = "odd/review.toml keeps the subagent table, but the agent files were not regenerated"
+	const notRegenerated = "the global review file keeps the subagent table, but the agent files were not regenerated"
 	home, err := cli.Home{}.Home()
 	if err != nil {
 		return fmt.Errorf("%s: the home could not be resolved (%s); run odachi setup or odachi init", notRegenerated, err)

@@ -25,6 +25,7 @@ import (
 
 	"github.com/biggs-100/odachi/internal/app/check/changecontext"
 	"github.com/biggs-100/odachi/internal/app/clean"
+	reviewapp "github.com/biggs-100/odachi/internal/app/review"
 	"github.com/biggs-100/odachi/internal/app/tasks"
 	"github.com/biggs-100/odachi/internal/domain/brief"
 	"github.com/biggs-100/odachi/internal/domain/change"
@@ -180,11 +181,18 @@ type Options struct {
 	// RequireReview makes every review and required-verification refusal block
 	// for this run. On its own it asks for a verdict for this exact tree.
 	RequireReview bool
-	// ReviewMode is the project's switch. It asks once per feature: the tree that
-	// closes the feature owes the one verdict that judged its diff, and the trees
-	// inside an open feature owe only their proof. A named risk also owes an
+	// ReviewMode is the resolved switch: whether review is required for this
+	// run, decided by the caller across the layers (clone, global, project,
+	// default). It asks once per feature: the tree that closes the feature
+	// owes the one verdict that judged its diff, and the trees inside an
+	// open feature owe only their proof. A named risk also owes an
 	// independent verification at the close.
 	ReviewMode bool
+	// ReviewModeSource is the layer that decided ReviewMode, as resolved by
+	// the caller, so the gate's lines name the decider instead of crediting
+	// the project file (0495). Empty means the caller resolved nothing the
+	// gate can name, and the source is read from the project file as before.
+	ReviewModeSource reviewdomain.Source
 	// NoReview turns the project's review mode off for one run. An explicit
 	// RequireReview still applies.
 	NoReview bool
@@ -1497,7 +1505,19 @@ func (r *runner) reviewSource() string {
 		return "--require-review"
 	case r.opts.NoReview:
 		return "--no-review"
-	case r.opts.ReviewMode:
+	}
+	// A caller that resolved the switch names its layer, and the layer -
+	// clone, global, project or default -is the story, not the project
+	// file alone: under resolution the file may have said the opposite
+	// (0495).
+	if r.opts.ReviewModeSource != "" {
+		mode := reviewdomain.ModeOff
+		if r.opts.ReviewMode {
+			mode = reviewdomain.ModeOn
+		}
+		return reviewapp.ModeSourcePhrase(r.opts.ReviewModeSource, mode)
+	}
+	if r.opts.ReviewMode {
 		return reviewdomain.ModeSource(reviewdomain.ModeOn, true)
 	}
 	if r.files != nil {
@@ -1519,6 +1539,12 @@ func (r *runner) reviewSource() string {
 // same way reviewSource does.
 func (r *runner) reviewAbsenceLine() string {
 	if r.opts.ReviewMode || r.opts.RequireReview || r.opts.NoReview {
+		return ""
+	}
+	// A resolved off is a layer's decision -clone, global or project- never
+	// an absence to narrate: the missing project file decided nothing here
+	// (0495).
+	if r.opts.ReviewModeSource != "" {
 		return ""
 	}
 	if _, closed, waived, known := featureReview(r.feature); known && closed && waived {
