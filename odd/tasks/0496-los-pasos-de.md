@@ -19,7 +19,7 @@ R1 · "los pasos de una feature citan specs numeradas de su bloque del brief sin
 - [x] T1 · los pasos citan specs S# del bloque del brief sin copiar texto   R1 · route:delegated/odachi-worker · skills:tests · tree:f4e1b2b17f6eadf23c9a477fbe8a1797175a7bc3
 - [x] T2 · ask --change --spec reabre solo los pasos de esa spec   R1 · route:delegated/odachi-worker · skills:tests · tree:82b0b24890dac21aa776f3bdf7bde38303035dec
 - [x] T3 · el task doc lleva locator de espejo y drive instruye espejarlo   R1 · route:delegated/odachi-worker · skills:tests · tree:1e0bf2b34544a356ea0ef8667fc0a9bd921a5a69
-- [ ] T4 · registrar la feature en Unreleased del changelog, minor (0496)   R1 · route:inline
+- [x] T4 · registrar la feature en Unreleased del changelog, minor (0496)   R1 · route:inline · tree:2025270544a523be81086f72d5cf68bc5072d1bd
 
 ## History
 L1 · "los pasos de una feature citan specs numeradas de su bloque del brief sin copiar el texto: cada bullet de What must exist es una S# por orden dentro del bloque, y el paso nombra la suya"
