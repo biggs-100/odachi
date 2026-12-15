@@ -9,7 +9,7 @@ R1 · "review --exec corre las lentes en paralelo acotado conservando timeouts, 
 ## Done when
 
 ## Steps
-- [ ] T1 · review --exec corre las lentes en paralelo acotado conservando timeouts, tiradas y cobertura   R1 · S1
+- [x] T1 · review --exec corre las lentes en paralelo acotado conservando timeouts, tiradas y cobertura   R1 · S1 · tree:a646426298349be8fc054451b11e686b736cb1bc
 
 ## History
 L1 · "review --exec corre las lentes en paralelo acotado conservando timeouts, tiradas y cobertura"
