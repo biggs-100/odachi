@@ -96,6 +96,9 @@ verify flags:
 
 plan flags:
   --req R<n>      requirement the new step is tied to
+  --spec S<n>     spec of this feature's brief block the new step answers (repeatable
+                  or comma-separated, e.g. --spec S1,S3); the step cites the number
+                  and never copies the bullet's text
   --route s       who runs the new step: inline (the parent) | delegated (another
                   agent); a step with no route is not declared, never assumed inline
   --agent s       agent that runs a delegated step; an inline step has none

@@ -199,6 +199,7 @@ func RunPlan(dir string, args []string, stdout, stderr io.Writer) int {
 	)
 
 	flags.StringVar(&opts.Requirement, "req", "", "R<n> of the requirement the new step is tied to")
+	flags.Var((*StringList)(&opts.Specs), "spec", "spec of this feature's brief block the new step answers, S<n> (repeatable or comma-separated)")
 	flags.StringVar(&opts.Route, "route", "", "who runs the new step: inline | delegated")
 	flags.StringVar(&opts.Agent, "agent", "", "agent that runs a delegated step (goes with --route delegated)")
 	flags.Var((*StringList)(&opts.Skills), "skill", "skill a delegated step owes (repeatable)")

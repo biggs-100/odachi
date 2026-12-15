@@ -39,6 +39,10 @@ type Options struct {
 	Text string
 	// Requirement links the new step to an R the document declares.
 	Requirement string
+	// Specs are the brief specs the new step answers, cited by number
+	// (S1, S2…): repeatable, and each entry may be comma-separated. The
+	// step records the numbers; the texts stay in brief.md (0496).
+	Specs []string
 	// Done is the T id to mark as done.
 	Done string
 	// Route is who runs the new step: inline, delegated, or empty when nobody
@@ -147,7 +151,7 @@ const (
 
 // usage is the one-line reminder of the two shapes, repeated in errors because
 // a blocked message must name the command that unblocks it.
-const usage = `odachi plan "<text>" [--req R1] [--route inline | --route delegated --agent <name> --skill <name>] · odachi plan --done T2 [--commit abc1234]`
+const usage = `odachi plan "<text>" [--req R1] [--spec S1,S2] [--route inline | --route delegated --agent <name> --skill <name>] · odachi plan --done T2 [--commit abc1234]`
 
 // Run performs one `odachi plan`.
 func Run(opts Options, files Files) Result {
@@ -186,6 +190,8 @@ func validate(opts Options) (string, string) {
 		return "", `--commit only goes with a step you are marking: run odachi plan --done T2 --commit <sha>`
 	case done != "" && (route != "" || agent != "" || len(opts.Skills) > 0):
 		return "", `--route, --agent and --skill describe a step you open, and this run closes one: run odachi plan "<text>" --route inline, or --route delegated --agent <name> --skill <name>`
+	case done != "" && len(opts.Specs) > 0:
+		return "", `--spec describes a step you open, and this run closes one: run odachi plan "<text>" --spec S1, or odachi plan --done T2`
 	case text != "" && done != "":
 		return "", "use one form of odachi plan at a time: " + usage
 	case done != "" && requirement != "":
@@ -201,6 +207,14 @@ func validate(opts Options) (string, string) {
 // add appends the next step. The number and the link are decided by the domain,
 // and the write is canonical by construction.
 func add(current tasks.Document, files Files, opts Options) Result {
+	// The specs are checked against this feature's brief block before
+	// anything else: an invalid citation is refused naming the valid ones,
+	// including on a light feature, whose only spec is S1 (0496).
+	specs, refusal := checkSpecs(current, files, opts)
+	if refusal != "" {
+		return blocked(refusal)
+	}
+
 	// A light feature is one line, and its document says so. A second step would
 	// leave a document that still claims the lane while carrying a plan: the way
 	// out is a brief, not a quieter lie (0166).
@@ -229,7 +243,7 @@ func add(current tasks.Document, files Files, opts Options) Result {
 		return blocked(refusal)
 	}
 
-	grown, err := current.Doc.AddStepBySkills(opts.Text, opts.Requirement, taskdoc.Route{Kind: opts.Route, Agent: opts.Agent}, opts.Skills)
+	grown, err := current.Doc.AddStepBySkillsSpecs(opts.Text, opts.Requirement, taskdoc.Route{Kind: opts.Route, Agent: opts.Agent}, opts.Skills, specs)
 	if err != nil {
 		return blocked(oneLine(err.Error()) + " (en " + current.Rel + ")")
 	}

@@ -59,6 +59,14 @@ func (d TaskDoc) AddStepBy(text, requirement string, route Route) (TaskDoc, erro
 // without opening a chat. A skill belongs to a delegated step, and canonical
 // spelling is refused here where every writer meets it.
 func (d TaskDoc) AddStepBySkills(text, requirement string, route Route, skills []string) (TaskDoc, error) {
+	return d.AddStepBySkillsSpecs(text, requirement, route, skills, nil)
+}
+
+// AddStepBySkillsSpecs is AddStepBySkills with the brief specs the step
+// answers, cited by number. Their shape is refused here where every writer
+// meets it; whether the numbers exist in this feature's brief block is the
+// plan verb's question, because the block lives in brief.md, not here.
+func (d TaskDoc) AddStepBySkillsSpecs(text, requirement string, route Route, skills []string, specs []string) (TaskDoc, error) {
 	normalized, err := canonicalStepText(text)
 	if err != nil {
 		return d, err
@@ -74,6 +82,11 @@ func (d TaskDoc) AddStepBySkills(text, requirement string, route Route, skills [
 		return d, err
 	}
 
+	cited, err := CanonicalSpecs(specs)
+	if err != nil {
+		return d, err
+	}
+
 	craft, err := canonicalSkills(skills)
 	if err != nil {
 		return d, err
@@ -82,7 +95,7 @@ func (d TaskDoc) AddStepBySkills(text, requirement string, route Route, skills [
 		return d, fmt.Errorf("a skill belongs to a delegated step: say --route delegated --agent <name>, or drop --skill")
 	}
 
-	step := Step{ID: "T" + strconv.Itoa(d.NextStep()), Text: normalized, Requirement: link, Route: executor.Kind, Agent: executor.Agent, Skills: craft}
+	step := Step{ID: "T" + strconv.Itoa(d.NextStep()), Text: normalized, Requirement: link, Route: executor.Kind, Agent: executor.Agent, Skills: craft, Specs: cited}
 
 	steps := make([]Step, len(d.Steps), len(d.Steps)+1)
 	copy(steps, d.Steps)
