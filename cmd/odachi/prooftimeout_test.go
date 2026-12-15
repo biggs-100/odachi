@@ -114,3 +114,49 @@ func TestCheckProofTimeoutResolvesGlobalProjectFlagAndDefault(t *testing.T) {
 		}
 	})
 }
+
+// TestCheckProofTimeoutTypedZeroIsRefused pins the handler guard at the
+// seam the resolution subtests cannot see (0498 review): a typed
+// `--timeout 0` is not the untyped sentinel, so it is refused naming the
+// valid form instead of falling through to the resolved default. Deleting
+// the guard would let this run proceed and fail these assertions.
+func TestCheckProofTimeoutTypedZeroIsRefused(t *testing.T) {
+	machineHome(t)
+	dir := t.TempDir()
+
+	code, out, errOut := runDir(t, dir, []string{"check", "--run", "true", "--timeout", "0"}, "")
+
+	if code != 1 {
+		t.Fatalf("code = %d, want 1 (stdout: %q, stderr: %q)", code, out, errOut)
+	}
+	for _, want := range []string{"--timeout has to be greater than zero seconds", "odachi check -h"} {
+		if !strings.Contains(errOut, want) {
+			t.Errorf("stderr %q does not name %q", errOut, want)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, "proof")); !os.IsNotExist(err) {
+		t.Errorf("a refused typed zero ran the proof anyway (stat proof err = %v)", err)
+	}
+}
+
+// TestCheckProofTimeoutTypedNegativeIsRefused pins the same guard below
+// zero (0498 review): a typed negative timeout names the valid form and
+// runs nothing, where an untyped --timeout still resolves from config.
+func TestCheckProofTimeoutTypedNegativeIsRefused(t *testing.T) {
+	machineHome(t)
+	dir := t.TempDir()
+
+	code, out, errOut := runDir(t, dir, []string{"check", "--run", "true", "--timeout=-1"}, "")
+
+	if code != 1 {
+		t.Fatalf("code = %d, want 1 (stdout: %q, stderr: %q)", code, out, errOut)
+	}
+	for _, want := range []string{"--timeout has to be greater than zero seconds", "odachi check -h"} {
+		if !strings.Contains(errOut, want) {
+			t.Errorf("stderr %q does not name %q", errOut, want)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, "proof")); !os.IsNotExist(err) {
+		t.Errorf("a refused negative timeout ran the proof anyway (stat proof err = %v)", err)
+	}
+}
