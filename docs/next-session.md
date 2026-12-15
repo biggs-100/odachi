@@ -1,54 +1,66 @@
 # Next session
 
-Handover written on 2026-12-14. `main` carries through **v0.74.0** (PRs
-#876-#884). Three feature branches sit UNPUSHED, stacked in this order:
-`feat/0488-el-chore-del` → `feat/0489-la-plataforma-no` →
-`feat/0490-la-tui-interactiva` (current tip, checked out). Each is closed
-and green on its own tip (verdict, verification and full-suite proof).
-`## Unreleased` on the 0488 tip names 0488 and 0489; 0490's entry is on
-its tip.
+Handover written on 2026-12-15. `main` carries through **v0.77.0** (PRs
+#885-#894 merged this session: the 0490-0494 stack, the v0.75.0 and v0.76.0
+releases, then 0495 + v0.76.0's successor 0496 + v0.77.0). No feature
+branches remain; the installed binary on this machine is **0.77.0**. The
+machine global is configured: `~/.odachi/review.toml` declares mode on with
+`opencode-go/muse-ember-1.1-free` for verify and all four lenses, so every
+project resolves muse first and its `odd/review.toml` only as fallback.
 
-total: 487 features · 1193 steps done of 1223 · 0 open questions
+total: 493 features · 1210 steps done of 1240 · 0 open questions
 
 ## The decision that waits
 
-1. **Push and open the three PRs in stack order** (0488 against `main`,
-   then 0489, then 0490), each with the `size:exception` label and its
-   reason in the body. Then a release: **v0.75.0** (minor: contracts
-   changed in all three). Push, PR and release stay the human's call.
-2. **Model choice for big-diff closes**: muse-ember and subq both time out
-   on a ~5k-line whole-feature candidate at 1800s for some lenses;
-   per-lens top-ups with another model finished them. The session
-   instruction "use muse-ember for review" did not persist to config
-   (`odd/review.toml` still names DeepSeek per lens).
-3. **Next feature candidate**: named model profiles (a bundle of lens +
-   verify + client + subagent models switched at once) — the layer
-   gentle-ai does not have either. The hub 0490 built is its base.
+1. **Next feature candidate, in the order it was left**: (a) inspection bound
+   by construction (phase 2 of "not lite": read-only candidate views the
+   reviewer cannot escape, instead of a temp copy policed by prompt text);
+   (b) link installed dependencies into the frozen candidate, so a check or
+   reviewer can compile inside it (0492 excluded it as its own platform
+   feature); (c) named model profiles, still unbuilt (no bundle of lens +
+   verify + subagent models switched at once).
+2. **Old project keys**: projects still carry mode/model keys in their
+   committed `odd/review.toml`. They are fallback only since 0495. A doctor
+   count or migration of those keys reopens when they stop being cleaned by
+   hand (condition written in the 0495 brief).
+3. **User's own list, other repo**: gentle-ai's `mode()` throws on a fully
+   corrupt project state instead of projecting disabled. Not fail-open, but
+   off-spec against gentle-ai's own "every failure projects disabled"
+   principle. Raise it in that repo, not here.
+4. **Next release**: owed only when `Unreleased` carries a person-visible
+   change again. `v0.77.0` shipped the numbered-specs and mirroring work.
 
 ## The last three features
 
-- **0488** closed the chore loop: verdicts seal resolved bases (never the
-  literal `HEAD`), the closing `--since` names the feature's own verdict,
-  a documents-only correction carries its verdict forward, a different
-  base pays as a new question, `--fill` replaces a wrong inspection
-  declaration, and plain `review` defaults to the feature document base.
-- **0489** platform hygiene: a dead-pid lock is named and taken after a
-  5m grace in every case (no hostname shortcut; ADR 0061), frozen
-  candidates retry ~12s and sweep at 2m dead heartbeat, check warnings
-  print once per tree, and a default-budget lens timeout retries once at
-  double.
-- **0490** the TUI: full-screen with a shared frame, the models hub edits
-  lenses + verifier + clients + subagents, `lens_timeout_s` editable in
-  Limits, subagent models declared in `[subagents]` and rendered only
-  when assigned.
+- **0494** generated code stops costing like source: built-in conventions
+  (standard header, `dist/`/`build/` segments, `*.min.*`, lockfiles) are
+  summarized in the shown diff, the floor reads no signal from generated
+  files, and generic secret words need credential context while compound
+  names (`api_key`) still fire bare.
+- **0495** review configuration is machine-global: per-key resolution
+  flag/env > clone (off only) > `~/.odachi/review.toml` > project file >
+  shipped defaults, unset mode resolving on. `review mode` and the TUI hub
+  write the global once; new projects are seeded silent; corrupt global
+  blocks naming its path; outputs name the deciding layer.
+- **0496** steps cite numbered specs (S1, S2, … by order in the feature's
+  brief block) without copying text, `ask --change --spec` reopens only the
+  citing steps, light features stamp S1, and task docs carry a
+  `Mirror: odd/<slug>/tasks` locator with the drive skill instructing the
+  agent to mirror the full doc to Engram (0496 itself lives under
+  `odd/los-pasos-de/tasks`).
 
-## Research kept from this session
+## Measured this session, worth remembering
 
-gentle-ai's review config lives in `~/.gentle-ai/state.json` (RDD switch
-+ per-host role maps, three key vocabularies) plus clone-local off-only
-overrides under `.git/gentle-ai/`; it has NO named model profiles, only
-hardcoded per-host presets. Its TUI is alt-screen, ~45 screens, no
-shared chrome in the classic flow, best-in-class searchable OpenCode
-model picker, no free-text model entry. Odachi now matches or exceeds it
-on the hub surfaces and adds `lens_timeout_s` + subagent models, which
-gentle-ai keeps as hardcoded policy.
+- The full suite takes over 900s here: `check --run` proofs need
+  `--timeout 1800`. CI gates run in parallel and take ~10 min on Windows.
+- DeepSeek on OpenCode Go hit its monthly limit mid-close (0493); the agent
+  once switched models without authorization. The user's standing
+  instruction since then: **only `opencode-go/muse-ember-1.1-free`** for
+  review/verify/exam work unless they say otherwise. Configured globally
+  now, but do not treat the session instruction as license to swap models
+  on failure — ask first.
+- Tests that reach the machine global must pin home (`TestMain` in
+  `internal/cli` and `cmd/odachi`); an unpinned leak wrote fake models into
+  the real `~/.odachi/review.toml` during 0495 and was root-caused there.
+- An untracked `.commandcode/` folder sits in the worktree; it is not from
+  these features and was left untouched.
