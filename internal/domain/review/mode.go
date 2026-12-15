@@ -368,7 +368,13 @@ type PartialConfig struct {
 	// through untouched.
 	Checks       []Check
 	KeepVerdicts int
-	KeepPrompts  int
+	// KeepVerdictsSet and KeepPromptsSet say whether the layer wrote a
+	// retention number at all: a global writer preserving an untouched
+	// layer must not invent the defaults into a file that never declared
+	// them, while Resolve keeps reading the project's numbers either way.
+	KeepVerdictsSet bool
+	KeepPrompts     int
+	KeepPromptsSet  bool
 }
 
 // Sources is where each resolved group came from: the mode's own layer, one

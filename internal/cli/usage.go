@@ -68,10 +68,12 @@ review flags:
   --json          machine output
 
 review mode:
-  odachi review mode status   whether the project requires review at a non-passive close
-  odachi review mode on       a non-passive close requires a valid verdict; a named Risk requires independent verification
-  odachi review mode off      review and verification are optional, even when the hook runs check
-  the mode lives in odd/review.toml; --require-review forces it and --no-review bypasses one run
+  odachi review mode status          the resolved mode and the layer that decided it (clone, global, project, default)
+  odachi review mode on              writes the machine-global ~/.odachi/review.toml: a non-passive close requires a valid verdict; a named Risk requires independent verification
+  odachi review mode off             writes the machine-global ~/.odachi/review.toml: review and verification are optional, even when the hook runs check
+  odachi review mode off --clone     this clone only, in its store: review is off here whatever the layers above say
+  odachi review mode inherit --clone this clone decides nothing again; the layers below decide
+  a clone can only turn review off; --require-review forces it and --no-review bypasses one run
 
 review checks:
   odachi review checks           what odd/review.toml declares, and whether this clone agreed

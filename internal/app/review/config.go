@@ -61,7 +61,209 @@ func SetConfig(opts ConfigOptions, files ModeFiles, codec ModeCodec) Result {
 	if opts.Dir == "" {
 		opts.Dir = "."
 	}
+	layers, hasCodec := codec.(partialCodec)
+	paths, hasFiles := files.(layerFiles)
+	if hasCodec && hasFiles {
+		return layeredSetConfig(opts, files, layers, paths)
+	}
+	return legacySetConfig(opts, files, codec)
+}
 
+// layeredSetConfig is the hub's write under resolution: the keys that
+// globalized -the switch, the lens and verifier models, the subagent table
+// and the timeouts and budget- are read-modify-written into the machine's
+// file preserving every other declared key, while the retention and the
+// declared checks stay in the project's file. Everything is validated and
+// rendered before the first write, so a refusal -a corrupt global above
+// all- moves no file at all.
+func layeredSetConfig(opts ConfigOptions, files ModeFiles, layers partialCodec, paths layerFiles) Result {
+	projectPath := filepath.Join(opts.Dir, filepath.FromSlash(domain.ModePath))
+	project, err := readPartialLayer(opts.Dir, files, layers)
+	if err != nil {
+		return modeBlocked(err)
+	}
+	globalPath, err := paths.GlobalReviewPath()
+	if err != nil {
+		return modeBlocked(err)
+	}
+	global, globalExists, err := readGlobalForWrite(files, layers, globalPath)
+	if err != nil {
+		return modeBlocked(err)
+	}
+
+	touchesGlobal := opts.Mode != "" || opts.Models != nil || opts.Verify != nil || opts.Subagents != nil ||
+		opts.MaxPromptKB != nil || opts.LensTimeout != nil || opts.CheckTimeout != nil
+
+	if opts.Mode != "" {
+		mode, err := domain.NormalizeMode(opts.Mode)
+		if err != nil {
+			return modeBlocked(err)
+		}
+		global.Mode, global.ModeSet = mode, true
+	}
+	if opts.Models != nil {
+		models, err := domain.NormalizeLensModels(opts.Models)
+		if err != nil {
+			return modeBlocked(err)
+		}
+		global.Lenses = models
+	}
+	if opts.Verify != nil {
+		value := strings.TrimSpace(*opts.Verify)
+		if value == "" {
+			global.Verify, global.VerifySet = "", false
+		} else {
+			checked, err := domain.NormalizeModel(value)
+			if err != nil {
+				return modeBlocked(err)
+			}
+			global.Verify, global.VerifySet = checked, true
+		}
+	}
+	if opts.Subagents != nil {
+		subagents, err := domain.NormalizeSubagentModels(opts.Subagents)
+		if err != nil {
+			return modeBlocked(err)
+		}
+		global.Subagents = subagents
+	}
+	if opts.MaxPromptKB != nil {
+		limit, err := domain.NormalizeMaxPromptKB(*opts.MaxPromptKB)
+		if err != nil {
+			return modeBlocked(err)
+		}
+		global.MaxPromptKB, global.MaxPromptKBSet = limit, limit != 0
+	}
+	if opts.LensTimeout != nil {
+		timeout, err := domain.NormalizeLensTimeout(*opts.LensTimeout)
+		if err != nil {
+			return modeBlocked(err)
+		}
+		global.LensTimeout, global.LensTimeoutSet = timeout, timeout != 0
+	}
+	if opts.CheckTimeout != nil {
+		timeout, err := domain.NormalizeCheckTimeout(*opts.CheckTimeout)
+		if err != nil {
+			return modeBlocked(err)
+		}
+		global.CheckTimeout, global.CheckTimeoutSet = timeout, true
+	}
+
+	// The project's share follows the same validate-first rule the legacy
+	// writer obeyed: every edited check is resolved against the list as
+	// read and normalized before any byte moves.
+	if opts.KeepVerdicts != nil {
+		verdicts, err := domain.NormalizeKeepVerdicts(*opts.KeepVerdicts)
+		if err != nil {
+			return modeBlocked(err)
+		}
+		project.KeepVerdicts, project.KeepVerdictsSet = verdicts, true
+	}
+	if opts.KeepPrompts != nil {
+		prompts, err := domain.NormalizeKeepPrompts(*opts.KeepPrompts)
+		if err != nil {
+			return modeBlocked(err)
+		}
+		project.KeepPrompts, project.KeepPromptsSet = prompts, true
+	}
+	if len(opts.Checks) > 0 {
+		edited, err := applyCheckEdits(project.Checks, opts.Checks)
+		if err != nil {
+			return modeBlocked(err)
+		}
+		project.Checks = edited
+	}
+
+	var globalData, projectData []byte
+	if touchesGlobal {
+		data, err := layers.RenderGlobal(global)
+		if err != nil {
+			return modeBlocked(fmt.Errorf("%s: %w", globalPath, err))
+		}
+		globalData = data
+	}
+	projectExists := false
+	if touchedProject(opts) {
+		exists, err := files.Exists(projectPath)
+		if err != nil {
+			return modeBlocked(fmt.Errorf("could not check %s: %w", domain.ModePath, err))
+		}
+		projectExists = exists
+		data, err := layers.RenderPartial(project, false)
+		if err != nil {
+			return modeBlocked(err)
+		}
+		projectData = data
+	}
+
+	var written []string
+	if touchesGlobal {
+		if globalExists {
+			if _, err := files.Backup(globalPath); err != nil {
+				return modeBlocked(fmt.Errorf("could not back up %s before changing it: %w", globalPath, err))
+			}
+		}
+		if err := files.Write(globalPath, globalData); err != nil {
+			return modeBlocked(fmt.Errorf("could not write %s: %w", globalPath, err))
+		}
+		written = append(written, globalPath)
+	}
+	if projectData != nil {
+		if projectExists {
+			if _, err := files.Backup(projectPath); err != nil {
+				return modeBlocked(fmt.Errorf("could not back up %s before changing it: %w; %s already keeps the new values", globalPath, err, globalPath))
+			}
+		}
+		if err := files.Write(projectPath, projectData); err != nil {
+			return modeBlocked(fmt.Errorf("could not write %s: %w", domain.ModePath, err))
+		}
+		written = append(written, domain.ModePath)
+	}
+
+	resolved := domain.ResolveLayers(false, global, project)
+	return Result{Code: CodeOK, Message: fmt.Sprintf("review: %s", resolved.Config.Mode), Lines: []string{fmt.Sprintf("review: %s", resolved.Config.Mode)}, Files: written}
+}
+
+func touchedProject(opts ConfigOptions) bool {
+	return opts.KeepVerdicts != nil || opts.KeepPrompts != nil || len(opts.Checks) > 0
+}
+
+// applyCheckEdits is the checks section's rule, shared by both writers:
+// resolve every identity against the list as read, keep the severity the
+// file declared, and normalize the edited row before it lands.
+func applyCheckEdits(original []domain.Check, edits []CheckEdit) ([]domain.Check, error) {
+	edited := make([]domain.Check, len(original))
+	copy(edited, original)
+	for _, edit := range edits {
+		found := -1
+		for i := range original {
+			if original[i].Name == edit.Identity {
+				found = i
+				break
+			}
+		}
+		if found < 0 {
+			return nil, fmt.Errorf("the check %q the wizard edited is not declared in %s", edit.Identity, domain.ModePath)
+		}
+		next := domain.Check{
+			Name:     edit.Name,
+			Command:  edit.Command,
+			Severity: original[found].Severity,
+			Remedy:   edit.Remedy,
+		}
+		normalized, err := domain.NormalizeChecks([]domain.Check{next})
+		if err != nil {
+			return nil, err
+		}
+		edited[found] = normalized[0]
+	}
+	return edited, nil
+}
+
+// legacySetConfig is the pre-layer writer whole: every key in the project's
+// file through the canonical Render. Only a caller whose ports never
+// promised the layers takes it.
+func legacySetConfig(opts ConfigOptions, files ModeFiles, codec ModeCodec) Result {
 	path := filepath.Join(opts.Dir, filepath.FromSlash(domain.ModePath))
 	current, exists, err := readConfig(path, files, codec)
 	if err != nil {

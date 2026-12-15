@@ -176,6 +176,8 @@ func decodeLayer(data []byte, global bool) (review.PartialConfig, error) {
 		MaxPromptKBSet:  md.IsDefined("max_prompt_kb"),
 		LensTimeoutSet:  md.IsDefined("lens_timeout_s"),
 		CheckTimeoutSet: md.IsDefined("check_timeout_s"),
+		KeepVerdictsSet: md.IsDefined("keep_verdicts"),
+		KeepPromptsSet:  md.IsDefined("keep_prompts"),
 	}
 	if md.IsDefined("mode") {
 		mode, err := review.NormalizeMode(f.Mode)
@@ -265,6 +267,174 @@ func DecodeCloneOverride(data []byte) (bool, error) {
 		return false, fmt.Errorf("review clone override: a clone cannot turn review on; the mode lives in the global review file (~/.odachi/review.toml) or the project's odd/review.toml")
 	default:
 		return false, fmt.Errorf("review clone override: invalid mode %q: use off or inherit", strings.TrimSpace(f.Mode))
+	}
+}
+
+// RenderGlobal writes one machine layer as declared: only the keys its
+// presence flags carry, in the canonical order Render uses, and never a
+// declared check -a partial that carries checks asked for the wrong file,
+// and refusing beats dropping the project's tools in silence. A scalar
+// written as zero keeps its line only where zero is a choice the layer
+// made (the retention, the check ceiling as normalized); the prompt budget
+// and the lens budget follow Render's rule and a zero writes no line.
+func RenderGlobal(partial review.PartialConfig) ([]byte, error) {
+	if len(partial.Checks) > 0 {
+		return nil, fmt.Errorf("review: the global file declares no checks: a check is the project's declared tools and lives in the project's odd/review.toml, never in the machine's file")
+	}
+	return RenderPartial(partial, true)
+}
+
+// RenderPartial writes one declared layer in the canonical order: the
+// global flag drops the checks array and writes the retention only when
+// the layer declared it, while a project layer writes the retention as
+// Render always has. An unset mode writes no switch line, so a writer
+// that never decided the mode cannot invent one into the file.
+func RenderPartial(partial review.PartialConfig, global bool) ([]byte, error) {
+	var out strings.Builder
+	out.WriteString("# odachi: the schema that wrote this file; an older binary says upgrade instead of calling it broken\n")
+	out.WriteString("schema = " + strconv.Itoa(schema.Current) + "\n")
+
+	if partial.ModeSet {
+		mode, err := review.NormalizeMode(partial.Mode)
+		if err != nil {
+			return nil, fmt.Errorf("review: %w", err)
+		}
+		out.WriteString("# odachi: the review is the human's decision; on requires review and named-risk verification at the local close, off leaves both optional, and --no-review bypasses one run\n")
+		out.WriteString("mode = \"" + mode + "\"\n")
+	}
+	if partial.VerifySet {
+		verify, err := verifierModel(partial.Verify, true)
+		if err != nil {
+			return nil, fmt.Errorf("review: %w", err)
+		}
+		out.WriteString("# odachi: the model the verifier runs with, where its command writes {model}; when a provider retires one, the run names the model and this line is the fix\n")
+		out.WriteString("verify = \"" + verify + "\"\n")
+	}
+	if partial.MaxPromptKBSet && partial.MaxPromptKB != 0 {
+		limit, err := review.NormalizeMaxPromptKB(partial.MaxPromptKB)
+		if err != nil {
+			return nil, fmt.Errorf("review: %w", err)
+		}
+		out.WriteString("# the biggest prompt this project pays a reviewer for; a reviewer that stalls at a size does not answer late\n")
+		out.WriteString("max_prompt_kb = " + strconv.Itoa(limit) + "\n")
+	} else if partial.MaxPromptKBSet {
+		if _, err := review.NormalizeMaxPromptKB(partial.MaxPromptKB); err != nil {
+			return nil, fmt.Errorf("review: %w", err)
+		}
+	}
+
+	verdicts, err := review.NormalizeKeepVerdicts(partial.KeepVerdicts)
+	if err != nil {
+		return nil, fmt.Errorf("review: %w", err)
+	}
+	prompts, err := review.NormalizeKeepPrompts(partial.KeepPrompts)
+	if err != nil {
+		return nil, fmt.Errorf("review: %w", err)
+	}
+	if !global || partial.KeepVerdictsSet || partial.KeepPromptsSet {
+		out.WriteString("# odachi clean --apply keeps this many review records -the newest trees- and this many prompts\n")
+		if !global || partial.KeepVerdictsSet {
+			out.WriteString("keep_verdicts = " + strconv.Itoa(verdicts) + "\n")
+		}
+		if !global || partial.KeepPromptsSet {
+			out.WriteString("keep_prompts = " + strconv.Itoa(prompts) + "\n")
+		}
+	}
+
+	checks := partial.Checks
+	if !global && len(checks) > 0 {
+		normalized, err := review.NormalizeChecks(checks)
+		if err != nil {
+			return nil, fmt.Errorf("review: %w", err)
+		}
+		checks = normalized
+		timeout, err := review.NormalizeCheckTimeout(partial.CheckTimeout)
+		if err != nil {
+			return nil, fmt.Errorf("review: %w", err)
+		}
+		out.WriteString("# how long one declared tool may run before the review stops waiting for it\n")
+		out.WriteString("check_timeout_s = " + strconv.Itoa(timeout) + "\n")
+	} else if global && partial.CheckTimeoutSet {
+		timeout, err := review.NormalizeCheckTimeout(partial.CheckTimeout)
+		if err != nil {
+			return nil, fmt.Errorf("review: %w", err)
+		}
+		// A global ceiling of the shipped default is still a declared
+		// choice once written; NormalizeCheckTimeout(0) renders the
+		// default the layer effectively named.
+		out.WriteString("# how long one declared tool may run before the review stops waiting for it\n")
+		out.WriteString("check_timeout_s = " + strconv.Itoa(timeout) + "\n")
+	} else if partial.CheckTimeoutSet || partial.CheckTimeout != 0 {
+		if _, err := review.NormalizeCheckTimeout(partial.CheckTimeout); err != nil {
+			return nil, fmt.Errorf("review: %w", err)
+		}
+	}
+
+	if partial.LensTimeoutSet && partial.LensTimeout != 0 {
+		lensTimeout, err := review.NormalizeLensTimeout(partial.LensTimeout)
+		if err != nil {
+			return nil, fmt.Errorf("review: %w", err)
+		}
+		out.WriteString("# how long one lens answer may take before the review stops waiting for it; a --timeout flag still overrides it for one run\n")
+		out.WriteString("lens_timeout_s = " + strconv.Itoa(lensTimeout) + "\n")
+	} else if partial.LensTimeoutSet {
+		if _, err := review.NormalizeLensTimeout(partial.LensTimeout); err != nil {
+			return nil, fmt.Errorf("review: %w", err)
+		}
+	}
+
+	lenses, err := review.NormalizeLensModels(partial.Lenses)
+	if err != nil {
+		return nil, fmt.Errorf("review: %w", err)
+	}
+	if len(lenses) > 0 {
+		out.WriteString("# odachi: the model that judges each lens; when a provider retires one, the run names the model and the lens it served, and this line is the fix\n")
+		out.WriteString("\n[lenses]\n")
+		for _, lens := range review.AllLenses() {
+			if model, ok := lenses[lens]; ok {
+				out.WriteString(lens + " = \"" + model + "\"\n")
+			}
+		}
+	}
+	subagents, err := review.NormalizeSubagentModels(partial.Subagents)
+	if err != nil {
+		return nil, fmt.Errorf("review: %w", err)
+	}
+	if len(subagents) > 0 {
+		out.WriteString("# odachi: the model each generated subagent runs with; when a provider retires one, the generated file names it and this line is the fix\n")
+		out.WriteString("\n[subagents]\n")
+		for _, name := range review.AllSubagents() {
+			if model, ok := subagents[name]; ok {
+				out.WriteString(name + " = \"" + model + "\"\n")
+			}
+		}
+	}
+	if !global && len(checks) > 0 {
+		out.WriteString("# odachi: the deterministic tools a review runs on the candidate before any lens; a failure is filed at this severity, and the project that declares none runs none\n")
+		for _, one := range checks {
+			out.WriteString("\n[[check]]\n")
+			out.WriteString("name = \"" + tomlString(one.Name) + "\"\n")
+			out.WriteString("command = \"" + tomlString(one.Command) + "\"\n")
+			out.WriteString("severity = \"" + string(one.Severity) + "\"\n")
+			out.WriteString("remedy = \"" + tomlString(one.Remedy) + "\"\n")
+		}
+	}
+	return []byte(out.String()), nil
+}
+
+// RenderCloneOverride writes the clone store file: the one key a clone may
+// say, off or inherit. On is refused here as DecodeCloneOverride refuses it,
+// so no writer can persist a clone turning review on.
+func RenderCloneOverride(mode string) ([]byte, error) {
+	switch review.NormalizeCloneMode(mode) {
+	case review.ModeOff:
+		return []byte("# odachi: this clone only -the review is off here whatever the layers above say\nmode = \"off\"\n"), nil
+	case review.CloneModeInherit:
+		return []byte("# odachi: this clone only -this clone decides nothing; the layers below decide\nmode = \"inherit\"\n"), nil
+	case review.ModeOn:
+		return nil, fmt.Errorf("review clone override: a clone cannot turn review on; the mode lives in the global review file (~/.odachi/review.toml) or the project's odd/review.toml")
+	default:
+		return nil, fmt.Errorf("review clone override: invalid mode %q: use off or inherit", strings.TrimSpace(mode))
 	}
 }
 

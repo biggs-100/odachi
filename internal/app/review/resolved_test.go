@@ -27,6 +27,18 @@ func (modeCodec) DecodeCloneOverride(data []byte) (bool, error) {
 	return reviewtoml.DecodeCloneOverride(data)
 }
 
+func (modeCodec) RenderPartial(partial domainreview.PartialConfig, global bool) ([]byte, error) {
+	return reviewtoml.RenderPartial(partial, global)
+}
+
+func (modeCodec) RenderGlobal(partial domainreview.PartialConfig) ([]byte, error) {
+	return reviewtoml.RenderGlobal(partial)
+}
+
+func (modeCodec) RenderCloneOverride(mode string) ([]byte, error) {
+	return reviewtoml.RenderCloneOverride(mode)
+}
+
 // layerFakeFiles is the fake disk plus the two layer paths the resolution
 // reads: the machine's global file and this clone's override, both seeded
 // into the same in-memory map the project file lives in.

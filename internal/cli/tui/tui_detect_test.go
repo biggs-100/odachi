@@ -2,7 +2,6 @@ package tui
 
 import (
 	"io"
-	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -83,7 +82,9 @@ func TestTUIDetectsAModelsRowItCannotRead(t *testing.T) {
 }
 
 // TestTUIDetectsAFreshFolder: a folder odachi never touched reads as not a
-// project, with the machine's defaults and the review off.
+// project, with the machine's defaults -and the review on: since 0495 no
+// layer deciding resolves on, which is what a born project was always
+// seeded with, so a fresh folder opens showing the shipped answer.
 func TestTUIDetectsAFreshFolder(t *testing.T) {
 	dir := t.TempDir()
 	initRepo(t, dir)
@@ -106,8 +107,8 @@ func TestTUIDetectsAFreshFolder(t *testing.T) {
 	if got.Voice != "novato" {
 		t.Errorf("Voice = %q, want the inferred novato", got.Voice)
 	}
-	if got.Review != review.ModeOff {
-		t.Errorf("Review = %q, want off", got.Review)
+	if got.Review != review.ModeOn {
+		t.Errorf("Review = %q, want on (the default when no layer decides, 0495)", got.Review)
 	}
 }
 
@@ -347,12 +348,18 @@ func TestTheExplicitEditsSurviveTheVoice(t *testing.T) {
 
 // withTempHome points the home at a folder the test owns: the models section
 // reads the client configs there, and no test touches the real home (0337).
+// ODACHI_HOME is pinned to the same folder's .odachi for the same reason:
+// since 0495 the machine-global review file is read from there when the
+// variable is set, and a developer's own override must not leak machine
+// policy into these fixtures (no test in this package runs parallel, so the
+// process-wide pin is safe here).
 func withTempHome(t *testing.T) string {
 	t.Helper()
 	home := t.TempDir()
 	previous := cli.HomeDir
 	cli.HomeDir = func() (string, error) { return home, nil }
 	t.Cleanup(func() { cli.HomeDir = previous })
+	t.Setenv("ODACHI_HOME", filepath.Join(home, ".odachi"))
 	return home
 }
 
@@ -655,24 +662,30 @@ func TestTheVerifierRowReachesTheReviewWriter(t *testing.T) {
 }
 
 // TestTheVerifierRowWritesTheReviewFile: the row reaches SetConfig over a real
-// project, and the lens table the section does not touch survives (0337).
+// project and lands in the machine's global file, where the keys the section
+// does not touch survive; the project's file -its lens table included- keeps
+// its exact bytes, because the verifier model is the machine's since 0495
+// (0337, retargeted).
 func TestTheVerifierRowWritesTheReviewFile(t *testing.T) {
 	dir := t.TempDir()
 	seedTUIProject(t, dir)
+	withTempHome(t)
+	before := projectReview(t, dir)
 	r := newTUIRunner(dir)
 
 	if err := r.Verify("cheap/model#fast"); err != nil {
 		t.Fatalf("Verify: %v", err)
 	}
 
-	stored, err := os.ReadFile(filepath.Join(dir, "odd", "review.toml"))
-	if err != nil {
-		t.Fatalf("read odd/review.toml: %v", err)
+	global := readGlobalReview(t)
+	if !strings.Contains(global, `verify = "cheap/model#fast"`) {
+		t.Errorf("the global file does not carry the verifier:\n%s", global)
 	}
-	for _, want := range []string{`verify = "cheap/model#fast"`, `reliability = "opencode-go/deepseek-v4.1-flash"`} {
-		if !strings.Contains(string(stored), want) {
-			t.Errorf("the write lost %q:\n%s", want, stored)
-		}
+	if strings.Contains(global, "reliability =") {
+		t.Errorf("the verifier write copied the project's lens table into the global file:\n%s", global)
+	}
+	if stored := projectReview(t, dir); stored != before {
+		t.Errorf("the project file changed under a verifier write:\n%s\nwant untouched:\n%s", stored, before)
 	}
 }
 

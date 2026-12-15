@@ -16,6 +16,9 @@ type partialCodec interface {
 	DecodePartial(data []byte) (domain.PartialConfig, error)
 	DecodeGlobal(data []byte) (domain.PartialConfig, error)
 	DecodeCloneOverride(data []byte) (bool, error)
+	RenderPartial(partial domain.PartialConfig, global bool) ([]byte, error)
+	RenderGlobal(partial domain.PartialConfig) ([]byte, error)
+	RenderCloneOverride(mode string) ([]byte, error)
 }
 
 type layerFiles interface {
@@ -152,6 +155,29 @@ func readGlobalLayer(files ModeFiles, codec partialCodec) (domain.PartialConfig,
 		return domain.PartialConfig{}, fmt.Errorf("%s: %w; fix the global review file and run the command again", path, err)
 	}
 	return partial, nil
+}
+
+// readGlobalForWrite is the writer's read of the machine file: a file that
+// cannot be decoded refuses naming its path and the two exits -fix it or
+// remove it- because overwriting it blind would destroy keys this write
+// never meant to touch (0495).
+func readGlobalForWrite(files ModeFiles, codec partialCodec, path string) (domain.PartialConfig, bool, error) {
+	exists, err := files.Exists(path)
+	if err != nil {
+		return domain.PartialConfig{}, false, fmt.Errorf("could not check %s: %w", path, err)
+	}
+	if !exists {
+		return domain.PartialConfig{}, false, nil
+	}
+	data, err := files.Read(path)
+	if err != nil {
+		return domain.PartialConfig{}, true, fmt.Errorf("could not read %s: %w", path, err)
+	}
+	partial, err := codec.DecodeGlobal(data)
+	if err != nil {
+		return domain.PartialConfig{}, true, fmt.Errorf("%s: %w; fix the file or remove it and run the command again", path, err)
+	}
+	return partial, true, nil
 }
 
 // readCloneOverride reads this clone's off, when the clone has a store to

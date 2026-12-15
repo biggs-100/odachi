@@ -106,6 +106,18 @@ func (ReviewModeCodec) DecodeCloneOverride(data []byte) (bool, error) {
 	return reviewtoml.DecodeCloneOverride(data)
 }
 
+func (ReviewModeCodec) RenderPartial(partial review.PartialConfig, global bool) ([]byte, error) {
+	return reviewtoml.RenderPartial(partial, global)
+}
+
+func (ReviewModeCodec) RenderGlobal(partial review.PartialConfig) ([]byte, error) {
+	return reviewtoml.RenderGlobal(partial)
+}
+
+func (ReviewModeCodec) RenderCloneOverride(mode string) ([]byte, error) {
+	return reviewtoml.RenderCloneOverride(mode)
+}
+
 func (StagedModeFiles) Write(path string, _ []byte) error {
 	return fmt.Errorf("cannot write the staged review policy %s during a commit-message check", path)
 }

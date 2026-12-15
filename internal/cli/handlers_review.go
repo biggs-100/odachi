@@ -353,13 +353,17 @@ func RunReviewChecks(dir string, args []string, stdout, stderr io.Writer) int {
 }
 
 // RunReviewMode parses the small mode grammar by hand: the action is a word,
-// not a flag value, and `--json` should work before or after it.
+// not a flag value, and `--json` should work before or after it. `--clone`
+// scopes the write to this clone's store override instead of the machine's
+// global file; the app owns what each scope may say, so `on --clone` reaches
+// its refusal rather than dying here as an unknown word.
 func RunReviewMode(dir string, args []string, stdout, stderr io.Writer) int {
-	const usageLine = "usage: odachi review mode [status|on|off] [--json]"
+	const usageLine = "usage: odachi review mode [status|on|off|inherit] [--clone] [--json]"
 
 	action := reviewapp.ModeStatus
 	actionSeen := false
 	asJSON := false
+	clone := false
 
 	for _, arg := range args {
 		switch arg {
@@ -368,7 +372,9 @@ func RunReviewMode(dir string, args []string, stdout, stderr io.Writer) int {
 			return start.CodeOK
 		case "--json", "-json":
 			asJSON = true
-		case reviewapp.ModeStatus, reviewapp.ModeOn, reviewapp.ModeOff:
+		case "--clone", "-clone":
+			clone = true
+		case reviewapp.ModeStatus, reviewapp.ModeOn, reviewapp.ModeOff, reviewapp.ModeInherit:
 			if actionSeen {
 				_, _ = fmt.Fprintln(stderr, "odachi: the review mode is chosen once; "+usageLine)
 				return start.CodeBlocked
@@ -381,7 +387,7 @@ func RunReviewMode(dir string, args []string, stdout, stderr io.Writer) int {
 		}
 	}
 
-	result := reviewapp.Mode(reviewapp.ModeOptions{Dir: dir, Action: action}, Disk(dir), ReviewModeCodec{})
+	result := reviewapp.Mode(reviewapp.ModeOptions{Dir: dir, Action: action, Clone: clone}, Disk(dir), ReviewModeCodec{})
 	return ReportReview(result, asJSON, stdout, stderr)
 }
 

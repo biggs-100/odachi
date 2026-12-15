@@ -2,7 +2,6 @@ package tui
 
 import (
 	"io"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -154,7 +153,8 @@ func TestTheHubLensEditorClearsALensToTheSessionModel(t *testing.T) {
 
 // TestTheHubLensEditWritesTheReviewFileWhileTheReviewIsOff: a lens fixed in
 // the hub is inert configuration while the switch is off -the apply writes
-// the lens table and the file's mode stays off (0490).
+// the lens table to the machine's global file (0495) and no file's mode
+// moves: the global gains no switch line, the project's stays off (0490).
 func TestTheHubLensEditWritesTheReviewFileWhileTheReviewIsOff(t *testing.T) {
 	dir, m := hubLensModel(t)
 	m = downToModelRow(t, m, "risk")
@@ -164,6 +164,7 @@ func TestTheHubLensEditWritesTheReviewFileWhileTheReviewIsOff(t *testing.T) {
 	}
 	m = typeModel(t, m, "sharp/model")
 	m, _ = press(t, m, enterKey)
+	before := projectReview(t, dir)
 
 	m.step = stepSummary
 	m, _ = press(t, m, enterKey)
@@ -171,23 +172,25 @@ func TestTheHubLensEditWritesTheReviewFileWhileTheReviewIsOff(t *testing.T) {
 		t.Fatalf("apply = step %d applied %v code %d (%s), want a clean apply", m.step, m.applied, m.result.Code, m.result.Message)
 	}
 
-	stored, err := os.ReadFile(filepath.Join(dir, "odd", "review.toml"))
-	if err != nil {
-		t.Fatalf("read odd/review.toml: %v", err)
-	}
-	for _, want := range []string{`mode = "off"`, `risk = "sharp/model"`, `reliability = "opencode-go/deepseek-v4.1-flash"`} {
-		if !strings.Contains(string(stored), want) {
-			t.Errorf("the file does not carry %q:\n%s", want, stored)
+	global := readGlobalReview(t)
+	for _, want := range []string{`risk = "sharp/model"`, `reliability = "opencode-go/deepseek-v4.1-flash"`} {
+		if !strings.Contains(global, want) {
+			t.Errorf("the global file does not carry %q:\n%s", want, global)
 		}
 	}
-	if strings.Contains(string(stored), `mode = "on"`) {
-		t.Errorf("writing a lens flipped the review on:\n%s", stored)
+	if strings.Contains(global, "mode =") {
+		t.Errorf("writing a lens wrote a switch into the global file:\n%s", global)
+	}
+	if stored := projectReview(t, dir); stored != before {
+		t.Errorf("the hub lens write touched the project file:\n%s\nwant untouched:\n%s", stored, before)
 	}
 }
 
 // TestTheHubLensClearWritesTheReviewFileWithoutTheLens: clearing the last
-// lens model in the hub removes its line from the file at apply, while the
-// switch stays off (0490).
+// lens model in the hub removes its line from the machine's global file at
+// apply, while no switch moves; the project's fallback line stays exactly
+// as seeded, because the hub write never touches the project file (0490,
+// retargeted by 0495).
 func TestTheHubLensClearWritesTheReviewFileWithoutTheLens(t *testing.T) {
 	dir, m := hubLensModel(t)
 	m = downToModelRow(t, m, "reliability")
@@ -199,6 +202,7 @@ func TestTheHubLensClearWritesTheReviewFileWithoutTheLens(t *testing.T) {
 		m, _ = press(t, m, backspaceKey)
 	}
 	m, _ = press(t, m, enterKey)
+	before := projectReview(t, dir)
 
 	m.step = stepSummary
 	m, _ = press(t, m, enterKey)
@@ -206,14 +210,14 @@ func TestTheHubLensClearWritesTheReviewFileWithoutTheLens(t *testing.T) {
 		t.Fatalf("apply = step %d applied %v code %d (%s), want a clean apply", m.step, m.applied, m.result.Code, m.result.Message)
 	}
 
-	stored, err := os.ReadFile(filepath.Join(dir, "odd", "review.toml"))
-	if err != nil {
-		t.Fatalf("read odd/review.toml: %v", err)
+	global := readGlobalReview(t)
+	if strings.Contains(global, "reliability =") {
+		t.Errorf("the cleared lens kept its line in the global file:\n%s", global)
 	}
-	if strings.Contains(string(stored), "reliability =") {
-		t.Errorf("the cleared lens kept its line:\n%s", stored)
+	if strings.Contains(global, "mode =") {
+		t.Errorf("clearing a lens wrote a switch into the global file:\n%s", global)
 	}
-	if !strings.Contains(string(stored), `mode = "off"`) {
-		t.Errorf("clearing a lens changed the switch:\n%s", stored)
+	if stored := projectReview(t, dir); stored != before {
+		t.Errorf("the hub lens clear touched the project file:\n%s\nwant untouched:\n%s", stored, before)
 	}
 }

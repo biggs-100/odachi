@@ -1,0 +1,109 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/biggs-100/odachi/internal/cli"
+)
+
+// machineHome points ODACHI_HOME at a folder this test owns. These tests are
+// deliberately not parallel: the variable is process-wide, and TestMain's
+// pinned temp home is shared by every parallel test in the package.
+func machineHome(t *testing.T) string {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("ODACHI_HOME", home)
+	return home
+}
+
+func globalReviewPath(t *testing.T, machine string) string {
+	t.Helper()
+	path, err := cli.GlobalReviewPath()
+	if err != nil {
+		t.Fatalf("GlobalReviewPath: %v", err)
+	}
+	if filepath.Dir(path) != machine {
+		t.Fatalf("global path = %s, want under the test's ODACHI_HOME %s", path, machine)
+	}
+	return path
+}
+
+// TestReviewModeOnWritesTheMachineGlobalAndNotTheProject: round-trip through
+// the real CLI -the switch lands in ~/.odachi/review.toml, the project's file
+// keeps its bytes, and check then obeys the machine's switch.
+func TestReviewModeOnWritesTheMachineGlobalAndNotTheProject(t *testing.T) {
+	machine := machineHome(t)
+	dir := changedProject(t)
+	project := "mode = \"off\"\nkeep_verdicts = 3\n"
+	writeFile(t, dir, "odd/review.toml", project)
+
+	if code, out, errOut := runDir(t, dir, []string{"review", "mode", "on"}, ""); code != 0 {
+		t.Fatalf("mode on: code = %d (stdout: %q, stderr: %q)", code, out, errOut)
+	}
+	global, err := os.ReadFile(globalReviewPath(t, machine))
+	if err != nil {
+		t.Fatalf("read the global file: %v", err)
+	}
+	if !strings.Contains(string(global), `mode = "on"`) {
+		t.Errorf("global file = %q, want mode = \"on\"", global)
+	}
+	stored, err := os.ReadFile(filepath.Join(dir, "odd", "review.toml"))
+	if err != nil || string(stored) != project {
+		t.Errorf("project file = %q, %v; want untouched %q", stored, err, project)
+	}
+
+	if code, _, errOut := runDir(t, dir, []string{"check", "--run", "echo ok"}, ""); code != 2 || !strings.Contains(errOut, "no review for this tree") {
+		t.Fatalf("check under the global on: code = %d, want 2 (stderr: %q)", code, errOut)
+	}
+	if code, _, errOut := runDir(t, dir, []string{"review", "mode", "off"}, ""); code != 0 {
+		t.Fatalf("mode off: code = %d (stderr: %q)", code, errOut)
+	}
+	if code, out, errOut := runDir(t, dir, []string{"review", "mode", "status"}, ""); code != 0 || !strings.Contains(out, "review: off") || !strings.Contains(out, "global") {
+		t.Fatalf("status after off: code = %d, out = %q, stderr = %q; want off named from the global layer", code, out, errOut)
+	}
+}
+
+// TestReviewModeStatusNamesTheDecidingLayer: with the project saying on and
+// the machine saying off, status tells the human which layer decided.
+func TestReviewModeStatusNamesTheGlobalLayer(t *testing.T) {
+	machine := machineHome(t)
+	dir := changedProject(t)
+	writeFile(t, dir, "odd/review.toml", "mode = \"on\"\n")
+	if err := os.WriteFile(globalReviewPath(t, machine), []byte("mode = \"off\"\n"), 0o644); err != nil {
+		t.Fatalf("write the global file: %v", err)
+	}
+
+	code, out, errOut := runDir(t, dir, []string{"review", "mode", "status"}, "")
+	if code != 0 {
+		t.Fatalf("status: code = %d (stderr: %q)", code, errOut)
+	}
+	if !strings.Contains(out, "review: off") || !strings.Contains(out, "global") {
+		t.Errorf("status = %q, want off decided by the global layer", out)
+	}
+}
+
+// TestReviewModeWriteRefusesACorruptGlobalNamingIt: a machine file nobody
+// can parse is never overwritten blind -the refusal names it and its bytes
+// survive for the human to fix or remove.
+func TestReviewModeWriteRefusesACorruptGlobalNamingIt(t *testing.T) {
+	machine := machineHome(t)
+	dir := changedProject(t)
+	path := globalReviewPath(t, machine)
+	corrupt := "mode = \"on\n"
+	writeFile(t, filepath.Dir(path), "review.toml", corrupt)
+
+	code, _, errOut := runDir(t, dir, []string{"review", "mode", "on"}, "")
+	if code == 0 {
+		t.Fatal("mode on over a corrupt global succeeded")
+	}
+	if !strings.Contains(errOut, path) {
+		t.Errorf("stderr = %q, want the global path named", errOut)
+	}
+	stored, err := os.ReadFile(path)
+	if err != nil || string(stored) != corrupt {
+		t.Errorf("global after refusal = %q, %v; want the corrupt bytes untouched", stored, err)
+	}
+}

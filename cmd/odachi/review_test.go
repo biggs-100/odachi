@@ -5,13 +5,12 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/biggs-100/odachi/internal/adapters/hostmodel"
+	"github.com/biggs-100/odachi/internal/cli"
 	"github.com/biggs-100/odachi/internal/domain/layout"
-	"github.com/biggs-100/odachi/internal/domain/schema"
 	"github.com/biggs-100/odachi/internal/domain/taskdoc"
 )
 
@@ -411,17 +410,20 @@ func TestCheckRequireReviewInTheThreeSituations(t *testing.T) {
 	}
 }
 
-// TestReviewModeKeepsTheRetention: `review mode` rewrites the file, so it must
-// carry the project's numbers forward instead of quietly resetting them to the
-// defaults.
+// TestReviewModeKeepsTheRetention: `review mode` used to rewrite the project
+// file, so it had to carry the project's numbers forward instead of quietly
+// resetting them to the defaults. The switch is the machine's now: the write
+// lands in the global file and the project's retention survives by never
+// being touched. Not parallel: the machine home is this test's own.
 func TestReviewModeKeepsTheRetention(t *testing.T) {
-	t.Parallel()
+	machine := machineHome(t)
 	dir := changedProject(t)
 	if err := os.MkdirAll(filepath.Join(dir, "odd"), 0o755); err != nil {
 		t.Fatalf("mkdir odd: %v", err)
 	}
+	project := "mode = \"on\"\nkeep_verdicts = 3\nkeep_prompts = 1\n"
 	if err := os.WriteFile(filepath.Join(dir, filepath.FromSlash(layout.Review)),
-		[]byte("mode = \"on\"\nkeep_verdicts = 3\nkeep_prompts = 1\n"), 0o644); err != nil {
+		[]byte(project), 0o644); err != nil {
 		t.Fatalf("write review.toml: %v", err)
 	}
 
@@ -433,34 +435,51 @@ func TestReviewModeKeepsTheRetention(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read review.toml: %v", err)
 	}
-	for _, want := range []string{"keep_verdicts = 3", "keep_prompts = 1", "schema = " + strconv.Itoa(schema.Current)} {
-		if !strings.Contains(string(data), want) {
-			t.Errorf("review.toml does not carry %q:\n%s", want, data)
-		}
+	if string(data) != project {
+		t.Errorf("the mode write touched the project file:\n%s\nwant it untouched:\n%s", data, project)
+	}
+	globalPath, err := cli.GlobalReviewPath()
+	if err != nil {
+		t.Fatalf("GlobalReviewPath: %v", err)
+	}
+	if filepath.Dir(globalPath) != machine {
+		t.Fatalf("global path = %s, want under ODACHI_HOME %s", globalPath, machine)
+	}
+	global, err := os.ReadFile(globalPath)
+	if err != nil {
+		t.Fatalf("read the global file: %v", err)
+	}
+	if !strings.Contains(string(global), `mode = "off"`) {
+		t.Errorf("global file = %q, want mode = \"off\"", global)
 	}
 }
 
-// TestReviewModeOnMakesCheckRequireTheVerdict: the switch the file carries is
-// what `check` obeys.
+// TestReviewModeOnMakesCheckRequireTheVerdict: the switch the machine file
+// carries is what `check` obeys. Not parallel: the machine home is this
+// test's own, so its writes cannot leak a switch into another fixture.
 func TestReviewModeOnMakesCheckRequireTheVerdict(t *testing.T) {
-	t.Parallel()
+	machineHome(t)
 	dir := changedProject(t)
 
 	if code, out, errOut := runDir(t, dir, []string{"review", "mode", "status"}, ""); code != 0 {
 		t.Fatalf("mode status: code = %d (stdout: %q, stderr: %q)", code, out, errOut)
 	} else if !strings.Contains(out, "review: off") {
-		t.Errorf("status = %q, want the default off", out)
+		t.Errorf("status = %q, want the seeded project off", out)
 	}
 
 	if code, out, errOut := runDir(t, dir, []string{"review", "mode", "on"}, ""); code != 0 {
 		t.Fatalf("mode on: code = %d (stdout: %q, stderr: %q)", code, out, errOut)
 	}
-	data, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(layout.Review)))
+	globalPath, err := cli.GlobalReviewPath()
+	if err != nil {
+		t.Fatalf("GlobalReviewPath: %v", err)
+	}
+	data, err := os.ReadFile(globalPath)
 	if err != nil {
 		t.Fatalf("the switch was not written: %v", err)
 	}
 	if !strings.Contains(string(data), `mode = "on"`) {
-		t.Errorf("switch = %q, want mode = \"on\"", data)
+		t.Errorf("switch = %q, want mode = \"on\" in the global file", data)
 	}
 
 	// The switch is part of the tree, so the proof taken before it is stale. Mode on
@@ -493,7 +512,7 @@ func TestReviewModeOnMakesCheckRequireTheVerdict(t *testing.T) {
 // with its proof; the closed one owes the verdict of its base, and the message
 // names the runnable review.
 func TestReviewModeAsksOnceWhenTheFeatureCloses(t *testing.T) {
-	t.Parallel()
+	machineHome(t)
 	dir := changedProject(t)
 
 	// The base the feature starts from is the commit the tree is on now. The
