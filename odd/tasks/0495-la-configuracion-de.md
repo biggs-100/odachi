@@ -18,7 +18,7 @@ R1 · "la configuracion de review y modelos vive una vez en la maquina, en ~/.od
 ## Steps
 - [x] T1 · review y modelos se resuelven por clave: flag, clon, global, proyecto, default   R1 · route:delegated/odachi-worker · skills:tests · tree:8af57fc8aa3f50f03ae8f57a73b232092a60e0e9
 - [x] T2 · review mode y la TUI escriben lo global una vez; el clon solo apaga   R1 · route:delegated/odachi-worker · skills:tests · tree:3e5d30e48e28feae80dead314de811dc91aab3a2
-- [ ] T3 · init siembra solo comprobaciones y las salidas nombran la capa de cada valor   R1 · route:delegated/odachi-worker · skills:tests
+- [x] T3 · init siembra solo comprobaciones y las salidas nombran la capa de cada valor   R1 · route:delegated/odachi-worker · skills:tests · tree:d2b2abfa955de87a94f668a2fcecce5b82b2274e
 - [ ] T4 · registrar la feature en Unreleased del changelog, minor (0495)   R1 · route:inline
 
 ## History
