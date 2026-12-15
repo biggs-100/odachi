@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // This file is the deterministic floor of ADR 0016: what the candidate's own
@@ -280,6 +281,9 @@ func hunkStart(header string) (int, bool) {
 func addSignals(signals []string, hits []SignalHit, line string, lineNo int) ([]string, []SignalHit) {
 	lower := strings.ToLower(line)
 	for _, signal := range floorSignals {
+		if signal.name == "secrets" && utf8.RuneCountInString(line) > longLineChars {
+			continue
+		}
 		term := ""
 		for _, token := range signal.tokens {
 			if strings.Contains(lower, token) {
