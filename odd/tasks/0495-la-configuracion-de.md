@@ -16,6 +16,10 @@ R1 · "la configuracion de review y modelos vive una vez en la maquina, en ~/.od
 - ## Unreleased names it, minor (0495)
 
 ## Steps
+- [ ] T1 · review y modelos se resuelven por clave: flag, clon, global, proyecto, default   R1 · route:delegated/odachi-worker · skills:tests
+- [ ] T2 · review mode y la TUI escriben lo global una vez; el clon solo apaga   R1 · route:delegated/odachi-worker · skills:tests
+- [ ] T3 · init siembra solo comprobaciones y las salidas nombran la capa de cada valor   R1 · route:delegated/odachi-worker · skills:tests
+- [ ] T4 · registrar la feature en Unreleased del changelog, minor (0495)   R1 · route:inline
 
 ## History
 L1 · "la configuracion de review y modelos vive una vez en la maquina, en ~/.odachi/review.toml con el mismo vocabulario que odd/review.toml: modo, modelos por lente, verificador, subagentes, timeouts y presupuesto, sin las comprobaciones declaradas"
