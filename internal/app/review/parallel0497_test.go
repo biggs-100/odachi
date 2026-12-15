@@ -204,7 +204,16 @@ func TestAFillStoredBytesDoNotDependOnWhichGroupFinishesFirst(t *testing.T) {
 		shell := &roundShell{
 			answer: func(lens string) (string, int, bool, error) {
 				time.Sleep(delays[lens])
-				return fillSupersetAnswer, 0, false, nil
+				// Each group's answer is its own: the finding names the lens
+				// that was asked and says so in its sentence, so merging in
+				// finish order would file the findings in a different order
+				// and store different bytes. An identical superset answer
+				// from every group would dedupe to one order-insensitive
+				// merge and could not catch that (031901cf).
+				return `{"findings":[{"path":"auth/login.go","line":1,"severity":"WARNING","lens":"` + lens +
+					`","why":"seen by ` + lens + `"}],` +
+					`"passes":[{"path":"auth/login.go","lens":"` + lens + `"}],` +
+					`"inspection":{"status":"completed","paths":["auth/login.go"]}}`, 0, false, nil
 			},
 		}
 		p.host.model = "opencode-go/fill-session"
