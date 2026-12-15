@@ -125,7 +125,7 @@ func TestAFirstPlanStampsTheEmptyTreeButDoesNotWeighAgainstIt(t *testing.T) {
 	if asked != "" {
 		t.Errorf("measured against %q, want no weighing while the base is the empty-tree placeholder", asked)
 	}
-	if want := "step T3 added to " + taskRel; res.Message != want {
+	if want := "step T3 added to " + taskRel + mirrorSuffix; res.Message != want {
 		t.Errorf("Message = %q, want %q", res.Message, want)
 	}
 	if step := lastStep(t, files); step.ID != "T3" {
@@ -247,7 +247,7 @@ func TestAPlanStampsNothingWhenTheRepositoryAnswersNoEmptyTree(t *testing.T) {
 	if doc := taskdoc.Parse(files.content(t)); doc.Base != "" {
 		t.Errorf("Base = %q, want nothing stamped", doc.Base)
 	}
-	if want := "step T3 added to " + taskRel; res.Message != want {
+	if want := "step T3 added to " + taskRel + mirrorSuffix; res.Message != want {
 		t.Errorf("Message = %q, want %q", res.Message, want)
 	}
 }
@@ -270,7 +270,7 @@ func TestAPlanAddOverTheEmptyTreeWithNoCommitOpensWithoutWeighing(t *testing.T) 
 	if res.Code != plan.CodeOK {
 		t.Fatalf("Code = %d, want %d (message: %s)", res.Code, plan.CodeOK, res.Message)
 	}
-	if want := "step T3 added to " + taskRel; res.Message != want {
+	if want := "step T3 added to " + taskRel + mirrorSuffix; res.Message != want {
 		t.Errorf("Message = %q, want %q", res.Message, want)
 	}
 	if asked != "" {

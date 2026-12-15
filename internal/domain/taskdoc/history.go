@@ -72,9 +72,11 @@ var (
 	questionIDPattern = regexp.MustCompile(`^P\d+$`)
 
 	// requirementIDPattern is the "R1" a change line has to name: a change is
-	// about a requirement, and anything else is prose the human wrote. A human
-	// typing `CAMBIO r1` by hand means R1, so the case does not matter.
-	requirementIDPattern = regexp.MustCompile(`(?i)^r\d+$`)
+	// about a requirement, and anything else is prose the human wrote. A
+	// change may instead name the spec it changes -"CAMBIO S2" (0496)- and
+	// S<n> is read the same way. A human typing `CAMBIO r1` by hand means
+	// R1, so the case does not matter.
+	requirementIDPattern = regexp.MustCompile(`(?i)^[rs]\d+$`)
 
 	// questionOptionsPattern is the optional PREGUNTA suffix: a ` · ` then a
 	// bracketed list of quoted options at the very end of the line. Anchoring on

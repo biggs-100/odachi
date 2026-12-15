@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -257,7 +258,7 @@ func TestPlanJSONReportsTheSameContent(t *testing.T) {
 	if payload.Code != 0 {
 		t.Errorf("code = %d, want 0", payload.Code)
 	}
-	if want := "step T1 added to " + taskPath; payload.Message != want {
+	if want := "step T1 added to " + taskPath + " · mirror to odd/quiero-reservar-turnos/tasks"; payload.Message != want {
 		t.Errorf("message = %q, want %q", payload.Message, want)
 	}
 	if payload.Task != taskPath {
@@ -384,6 +385,102 @@ func TestPlanRefusesAnUnknownSkill(t *testing.T) {
 	}
 	if !strings.Contains(stderr, "nope-nope") {
 		t.Errorf("stderr %q does not name the refused skill", stderr)
+	}
+}
+
+// TestPlanSpecFlagsEndToEnd: --spec (repeatable and comma-separated) reaches
+// the document as citations by number, and the step line never copies the
+// bullet a citation names.
+func TestPlanSpecFlagsEndToEnd(t *testing.T) {
+	t.Parallel()
+	dir, taskPath := startedProject(t)
+	doc := planDoc(t, dir, taskPath)
+	number := filepath.Base(taskPath)[:4]
+
+	brief := "# otra-cosa\n\n## " + number + " · " + doc.Title + "\n\n## What must exist\n" +
+		"- primera cosa que debe existir\n" +
+		"- segunda cosa que debe existir\n" +
+		"- tercera cosa que debe existir\n\n" +
+		"## Done when\n- algo observable\n"
+	if err := os.WriteFile(filepath.Join(dir, "brief.md"), []byte(brief), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	code, stdout, stderr := runDir(t, dir, []string{"plan", "ordenar la agenda", "--req", "R1", "--spec", "S2", "--spec", "s1,s3"}, "")
+	if code != 0 {
+		t.Fatalf("plan --spec: exit %d, stderr=%s stdout=%s", code, stderr, stdout)
+	}
+
+	step := planDoc(t, dir, taskPath).Steps[0]
+	if want := []string{"S2", "S1", "S3"}; !reflect.DeepEqual(step.Specs, want) {
+		t.Errorf("Specs = %v, want %v", step.Specs, want)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, taskPath))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range strings.Split(string(data), "\n") {
+		if strings.Contains(line, "T1") && strings.Contains(line, "cosa que debe existir") {
+			t.Errorf("the step line copies a spec text: %q", line)
+		}
+	}
+}
+
+// TestPlanInvalidSpecAtTheCLINamesTheValidOnes: a citation the feature's
+// block does not have is refused at the CLI naming S1..S3, and no step lands.
+func TestPlanInvalidSpecAtTheCLINamesTheValidOnes(t *testing.T) {
+	t.Parallel()
+	dir, taskPath := startedProject(t)
+	doc := planDoc(t, dir, taskPath)
+	number := filepath.Base(taskPath)[:4]
+
+	brief := "# otra-cosa\n\n## " + number + " · " + doc.Title + "\n\n## What must exist\n" +
+		"- primera cosa que debe existir\n" +
+		"- segunda cosa que debe existir\n" +
+		"- tercera cosa que debe existir\n\n" +
+		"## Done when\n- algo observable\n"
+	if err := os.WriteFile(filepath.Join(dir, "brief.md"), []byte(brief), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	code, _, stderr := runDir(t, dir, []string{"plan", "un paso", "--spec", "S9"}, "")
+	if code != 1 {
+		t.Fatalf("plan --spec S9: exit %d, want 1 (stderr=%s)", code, stderr)
+	}
+	for _, want := range []string{"S9", "S1..S3"} {
+		if !strings.Contains(stderr, want) {
+			t.Errorf("stderr %q does not name %s", stderr, want)
+		}
+	}
+	if got := len(planDoc(t, dir, taskPath).Steps); got != 0 {
+		t.Errorf("the refused spec landed a step: %d steps", got)
+	}
+}
+
+// TestPlanAddAndDoneNameTheMirrorTopicEndToEnd: both plan forms name the
+// Engram topic to mirror to, and the rewritten doc carries the locator.
+func TestPlanAddAndDoneNameTheMirrorTopicEndToEnd(t *testing.T) {
+	t.Parallel()
+	dir, taskPath := startedProject(t)
+	topic := "odd/" + planDoc(t, dir, taskPath).Title + "/tasks"
+
+	code, stdout, stderr := runDir(t, dir, []string{"plan", "primer paso", "--req", "R1"}, "")
+	if code != 0 {
+		t.Fatalf("plan add: exit %d, stderr=%s", code, stderr)
+	}
+	if !strings.Contains(stdout, "mirror to "+topic) {
+		t.Errorf("add stdout %q does not name the mirror topic %q", stdout, topic)
+	}
+	if got := planDoc(t, dir, taskPath).Mirror; got != topic {
+		t.Errorf("Mirror = %q, want %q after the add", got, topic)
+	}
+
+	code, stdout, stderr = runDir(t, dir, []string{"plan", "--done", "T1", "--commit", "deadbee"}, "")
+	if code != 0 {
+		t.Fatalf("plan --done: exit %d, stderr=%s", code, stderr)
+	}
+	if !strings.Contains(stdout, "mirror to "+topic) {
+		t.Errorf("done stdout %q does not name the mirror topic %q", stdout, topic)
 	}
 }
 

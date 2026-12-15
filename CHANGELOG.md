@@ -7,6 +7,10 @@ tomorrow. Every `## vX.Y.Z` heading here names a tag: a version with no tag is
 not a release (`docs/releases.md`). `## Unreleased` is the worklog, and it is
 not a version.
 
+## Unreleased
+
+- **Steps cite numbered specs, and task docs mirror to Engram.** Each bullet of a feature's `What must exist` in `brief.md` is a numbered spec (S1, S2, … by order within the block), and steps cite specs by number instead of copying text; `start --light` stamps S1 on its single step, an invalid citation is refused naming the valid specs, and `ask --change --spec S2` reopens only the steps citing that spec while the by-requirement form keeps today's behavior. Task docs carry a `Mirror: odd/<slug>/tasks` locator stamped by rewriting verbs, `start`/`plan`/`plan --done` name the topic to mirror, and the drive skill instructs mirroring the full doc to Engram on create, add and step close; documents written before citations parse and close exactly as today. Minor (0496).
+
 ## v0.76.0 - 2026-12-15
 
 - **Review and models are configured once per machine, not per project.** The mode, lens and verifier models, subagent models, timeouts and prompt budget now live in `~/.odachi/review.toml` and resolve per key — flag or environment, a clone-local override that can only turn review off, the machine global, the project's `odd/review.toml` as fallback, then the shipped defaults, with no decision anywhere meaning review on. `odachi review mode` and the TUI hub write the global file once; a clone can only opt out locally, never force review or models onto a machine. Declared checks stay per project, new projects are seeded without mode or models and inherit the machine, a corrupt global file blocks naming its path instead of falling back silently, and `review --show`, the mode status and the gate name the layer each value came from. Minor (0495).

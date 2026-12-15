@@ -135,7 +135,7 @@ func TestPlanAddsTheNextStep(t *testing.T) {
 	if res.Code != plan.CodeOK {
 		t.Fatalf("Code = %d, want %d (message: %s)", res.Code, plan.CodeOK, res.Message)
 	}
-	if want := "step T3 added to " + taskRel; res.Message != want {
+	if want := "step T3 added to " + taskRel + mirrorSuffix; res.Message != want {
 		t.Errorf("Message = %q, want %q", res.Message, want)
 	}
 	if res.Task != taskRel {
@@ -254,7 +254,7 @@ func TestPlanDoneMarksAndRecordsTheCommit(t *testing.T) {
 	if res.Code != plan.CodeOK {
 		t.Fatalf("Code = %d, want %d (message: %s)", res.Code, plan.CodeOK, res.Message)
 	}
-	if want := "step T2 done · deadbee" + notCountedNoRepo; res.Message != want {
+	if want := "step T2 done · deadbee" + notCountedNoRepo + mirrorSuffix; res.Message != want {
 		t.Errorf("Message = %q, want %q", res.Message, want)
 	}
 
@@ -428,7 +428,7 @@ func TestAPlanWithNoBaseIsNotMeasured(t *testing.T) {
 	if res.Code != plan.CodeOK {
 		t.Fatalf("Code = %d, want %d (message: %s)", res.Code, plan.CodeOK, res.Message)
 	}
-	if want := "step T3 added to " + taskRel; res.Message != want {
+	if want := "step T3 added to " + taskRel + mirrorSuffix; res.Message != want {
 		t.Errorf("Message = %q, want %q", res.Message, want)
 	}
 }
@@ -444,6 +444,9 @@ const (
 	// staged doc still owes its record commit -docs(0001): record T2 done for
 	// the feature and step these tests close.
 	stagedClose = " · the task doc is staged, so one proof run on this tree suffices · next: odachi check --run \"<command>\" · then commit the staged task doc as docs(0001): record T2 done"
+	// mirrorSuffix is the clause every plan success appends since 0496: the
+	// seed feature mirrors to this topic.
+	mirrorSuffix = " · mirror to odd/reserva-de-turno/tasks"
 )
 
 // closeClause reads the count clause of the one line a person reads, whatever
@@ -644,7 +647,7 @@ func TestPlanDoneCanonicalizesTheCommitItWasGiven(t *testing.T) {
 	if res.Code != plan.CodeOK {
 		t.Fatalf("Code = %d, want %d (message: %s)", res.Code, plan.CodeOK, res.Message)
 	}
-	if want := "step T2 done · tree:5055fcf" + notCountedNoBase + stagedClose; res.Message != want {
+	if want := "step T2 done · tree:5055fcf" + notCountedNoBase + stagedClose + mirrorSuffix; res.Message != want {
 		t.Errorf("Message = %q, want %q", res.Message, want)
 	}
 	if step := taskdoc.Parse(files.content(t)).Steps[1]; step.Commit != "tree:"+tree {
@@ -663,7 +666,7 @@ func TestPlanDoneKeepsTheShaItCannotRead(t *testing.T) {
 	if res.Code != plan.CodeOK {
 		t.Fatalf("Code = %d, want %d (message: %s)", res.Code, plan.CodeOK, res.Message)
 	}
-	if want := "step T2 done · deadbee" + notCountedNoBase + stagedClose; res.Message != want {
+	if want := "step T2 done · deadbee" + notCountedNoBase + stagedClose + mirrorSuffix; res.Message != want {
 		t.Errorf("Message = %q, want %q", res.Message, want)
 	}
 	if step := taskdoc.Parse(files.content(t)).Steps[1]; step.Commit != "deadbee" {
@@ -683,7 +686,7 @@ func TestPlanDoneRecordsTheTreeItProduced(t *testing.T) {
 	if res.Code != plan.CodeOK {
 		t.Fatalf("Code = %d, want %d (message: %s)", res.Code, plan.CodeOK, res.Message)
 	}
-	if want := "step T2 done · tree:7bc78db" + notCountedNoBase + stagedClose; res.Message != want {
+	if want := "step T2 done · tree:7bc78db" + notCountedNoBase + stagedClose + mirrorSuffix; res.Message != want {
 		t.Errorf("Message = %q, want %q", res.Message, want)
 	}
 	if step := taskdoc.Parse(files.content(t)).Steps[1]; !step.Done || step.Commit != "tree:"+tree {
@@ -721,7 +724,7 @@ func TestPlanDoneInARepositoryWithNoCommitClosesTheStep(t *testing.T) {
 	if res.Code != plan.CodeOK {
 		t.Fatalf("Code = %d, want %d (message: %s)", res.Code, plan.CodeOK, res.Message)
 	}
-	if want := "step T2 done" + notCountedNoBase + stagedClose; res.Message != want {
+	if want := "step T2 done" + notCountedNoBase + stagedClose + mirrorSuffix; res.Message != want {
 		t.Errorf("Message = %q, want %q", res.Message, want)
 	}
 	if step := taskdoc.Parse(files.content(t)).Steps[1]; step.Commit != "" {
@@ -755,7 +758,7 @@ func TestPlanDoneWithoutCommitStillClosesTheStep(t *testing.T) {
 	if res.Code != plan.CodeOK {
 		t.Fatalf("Code = %d, want %d (message: %s)", res.Code, plan.CodeOK, res.Message)
 	}
-	if want := "step T2 done" + notCountedNoRepo; res.Message != want {
+	if want := "step T2 done" + notCountedNoRepo + mirrorSuffix; res.Message != want {
 		t.Errorf("Message = %q, want %q", res.Message, want)
 	}
 	if step := taskdoc.Parse(files.content(t)).Steps[1]; !step.Done || step.Commit != "" {
@@ -1011,8 +1014,8 @@ func TestPlanDoneNamesTheRecordCommitItStagesForThisFeature(t *testing.T) {
 	if want := "then commit the staged task doc as docs(0487): record T2 done"; !strings.Contains(res.Message, want) {
 		t.Errorf("Message = %q, want it to name %q", res.Message, want)
 	}
-	if !strings.HasSuffix(res.Message, "docs(0487): record T2 done") {
-		t.Errorf("Message = %q, want the record commit named last, after the proof", res.Message)
+	if !strings.HasSuffix(res.Message, "docs(0487): record T2 done"+mirrorSuffix) {
+		t.Errorf("Message = %q, want the record commit named after the proof and the mirror topic last (0496)", res.Message)
 	}
 	if !slices.Equal(git.staged, []string{"odd/tasks/0487-el-inicio-y.md"}) {
 		t.Errorf("staged %v, want the 0487 task doc", git.staged)
@@ -1032,8 +1035,8 @@ func TestPlanDoneThatStagedNothingNamesNoPhantomCommit(t *testing.T) {
 	if res.Code != plan.CodeOK {
 		t.Fatalf("Code = %d, want %d (message: %s)", res.Code, plan.CodeOK, res.Message)
 	}
-	if res.Message != "step T1 was already done" {
-		t.Errorf("Message = %q, want the already-done sentence with no guidance appended", res.Message)
+	if res.Message != "step T1 was already done"+mirrorSuffix {
+		t.Errorf("Message = %q, want the already-done sentence, no guidance appended, and the mirror topic named (0496)", res.Message)
 	}
 	if len(git.staged) != 0 {
 		t.Errorf("staged %v, want nothing: a no-op stages nothing", git.staged)

@@ -153,7 +153,8 @@ func RunAsk(dir string, args []string, stdout, stderr io.Writer) int {
 	flags.StringVar(&opts.Craft, "craft", "", "decision the agent took without asking")
 	flags.StringVar(&opts.Because, "because", "", "why the agent took that decision (required with --craft)")
 	flags.StringVar(&opts.Change, "change", "", "a requirement the human changed, in their words")
-	flags.StringVar(&opts.Requirement, "req", "", "R<n> the change names (required with --change)")
+	flags.StringVar(&opts.Requirement, "req", "", "R<n> the change names (required with --change, unless --spec names the spec)")
+	flags.StringVar(&opts.Spec, "spec", "", "S<n> of the brief spec the change is about (required with --change when --req is not given)")
 	flags.Var((*StringList)(&opts.Options), "option", "an allowed answer for the question (repeatable)")
 	flags.BoolVar(&asJSON, "json", false, "machine output")
 
@@ -199,6 +200,7 @@ func RunPlan(dir string, args []string, stdout, stderr io.Writer) int {
 	)
 
 	flags.StringVar(&opts.Requirement, "req", "", "R<n> of the requirement the new step is tied to")
+	flags.Var((*StringList)(&opts.Specs), "spec", "spec of this feature's brief block the new step answers, S<n> (repeatable or comma-separated)")
 	flags.StringVar(&opts.Route, "route", "", "who runs the new step: inline | delegated")
 	flags.StringVar(&opts.Agent, "agent", "", "agent that runs a delegated step (goes with --route delegated)")
 	flags.Var((*StringList)(&opts.Skills), "skill", "skill a delegated step owes (repeatable)")

@@ -91,6 +91,7 @@ deps  = []
 `
 
 const expectedTask = `# quiero-reservar-turnos
+Mirror: odd/quiero-reservar-turnos/tasks
 
 ## Requirements (verbatim, from the user)
 R1 · "` + outcome + `"

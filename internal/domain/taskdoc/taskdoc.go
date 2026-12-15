@@ -31,7 +31,13 @@ type Step struct {
 	// reads. An empty list says the step owes none, which the delegation writes
 	// as an explicit "none" rather than an absent section.
 	Skills []string
-	Done   bool
+	// Specs are the brief specs the step answers, cited by number (S1, S2…)
+	// in the order of the feature block's "What must exist" bullets. The
+	// step names the number and never copies the bullet's text (0496). An
+	// empty list cites none, which is every step written before specs
+	// existed.
+	Specs []string
+	Done  bool
 }
 
 // The two routes a step can declare.
@@ -48,12 +54,26 @@ const routePrefix = "route:"
 // skillsPrefix opens the tail part that names the craft a delegated step owes.
 const skillsPrefix = "skills:"
 
+// specsPrefix opens the prefixed spelling of the specs a step cites. The
+// canonical rendering writes them bare ("S1,S3"), like the requirement id
+// beside them; the prefix is read too, because a hand-written line may
+// spell them the way route and skills are spelled.
+const specsPrefix = "specs:"
+
+// specPrefix is the singular spelling of the same prefixed token.
+const specPrefix = "spec:"
+
 // TaskDoc is the parsed task document.
 type TaskDoc struct {
 	Title string
 	// Base is the commit this feature started from: the gate asks for the review
 	// of that diff, not of the commit that closes the feature.
 	Base string
+	// Mirror is the Engram topic this document mirrors to, carried in the
+	// header so no reader has to guess it (0496). Empty on every document
+	// written before the locator existed; a rewrite through start or plan
+	// stamps it from the doc's slug.
+	Mirror string
 	// ReviewWaived is the human's decision that this feature lands without a
 	// review verdict. The gate names it instead of hiding it; the proof and the
 	// fence still apply.
@@ -123,6 +143,10 @@ const checkboxPrefix = "- ["
 // basePrefix opens the one preamble line Parse reads besides the title: the
 // commit the feature started from.
 const basePrefix = "Base: "
+
+// mirrorPrefix opens the preamble line that carries the document's mirror
+// locator: the Engram topic the agent mirrors the full doc to (0496).
+const mirrorPrefix = "Mirror: "
 
 // Separator between an id and its text, and between a requirement and its
 // commit. The human reads these documents, so the glyph is the one the
@@ -198,6 +222,13 @@ func Parse(md string) TaskDoc {
 		// prose the human wrote, not a field.
 		if preamble && strings.HasPrefix(line, basePrefix) {
 			d.Base = strings.TrimSpace(strings.TrimPrefix(line, basePrefix))
+			continue
+		}
+
+		// The mirror locator lives in the same preamble: a "Mirror: " line
+		// in the history is prose, not the topic this doc mirrors to.
+		if preamble && strings.HasPrefix(line, mirrorPrefix) {
+			d.Mirror = strings.TrimSpace(strings.TrimPrefix(line, mirrorPrefix))
 			continue
 		}
 
@@ -331,6 +362,9 @@ func (d TaskDoc) Render() string {
 	if d.Base != "" {
 		b.WriteString(basePrefix + d.Base + "\n")
 	}
+	if d.Mirror != "" {
+		b.WriteString(mirrorPrefix + d.Mirror + "\n")
+	}
 	if d.ReviewWaived {
 		b.WriteString(reviewWaivedLine + "\n")
 	}
@@ -372,13 +406,14 @@ func (d TaskDoc) Render() string {
 // renderStep writes one canonical step line:
 //
 //   - [x] T1 · text   R1 · tree:4a1c9f
-//   - [ ] T2 · text   R1 · route:delegated/odachi-worker
+//   - [ ] T2 · text   R1 · S2 · route:delegated/odachi-worker
 //   - [ ] T3 · text   · route:inline
 //
-// The tail is the requirement, then the route, then the commit, so a reader
-// finds who ran the step next to the bytes it produced. A commit or a route
-// without a requirement link has no first slot, so it renders after a lone "·"
-// and Parse reads it back into the same Step.
+// The tail is the requirement, then the specs it cites, then the route,
+// then the commit, so a reader finds who ran the step next to the bytes it
+// produced. A commit, a spec or a route without a requirement link has no
+// first slot, so it renders after a lone "·" and Parse reads it back into
+// the same Step.
 func renderStep(s Step) string {
 	box := "[ ]"
 	if s.Done {
@@ -389,6 +424,9 @@ func renderStep(s Step) string {
 	tail := make([]string, 0, 4)
 	if s.Requirement != "" {
 		tail = append(tail, s.Requirement)
+	}
+	if specs := renderSpecs(s); specs != "" {
+		tail = append(tail, specs)
 	}
 	if route := renderRoute(s); route != "" {
 		tail = append(tail, route)
@@ -431,6 +469,17 @@ func renderSkills(s Step) string {
 		return ""
 	}
 	return skillsPrefix + strings.Join(s.Skills, ",")
+}
+
+// renderSpecs is the one spelling of the specs a step cites: bare ids
+// joined by a comma ("S1,S3"), like the requirement id beside them. Empty
+// when the step cites none, so a step written before specs existed renders
+// exactly as it always has.
+func renderSpecs(s Step) string {
+	if len(s.Specs) == 0 {
+		return ""
+	}
+	return strings.Join(s.Specs, ",")
 }
 
 // parseRequirement reads one `R1 · "text"` line. The quotes are the human's
@@ -477,6 +526,7 @@ func parseStep(line string) (Step, bool) {
 		if parsed, ok := parseTail(last); ok {
 			step.Requirement, step.Route, step.Agent, step.Commit = parsed.requirement, parsed.route, parsed.agent, parsed.commit
 			step.Skills = parsed.skills
+			step.Specs = parsed.specs
 			step.Text = strings.Join(segments[:len(segments)-1], "  ")
 			return step, true
 		}
@@ -489,6 +539,7 @@ func parseStep(line string) (Step, bool) {
 type tail struct {
 	requirement, route, agent, commit string
 	skills                            []string
+	specs                             []string
 }
 
 // parseTail reads the last segment of a step line when it is the canonical tail
@@ -517,15 +568,41 @@ func parseTail(segment string) (tail, bool) {
 	// letters run into digits ("cafe123") is exactly what idPattern matches.
 	leadingDot := strings.HasPrefix(trimmed, "·")
 	if !leadingDot && !idPattern.MatchString(kept[0]) {
-		return tail{}, false
+		if _, isSpecs := specList(kept[0]); !isSpecs {
+			return tail{}, false
+		}
 	}
 
 	var parsed tail
-	if !leadingDot && idPattern.MatchString(kept[0]) {
-		parsed.requirement = kept[0]
-		kept = kept[1:]
+	if !leadingDot {
+		if list, isSpecs := specList(kept[0]); isSpecs {
+			// A bare spec list opening the tail cites specs with no
+			// requirement in front of it. Requirements are R ids, so an
+			// S<n> first part is a citation, never a link (0496).
+			parsed.specs = list
+			kept = kept[1:]
+		} else if idPattern.MatchString(kept[0]) {
+			parsed.requirement = kept[0]
+			kept = kept[1:]
+		}
 	}
 	for _, part := range kept {
+		if spec, isSpecs := strings.CutPrefix(part, specsPrefix); isSpecs {
+			if list, ok := specList(spec); ok {
+				parsed.specs = append(parsed.specs, list...)
+			}
+			continue
+		}
+		if spec, isSpec := strings.CutPrefix(part, specPrefix); isSpec {
+			if list, ok := specList(spec); ok {
+				parsed.specs = append(parsed.specs, list...)
+			}
+			continue
+		}
+		if list, isSpecs := specList(part); isSpecs {
+			parsed.specs = append(parsed.specs, list...)
+			continue
+		}
 		if spec, isRoute := strings.CutPrefix(part, routePrefix); isRoute {
 			parsed.route, parsed.agent = splitRoute(spec)
 			continue
