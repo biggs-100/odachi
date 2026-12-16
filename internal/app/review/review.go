@@ -4053,8 +4053,14 @@ func matchDismissedRecord(records []dismissedRecord, finding domain.Finding, anc
 		return first
 	}
 	if anchor != "" {
+		// Containment, not equality (0500 correction 18): a parrot quoting
+		// only a fragment of the predecessor line anchors to that fragment
+		// — a substring of the record's anchor — and a successor line
+		// carrying the record's whole anchor absorbs it. Exact substring
+		// either way, never fuzzy; matching only nominates the record.
 		if record := pick(func(record *dismissedRecord) bool {
-			return record.anchor != "" && record.anchor == anchor
+			return record.anchor != "" && (record.anchor == anchor ||
+				strings.Contains(record.anchor, anchor) || strings.Contains(anchor, record.anchor))
 		}); record != nil {
 			return record
 		}

@@ -434,6 +434,9 @@ func NovelCitation(in CitationInput, predecessor CitationEvidence) bool {
 		}
 	}
 	for _, located := range candidates {
+		if !tiedToFinding(located, in.Finding) {
+			continue
+		}
 		if validateLocatedCitation(in, located).Status != CitationValid {
 			continue
 		}
@@ -442,6 +445,21 @@ func NovelCitation(in CitationInput, predecessor CitationEvidence) bool {
 		}
 	}
 	return false
+}
+
+// tiedToFinding reports whether a citation pertains to the finding's own
+// locus (0500 correction 18): a quoted fragment anchored to the finding's
+// path, or a path:line locator naming the finding's exact line. A novel
+// citation appended beside the row's own locator — another line, another
+// defect — does not yield for this row, however new its content is.
+func tiedToFinding(located citation, finding Finding) bool {
+	if RowPath(located.path) != RowPath(finding.Path) {
+		return false
+	}
+	if located.line == 0 {
+		return true
+	}
+	return located.line == finding.Line
 }
 
 // citedAbsent reports whether what a validated citation points at does not
