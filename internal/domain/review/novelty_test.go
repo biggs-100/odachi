@@ -134,6 +134,37 @@ func TestNovelCitationAppendedQuoteOutsideLocusDoesNotYield(t *testing.T) {
 	}
 }
 
+// TestNovelCitationAppendedGenericQuoteDoesNotYield: the tie check must
+// apply the same distinctive-containment predicate as anchor matching
+// (0500 correction 20) — a novel quote from an unrelated line that merely
+// contains the record's generic anchor word ("return" inside
+// "return err") must not tie, and so must not yield.
+func TestNovelCitationAppendedGenericQuoteDoesNotYield(t *testing.T) {
+	finding := review.Finding{Path: "a.go", Line: 3, Severity: review.Critical, Causal: true, Lens: "reliability"}
+	current := "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -3,1 +3,2 @@\n+nuevo\n+return err\n"
+	predecessor := review.CitationEvidence{Tree: otherTreeFixture, Diff: noveltyAddedDiff}
+	in := review.CitationInput{
+		FindingID:    "F1",
+		Finding:      finding,
+		Locator:      "a.go:3 pierde el turno y a.go \"+return err\" otro defecto",
+		DeclaredTree: currentTreeFixture,
+		Evidence:     review.CitationEvidence{Tree: currentTreeFixture, Diff: current},
+	}
+	if review.NovelCitationFor(in, predecessor, "return") {
+		t.Error("an appended generic-anchor quote yielded, want locus/content tie via the shared predicate")
+	}
+
+	// Guard: a novel fragment overlapping a distinctive record anchor
+	// from another line still ties and yields.
+	distinctive := review.CitationEvidence{Tree: otherTreeFixture, Diff: "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -3,1 +3,1 @@\n+retorna pierde el turno siempre que falla\n"}
+	atOtherLine := in
+	atOtherLine.Evidence = review.CitationEvidence{Tree: currentTreeFixture, Diff: "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -3,1 +3,2 @@\n+nuevo\n+pierde el turno siempre que falla de nuevo\n"}
+	atOtherLine.Locator = "a.go:3 pierde el turno y a.go \"+pierde el turno siempre que falla de nuevo\" otro defecto"
+	if !review.NovelCitationFor(atOtherLine, distinctive, "pierde el turno siempre que falla") {
+		t.Error("a distinctive overlapping novel fragment did not yield, want stands")
+	}
+}
+
 const (
 	currentTreeFixture = "4a1c9f7d2e3b5a6c8d9e0f1a2b3c4d5e6f7a8b9c"
 	otherTreeFixture   = "9f2b7c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b"

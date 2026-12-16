@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/biggs-100/odachi/internal/domain/answer"
 	"github.com/biggs-100/odachi/internal/domain/schema"
@@ -463,8 +465,9 @@ func NovelCitationFor(in CitationInput, predecessor CitationEvidence, recordAnch
 
 // quoteTiedToRecord reports whether a quoted fragment pertains to the
 // dismissed record: its containing line in the current evidence is the
-// finding's own line, or its normalized content overlaps the record's
-// anchor (containment either way, as anchors compare elsewhere).
+// finding's own line, or its normalized content matches the record's
+// anchor under AnchorsMatch — the one predicate both matching seams
+// share (0500 correction 20).
 func quoteTiedToRecord(located citation, in CitationInput, recordAnchor string) bool {
 	if start, ok := quoteContainingLine(located, in.Evidence); ok {
 		// The quote spans consecutive candidate lines from its first;
@@ -479,7 +482,68 @@ func quoteTiedToRecord(located citation, in CitationInput, recordAnchor string) 
 	if quote == "" || strings.TrimSpace(recordAnchor) == "" {
 		return false
 	}
-	return strings.Contains(quote, recordAnchor) || strings.Contains(recordAnchor, quote)
+	return AnchorsMatch(quote, recordAnchor)
+}
+
+// minContainedAnchorRunes bounds anchor containment, the one rule both
+// seams share (0500 corrections 19-20): a proper substring counts as the
+// same cited content only when the shorter anchor is at least this many
+// runes — roughly a two-word phrase, the scale of 'pierde el turno'
+// (16). Below it, single generic words ('nuevo', 'return') appear inside
+// countless unrelated lines and must not nominate a dismissal; exact
+// equality always matches, at any length.
+const minContainedAnchorRunes = 12
+
+// AnchorsMatch reports whether two cited-content anchors name the same
+// defect content: exact equality always, or proper containment either
+// way when the shorter anchor clears minContainedAnchorRunes and sits at
+// word boundaries in the longer — 'pierde el turno' inside 'retorna
+// pierde el turno siempre' matches; 'return' inside 'return err' does
+// not. This is the single distinctive-containment predicate: dismissal
+// matching and quote tying both go through it (0500 correction 20).
+func AnchorsMatch(a, b string) bool {
+	if a == b {
+		return a != ""
+	}
+	shorter, longer := a, b
+	if len([]rune(a)) > len([]rune(b)) {
+		shorter, longer = b, a
+	}
+	if len([]rune(shorter)) < minContainedAnchorRunes {
+		return false
+	}
+	for at := 0; ; {
+		idx := strings.Index(longer[at:], shorter)
+		if idx < 0 {
+			return false
+		}
+		start := at + idx
+		end := start + len(shorter)
+		if wordBoundary(longer, start) && wordBoundaryEnd(longer, end) {
+			return true
+		}
+		at = start + 1
+	}
+}
+
+func wordBoundary(text string, at int) bool {
+	if at <= 0 {
+		return true
+	}
+	r, _ := utf8.DecodeLastRuneInString(text[:at])
+	return !isWordRune(r)
+}
+
+func wordBoundaryEnd(text string, at int) bool {
+	if at >= len(text) {
+		return true
+	}
+	r, _ := utf8.DecodeRuneInString(text[at:])
+	return !isWordRune(r)
+}
+
+func isWordRune(r rune) bool {
+	return r == '_' || unicode.IsLetter(r) || unicode.IsDigit(r)
 }
 
 // quoteContainingLine finds the new-file line of the first candidate line
