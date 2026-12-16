@@ -2500,6 +2500,17 @@ func (r *runner) retire() Result {
 			anchor = domain.CitationAnchor(*matched, evidence)
 		}
 	}
+	if anchor == "" && strings.TrimSpace(matched.Path) != "" {
+		// The default lifecycle prunes the prompt the moment the verdict
+		// lands, so store evidence usually does not survive to retire
+		// time (0500 correction 14). The tree being judged still stands
+		// in the worktree: read the cited line from its live bytes,
+		// normalized exactly as CitationAnchor normalizes. A file or
+		// line that no longer resolves leaves the legacy empty anchor.
+		if data, readErr := r.files.Read(filepath.Join(r.opts.Dir, filepath.FromSlash(matched.Path))); readErr == nil {
+			anchor = domain.CitationAnchor(*matched, domain.CitationEvidence{Tree: tree, Source: string(data)})
+		}
+	}
 	judgment := domain.Dismissal{
 		Fingerprint: domain.Fingerprint(*matched),
 		Path:        matched.Path,
