@@ -1,6 +1,7 @@
 package review_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/biggs-100/odachi/internal/domain/review"
@@ -56,6 +57,47 @@ const (
 	currentTreeFixture = "4a1c9f7d2e3b5a6c8d9e0f1a2b3c4d5e6f7a8b9c"
 	otherTreeFixture   = "9f2b7c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b"
 )
+
+// generatedRawDiff and generatedShownDiff are one added bundle line in raw
+// form and in the shown form a seal stores since 0494: the generated
+// summary naming the path, its content omitted.
+var (
+	generatedRawDiff   = "diff --git a/dist/bundle.js b/dist/bundle.js\n--- a/dist/bundle.js\n+++ b/dist/bundle.js\n@@ -0,0 +1 @@\n+" + strings.Repeat("x", 600) + "\n"
+	generatedShownDiff = "diff --git a/dist/bundle.js b/dist/bundle.js\n--- a/dist/bundle.js\n+++ b/dist/bundle.js\n@@ -0,0 +1 @@\n+[generated file omitted: dist/bundle.js (7 lines, 1234 bytes in the diff): generated file, diff omitted]\n"
+)
+
+// TestNovelCitationGeneratedSummaryCountsAsShown: a locator-only citation
+// to a generated file whose predecessor evidence is the shown summary is
+// not novel — the summary naming the path is the form in which that line
+// was shown (0500 correction 9, verifier domain probe). A fragment quoted
+// from the raw generated content, absent from the summary, still is.
+func TestNovelCitationGeneratedSummaryCountsAsShown(t *testing.T) {
+	bundleFinding := review.Finding{Path: "dist/bundle.js", Line: 1, Severity: review.Critical, Causal: true, Lens: "reliability"}
+	input := func(finding review.Finding, locator, diff string) review.CitationInput {
+		return review.CitationInput{
+			FindingID:    "F1",
+			Finding:      finding,
+			Locator:      locator,
+			DeclaredTree: currentTreeFixture,
+			Evidence:     review.CitationEvidence{Tree: currentTreeFixture, Diff: diff},
+		}
+	}
+	predecessor := review.CitationEvidence{Tree: otherTreeFixture, Diff: generatedShownDiff}
+
+	if review.NovelCitation(input(bundleFinding, "dist/bundle.js:1 el turno se pierde", generatedRawDiff), predecessor) {
+		t.Error("locator-only citation to a summarized generated file read as novel, want shown")
+	}
+
+	ordinary := review.Finding{Path: "a.go", Line: 3, Severity: review.Critical, Causal: true, Lens: "reliability"}
+	if !review.NovelCitation(input(ordinary, "a.go:3 el turno se pierde", noveltyAddedDiff), predecessor) {
+		t.Error("locator to an ordinary line absent from the predecessor read as shown, want novel")
+	}
+
+	fragmentDiff := "diff --git a/dist/bundle.js b/dist/bundle.js\n--- a/dist/bundle.js\n+++ b/dist/bundle.js\n@@ -0,0 +1 @@\n+contenido generado nuevo\n"
+	if !review.NovelCitation(input(bundleFinding, "dist/bundle.js \"+contenido generado nuevo\"", fragmentDiff), predecessor) {
+		t.Error("a fragment absent from the shown summary read as shown, want novel (fragment semantics unchanged)")
+	}
+}
 
 // twoLineDiffs are the same two content lines in opposite diff roles per
 // line: context+added now, added+context in the predecessor, and the

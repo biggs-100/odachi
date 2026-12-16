@@ -491,6 +491,14 @@ func citedAbsent(located citation, in CitationInput, predecessor CitationEvidenc
 				return false
 			}
 		}
+		// A generated file's shown form is its summary line, content
+		// omitted (0494): for a path:line citation the summary naming
+		// the cited path is how that line was shown, so it counts as
+		// already present however the raw content compares (0500
+		// correction 9). Quoted fragments keep the semantics above.
+		if located.line > 0 && generatedSummaryNames(text, located.path) {
+			return false
+		}
 	}
 	// Role-insensitive quote comparison (0500 correction 8): a multi-line
 	// fragment whose lines flipped diff role between the diffs — context
