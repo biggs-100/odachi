@@ -295,6 +295,130 @@ func TestAParrotCitingANewLongLineStands(t *testing.T) {
 	}
 }
 
+// humanDismissedProject is a predecessor whose row a person retired by
+// sidecar, with no refutation and no surviving prompt — so no predecessor
+// evidence diff resolves for it (0500 correction 3, verifier probe 1).
+func humanDismissedProject(t *testing.T) *project {
+	t.Helper()
+	p := newProject()
+	p.git.blobs = map[string]string{"a.go": gitBlob}
+	stored, err := domainreview.Seal(domainreview.Verdict{
+		Reviewer: "primero",
+		Lenses:   []string{"reliability"},
+		Findings: []domainreview.Finding{{
+			Path:     "a.go",
+			Line:     3,
+			Severity: domainreview.Warning,
+			Causal:   true,
+			Why:      "la propagación no tiene prueba",
+			Lens:     "reliability",
+			Blob:     gitBlob,
+		}},
+	}, otherTree, "HEAD", now)
+	if err != nil {
+		t.Fatalf("seeding the verdict: %v", err)
+	}
+	p.files.files[storePath(otherTree)] = domainreview.Render(stored)
+
+	sidecar, err := domainreview.DismissedPath(otherTree)
+	if err != nil {
+		t.Fatalf("DismissedPath: %v", err)
+	}
+	p.files.files[storeFile(sidecar)] = domainreview.RenderDismissals(domainreview.Dismissals{
+		Rows: []domainreview.Dismissal{{
+			Fingerprint: domainreview.Fingerprint(stored.Findings[0]),
+			Path:        "a.go",
+			Line:        3,
+			Reason:      "la prueba existe en feature_test.go, línea 139",
+			By:          "humano",
+		}},
+	})
+	return p
+}
+
+// TestAHumanDismissedRowLocatorParrotStaysDismissed: without predecessor
+// evidence to compare against, a repeated path:line locator proves
+// nothing new, so the re-raise stays dismissed (0500 correction 3).
+func TestAHumanDismissedRowLocatorParrotStaysDismissed(t *testing.T) {
+	p := humanDismissedProject(t)
+	p.shell.output = `{"inspection":{"status":"completed","paths":["a.go"]},"findings":[{"path":"a.go","line":3,"severity":"WARNING","lens":"reliability","causal":true,"proof":["a.go:3"],"why":"a.go:3 el turno se pierde"}]}`
+
+	result := p.run(review.Options{Exec: "claude -p"})
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+
+	parsed, err := domainreview.Parse(p.files.files[storePath(currentTree)])
+	if err != nil {
+		t.Fatalf("the stored verdict does not parse: %v", err)
+	}
+	if parsed.Verdict != domainreview.Approved || len(parsed.Findings) != 1 || !domainreview.IsDismissed(parsed.Findings[0]) {
+		t.Fatalf("verdict = %q, findings = %+v, want approved with the human-dismissed row kept dismissed", parsed.Verdict, parsed.Findings)
+	}
+	if !strings.Contains(parsed.Findings[0].Reason, "feature_test.go") {
+		t.Errorf("reason = %q, want the human's judgment kept", parsed.Findings[0].Reason)
+	}
+	if said := strings.Join(result.Lines, "\n") + result.Message; !strings.Contains(said, "kept dismissed: 1") {
+		t.Errorf("the answer does not count the discarded re-raise:\n%s", said)
+	}
+}
+
+// TestAHumanDismissedRowFragmentReraiseStands: with no predecessor
+// evidence, a quoted fragment from the current diff is stronger than a
+// repeated locator and does yield — the row stands open (0500 corr. 3).
+func TestAHumanDismissedRowFragmentReraiseStands(t *testing.T) {
+	p := humanDismissedProject(t)
+	p.shell.output = `{"inspection":{"status":"completed","paths":["a.go"]},"findings":[{"path":"a.go","line":3,"severity":"WARNING","lens":"reliability","causal":true,"proof":["a.go:3"],"why":"la propagación sigue sin prueba: a.go \"+nuevo\""}]}`
+
+	result := p.run(review.Options{Exec: "claude -p"})
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+
+	parsed, err := domainreview.Parse(p.files.files[storePath(currentTree)])
+	if err != nil {
+		t.Fatalf("the stored verdict does not parse: %v", err)
+	}
+	var row *domainreview.Finding
+	for i := range parsed.Findings {
+		if parsed.Findings[i].Path == "a.go" {
+			row = &parsed.Findings[i]
+		}
+	}
+	if row == nil || domainreview.IsDismissed(*row) {
+		t.Fatalf("findings = %+v, want the fragment-citing re-raise standing open", parsed.Findings)
+	}
+	if said := strings.Join(result.Lines, "\n") + result.Message; strings.Contains(said, "kept dismissed") {
+		t.Errorf("the answer counts a dismissal that did not happen:\n%s", said)
+	}
+}
+
+// TestASeverityEscalatedParrotStaysDismissed: dismissal identity carries
+// no severity (0500 correction 3, verifier probe 2). The same defect
+// re-raised as a causal BLOCKER with a reworded claim and no citation is
+// the dismissed row again — suppressed once, never duplicated beside its
+// dismissed twin.
+func TestASeverityEscalatedParrotStaysDismissed(t *testing.T) {
+	p := refutedTwiceProject(t)
+	p.shell.output = `{"inspection":{"status":"completed","paths":["a.go"]},"findings":[{"path":"a.go","line":3,"severity":"BLOCKER","lens":"reliability","causal":true,"proof":["a.go:3"],"why":"el turno se pierde"}]}`
+
+	result := p.run(review.Options{Exec: "claude -p"})
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+
+	parsed, err := domainreview.Parse(p.files.files[storePath(currentTree)])
+	if err != nil {
+		t.Fatalf("the stored verdict does not parse: %v", err)
+	}
+	if parsed.Verdict != domainreview.Approved || len(parsed.Findings) != 1 || !domainreview.IsDismissed(parsed.Findings[0]) {
+		t.Fatalf("verdict = %q, findings = %+v, want approved with exactly the one dismissed row", parsed.Verdict, parsed.Findings)
+	}
+	if said := strings.Join(result.Lines, "\n") + result.Message; !strings.Contains(said, "kept dismissed: 1") {
+		t.Errorf("the answer does not count the discarded re-raise:\n%s", said)
+	}
+}
+
 // TestARefutedRowStandsAgainWithFreshEvidenceFromTheCurrentDiff: the same
 // parrot, but its claim now quotes a fragment that stands in the current
 // candidate diff — new evidence for the same row — so the finding stands

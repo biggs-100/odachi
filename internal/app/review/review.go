@@ -3877,9 +3877,9 @@ func (r *runner) inherit(verdict domain.Verdict, tree string, paths []string, di
 	// A reused dismissal wins over a fresh claim, deterministically: the same
 	// defect was judged with evidence, and a re-report does not undo a
 	// judgment. The row still travels, dismissed, so the next candidate keeps
-	// the reason. Identity is the finding's key (path, bytes, lens, line,
-	// severity) as well as its fingerprint: a parrot that rewords the claim
-	// escapes the fingerprint but not the row it copied (0500). The one
+	// the reason. Identity is the severity-free dismissed key (path, bytes,
+	// lens, line) as well as its fingerprint: a parrot that rewords the claim
+	// or raises its volume escapes neither (0500). The one
 	// exception is new evidence: a fresh claim stands only when its own
 	// citation validates against this candidate's diff AND cites content
 	// absent from the predecessor evidence that dismissed the row — presence
@@ -3890,7 +3890,7 @@ func (r *runner) inherit(verdict domain.Verdict, tree string, paths []string, di
 		if domain.IsDismissed(finding) {
 			dismissed[domain.Fingerprint(finding)] = true
 			if strings.TrimSpace(finding.Check) == "" {
-				dismissedKeys[findingKey(finding)] = true
+				dismissedKeys[dismissedKey(finding)] = true
 			}
 		}
 	}
@@ -3900,7 +3900,7 @@ func (r *runner) inherit(verdict domain.Verdict, tree string, paths []string, di
 	ids := domain.FindingIDs(verdict.Findings)
 	for i, finding := range verdict.Findings {
 		rejudged := !domain.IsDismissed(finding) && strings.TrimSpace(finding.Check) == "" &&
-			(dismissed[domain.Fingerprint(finding)] || dismissedKeys[findingKey(finding)])
+			(dismissed[domain.Fingerprint(finding)] || dismissedKeys[dismissedKey(finding)])
 		if rejudged && !novelCitation(finding, ids[i], tree, diff, predecessorFor(dismissedEvidence, finding)) {
 			carried.suppressed++
 			continue
@@ -3955,11 +3955,11 @@ func novelCitation(finding domain.Finding, id, tree, diff string, predecessor do
 }
 
 // predecessorFor resolves the evidence of the dismissed row a fresh claim
-// rejudges, by finding key first and fingerprint second — the two
+// rejudges, by dismissed key first and fingerprint second — the two
 // identities inherit suppresses by. No recorded evidence reads as the
 // zero evidence, which contradicts no citation.
 func predecessorFor(dismissedEvidence map[string]domain.CitationEvidence, finding domain.Finding) domain.CitationEvidence {
-	if evidence, ok := dismissedEvidence[findingKey(finding)]; ok {
+	if evidence, ok := dismissedEvidence[dismissedKey(finding)]; ok {
 		return evidence
 	}
 	return dismissedEvidence[domain.Fingerprint(finding)]
@@ -4100,7 +4100,7 @@ func (r *runner) potentRows(verdictTree string, paths []string) (findings []doma
 				}
 				if !checkRow {
 					dismissedEvidence[domain.Fingerprint(finding)] = predecessor
-					dismissedEvidence[findingKey(finding)] = predecessor
+					dismissedEvidence[dismissedKey(finding)] = predecessor
 				}
 			}
 			// A tool judged the candidate, not a path: no blob can stale-check its
@@ -4370,6 +4370,18 @@ func findingKey(finding domain.Finding) string {
 		key += "|" + strings.ToLower(check)
 	}
 	return key
+}
+
+// dismissedKey is the suppression identity: canonical path, bytes, lens
+// and line — and deliberately no severity (0500 correction 3). A defect
+// already judged dismissed is the same defect re-raised louder; severity
+// is the reviewer's volume, not a new fact, so an escalated parrot must
+// not escape suppression by changing it. Draw merging keeps findingKey,
+// severity included, exactly as it always has.
+func dismissedKey(finding domain.Finding) string {
+	return canonicalRowPath(finding.Path) + "|" + finding.Blob + "|" +
+		strings.ToLower(strings.TrimSpace(finding.Lens)) + "|" +
+		strconv.Itoa(finding.Line)
 }
 
 // canonicalRowPath is the one spelling a finding key matches paths by:

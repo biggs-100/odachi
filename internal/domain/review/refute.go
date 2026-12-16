@@ -447,7 +447,13 @@ func NovelCitation(in CitationInput, predecessor CitationEvidence) bool {
 // takes (raw diff, shown diff, or source text).
 func citedAbsent(located citation, in CitationInput, predecessor CitationEvidence) bool {
 	if strings.TrimSpace(predecessor.Diff) == "" && strings.TrimSpace(predecessor.Source) == "" {
-		return true
+		// No predecessor evidence to compare against — the human-dismissal
+		// shape, whose sidecar carries no diff and whose prompt may be
+		// pruned (0500 correction 3). A repeated path:line locator proves
+		// nothing there: it may have been handed over verbatim. Only a
+		// quoted fragment — content the successor itself quotes from the
+		// current diff — counts as new evidence in that shape.
+		return located.line == 0 && strings.TrimSpace(located.quote) != ""
 	}
 	texts := []string{predecessor.Diff, candidateDiffText(predecessor.Diff), candidateDiffText(shownDiff(predecessor.Diff)), predecessor.Source}
 
