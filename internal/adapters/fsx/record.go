@@ -157,6 +157,27 @@ func PublishRecord(path string, data []byte, perm fs.FileMode) (err error) {
 	return nil
 }
 
+// PublishOnce creates path with data and never replaces it: a missing parent
+// directory is created first, the bytes are staged beside the destination and
+// made durable, and the name is published with a no-replace link. A destination
+// that already exists is ErrRecordExists, and the bytes it already held are
+// untouched.
+//
+// It is the write an immutable store wants - a verdict, a refutation and a
+// stored prompt are named by what they judge, so replacing one would lose the
+// evidence its name promised. The no-replace step is os.Link: link(2) on unix
+// and CreateHardLink on Windows both fail when the destination exists, so one
+// primitive covers every platform and no platform file is needed. Where the
+// filesystem cannot link, the publication fails closed with the OS error
+// instead of falling back to an exists-check two concurrent writers could both
+// pass.
+func PublishOnce(path string, data []byte, perm fs.FileMode) error {
+	if err := EnsureDir(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	return PublishRecord(path, data, perm)
+}
+
 // RemoveRecord unlinks one regular record and syncs its parent directory, so a
 // restart cannot find the name a caller was told is gone.
 //

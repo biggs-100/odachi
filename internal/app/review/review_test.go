@@ -88,6 +88,14 @@ type fakeFiles struct {
 	// store, in the frozen-snapshot tests) instead of counting calls, whose
 	// index scheduling can move.
 	afterWrite func(path string)
+	// beforeWrite runs just before one artifact lands, on the writer's
+	// goroutine: a test lands a concurrent writer in the window between a
+	// run's read and its write, the race no exists-check can close.
+	beforeWrite func(path string)
+	// afterRead runs after one successful read, on the reader's goroutine: a
+	// test moves a file between a run's read and its write, the window a
+	// read-modify-write has to survive.
+	afterRead func(path string)
 }
 
 func newFakeFiles(seed map[string]string) *fakeFiles {
@@ -141,10 +149,15 @@ func (f *fakeFiles) Read(path string) ([]byte, error) {
 	if !ok {
 		return nil, errors.New("missing file: " + path)
 	}
+	if f.afterRead != nil {
+		f.afterRead(path)
+	}
 	return data, nil
 }
 
-func (f *fakeFiles) Write(path string, data []byte) error {
+// writeRefusal is every reason one write is refused, shared by Write and
+// Publish so a test's failure hooks reach both.
+func (f *fakeFiles) writeRefusal(path string) error {
 	if f.err != nil {
 		return f.err
 	}
@@ -152,16 +165,46 @@ func (f *fakeFiles) Write(path string, data []byte) error {
 		return f.writeErr
 	}
 	if f.failWrite != nil {
-		if err := f.failWrite(path); err != nil {
-			return err
-		}
+		return f.failWrite(path)
 	}
+	return nil
+}
+
+// record is the one place a landed artifact is remembered: the write log, the
+// bytes, the date and the post-write hook.
+func (f *fakeFiles) record(path string, data []byte) {
 	f.writes = append(f.writes, path)
 	f.files[path] = data
 	f.times[path] = f.clock
 	if f.afterWrite != nil {
 		f.afterWrite(path)
 	}
+}
+
+func (f *fakeFiles) Write(path string, data []byte) error {
+	if err := f.writeRefusal(path); err != nil {
+		return err
+	}
+	if f.beforeWrite != nil {
+		f.beforeWrite(path)
+	}
+	f.record(path, data)
+	return nil
+}
+
+// Publish is the no-replace half of the port: a destination that already
+// exists is refused with the port's sentinel, and its bytes are never touched.
+func (f *fakeFiles) Publish(path string, data []byte) error {
+	if err := f.writeRefusal(path); err != nil {
+		return err
+	}
+	if f.beforeWrite != nil {
+		f.beforeWrite(path)
+	}
+	if _, ok := f.files[path]; ok {
+		return fmt.Errorf("%w: %s", review.ErrAlreadyPublished, path)
+	}
+	f.record(path, data)
 	return nil
 }
 
