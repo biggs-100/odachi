@@ -3984,21 +3984,36 @@ func (r *runner) inherit(verdict domain.Verdict, tree string, paths []string, di
 type dismissedRecord struct {
 	path     string
 	line     int
+	blob     string
 	anchor   string
 	evidence domain.CitationEvidence
 }
 
-// matchDismissedRecord finds the dismissed record a fresh claim rejudges:
-// first by semantic identity — same canonical path and same content
-// anchor, whatever lens, severity, blob or line either arrived with —
-// then by path+line locator identity where no anchor compares. Either
-// match only ever suppresses without novel evidence; the yield test
-// that follows decides, so a genuinely new citation still stands.
+// matchDismissedRecord finds the dismissed record a fresh claim rejudges.
+// Identity is semantic (0500 correction 10), and a rename does not escape
+// it (correction 11): first by content anchor — the same cited content at
+// the same canonical path, or at any path when the bytes are the record's
+// own (blob equality is the same-file signal a rename preserves) — then
+// by blob+line under any path, then by path+line locator identity where
+// no anchor compares. The cross-path tiers require the blob, so a
+// genuinely distinct file quoting a generic fragment that happens to
+// appear in predecessor evidence is not matched. Either match only ever
+// suppresses without novel evidence; the yield test that follows
+// decides, so a genuinely new citation still stands.
 func matchDismissedRecord(records []dismissedRecord, finding domain.Finding, anchor string) *dismissedRecord {
 	path := canonicalRowPath(finding.Path)
+	blob := strings.TrimSpace(finding.Blob)
 	if anchor != "" {
 		for i := range records {
-			if records[i].path == path && records[i].anchor != "" && records[i].anchor == anchor {
+			if records[i].anchor != "" && records[i].anchor == anchor &&
+				(records[i].path == path || (records[i].blob != "" && records[i].blob == blob)) {
+				return &records[i]
+			}
+		}
+	}
+	if blob != "" {
+		for i := range records {
+			if records[i].blob == blob && records[i].line == finding.Line {
 				return &records[i]
 			}
 		}
@@ -4200,6 +4215,7 @@ func (r *runner) potentRows(verdictTree string, paths []string) (findings []doma
 					records = append(records, dismissedRecord{
 						path:     canonicalRowPath(finding.Path),
 						line:     finding.Line,
+						blob:     strings.TrimSpace(finding.Blob),
 						anchor:   domain.CitationAnchor(finding, predecessor),
 						evidence: predecessor,
 					})

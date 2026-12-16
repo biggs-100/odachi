@@ -87,6 +87,125 @@ func TestALineShiftedParrotQuotingPredecessorContentStaysDismissed(t *testing.T)
 	}
 }
 
+// TestARenamedParrotQuotingPredecessorContentStaysDismissed: the
+// verifier rename probe (0500 correction 11) — the successor renames
+// a.go to b.go (same blob, same line) and re-raises quoting the
+// predecessor line's content. Content identity crosses the rename: the
+// row stays dismissed and counted, never duplicated beside its twin.
+func TestARenamedParrotQuotingPredecessorContentStaysDismissed(t *testing.T) {
+	p := refutedTwiceProject(t)
+	p.git.blobs["b.go"] = gitBlob
+	p.git.changed = []string{"b.go"}
+	p.git.diff = "diff --git a/b.go b/b.go\n--- a/b.go\n+++ b/b.go\n@@ -3,1 +3,2 @@\n+nuevo\n+cuatro\n"
+	p.shell.output = `{"inspection":{"status":"completed","paths":["b.go"]},"passes":[{"path":"b.go","lens":"reliability"}],"findings":[{"path":"b.go","line":3,"severity":"CRITICAL","lens":"reliability","causal":true,"proof":["b.go:3"],"why":"b.go \"+nuevo\" el turno se pierde"}]}`
+
+	result := p.run(review.Options{Exec: "claude -p"})
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+
+	parsed, err := domainreview.Parse(p.files.files[storePath(currentTree)])
+	if err != nil {
+		t.Fatalf("the stored verdict does not parse: %v", err)
+	}
+	if parsed.Verdict != domainreview.Approved || len(parsed.Findings) != 1 || !domainreview.IsDismissed(parsed.Findings[0]) {
+		t.Fatalf("verdict = %q, findings = %+v, want approved with exactly the one dismissed row", parsed.Verdict, parsed.Findings)
+	}
+	if said := strings.Join(result.Lines, "\n") + result.Message; !strings.Contains(said, "kept dismissed: 1") {
+		t.Errorf("the answer does not count the discarded re-raise:\n%s", said)
+	}
+}
+
+// TestARenamedLocatorOnlyParrotStaysDismissed: blob equality is the
+// same-file signal under a rename (0500 correction 11) — a locator-only
+// re-raise at the same line with the record's blob matches even though
+// neither path nor anchor text was quoted.
+func TestARenamedLocatorOnlyParrotStaysDismissed(t *testing.T) {
+	p := refutedTwiceProject(t)
+	p.git.blobs["b.go"] = gitBlob
+	p.git.changed = []string{"b.go"}
+	p.git.diff = "diff --git a/b.go b/b.go\n--- a/b.go\n+++ b/b.go\n@@ -3,1 +3,2 @@\n+nuevo\n+cuatro\n"
+	p.shell.output = `{"inspection":{"status":"completed","paths":["b.go"]},"passes":[{"path":"b.go","lens":"reliability"}],"findings":[{"path":"b.go","line":3,"severity":"CRITICAL","lens":"reliability","causal":true,"proof":["b.go:3"],"why":"b.go:3 el turno se pierde"}]}`
+
+	result := p.run(review.Options{Exec: "claude -p"})
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+
+	parsed, err := domainreview.Parse(p.files.files[storePath(currentTree)])
+	if err != nil {
+		t.Fatalf("the stored verdict does not parse: %v", err)
+	}
+	if parsed.Verdict != domainreview.Approved || len(parsed.Findings) != 1 || !domainreview.IsDismissed(parsed.Findings[0]) {
+		t.Fatalf("verdict = %q, findings = %+v, want approved with exactly the one dismissed row", parsed.Verdict, parsed.Findings)
+	}
+	if said := strings.Join(result.Lines, "\n") + result.Message; !strings.Contains(said, "kept dismissed: 1") {
+		t.Errorf("the answer does not count the discarded re-raise:\n%s", said)
+	}
+}
+
+// TestARenamedRowWithNovelFragmentStands: the guard — a renamed row
+// quoting successor-only content stands causal, at whatever path it
+// arrives (0500 correction 11).
+func TestARenamedRowWithNovelFragmentStands(t *testing.T) {
+	p := refutedTwiceProject(t)
+	p.git.blobs["b.go"] = gitBlob
+	p.git.changed = []string{"b.go"}
+	p.git.diff = "diff --git a/b.go b/b.go\n--- a/b.go\n+++ b/b.go\n@@ -3,1 +3,1 @@\n+fragmento fresco del diff\n"
+	p.shell.output = `{"inspection":{"status":"completed","paths":["b.go"]},"findings":[{"path":"b.go","line":3,"severity":"CRITICAL","lens":"reliability","causal":true,"proof":["b.go:3"],"why":"el turno se pierde: b.go \"+fragmento fresco del diff\""}]}`
+
+	result := p.run(review.Options{Exec: "claude -p"})
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+
+	parsed, err := domainreview.Parse(p.files.files[storePath(currentTree)])
+	if err != nil {
+		t.Fatalf("the stored verdict does not parse: %v", err)
+	}
+	var standing *domainreview.Finding
+	for i := range parsed.Findings {
+		if !domainreview.IsDismissed(parsed.Findings[i]) && parsed.Findings[i].Causal {
+			standing = &parsed.Findings[i]
+		}
+	}
+	if parsed.Verdict != domainreview.ChangesRequested || standing == nil || !strings.Contains(standing.Why, "fragmento fresco") {
+		t.Fatalf("verdict = %q, findings = %+v, want the novel renamed row standing causal", parsed.Verdict, parsed.Findings)
+	}
+}
+
+// TestADistinctFileQuotingTheSameFragmentStands: the cross-path anchor
+// tier requires blob equality — a genuinely distinct file (different
+// bytes) quoting a generic fragment that happens to appear in the
+// predecessor evidence is not the dismissed defect (0500 correction 11,
+// distinctiveness guard).
+func TestADistinctFileQuotingTheSameFragmentStands(t *testing.T) {
+	p := refutedTwiceProject(t)
+	p.git.blobs["b.go"] = "72bc31a97d84a1b2c3d4e5f60718293a4b5c6d7e"
+	p.git.changed = []string{"b.go"}
+	p.git.diff = "diff --git a/b.go b/b.go\n--- a/b.go\n+++ b/b.go\n@@ -3,1 +3,1 @@\n+nuevo\n"
+	p.shell.output = `{"inspection":{"status":"completed","paths":["b.go"]},"findings":[{"path":"b.go","line":3,"severity":"CRITICAL","lens":"reliability","causal":true,"proof":["b.go:3"],"why":"b.go \"+nuevo\" el turno se pierde"}]}`
+
+	result := p.run(review.Options{Exec: "claude -p"})
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+
+	parsed, err := domainreview.Parse(p.files.files[storePath(currentTree)])
+	if err != nil {
+		t.Fatalf("the stored verdict does not parse: %v", err)
+	}
+	var standing *domainreview.Finding
+	for i := range parsed.Findings {
+		if !domainreview.IsDismissed(parsed.Findings[i]) && parsed.Findings[i].Causal {
+			standing = &parsed.Findings[i]
+		}
+	}
+	if parsed.Verdict != domainreview.ChangesRequested || standing == nil || standing.Path != "b.go" {
+		t.Fatalf("verdict = %q, findings = %+v, want the distinct file's row standing causal", parsed.Verdict, parsed.Findings)
+	}
+}
+
 // TestABlobChangedVerbatimParrotStaysDismissed: the blob is not dismissal
 // identity either (0500 correction 10, verifier probe 3). A verbatim
 // re-raise over changed bytes — whose own line content is unchanged —
