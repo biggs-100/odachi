@@ -1,0 +1,22 @@
+# un-veredicto-aprobado
+Base: 1a350c1ec571eda3f1689c9fcf040de798f4d424
+Mirror: odd/un-veredicto-aprobado/tasks
+
+## Requirements (verbatim, from the user)
+R1 · "un veredicto aprobado nace pendiente con un token impreso, y solo un acuse exacto con `odachi review --ack` lo sella como final; reintentar el acuse devuelve el mismo resultado sin volver a quemar nada, y un acuse equivocado o viejo se rechaza sin mutar el store"
+
+## Done when
+- una corrida aprobada guarda el veredicto pendiente con token, y check bloquea nombrando `odachi review --ack <token>` hasta que se acuse
+- el acuse exacto sella el veredicto, check lo cuenta como satisfecho, y un segundo acuse del mismo token responde lo mismo sin escribir de nuevo
+- un acuse con token ajeno o de otro arbol se rechaza nombrando el token valido y no cambia ningun byte del store
+- un capture con JSON roto, campos desconocidos o marcador de relleno en proof_refs se rechaza nombrando el campo, y el mismo lugar se re-ofrece en el siguiente intento
+- un finding CRITICAL sin clase de evidencia o sin disposicion causal se rechaza nombrando el campo que falta, y un id con prefijo de otra lente se rechaza nombrando ambas
+- una inspeccion completada que omite una ruta del manifest se rechaza nombrando la ruta, y una no disponible sin razon se rechaza nombrando la razon
+- dos escrituras concurrentes al mismo nombre de veredicto dejan una sola, intacta
+- go test ./... is green and odachi check --run "go test ./..." is green
+- ## Unreleased names it, minor (0502)
+
+## Steps
+
+## History
+L1 · "un veredicto aprobado nace pendiente con un token impreso, y solo un acuse exacto con `odachi review --ack` lo sella como final; reintentar el acuse devuelve el mismo resultado sin volver a quemar nada, y un acuse equivocado o viejo se rechaza sin mutar el store"
