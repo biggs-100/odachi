@@ -64,7 +64,7 @@ func TestAHumanDismissedShiftedParrotStaysDismissed(t *testing.T) {
 		t.Fatalf("the stored verdict does not parse: %v", err)
 	}
 	if parsed.Verdict != domainreview.Approved {
-		t.Fatalf("verdict = %q, findings = %+v, want approved: the shifted parrot resurrect­ed", parsed.Verdict, parsed.Findings)
+		t.Fatalf("verdict = %q, findings = %+v, want approved: the shifted parrot resurrected", parsed.Verdict, parsed.Findings)
 	}
 	for _, finding := range parsed.Findings {
 		if !domainreview.IsDismissed(finding) {
