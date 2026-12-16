@@ -451,22 +451,31 @@ func citedAbsent(located citation, in CitationInput, predecessor CitationEvidenc
 	}
 	texts := []string{predecessor.Diff, candidateDiffText(predecessor.Diff), candidateDiffText(shownDiff(predecessor.Diff)), predecessor.Source}
 
-	var needle string
+	// Era-tolerant needles (0500 correction 2): predecessor evidence sealed
+	// since 0493 is the shown form, where a line over the limit survives
+	// only clipped — first the limit's runes plus the marker naming its
+	// length. The raw current line therefore never matches its own clipped
+	// predecessor form, so presence is also tested in the clipped form,
+	// built by the one clipLongLines helper shownDiff itself uses.
+	var needles []string
 	if located.line > 0 {
 		content, ok := citedLineContent(located, in.Evidence)
 		if !ok || strings.TrimSpace(content) == "" {
 			return false
 		}
-		needle = strings.TrimSpace(content)
+		needles = []string{content, clipLongLines(content)}
 	} else {
-		needle = strings.TrimSpace(located.quote)
-		if needle == "" {
+		quote := strings.TrimSpace(located.quote)
+		if quote == "" {
 			return false
 		}
+		needles = []string{quote, clipLongLines(quote)}
 	}
 	for _, text := range texts {
-		if strings.Contains(text, needle) {
-			return false
+		for _, needle := range needles {
+			if needle != "" && strings.Contains(text, needle) {
+				return false
+			}
 		}
 	}
 	return true
@@ -499,7 +508,10 @@ func citedLineContent(located citation, evidence CitationEvidence) (string, bool
 			switch raw[0] {
 			case '+', ' ':
 				if current == located.line {
-					return raw[1:], true
+					// The whole diff line, prefix included: its clipped
+					// form is then exactly what shownDiff sealed, marker
+					// count and all (0500 correction 2).
+					return raw, true
 				}
 				current++
 			case '-', '\\':

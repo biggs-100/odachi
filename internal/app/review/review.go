@@ -19,6 +19,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	stdpath "path"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -4355,13 +4356,34 @@ func (r *runner) answersOf(tree string, findings []domain.Finding, names []strin
 // lens, place and severity is one defect, however many verdicts saw it. A row a
 // tool filed adds the tool's name and nothing else changes, so every row already
 // stored keeps the identity it was filed under.
+//
+// The key is canonical, not raw: the path goes through RowPath (trimmed,
+// forward slashes, lower case) and a path.Clean, and lens, severity and
+// tool name are case-folded — the same canonicalization Fingerprint uses,
+// plus spelling cleaning, so a successor answer that writes "Reliability"
+// or "./a.go" names the same defect the store already judged (0500 corr. 2).
 func findingKey(finding domain.Finding) string {
-	key := finding.Path + "|" + finding.Blob + "|" + finding.Lens + "|" +
-		strconv.Itoa(finding.Line) + "|" + string(finding.Severity)
+	key := canonicalRowPath(finding.Path) + "|" + finding.Blob + "|" +
+		strings.ToLower(strings.TrimSpace(finding.Lens)) + "|" +
+		strconv.Itoa(finding.Line) + "|" + strings.ToLower(string(finding.Severity))
 	if check := strings.TrimSpace(finding.Check); check != "" {
-		key += "|" + check
+		key += "|" + strings.ToLower(check)
 	}
 	return key
+}
+
+// canonicalRowPath is the one spelling a finding key matches paths by:
+// RowPath's lowercase slash form, cleaned, so "./a.go", "a//go.go" and
+// "a\go.go" are the same row. An empty path stays empty.
+func canonicalRowPath(p string) string {
+	p = domain.RowPath(p)
+	if p == "" {
+		return ""
+	}
+	if cleaned := stdpath.Clean(p); cleaned != "." {
+		return cleaned
+	}
+	return p
 }
 
 // inheritanceKey keeps distinct tool evidence distinct until reconciliation.
