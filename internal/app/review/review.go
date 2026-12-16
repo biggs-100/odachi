@@ -3951,7 +3951,11 @@ func (r *runner) inherit(verdict domain.Verdict, tree string, paths []string, di
 			kept = append(kept, finding)
 			continue
 		}
-		record := matchDismissedRecord(records, finding, domain.CitationAnchor(finding, current))
+		anchor := domain.CitationAnchor(finding, current)
+		if anchor == "" {
+			anchor = r.candidateAnchor(finding, tree)
+		}
+		record := matchDismissedRecord(records, finding, anchor)
 		rejudged := record != nil || dismissed[domain.Fingerprint(finding)] || dismissedKeys[dismissedKey(finding)]
 		if !rejudged {
 			kept = append(kept, finding)
@@ -4062,9 +4066,61 @@ func matchDismissedRecord(records []dismissedRecord, finding domain.Finding, anc
 			return record
 		}
 	}
-	return pick(func(record *dismissedRecord) bool {
+	if record := pick(func(record *dismissedRecord) bool {
 		return record.path == path && record.line == finding.Line
+	}); record != nil {
+		return record
+	}
+	// Proximity tier (0500 correction 16): a locator-only row at the same
+	// canonical path within a small bounded line window of the record —
+	// diff hunk context is the natural scale, three lines — is the same
+	// defect shifted by inserted or removed lines above it. This is the
+	// tier legacy sidecars (no stored anchor, no evidence to derive one)
+	// match on; beyond the window the row stands, pinned by test.
+	return pick(func(record *dismissedRecord) bool {
+		return record.path == path && lineDistance(record.line, finding.Line) <= dismissedLineWindow
 	})
+}
+
+// dismissedLineWindow bounds the proximity tier: a unified diff carries
+// three context lines around a change, so a defect can drift a few lines
+// inside one hunk neighborhood without being a different finding — and
+// no further (0500 correction 16).
+const dismissedLineWindow = 3
+
+func lineDistance(a, b int) int {
+	if a < b {
+		return b - a
+	}
+	return a - b
+}
+
+// candidateAnchor derives a fresh row's content anchor from the
+// candidate's own bytes when the current diff cannot: a cited line
+// outside every hunk has no diff content to anchor on, but the frozen
+// candidate the reviewer judged (or the live worktree behind it) still
+// carries that line. The same CitationAnchor normalization applies, so
+// both sides of the comparison anchor alike (0500 correction 16). A
+// file or line that cannot be read leaves the anchor empty, as before.
+func (r *runner) candidateAnchor(finding domain.Finding, tree string) string {
+	if strings.TrimSpace(finding.Path) == "" {
+		return ""
+	}
+	roots := make([]string, 0, 2)
+	if r.frozen != "" {
+		roots = append(roots, r.frozen)
+	}
+	roots = append(roots, r.opts.Dir)
+	for _, root := range roots {
+		data, err := r.files.Read(filepath.Join(root, filepath.FromSlash(finding.Path)))
+		if err != nil {
+			continue
+		}
+		if anchor := domain.CitationAnchor(finding, domain.CitationEvidence{Tree: tree, Source: string(data)}); anchor != "" {
+			return anchor
+		}
+	}
+	return ""
 }
 
 // novelCitation reports whether the finding's own claim cites evidence

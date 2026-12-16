@@ -1,6 +1,7 @@
 package review_test
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -76,12 +77,13 @@ func TestAHumanDismissedShiftedParrotStaysDismissed(t *testing.T) {
 	}
 }
 
-// TestALegacySidecarShiftedParrotStillResurrects pins the accepted
-// residual (0500 correction 13): a legacy sidecar carries no anchor, no
-// predecessor evidence survives to derive one, and the shifted line
-// misses every tier — the row stands. Same-line legacy parrots are
-// still suppressed by the path+line tier (round-3 tests).
-func TestALegacySidecarShiftedParrotStillResurrects(t *testing.T) {
+// TestALegacySidecarShiftedParrotWithinWindowStaysDismissed: the legacy
+// residual from correction 13, narrowed by the proximity tier
+// (correction 16): a legacy sidecar carries no anchor and no evidence
+// survives to derive one, but a locator-only parrot one line away at the
+// same path is within the bounded window and stays dismissed. Beyond
+// the window the resurrection remains the accepted residual (next test).
+func TestALegacySidecarShiftedParrotWithinWindowStaysDismissed(t *testing.T) {
 	p := humanDismissedProjectAnchor(t, "")
 	shiftedSuccessor(t, p, "a.go:4 el turno se pierde")
 
@@ -94,14 +96,122 @@ func TestALegacySidecarShiftedParrotStillResurrects(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the stored verdict does not parse: %v", err)
 	}
+	if parsed.Verdict != domainreview.Approved {
+		t.Fatalf("verdict = %q, findings = %+v, want approved: in-window legacy parrot resurrected", parsed.Verdict, parsed.Findings)
+	}
+	for _, finding := range parsed.Findings {
+		if !domainreview.IsDismissed(finding) {
+			t.Fatalf("findings = %+v, want no open row standing", parsed.Findings)
+		}
+	}
+	if said := strings.Join(result.Lines, "\n") + result.Message; !strings.Contains(said, "kept dismissed: 1") {
+		t.Errorf("the answer does not count the discarded re-raise:\n%s", said)
+	}
+}
+
+// TestALegacySidecarShiftedParrotBeyondWindowStands pins the boundary
+// of the proximity tier (0500 correction 16): five lines away is outside
+// the window, and with no anchor on either side the legacy residual
+// stands exactly as accepted in correction 13.
+func TestALegacySidecarShiftedParrotBeyondWindowStands(t *testing.T) {
+	p := humanDismissedProjectAnchor(t, "")
+	shiftedSuccessor(t, p, "a.go:4 el turno se pierde")
+	// Move the parrot five lines below the retired row (line 3 -> 8).
+	p.shell.output = `{"inspection":{"status":"completed","paths":["a.go"]},"passes":[{"path":"a.go","lens":"reliability"}],"findings":[{"path":"a.go","line":8,"severity":"CRITICAL","lens":"reliability","causal":true,"proof":["a.go:8"],"why":"a.go:8 el turno se pierde"}]}`
+
+	result := p.run(review.Options{Exec: "claude -p"})
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+
+	parsed, err := domainreview.Parse(p.files.files[storePath(currentTree)])
+	if err != nil {
+		t.Fatalf("the stored verdict does not parse: %v", err)
+	}
 	var standing *domainreview.Finding
 	for i := range parsed.Findings {
-		if !domainreview.IsDismissed(parsed.Findings[i]) && parsed.Findings[i].Causal {
+		if !domainreview.IsDismissed(parsed.Findings[i]) {
 			standing = &parsed.Findings[i]
 		}
 	}
-	if parsed.Verdict != domainreview.ChangesRequested || standing == nil || standing.Line != 4 {
-		t.Fatalf("verdict = %q, findings = %+v, want the legacy residual: shifted row standing causal", parsed.Verdict, parsed.Findings)
+	// Beyond the window the row is not matched at all: it stands open
+	// (Earn may grade it down without a checkable citation — standing,
+	// not suppressed, is the boundary this pins).
+	if standing == nil || standing.Line != 8 {
+		t.Fatalf("verdict = %q, findings = %+v, want the beyond-window legacy row standing open", parsed.Verdict, parsed.Findings)
+	}
+}
+
+// TestAShiftedLocatorParrotOutsideHunksStaysDismissed: the verifier
+// probe (0500 correction 16) — blob changed, the successor diff covers
+// only lines 1-2, and the locator-only parrot cites line 4, whose
+// candidate bytes are the predecessor line unchanged. The anchor comes
+// from the candidate file itself, outside every hunk.
+func TestAShiftedLocatorParrotOutsideHunksStaysDismissed(t *testing.T) {
+	p := refutedTwiceProject(t)
+	p.git.blobs["a.go"] = "9e8d7c6b5a4b3c2d1e0f9a8b7c6d5e4f3a2b1c0d"
+	p.git.changed = []string{"a.go"}
+	p.git.diff = "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -1,2 +1,2 @@\n+inserted above\n+segunda\n"
+	candidate := []byte("uno\ndos\ninserted above\nnuevo\n")
+	p.files.files[fullPath("a.go")] = candidate
+	p.files.files[filepath.Join(p.git.candidateDir, "a.go")] = candidate
+	p.shell.output = `{"inspection":{"status":"completed","paths":["a.go"]},"passes":[{"path":"a.go","lens":"reliability"}],"findings":[{"path":"a.go","line":4,"severity":"CRITICAL","lens":"reliability","causal":true,"proof":["a.go:4"],"why":"a.go:4 el turno se pierde"}]}`
+
+	result := p.run(review.Options{Exec: "claude -p"})
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+
+	parsed, err := domainreview.Parse(p.files.files[storePath(currentTree)])
+	if err != nil {
+		t.Fatalf("the stored verdict does not parse: %v", err)
+	}
+	if parsed.Verdict != domainreview.Approved {
+		t.Fatalf("verdict = %q, findings = %+v, want approved: outside-hunk shifted parrot resurrected", parsed.Verdict, parsed.Findings)
+	}
+	for _, finding := range parsed.Findings {
+		if !domainreview.IsDismissed(finding) {
+			t.Fatalf("findings = %+v, want no open row standing", parsed.Findings)
+		}
+	}
+	if said := strings.Join(result.Lines, "\n") + result.Message; !strings.Contains(said, "kept dismissed: 1") {
+		t.Errorf("the answer does not count the discarded re-raise:\n%s", said)
+	}
+}
+
+// TestACorrectionShiftedLocatorParrotOutsideHunksStaysDismissed: the
+// same probe through the correction lane, whose carried rows and fresh
+// answer share the inherit seam (0500 correction 16).
+func TestACorrectionShiftedLocatorParrotOutsideHunksStaysDismissed(t *testing.T) {
+	p := refutedCorrectionProject(t, []string{"uno", "dos"})
+	p.git.blobs["a.go"] = "9e8d7c6b5a4b3c2d1e0f9a8b7c6d5e4f3a2b1c0d"
+	p.git.changed = []string{"a.go"}
+	p.git.correctionPaths = map[string][]string{otherTree: {"a.go"}}
+	p.git.diff = "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -1,2 +1,2 @@\n+inserted above\n+segunda\n"
+	candidate := []byte("uno\ndos\ninserted above\nnuevo\n")
+	p.files.files[fullPath("a.go")] = candidate
+	p.files.files[filepath.Join(p.git.candidateDir, "a.go")] = candidate
+	p.shell.output = `{"inspection":{"status":"completed","paths":["a.go"]},"passes":[{"path":"a.go","lens":"reliability"}],"findings":[{"path":"a.go","line":4,"severity":"CRITICAL","lens":"reliability","causal":true,"proof":["a.go:4"],"why":"a.go:4 el turno se pierde"}]}`
+
+	result := p.run(review.Options{Exec: "claude -p", Since: otherTree})
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+
+	parsed, err := domainreview.Parse(p.files.files[storePath(currentTree)])
+	if err != nil {
+		t.Fatalf("the stored verdict does not parse: %v", err)
+	}
+	if parsed.Verdict != domainreview.Approved {
+		t.Fatalf("verdict = %q, findings = %+v, want approved: correction-lane outside-hunk parrot resurrected", parsed.Verdict, parsed.Findings)
+	}
+	for _, finding := range parsed.Findings {
+		if !domainreview.IsDismissed(finding) {
+			t.Fatalf("findings = %+v, want no open row standing", parsed.Findings)
+		}
+	}
+	if said := strings.Join(result.Lines, "\n") + result.Message; !strings.Contains(said, "kept dismissed: 1") {
+		t.Errorf("the answer does not count the discarded re-raise:\n%s", said)
 	}
 }
 
