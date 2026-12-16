@@ -531,6 +531,15 @@ type runner struct {
 	// Discard failed. Run names it beside the result, like the exec lanes name
 	// their own leftovers, so a checks-only freeze never stays unnamed.
 	checksStayed string
+	// dismissalRecords and its indexes are the suppression state inherit
+	// weighed for this run (0500 correction 31): the correction lane's
+	// carried rows are gated by the same records, so a dismissal judged
+	// anywhere in the store applies store-globally, not only on the
+	// successor lane.
+	dismissalRecords       []dismissedRecord
+	dismissedEvidenceByKey map[string]domain.CitationEvidence
+	dismissedFingerprints  map[string]bool
+	dismissedKeysSet       map[string]bool
 }
 
 // worktree is one read of the candidate: its content tree, the paths that
@@ -3111,10 +3120,13 @@ func (r *runner) storeIn(parsed domain.Verdict, work *worktree, base string, jud
 		// its blob still matches -the rule 0133 wrote for inheritance-, and a
 		// finding still travels when it blocks over a path the feature's root range
 		// introduced.
-		findings, passes, carriedNotes, problem := r.carriedRows(predecessor)
+		findings, passes, carriedNotes, problem := r.carriedRows(predecessor, tree, work.diff)
 		if problem != nil {
 			return *problem
 		}
+		// No suppressed increment here: inherit already counted this
+		// copy's discard when it weighed the same row as a potent carry
+		// moments ago — the count stays truthful at one (0500 corr. 31).
 		notes = append(notes, carriedNotes...)
 		// A fresh row that already survived inherit's novelty test
 		// supersedes its dismissed carried twin: without this, the merge's
@@ -3968,32 +3980,16 @@ func (r *runner) inherit(verdict domain.Verdict, tree string, paths []string, di
 	merged := verdict
 	kept := make([]domain.Finding, 0, len(verdict.Findings))
 	ids := domain.FindingIDs(verdict.Findings)
-	current := domain.CitationEvidence{Tree: tree, Diff: diff}
-	// suppressedByDismissal is the one gate fresh rows and potent-carry
-	// rows share (0500 correction 30): a row matching a dismissed record
-	// is discarded unless its own citation is novel tied evidence
-	// against that record's predecessor evidence. Carried open copies
-	// stored before the refuted predecessor resurrect through no other
-	// door — potentRows dismisses a row only with its own tree's
-	// judgments, and dedup alone lets the open copy win the key.
+	// The correction lane reuses this run's weighed dismissals through
+	// the stash (0500 correction 31): its carried rows are gated below
+	// by the same gateDismissed the fresh and potent-carry loops use.
+	r.dismissalRecords = records
+	r.dismissedEvidenceByKey = dismissedEvidence
+	r.dismissedFingerprints = dismissed
+	r.dismissedKeysSet = dismissedKeys
 	suppressedByDismissal := func(finding domain.Finding, id string) bool {
-		anchor := domain.CitationAnchor(finding, current)
-		if anchor == "" {
-			anchor = r.candidateAnchor(finding, tree)
-		}
-		record := matchDismissedRecord(records, finding, anchor)
-		if record == nil && !dismissed[domain.Fingerprint(finding)] && !dismissedKeys[dismissedKey(finding)] {
-			return false
-		}
-		evidence := predecessorFor(dismissedEvidence, finding)
-		if record != nil && !citationEvidenceEmpty(record.evidence) {
-			evidence = record.evidence
-		}
-		recordAnchor := ""
-		if record != nil {
-			recordAnchor = record.anchor
-		}
-		return !novelCitation(finding, id, tree, diff, evidence, recordAnchor)
+		_, suppressed := r.gateDismissed(finding, id, tree, diff, records, dismissedEvidence, dismissed, dismissedKeys)
+		return suppressed
 	}
 	for i, finding := range verdict.Findings {
 		if domain.IsDismissed(finding) || strings.TrimSpace(finding.Check) != "" {
@@ -4042,6 +4038,34 @@ func (r *runner) inherit(verdict domain.Verdict, tree string, paths []string, di
 	return merged, carried, notes, nil
 }
 
+// gateDismissed is the one suppression decision fresh rows, potent-carry
+// rows and correction-carried rows share (0500 corrections 30-31): a row
+// matching a dismissed record is suppressed unless its own citation is
+// novel tied evidence against that record's predecessor evidence. It
+// returns the matched record (when the anchor/identity tiers matched
+// one) so callers that convert instead of discard can travel the row
+// dismissed under the record's reason.
+func (r *runner) gateDismissed(finding domain.Finding, id, tree, diff string, records []dismissedRecord, dismissedEvidence map[string]domain.CitationEvidence, dismissedFP, dismissedKeys map[string]bool) (*dismissedRecord, bool) {
+	current := domain.CitationEvidence{Tree: tree, Diff: diff}
+	anchor := domain.CitationAnchor(finding, current)
+	if anchor == "" {
+		anchor = r.candidateAnchor(finding, tree)
+	}
+	record := matchDismissedRecord(records, finding, anchor)
+	if record == nil && !dismissedFP[domain.Fingerprint(finding)] && !dismissedKeys[dismissedKey(finding)] {
+		return nil, false
+	}
+	evidence := predecessorFor(dismissedEvidence, finding)
+	if record != nil && !citationEvidenceEmpty(record.evidence) {
+		evidence = record.evidence
+	}
+	recordAnchor := ""
+	if record != nil {
+		recordAnchor = record.anchor
+	}
+	return record, !novelCitation(finding, id, tree, diff, evidence, recordAnchor)
+}
+
 // dismissedRecord is one predecessor row already judged dismissed,
 // recorded for suppression apart from carry-over (0500 correction 10):
 // the blob gate decides whether the row travels into a successor, never
@@ -4053,6 +4077,7 @@ type dismissedRecord struct {
 	line     int
 	blob     string
 	anchor   string
+	reason   string
 	evidence domain.CitationEvidence
 }
 
@@ -4372,6 +4397,7 @@ func (r *runner) potentRows(verdictTree string, paths []string) (findings []doma
 						line:     finding.Line,
 						blob:     strings.TrimSpace(finding.Blob),
 						anchor:   anchor,
+						reason:   finding.Reason,
 						evidence: predecessor,
 					})
 				}
@@ -5302,7 +5328,7 @@ func (r *runner) sinceVerdict() (domain.Verdict, *Result) {
 // lane (0500 correction 5): a row killed by sealed refutations at quorum,
 // or retired by the human on the predecessor, travels dismissed here too —
 // never as the open row it was when the predecessor sealed.
-func (r *runner) carriedRows(predecessor domain.Verdict) ([]domain.Finding, []domain.Pass, []string, *Result) {
+func (r *runner) carriedRows(predecessor domain.Verdict, tree, diff string) ([]domain.Finding, []domain.Pass, []string, *Result) {
 	blobs := make(map[string]string)
 	measure := func(path string) (string, *Result) {
 		if blob, ok := blobs[path]; ok {
@@ -5327,6 +5353,30 @@ func (r *runner) carriedRows(predecessor domain.Verdict) ([]domain.Finding, []do
 	// predecessor's witnesses killed or the human retired travel
 	// dismissed, exactly as on the successor lane.
 	applied, notes := r.dismissedCopies(predecessor.Tree, predecessor.Findings, names)
+
+	// Store-global gate (0500 correction 31): an open copy of a row
+	// dismissed ANYWHERE in the store — matched by the same records
+	// inherit weighed — travels dismissed under that record's reason
+	// (or drops when no reason rides the match), counted by the caller.
+	// The named predecessor's own dismissals above are not the only
+	// judgments in the store.
+	ids := domain.FindingIDs(applied)
+	gated := make([]domain.Finding, 0, len(applied))
+	for i, finding := range applied {
+		if domain.IsDismissed(finding) || strings.TrimSpace(finding.Check) != "" {
+			gated = append(gated, finding)
+			continue
+		}
+		record, suppressed := r.gateDismissed(finding, ids[i], tree, diff, r.dismissalRecords, r.dismissedEvidenceByKey, r.dismissedFingerprints, r.dismissedKeysSet)
+		if !suppressed {
+			gated = append(gated, finding)
+			continue
+		}
+		if record != nil && strings.TrimSpace(record.reason) != "" {
+			gated = append(gated, domain.Dismiss(finding, record.reason))
+		}
+	}
+	applied = gated
 
 	var findings []domain.Finding
 	roots, problem := r.rootPaths()
