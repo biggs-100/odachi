@@ -2943,7 +2943,7 @@ func (r *runner) storeIn(parsed domain.Verdict, work *worktree, base string, jud
 	}
 	stamped.Findings = withoutReviewerCheckRows(stamped.Findings)
 
-	stamped, carried, notes, problem := r.inherit(stamped, tree, work.paths)
+	stamped, carried, notes, problem := r.inherit(stamped, tree, work.paths, work.diff)
 	if problem != nil {
 		return *problem
 	}
@@ -3862,10 +3862,10 @@ type carriedRows struct {
 // may clear or replace tool evidence. The reviewer's own answer goes first.
 //
 // Potency is per blob: a receipt for other bytes is a file that changed since
-// that verdict, and the answer is dead. A finding refuted with evidence dies
-// with its verdict — a refutation is index-based and answers about one
-// verdict's findings, so it never travels.
-func (r *runner) inherit(verdict domain.Verdict, tree string, paths []string) (domain.Verdict, carriedRows, []string, *Result) {
+// that verdict, and the answer is dead. A finding refuted with evidence
+// travels dismissed (potentRows applies the sealed refutations), so its
+// judgment outlives the verdict that first carried it (0500).
+func (r *runner) inherit(verdict domain.Verdict, tree string, paths []string, diff string) (domain.Verdict, carriedRows, []string, *Result) {
 	knowFindings, knowPasses, notes, problem := r.potentRows(tree, paths)
 	if problem != nil {
 		return domain.Verdict{}, carriedRows{}, nil, problem
@@ -3874,20 +3874,31 @@ func (r *runner) inherit(verdict domain.Verdict, tree string, paths []string) (d
 	carried := carriedRows{}
 
 	// A reused dismissal wins over a fresh claim, deterministically: the same
-	// fingerprint was judged with evidence, and a re-report does not undo a
+	// defect was judged with evidence, and a re-report does not undo a
 	// judgment. The row still travels, dismissed, so the next candidate keeps
-	// the reason.
+	// the reason. Identity is the finding's key (path, bytes, lens, line,
+	// severity) as well as its fingerprint: a parrot that rewords the claim
+	// escapes the fingerprint but not the row it copied (0500). The one
+	// exception is new evidence: a fresh claim whose own citation validates
+	// against this candidate's diff stands, counted as no dismissal at all.
 	dismissed := make(map[string]bool)
+	dismissedKeys := make(map[string]bool)
 	for _, finding := range knowFindings {
 		if domain.IsDismissed(finding) {
 			dismissed[domain.Fingerprint(finding)] = true
+			if strings.TrimSpace(finding.Check) == "" {
+				dismissedKeys[findingKey(finding)] = true
+			}
 		}
 	}
 
 	merged := verdict
 	kept := make([]domain.Finding, 0, len(verdict.Findings))
-	for _, finding := range verdict.Findings {
-		if !domain.IsDismissed(finding) && dismissed[domain.Fingerprint(finding)] {
+	ids := domain.FindingIDs(verdict.Findings)
+	for i, finding := range verdict.Findings {
+		rejudged := !domain.IsDismissed(finding) && strings.TrimSpace(finding.Check) == "" &&
+			(dismissed[domain.Fingerprint(finding)] || dismissedKeys[findingKey(finding)])
+		if rejudged && !freshCitation(finding, ids[i], tree, diff) {
 			carried.suppressed++
 			continue
 		}
@@ -3922,6 +3933,22 @@ func (r *runner) inherit(verdict domain.Verdict, tree string, paths []string) (d
 		carried.passes++
 	}
 	return merged, carried, notes, nil
+}
+
+// freshCitation reports whether the finding's own claim cites this
+// candidate: its prose validates as a citation against the current diff
+// under the domain's single citation rule (0500). A copied proof or a
+// fragment quoted from a predecessor's diff does not validate here, which
+// is exactly what separates new evidence from a parroted carried row.
+func freshCitation(finding domain.Finding, id, tree, diff string) bool {
+	result := domain.ValidateCitation(domain.CitationInput{
+		FindingID:    id,
+		Finding:      finding,
+		Locator:      finding.Why,
+		DeclaredTree: tree,
+		Evidence:     domain.CitationEvidence{Tree: tree, Diff: diff},
+	})
+	return result.Status == domain.CitationValid
 }
 
 // dismissedRows reads the human's judgments stored beside one verdict. A missing
