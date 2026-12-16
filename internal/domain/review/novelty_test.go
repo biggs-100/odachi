@@ -434,6 +434,40 @@ func TestNovelCitationQuotingTheRecordAnchorIsNotNovel(t *testing.T) {
 	}
 }
 
+// TestNovelCitationFullLongLineAgainstClippedAnchor: stored anchors are
+// clipped to the shown prefix, so quoting the full long line back must
+// read present by its clipped form (0500 correction 29) — bare and
+// prefixed spellings alike — while genuinely new long content stands.
+func TestNovelCitationFullLongLineAgainstClippedAnchor(t *testing.T) {
+	payload := strings.Repeat("x", 599)
+	clippedAnchor := strings.Repeat("x", 499)
+	finding := review.Finding{Path: "a.go", Line: 3, Severity: review.Critical, Causal: true, Lens: "reliability"}
+	current := longPayloadDiff('+', payload)
+	predecessor := review.CitationEvidence{Tree: otherTreeFixture}
+	input := func(locator string) review.CitationInput {
+		return review.CitationInput{
+			FindingID:    "F1",
+			Finding:      finding,
+			Locator:      locator,
+			DeclaredTree: currentTreeFixture,
+			Evidence:     review.CitationEvidence{Tree: currentTreeFixture, Diff: current},
+		}
+	}
+
+	if review.NovelCitationFor(input("a.go \""+payload+"\" el turno se pierde"), predecessor, clippedAnchor) {
+		t.Error("bare full long-line quote against its clipped stored anchor read as novel, want shown")
+	}
+	if review.NovelCitationFor(input("a.go \"+ "+payload+"\" el turno se pierde"), predecessor, clippedAnchor) {
+		t.Error("prefixed full long-line quote against its clipped stored anchor read as novel, want shown")
+	}
+
+	freshInput := input("a.go \"" + strings.Repeat("y", 599) + "\" el turno se pierde")
+	freshInput.Evidence = review.CitationEvidence{Tree: currentTreeFixture, Diff: longPayloadDiff('+', strings.Repeat("y", 599))}
+	if !review.NovelCitationFor(freshInput, predecessor, clippedAnchor) {
+		t.Error("genuinely new long content did not yield novel, want stands")
+	}
+}
+
 const (
 	currentTreeFixture = "4a1c9f7d2e3b5a6c8d9e0f1a2b3c4d5e6f7a8b9c"
 	otherTreeFixture   = "9f2b7c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b"

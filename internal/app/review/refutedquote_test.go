@@ -232,6 +232,64 @@ func TestAQuotingTheStoredAnchorAfterPruneStaysDismissed(t *testing.T) {
 	}
 }
 
+// TestAQuotingTheFullLongLineAfterPruneStaysDismissed: the harness form
+// of the clipped-anchor probe (0500 correction 29) — through the real
+// pruned lifecycle the retire writer stores the anchor clipped to the
+// shown prefix; a successor quoting the full long line bare must still
+// read that anchor as shown and stay dismissed.
+func TestAQuotingTheFullLongLineAfterPruneStaysDismissed(t *testing.T) {
+	payload := strings.Repeat("x", 599)
+	p := newProject()
+	p.host.model = "host/default"
+	p.git.blobs = map[string]string{"a.go": gitBlob}
+	p.files.files[fullPath("a.go")] = []byte(payload + "\nsegunda linea\n")
+	p.git.diff = longLineDiff(payload)
+	p.shell.output = `{"inspection":{"status":"completed","paths":["a.go"]},"findings":[{"path":"a.go","line":1,"severity":"WARNING","lens":"reliability","causal":true,"proof":["a.go:1"],"why":"la propagación no tiene prueba"}]}`
+	if result := p.run(review.Options{Exec: "claude -p"}); result.Code != review.CodeOK {
+		t.Fatalf("seeding verdict: code = %d (%s)", result.Code, result.Message)
+	}
+	if prompts := storePrompts(p); len(prompts) != 0 {
+		t.Fatalf("the fixture kept a prompt keep_prompts=0 disposes of: %v", prompts)
+	}
+	if result := p.run(review.Options{Dismiss: "a.go:1", Because: "la prueba existe en feature_test.go, línea 139", By: "humano"}); result.Code != review.CodeOK {
+		t.Fatalf("retire: code = %d (%s)", result.Code, result.Message)
+	}
+	sidecar, err := domainreview.ParseDismissals(p.files.files[storeFile(mustDismissedPath(t, currentTree))])
+	if err != nil {
+		t.Fatalf("parse the written sidecar: %v", err)
+	}
+	if len(sidecar.Rows) != 1 || sidecar.Rows[0].Anchor != strings.Repeat("x", 499) {
+		t.Fatalf("rows = %+v, want the anchor stored clipped to the shown prefix", sidecar.Rows)
+	}
+
+	const successorTree = "2222222222222222222222222222222222222222"
+	p.git.tree = successorTree
+	p.git.blobs["a.go"] = "9e8d7c6b5a4b3c2d1e0f9a8b7c6d5e4f3a2b1c0d"
+	p.git.changed = []string{"a.go"}
+	p.git.diff = longLineDiff(payload)
+	why := "a.go \"" + payload + "\" el turno se pierde"
+	p.shell.output = `{"inspection":{"status":"completed","paths":["a.go"]},"passes":[{"path":"a.go","lens":"reliability"}],"findings":[{"path":"a.go","line":1,"severity":"CRITICAL","lens":"reliability","causal":true,"proof":["a.go:1"],"why":` + strconv.Quote(why) + `}]}`
+
+	result := p.run(review.Options{Exec: "claude -p"})
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+
+	parsed, err := domainreview.Parse(p.files.files[storePath(successorTree)])
+	if err != nil {
+		t.Fatalf("the stored verdict does not parse: %v", err)
+	}
+	// The dismissed row itself does not travel — its blob changed, so it
+	// is no longer potent — but it is recorded for suppression, so the
+	// full-quote parrot is discarded and counted, never stored causal.
+	if parsed.Verdict != domainreview.Approved {
+		t.Fatalf("verdict = %q, findings = %+v, want approved: full long-line quote resurrected", parsed.Verdict, parsed.Findings)
+	}
+	if said := strings.Join(result.Lines, "\n") + result.Message; !strings.Contains(said, "kept dismissed: 1") {
+		t.Errorf("the answer does not count the discarded re-raise:\n%s", said)
+	}
+}
+
 // TestAGenericAnchorSubstringDoesNotMatch: the containment floor
 // (0500 correction 19) — a record anchor of one generic word ("return")
 // must not nominate every successor line containing it. A genuinely new

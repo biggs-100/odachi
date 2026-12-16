@@ -527,10 +527,21 @@ func quoteMatchesAnchor(normalizedQuote, recordAnchor string) bool {
 	if normalizedQuote == recordAnchor {
 		return normalizedQuote != ""
 	}
-	if !distinctiveAnchor(normalizedQuote) {
-		return false
+	if distinctiveAnchor(normalizedQuote) && containsAligned(recordAnchor, normalizedQuote) {
+		return true
 	}
-	return containsAligned(recordAnchor, normalizedQuote)
+	// Clipped storage (0500 correction 29): the stored anchor is the
+	// shown prefix of its line, clipped by anchorOf — so compare clipped
+	// forms symmetrically. A full quote whose per-line clipped prefix
+	// equals (or sits inside) the clipped anchor reads present; a quote
+	// extending beyond an UNCLIPPED anchor still does not, because its
+	// clipped form contains the anchor rather than sitting inside it.
+	clippedQuote := clippedQuotePrefix(normalizedQuote)
+	clippedAnchor := clippedQuotePrefix(recordAnchor)
+	if clippedQuote == clippedAnchor {
+		return clippedQuote != ""
+	}
+	return distinctiveAnchor(clippedQuote) && containsAligned(clippedAnchor, clippedQuote)
 }
 
 // containsAligned reports whether shorter occurs in longer at a word

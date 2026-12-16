@@ -27,7 +27,7 @@ internal/app/verify/managed_test.go 884
 internal/cli/files.go 805
 internal/domain/gate/gate_test.go 827
 internal/domain/review/refute_test.go 837
-internal/domain/review/refute.go 1500
+internal/domain/review/refute.go 1511
 internal/domain/review/review_test.go 919
 internal/domain/run/run_test.go 1892
 internal/domain/run/run.go 1020
