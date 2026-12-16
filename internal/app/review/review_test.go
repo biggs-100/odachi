@@ -2200,7 +2200,7 @@ func TestAnUnreadableRefutationIsKeptAndNamed(t *testing.T) {
 func TestAnAnswerThatFailsValidationIsKeptAndNamed(t *testing.T) {
 	p := newProject()
 	p.git.blobs = map[string]string{"a.go": gitBlob}
-	p.shell.output = `{"reviewer":"agente","inspection":{"status":"completed","paths":["a.go"]},"verdict":"approved","findings":[{"path":"a.go","line":1,"severity":"BLOCKER","causal":true,"lens":"reliability","why":"pierde el turno"}]}`
+	p.shell.output = `{"reviewer":"agente","inspection":{"status":"completed","paths":["a.go"]},"verdict":"approved","findings":[{"path":"a.go","line":1,"severity":"BLOCKER","causal":true,"evidence":"cited","lens":"reliability","why":"pierde el turno"}]}`
 
 	result := p.run(review.Options{Exec: "revisor"})
 
@@ -2382,6 +2382,7 @@ func TestTheStoreDowngradesTheUncitedFinding(t *testing.T) {
       "line": 50,
       "severity": "CRITICAL",
       "causal": true,
+      "evidence": "argued",
       "why": "no cita la escritura del candidato"
     }
   ]
@@ -2974,7 +2975,7 @@ func TestARefutedFindingTravelsDismissed(t *testing.T) {
 // fingerprint win over the fresh claim, deterministically.
 func TestAReRaisedDismissalStaysDismissed(t *testing.T) {
 	p := refutedProject(t)
-	p.shell.output = `{"inspection":{"status":"completed","paths":["a.go"]},"findings":[{"path":"a.go","line":3,"severity":"CRITICAL","lens":"reliability","causal":true,"proof":["a.go:3"],"why":"pierde el turno"}]}`
+	p.shell.output = `{"inspection":{"status":"completed","paths":["a.go"]},"findings":[{"path":"a.go","line":3,"severity":"CRITICAL","lens":"reliability","causal":true,"evidence":"cited","proof":["a.go:3"],"why":"pierde el turno"}]}`
 
 	result := p.run(review.Options{Exec: "claude -p"})
 	if result.Code != review.CodeOK {
@@ -3202,7 +3203,7 @@ func TestAttachDerivesChangesRequested(t *testing.T) {
   "reviewer": "claude",
   "inspection": {"status": "completed", "paths": ["a.go"]},
   "findings": [
-    {"path": "internal/app/check/check.go", "line": 42, "severity": "BLOCKER", "causal": true, "proof": ["internal/app/check/check.go:42"], "why": "un fallo de lectura se informa como listo"}
+    {"path": "internal/app/check/check.go", "line": 42, "severity": "BLOCKER", "causal": true,"evidence":"cited", "proof": ["internal/app/check/check.go:42"], "why": "un fallo de lectura se informa como listo"}
   ]
 }`)
 
@@ -3290,7 +3291,7 @@ func TestAttachRefusesABrokenVerdictWithoutWriting(t *testing.T) {
 		"no reviewer":                  `{"findings":[]}`,
 		"finding without why":          `{"reviewer":"x","findings":[{"path":"a.go","severity":"WARNING"}]}`,
 		"invented severity":            `{"reviewer":"x","findings":[{"path":"a.go","severity":"MAJOR","why":"something"}]}`,
-		"verdict that does not follow": `{"reviewer":"x","findings":[{"path":"a.go","severity":"BLOCKER","causal":true,"why":"breaks"}],"verdict":"approved"}`,
+		"verdict that does not follow": `{"reviewer":"x","findings":[{"path":"a.go","severity":"BLOCKER","causal":true,"evidence":"cited","why":"breaks"}],"verdict":"approved"}`,
 	}
 
 	for name, content := range cases {
@@ -3420,7 +3421,7 @@ func TestShowReadsThisTreesVerdict(t *testing.T) {
 	p := newProject()
 	p.host.model = "host/default"
 	p.files.files[fullPath("veredicto.json")] = []byte(`{"reviewer":"claude","inspection":{"status":"completed","paths":["a.go"]},"findings":[
-		{"path":"a.go","line":3,"severity":"CRITICAL","causal":true,"proof":["a.go:3"],"why":"pierde el turno"}
+		{"path":"a.go","line":3,"severity":"CRITICAL","causal":true,"evidence":"cited","proof":["a.go:3"],"why":"pierde el turno"}
 	]}`)
 	if result := p.run(review.Options{Attach: "veredicto.json"}); result.Code != review.CodeOK {
 		t.Fatalf("attach failed: %s", result.Message)

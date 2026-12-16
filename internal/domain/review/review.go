@@ -330,6 +330,41 @@ func Parse(data []byte) (Verdict, error) {
 		// schema, so a caller never compares against "no version".
 		parsed.Schema = schema.First
 	}
+
+	// A severity that can block is a claim about this candidate, and the answer
+	// has to say which side of causality it is on. `causal` is a bool, so an
+	// omitted field decodes exactly like a false one: the absence is refused here,
+	// while the answer's own words are still readable, instead of being stored as
+	// "pre-existing" by default. The vocabulary is the field the codebase already
+	// has - true for introduced, activated or worsened; false for pre-existing -
+	// and only the absence is an error.
+	var declared struct {
+		Findings []struct {
+			Severity string `json:"severity"`
+			Causal   *bool  `json:"causal"`
+		} `json:"findings"`
+	}
+	if json.Unmarshal([]byte(object), &declared) == nil {
+		for i, row := range declared.Findings {
+			if row.Severity != string(Blocker) && row.Severity != string(Critical) {
+				continue
+			}
+			if row.Causal != nil {
+				continue
+			}
+			path := ""
+			if i < len(parsed.Findings) {
+				path = strings.TrimSpace(parsed.Findings[i].Path)
+			}
+			if path == "" {
+				path = "no path"
+			}
+			return Verdict{}, fmt.Errorf(
+				`finding %d (%s) is %s and does not say causal: write "causal": true when this candidate introduced, activated or worsened it, or "causal": false when it was already there`,
+				i+1, path, row.Severity)
+		}
+	}
+
 	if parsed.Findings == nil {
 		parsed.Findings = []Finding{}
 	}

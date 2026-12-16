@@ -191,7 +191,7 @@ func TestParseReadsAFullVerdict(t *testing.T) {
   "reviewer": "claude",
   "at": "2026-10-21T20:31:00Z",
   "findings": [
-    {"path": "internal/app/check/check.go", "line": 42, "severity": "CRITICAL", "causal": true, "why": "un fallo de lectura se informa como listo"}
+    {"path": "internal/app/check/check.go", "line": 42, "severity": "CRITICAL", "causal": true,"evidence":"cited", "why": "un fallo de lectura se informa como listo"}
   ],
   "verdict": "changes_requested"
 }`

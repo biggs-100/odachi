@@ -132,7 +132,7 @@ func refutedSameTreeProject(t *testing.T) *project {
 // the one dismissed row, counted once.
 func TestATopUpParrotStaysDismissed(t *testing.T) {
 	p := refutedSameTreeProject(t)
-	p.shell.output = `{"inspection":{"status":"completed","paths":["a.go"]},"passes":[{"path":"a.go","lens":"reliability"}],"findings":[{"path":"a.go","line":3,"severity":"CRITICAL","lens":"readability","causal":true,"proof":["a.go:3"],"why":"el turno se pierde"}]}`
+	p.shell.output = `{"inspection":{"status":"completed","paths":["a.go"]},"passes":[{"path":"a.go","lens":"reliability"}],"findings":[{"path":"a.go","line":3,"severity":"CRITICAL","lens":"readability","causal":true,"evidence":"cited","proof":["a.go:3"],"why":"el turno se pierde"}]}`
 
 	result := p.run(review.Options{Exec: "revisor --model {model}", Runs: 2})
 	if result.Code != review.CodeOK {
@@ -163,7 +163,7 @@ func TestATopUpParrotStaysDismissed(t *testing.T) {
 func TestATopUpNovelFragmentStands(t *testing.T) {
 	p := refutedSameTreeProject(t)
 	p.git.diff = "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -3,1 +3,1 @@\n+fragmento fresco del diff\n"
-	p.shell.output = `{"inspection":{"status":"completed","paths":["a.go"]},"findings":[{"path":"a.go","line":3,"severity":"CRITICAL","lens":"reliability","causal":true,"proof":["a.go:3"],"why":"el turno se pierde: a.go \"+fragmento fresco del diff\""}]}`
+	p.shell.output = `{"inspection":{"status":"completed","paths":["a.go"]},"findings":[{"path":"a.go","line":3,"severity":"CRITICAL","lens":"reliability","causal":true,"evidence":"cited","proof":["a.go:3"],"why":"el turno se pierde: a.go \"+fragmento fresco del diff\""}]}`
 
 	result := p.run(review.Options{Exec: "revisor --model {model}", Runs: 2})
 	if result.Code != review.CodeOK {

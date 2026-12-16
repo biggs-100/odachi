@@ -44,7 +44,7 @@ func shiftedSuccessor(t *testing.T, p *project, why string) {
 	p.git.blobs["a.go"] = "9e8d7c6b5a4b3c2d1e0f9a8b7c6d5e4f3a2b1c0d"
 	p.git.changed = []string{"a.go"}
 	p.git.diff = "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -2,1 +3,2 @@\n+inserted above\n+nuevo\n"
-	p.shell.output = `{"inspection":{"status":"completed","paths":["a.go"]},"passes":[{"path":"a.go","lens":"reliability"}],"findings":[{"path":"a.go","line":4,"severity":"CRITICAL","lens":"reliability","causal":true,"proof":["a.go:4"],"why":"` + why + `"}]}`
+	p.shell.output = `{"inspection":{"status":"completed","paths":["a.go"]},"passes":[{"path":"a.go","lens":"reliability"}],"findings":[{"path":"a.go","line":4,"severity":"CRITICAL","lens":"reliability","causal":true,"evidence":"cited","proof":["a.go:4"],"why":"` + why + `"}]}`
 }
 
 // TestAHumanDismissedShiftedParrotStaysDismissed: the verifier probe
@@ -117,7 +117,7 @@ func TestALegacySidecarShiftedParrotBeyondWindowStands(t *testing.T) {
 	p := humanDismissedProjectAnchor(t, "")
 	shiftedSuccessor(t, p, "a.go:4 el turno se pierde")
 	// Move the parrot five lines below the retired row (line 3 -> 8).
-	p.shell.output = `{"inspection":{"status":"completed","paths":["a.go"]},"passes":[{"path":"a.go","lens":"reliability"}],"findings":[{"path":"a.go","line":8,"severity":"CRITICAL","lens":"reliability","causal":true,"proof":["a.go:8"],"why":"a.go:8 el turno se pierde"}]}`
+	p.shell.output = `{"inspection":{"status":"completed","paths":["a.go"]},"passes":[{"path":"a.go","lens":"reliability"}],"findings":[{"path":"a.go","line":8,"severity":"CRITICAL","lens":"reliability","causal":true,"evidence":"cited","proof":["a.go:8"],"why":"a.go:8 el turno se pierde"}]}`
 
 	result := p.run(review.Options{Exec: "claude -p"})
 	if result.Code != review.CodeOK {
@@ -157,7 +157,7 @@ func TestAShiftedLocatorParrotOutsideHunksStaysDismissed(t *testing.T) {
 	candidate := []byte("uno\ndos\ntres\ncuatro\ncinco\nseis\nsiete\nnuevo\n")
 	p.files.files[fullPath("a.go")] = candidate
 	p.files.files[filepath.Join(p.git.candidateDir, "a.go")] = candidate
-	p.shell.output = `{"inspection":{"status":"completed","paths":["a.go"]},"passes":[{"path":"a.go","lens":"reliability"}],"findings":[{"path":"a.go","line":8,"severity":"CRITICAL","lens":"reliability","causal":true,"proof":["a.go:8"],"why":"a.go:8 el turno se pierde"}]}`
+	p.shell.output = `{"inspection":{"status":"completed","paths":["a.go"]},"passes":[{"path":"a.go","lens":"reliability"}],"findings":[{"path":"a.go","line":8,"severity":"CRITICAL","lens":"reliability","causal":true,"evidence":"cited","proof":["a.go:8"],"why":"a.go:8 el turno se pierde"}]}`
 
 	result := p.run(review.Options{Exec: "claude -p"})
 	if result.Code != review.CodeOK {
@@ -195,7 +195,7 @@ func TestACorrectionShiftedLocatorParrotOutsideHunksStaysDismissed(t *testing.T)
 	candidate := []byte("uno\ndos\ntres\ncuatro\ncinco\nseis\nsiete\nnuevo\n")
 	p.files.files[fullPath("a.go")] = candidate
 	p.files.files[filepath.Join(p.git.candidateDir, "a.go")] = candidate
-	p.shell.output = `{"inspection":{"status":"completed","paths":["a.go"]},"passes":[{"path":"a.go","lens":"reliability"}],"findings":[{"path":"a.go","line":8,"severity":"CRITICAL","lens":"reliability","causal":true,"proof":["a.go:8"],"why":"a.go:8 el turno se pierde"}]}`
+	p.shell.output = `{"inspection":{"status":"completed","paths":["a.go"]},"passes":[{"path":"a.go","lens":"reliability"}],"findings":[{"path":"a.go","line":8,"severity":"CRITICAL","lens":"reliability","causal":true,"evidence":"cited","proof":["a.go:8"],"why":"a.go:8 el turno se pierde"}]}`
 
 	result := p.run(review.Options{Exec: "claude -p", Since: otherTree})
 	if result.Code != review.CodeOK {
@@ -233,7 +233,7 @@ func TestALegacySidecarLocatorParrotAtWindowBoundary(t *testing.T) {
 		p.git.changed = []string{"a.go"}
 		p.git.diff = "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -2,1 +3,2 @@\n+inserted above\n+nuevo\n"
 		p.shell.output = `{"inspection":{"status":"completed","paths":["a.go"]},"passes":[{"path":"a.go","lens":"reliability"}],"findings":[{"path":"a.go","line":` +
-			string(rune('0'+line)) + `,"severity":"CRITICAL","lens":"reliability","causal":true,"proof":["a.go:` +
+			string(rune('0'+line)) + `,"severity":"CRITICAL","lens":"reliability","causal":true,"evidence":"cited","proof":["a.go:` +
 			string(rune('0'+line)) + `"],"why":"a.go:` + string(rune('0'+line)) + ` el turno se pierde"}]}`
 
 		result := p.run(review.Options{Exec: "claude -p"})
@@ -334,7 +334,7 @@ func TestAHumanDismissedShiftedParrotAfterPrunedLifecycleStaysDismissed(t *testi
 	p.git.blobs["a.go"] = "9e8d7c6b5a4b3c2d1e0f9a8b7c6d5e4f3a2b1c0d"
 	p.git.changed = []string{"a.go"}
 	p.git.diff = "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -1,1 +1,2 @@\n+inserted above\n+nuevo\n"
-	p.shell.output = `{"inspection":{"status":"completed","paths":["a.go"]},"passes":[{"path":"a.go","lens":"reliability"}],"findings":[{"path":"a.go","line":2,"severity":"CRITICAL","lens":"reliability","causal":true,"proof":["a.go:2"],"why":"a.go:2 el turno se pierde"}]}`
+	p.shell.output = `{"inspection":{"status":"completed","paths":["a.go"]},"passes":[{"path":"a.go","lens":"reliability"}],"findings":[{"path":"a.go","line":2,"severity":"CRITICAL","lens":"reliability","causal":true,"evidence":"cited","proof":["a.go:2"],"why":"a.go:2 el turno se pierde"}]}`
 
 	result := p.run(review.Options{Exec: "claude -p"})
 	if result.Code != review.CodeOK {
@@ -366,7 +366,7 @@ func TestAHumanDismissedShiftedRowWithNewFragmentStands(t *testing.T) {
 	p.git.blobs["a.go"] = "9e8d7c6b5a4b3c2d1e0f9a8b7c6d5e4f3a2b1c0d"
 	p.git.changed = []string{"a.go"}
 	p.git.diff = "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -2,1 +3,2 @@\n+inserted above\n+fragmento fresco del diff\n"
-	p.shell.output = `{"inspection":{"status":"completed","paths":["a.go"]},"passes":[{"path":"a.go","lens":"reliability"}],"findings":[{"path":"a.go","line":4,"severity":"CRITICAL","lens":"reliability","causal":true,"proof":["a.go:4"],"why":"el turno se pierde: a.go \"+fragmento fresco del diff\""}]}`
+	p.shell.output = `{"inspection":{"status":"completed","paths":["a.go"]},"passes":[{"path":"a.go","lens":"reliability"}],"findings":[{"path":"a.go","line":4,"severity":"CRITICAL","lens":"reliability","causal":true,"evidence":"cited","proof":["a.go:4"],"why":"el turno se pierde: a.go \"+fragmento fresco del diff\""}]}`
 
 	result := p.run(review.Options{Exec: "claude -p"})
 	if result.Code != review.CodeOK {

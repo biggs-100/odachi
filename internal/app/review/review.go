@@ -3062,6 +3062,28 @@ func (r *runner) storeIn(parsed domain.Verdict, work *worktree, base string, jud
 		}
 		return r.refuseProof(stamped, oneLine(err.Error()), rel)
 	}
+	// The semantic half of the strict admission, after the proof rule: a row
+	// that can block declares the evidence class the quorum reads, before the
+	// merge can hide which group said what. Nothing is written yet, so a
+	// refusal costs no slot.
+	if err := reviewerAdmission(stamped.Findings); err != nil {
+		return r.refuseProof(stamped, oneLine(err.Error()), rel)
+	}
+	// The lens rule reads the store only when a row claims a lens this answer
+	// was not asked to judge: a successor re-raising a stored row may switch
+	// lens in carry (0500), and the stored rows are what tells the two apart.
+	// The current tree's own verdict is read beside the potent others, because
+	// a top-up re-raises exactly the rows this tree already holds.
+	if lensNeedsAdmission(stamped.Findings, asked) {
+		stored, _, _, _, _, problem := r.potentRows(tree, work.paths)
+		if problem != nil {
+			return *problem
+		}
+		stored = append(stored, r.ownStoredFindings(tree)...)
+		if err := lensAdmission(stamped.Findings, asked, stored); err != nil {
+			return r.refuseProof(stamped, oneLine(err.Error()), rel)
+		}
+	}
 	stamped.Findings = withoutReviewerCheckRows(stamped.Findings)
 
 	stamped, carried, notes, problem := r.inherit(stamped, tree, work.paths, work.diff)
@@ -5144,6 +5166,27 @@ func (r *runner) storedVerdictFor(tree string) (domain.Verdict, *Result) {
 		return domain.Verdict{}, &problem
 	}
 	return parsed, nil
+}
+
+// ownStoredFindings is the rows this tree's verdict already holds, or none when
+// it holds no verdict. It never refuses: it only feeds the lens rule's
+// exemption, and the store's own reads refuse a broken file later with the
+// command that repairs it.
+func (r *runner) ownStoredFindings(tree string) []domain.Finding {
+	rel, err := domain.Path(tree)
+	if err != nil {
+		return nil
+	}
+	data, err := r.files.Read(r.storePath(rel))
+	if err != nil {
+		return nil
+	}
+	parsed, err := domain.Parse(data)
+	if err != nil {
+		return nil
+	}
+	parsed, _, _ = r.effectiveStoredVerdict(tree, parsed)
+	return parsed.Findings
 }
 
 // noVerdictToRefute says a refutation needs a verdict to judge, and names the

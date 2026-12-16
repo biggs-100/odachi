@@ -49,7 +49,7 @@ func TestAGeneratedParrotStaysDismissed(t *testing.T) {
 
 	p.git.changed = []string{"dist/bundle.js"}
 	p.git.diff = rawDiff
-	p.shell.output = `{"inspection":{"status":"completed","paths":["dist/bundle.js"]},"findings":[{"path":"dist/bundle.js","line":1,"severity":"CRITICAL","lens":"reliability","causal":true,"proof":["dist/bundle.js:1"],"why":"dist/bundle.js:1 el turno se pierde"}]}`
+	p.shell.output = `{"inspection":{"status":"completed","paths":["dist/bundle.js"]},"findings":[{"path":"dist/bundle.js","line":1,"severity":"CRITICAL","lens":"reliability","causal":true,"evidence":"cited","proof":["dist/bundle.js:1"],"why":"dist/bundle.js:1 el turno se pierde"}]}`
 
 	result := p.run(review.Options{Exec: "claude -p"})
 	if result.Code != review.CodeOK {

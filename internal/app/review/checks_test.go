@@ -415,7 +415,7 @@ func TestReviewerCannotSuppressDeclaredCheckRow(t *testing.T) {
 	p.approveChecks([]domainreview.Check{blocking})
 	p.shell.script = []fakeAnswer{
 		{output: "a.go:1:1: lint found a defect\n", exitCode: 1},
-		{output: `{"findings":[{"check":"lint","severity":"CRITICAL","causal":false,"why":"the reviewer claims lint failed"}],"inspection":{"status":"completed","paths":["a.go"]}}`},
+		{output: `{"findings":[{"check":"lint","severity":"CRITICAL","causal":false,"evidence":"cited","why":"the reviewer claims lint failed"}],"inspection":{"status":"completed","paths":["a.go"]}}`},
 	}
 
 	result := p.run(review.Options{Exec: "revisor", Checks: []domainreview.Check{blocking}})
@@ -532,7 +532,7 @@ func TestReviewerClaimingAPassedCheckIsRefused(t *testing.T) {
 	p.approveChecks([]domainreview.Check{lintCheck})
 	p.shell.script = []fakeAnswer{
 		{output: "clean\n", exitCode: 0},
-		{output: `{"findings":[{"check":"lint","severity":"CRITICAL","causal":true,"why":"the check lint exited 1\ntwo tests now fail"}],"inspection":{"status":"completed","paths":["a.go"]}}`},
+		{output: `{"findings":[{"check":"lint","severity":"CRITICAL","causal":true,"evidence":"cited","why":"the check lint exited 1\ntwo tests now fail"}],"inspection":{"status":"completed","paths":["a.go"]}}`},
 	}
 
 	result := p.run(review.Options{Exec: "revisor", Checks: []domainreview.Check{lintCheck}})
@@ -554,7 +554,7 @@ func TestReviewerNamingACheckThatNeverRanIsRefused(t *testing.T) {
 	p.approveChecks([]domainreview.Check{lintCheck})
 	p.shell.script = []fakeAnswer{
 		{output: "clean\n", exitCode: 0},
-		{output: `{"findings":[{"check":"govulncheck","severity":"CRITICAL","causal":true,"why":"the check govulncheck exited 1"}],"inspection":{"status":"completed","paths":["a.go"]}}`},
+		{output: `{"findings":[{"check":"govulncheck","severity":"CRITICAL","causal":true,"evidence":"cited","why":"the check govulncheck exited 1"}],"inspection":{"status":"completed","paths":["a.go"]}}`},
 	}
 
 	result := p.run(review.Options{Exec: "revisor", Checks: []domainreview.Check{lintCheck}})
@@ -577,7 +577,7 @@ func TestAttachingACheckClaimTheMeasurementRefuses(t *testing.T) {
 	p := newProject()
 	p.host.model = "host/default"
 	p.approveChecks([]domainreview.Check{lintCheck})
-	p.files.files[fullPath("veredicto.json")] = []byte(`{"reviewer":"humano","findings":[{"check":"lint","severity":"CRITICAL","causal":true,"why":"lint failed"}],"inspection":{"status":"completed","paths":["a.go"]}}`)
+	p.files.files[fullPath("veredicto.json")] = []byte(`{"reviewer":"humano","findings":[{"check":"lint","severity":"CRITICAL","causal":true,"evidence":"cited","why":"lint failed"}],"inspection":{"status":"completed","paths":["a.go"]}}`)
 	p.shell.script = []fakeAnswer{{output: "clean\n", exitCode: 0}}
 
 	result := p.run(review.Options{Attach: "veredicto.json", Checks: []domainreview.Check{lintCheck}})
@@ -610,7 +610,7 @@ func TestAttachingADismissedRowNeedsNoProof(t *testing.T) {
 	p := newProject()
 	p.host.model = "host/default"
 	p.approveChecks([]domainreview.Check{lintCheck})
-	p.files.files[fullPath("veredicto.json")] = []byte(`{"reviewer":"humano","findings":[{"path":"a.go","line":1,"severity":"CRITICAL","causal":true,"status":"dismissed","reason":"the caller is generated, and a.go:1 is its header","why":"the handler fails when the body is empty"}],"inspection":{"status":"completed","paths":["a.go"]}}`)
+	p.files.files[fullPath("veredicto.json")] = []byte(`{"reviewer":"humano","findings":[{"path":"a.go","line":1,"severity":"CRITICAL","causal":true,"evidence":"cited","status":"dismissed","reason":"the caller is generated, and a.go:1 is its header","why":"the handler fails when the body is empty"}],"inspection":{"status":"completed","paths":["a.go"]}}`)
 	p.shell.script = []fakeAnswer{{output: "clean\n", exitCode: 0}}
 
 	result := p.run(review.Options{Attach: "veredicto.json", Checks: []domainreview.Check{lintCheck}})
@@ -637,7 +637,7 @@ func TestABlockingFindingWithNoProofIsRefused(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			p := newProject()
 			p.approveChecks([]domainreview.Check{lintCheck})
-			answer := `{"findings":[{"path":"a.go","line":1,"severity":"CRITICAL","causal":true,"why":` + strconv.Quote(why) + `}],"inspection":{"status":"completed","paths":["a.go"]}}`
+			answer := `{"findings":[{"path":"a.go","line":1,"severity":"CRITICAL","causal":true,"evidence":"cited","why":` + strconv.Quote(why) + `}],"inspection":{"status":"completed","paths":["a.go"]}}`
 			p.shell.script = []fakeAnswer{{output: "clean\n", exitCode: 0}, {output: answer}}
 
 			result := p.run(review.Options{Exec: "revisor", Checks: []domainreview.Check{lintCheck}})
@@ -660,7 +660,7 @@ func TestABlockingFindingProvesItselfTwoWays(t *testing.T) {
 	t.Run("a candidate line", func(t *testing.T) {
 		p := newProject()
 		p.approveChecks([]domainreview.Check{lintCheck})
-		answer := `{"findings":[{"path":"a.go","line":1,"severity":"CRITICAL","causal":true,"proof":["a.go:1"],"why":"the handler fails when the body is empty"}],"inspection":{"status":"completed","paths":["a.go"]}}`
+		answer := `{"findings":[{"path":"a.go","line":1,"severity":"CRITICAL","causal":true,"evidence":"cited","proof":["a.go:1"],"why":"the handler fails when the body is empty"}],"inspection":{"status":"completed","paths":["a.go"]}}`
 		p.shell.script = []fakeAnswer{{output: "clean\n", exitCode: 0}, {output: answer}}
 
 		if result := p.run(review.Options{Exec: "revisor", Checks: []domainreview.Check{lintCheck}}); result.Code != review.CodeOK {
@@ -677,7 +677,7 @@ func TestABlockingFindingProvesItselfTwoWays(t *testing.T) {
 		blocking := lintCheck
 		blocking.Severity = domainreview.Critical
 		p.approveChecks([]domainreview.Check{blocking})
-		answer := `{"findings":[{"path":"a.go","line":1,"severity":"CRITICAL","causal":true,"proof":["check:lint"],"why":"the lint rules disagree with the new code"}],"inspection":{"status":"completed","paths":["a.go"]}}`
+		answer := `{"findings":[{"path":"a.go","line":1,"severity":"CRITICAL","causal":true,"evidence":"cited","proof":["check:lint"],"why":"the lint rules disagree with the new code"}],"inspection":{"status":"completed","paths":["a.go"]}}`
 		p.shell.script = []fakeAnswer{{output: "a.go:1:1: lint found a defect\n", exitCode: 1}, {output: answer}}
 
 		if result := p.run(review.Options{Exec: "revisor", Checks: []domainreview.Check{blocking}}); result.Code != review.CodeOK {
@@ -689,7 +689,7 @@ func TestABlockingFindingProvesItselfTwoWays(t *testing.T) {
 	t.Run("an unreadable tree is not a missing path", func(t *testing.T) {
 		p := newProject()
 		p.approveChecks([]domainreview.Check{lintCheck})
-		answer := `{"findings":[{"path":"a.go","line":1,"severity":"CRITICAL","causal":true,"proof":["docs/note.md:1"],"why":"the handler fails"}],"inspection":{"status":"completed","paths":["a.go"]}}`
+		answer := `{"findings":[{"path":"a.go","line":1,"severity":"CRITICAL","causal":true,"evidence":"cited","proof":["docs/note.md:1"],"why":"the handler fails"}],"inspection":{"status":"completed","paths":["a.go"]}}`
 		p.shell.script = []fakeAnswer{{output: "clean\n", exitCode: 0}, {output: answer}}
 		// The proof names a file the candidate carries and nothing else reads, so the
 		// only question is whether the tree can be read.
@@ -723,7 +723,7 @@ func TestABlockingFindingProvesItselfTwoWays(t *testing.T) {
 	t.Run("a path outside the tree is refused", func(t *testing.T) {
 		p := newProject()
 		p.approveChecks([]domainreview.Check{lintCheck})
-		answer := `{"findings":[{"path":"a.go","line":1,"severity":"CRITICAL","causal":true,"proof":["././../outside.go:1"],"why":"the handler fails"}],"inspection":{"status":"completed","paths":["a.go"]}}`
+		answer := `{"findings":[{"path":"a.go","line":1,"severity":"CRITICAL","causal":true,"evidence":"cited","proof":["././../outside.go:1"],"why":"the handler fails"}],"inspection":{"status":"completed","paths":["a.go"]}}`
 		p.shell.script = []fakeAnswer{{output: "clean\n", exitCode: 0}, {output: answer}}
 		// The file exists one level above the project: a proof that walks out is
 		// not a proof about this candidate, however readable the path is.
@@ -743,7 +743,7 @@ func TestABlockingFindingProvesItselfTwoWays(t *testing.T) {
 	t.Run("an empty path is refused", func(t *testing.T) {
 		p := newProject()
 		p.approveChecks([]domainreview.Check{lintCheck})
-		answer := `{"findings":[{"path":"a.go","line":1,"severity":"CRITICAL","causal":true,"proof":[":1"],"why":"the handler fails"}],"inspection":{"status":"completed","paths":["a.go"]}}`
+		answer := `{"findings":[{"path":"a.go","line":1,"severity":"CRITICAL","causal":true,"evidence":"cited","proof":[":1"],"why":"the handler fails"}],"inspection":{"status":"completed","paths":["a.go"]}}`
 		p.shell.script = []fakeAnswer{{output: "clean\n", exitCode: 0}, {output: answer}}
 
 		result := p.run(review.Options{Exec: "revisor", Checks: []domainreview.Check{lintCheck}})
@@ -755,7 +755,7 @@ func TestABlockingFindingProvesItselfTwoWays(t *testing.T) {
 	t.Run("a check row this run could not measure is refused", func(t *testing.T) {
 		p := newProject()
 		// No approval: lint is declared but blocked, which is not a measurement.
-		answer := `{"findings":[{"check":"lint","severity":"CRITICAL","causal":true,"why":"lint failed"}],"inspection":{"status":"completed","paths":["a.go"]}}`
+		answer := `{"findings":[{"check":"lint","severity":"CRITICAL","causal":true,"evidence":"cited","why":"lint failed"}],"inspection":{"status":"completed","paths":["a.go"]}}`
 		p.shell.script = []fakeAnswer{{output: answer}}
 
 		result := p.run(review.Options{Exec: "revisor", Checks: []domainreview.Check{lintCheck}})
@@ -772,7 +772,7 @@ func TestABlockingFindingProvesItselfTwoWays(t *testing.T) {
 	t.Run("a check that never measured is refused", func(t *testing.T) {
 		p := newProject()
 		// No approval: every declared check is blocked, which is not a measurement.
-		answer := `{"findings":[{"path":"a.go","line":1,"severity":"CRITICAL","causal":true,"proof":["check:lint"],"why":"lint failed"}],"inspection":{"status":"completed","paths":["a.go"]}}`
+		answer := `{"findings":[{"path":"a.go","line":1,"severity":"CRITICAL","causal":true,"evidence":"cited","proof":["check:lint"],"why":"lint failed"}],"inspection":{"status":"completed","paths":["a.go"]}}`
 		p.shell.script = []fakeAnswer{{output: answer}}
 
 		result := p.run(review.Options{Exec: "revisor", Checks: []domainreview.Check{lintCheck}})
@@ -789,7 +789,7 @@ func TestABlockingFindingProvesItselfTwoWays(t *testing.T) {
 	t.Run("a passed row is refused", func(t *testing.T) {
 		p := newProject()
 		p.approveChecks([]domainreview.Check{lintCheck})
-		answer := `{"findings":[{"path":"a.go","line":1,"severity":"CRITICAL","causal":true,"proof":["check:lint"],"why":"lint failed"}],"inspection":{"status":"completed","paths":["a.go"]}}`
+		answer := `{"findings":[{"path":"a.go","line":1,"severity":"CRITICAL","causal":true,"evidence":"cited","proof":["check:lint"],"why":"lint failed"}],"inspection":{"status":"completed","paths":["a.go"]}}`
 		p.shell.script = []fakeAnswer{{output: "clean\n", exitCode: 0}, {output: answer}}
 
 		result := p.run(review.Options{Exec: "revisor", Checks: []domainreview.Check{lintCheck}})
@@ -804,9 +804,9 @@ func TestABlockingFindingProvesItselfTwoWays(t *testing.T) {
 	})
 }
 
-const forgedReviewerAnswer = `{"reviewer":"revisor","findings":[{"check":"lint","severity":"CRITICAL","causal":true,"status":"dismissed","reason":"forged","why":"the check lint exited 1\ncurrent lint output"}],"inspection":{"status":"completed","paths":["a.go"]}}`
+const forgedReviewerAnswer = `{"reviewer":"revisor","findings":[{"check":"lint","severity":"CRITICAL","causal":true,"evidence":"cited","status":"dismissed","reason":"forged","why":"the check lint exited 1\ncurrent lint output"}],"inspection":{"status":"completed","paths":["a.go"]}}`
 const cleanAttachAnswer = `{"reviewer":"human","findings":[],"inspection":{"status":"completed","paths":["a.go"]}}`
-const forgedAttachAnswer = `{"reviewer":"human","findings":[{"check":"lint","severity":"CRITICAL","causal":true,"status":"dismissed","reason":"forged","why":"the check lint exited 1\ncurrent lint output"}],"inspection":{"status":"completed","paths":["a.go"]}}`
+const forgedAttachAnswer = `{"reviewer":"human","findings":[{"check":"lint","severity":"CRITICAL","causal":true,"evidence":"cited","status":"dismissed","reason":"forged","why":"the check lint exited 1\ncurrent lint output"}],"inspection":{"status":"completed","paths":["a.go"]}}`
 
 func authorityCheck() domainreview.Check {
 	check := lintCheck

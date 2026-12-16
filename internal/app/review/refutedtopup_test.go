@@ -41,7 +41,7 @@ func topUpOpenCopyProject(t *testing.T, lens, why string) *project {
 // count still one - inherit counted the fresh parrot, not the merge.
 func TestATopUpRegatesStoredOpenCopy(t *testing.T) {
 	p := topUpOpenCopyProject(t, "reliability", "pierde el turno")
-	p.shell.output = `{"inspection":{"status":"completed","paths":["a.go"]},"findings":[{"path":"a.go","line":3,"severity":"CRITICAL","lens":"reliability","causal":true,"proof":["a.go:3"],"why":"el turno se pierde"}]}`
+	p.shell.output = `{"inspection":{"status":"completed","paths":["a.go"]},"findings":[{"path":"a.go","line":3,"severity":"CRITICAL","lens":"reliability","causal":true,"evidence":"cited","proof":["a.go:3"],"why":"el turno se pierde"}]}`
 
 	result := p.run(review.Options{Exec: "revisor --model {model}", Runs: 2})
 	if result.Code != review.CodeOK {

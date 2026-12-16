@@ -17,7 +17,7 @@ R1 · "un veredicto aprobado nace pendiente con un token impreso, y solo un acus
 - ## Unreleased names it, minor (0502)
 
 ## Steps
-- [ ] T1 · un veredicto aprobado nace pendiente y solo el acuse exacto lo sella; la compuerta no lo cuenta antes   R1 · route:delegated/odachi-worker · skills:tests
+- [x] T1 · un veredicto aprobado nace pendiente y solo el acuse exacto lo sella; la compuerta no lo cuenta antes   R1 · route:delegated/odachi-worker · skills:tests · tree:6bd6766639878986996d48be7078a1649c2cc815
 - [ ] T2 · la admision del capture rechaza forma invalida, relleno en proof_refs y evidencia faltante antes de escribir   R1 · route:delegated/odachi-worker · skills:tests
 - [ ] T3 · la publicacion del veredicto no reemplaza: dos escrituras dejan una sola intacta   R1 · route:delegated/odachi-worker · skills:tests
 - [ ] T4 · registrar la feature en Unreleased del changelog, minor (0502)   R1 · route:inline
