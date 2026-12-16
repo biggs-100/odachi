@@ -143,19 +143,21 @@ func TestALegacySidecarShiftedParrotBeyondWindowStands(t *testing.T) {
 }
 
 // TestAShiftedLocatorParrotOutsideHunksStaysDismissed: the verifier
-// probe (0500 correction 16) — blob changed, the successor diff covers
-// only lines 1-2, and the locator-only parrot cites line 4, whose
-// candidate bytes are the predecessor line unchanged. The anchor comes
-// from the candidate file itself, outside every hunk.
+// probe (0500 correction 16), sharpened in correction 17 — blob changed,
+// the successor diff covers only lines 1-2, and the locator-only parrot
+// cites line 8, five lines below the record at line 3: outside the
+// proximity window, so ONLY the candidate-bytes anchor can match it.
+// The anchor comes from the candidate file itself, outside every hunk;
+// disabling candidateAnchor must fail this test.
 func TestAShiftedLocatorParrotOutsideHunksStaysDismissed(t *testing.T) {
 	p := refutedTwiceProject(t)
 	p.git.blobs["a.go"] = "9e8d7c6b5a4b3c2d1e0f9a8b7c6d5e4f3a2b1c0d"
 	p.git.changed = []string{"a.go"}
 	p.git.diff = "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -1,2 +1,2 @@\n+inserted above\n+segunda\n"
-	candidate := []byte("uno\ndos\ninserted above\nnuevo\n")
+	candidate := []byte("uno\ndos\ntres\ncuatro\ncinco\nseis\nsiete\nnuevo\n")
 	p.files.files[fullPath("a.go")] = candidate
 	p.files.files[filepath.Join(p.git.candidateDir, "a.go")] = candidate
-	p.shell.output = `{"inspection":{"status":"completed","paths":["a.go"]},"passes":[{"path":"a.go","lens":"reliability"}],"findings":[{"path":"a.go","line":4,"severity":"CRITICAL","lens":"reliability","causal":true,"proof":["a.go:4"],"why":"a.go:4 el turno se pierde"}]}`
+	p.shell.output = `{"inspection":{"status":"completed","paths":["a.go"]},"passes":[{"path":"a.go","lens":"reliability"}],"findings":[{"path":"a.go","line":8,"severity":"CRITICAL","lens":"reliability","causal":true,"proof":["a.go:8"],"why":"a.go:8 el turno se pierde"}]}`
 
 	result := p.run(review.Options{Exec: "claude -p"})
 	if result.Code != review.CodeOK {
@@ -181,17 +183,19 @@ func TestAShiftedLocatorParrotOutsideHunksStaysDismissed(t *testing.T) {
 
 // TestACorrectionShiftedLocatorParrotOutsideHunksStaysDismissed: the
 // same probe through the correction lane, whose carried rows and fresh
-// answer share the inherit seam (0500 correction 16).
+// answer share the inherit seam (0500 corrections 16-17: cited line
+// eight, five below the record — outside the proximity window, so only
+// the candidate-bytes anchor can match).
 func TestACorrectionShiftedLocatorParrotOutsideHunksStaysDismissed(t *testing.T) {
 	p := refutedCorrectionProject(t, []string{"uno", "dos"})
 	p.git.blobs["a.go"] = "9e8d7c6b5a4b3c2d1e0f9a8b7c6d5e4f3a2b1c0d"
 	p.git.changed = []string{"a.go"}
 	p.git.correctionPaths = map[string][]string{otherTree: {"a.go"}}
 	p.git.diff = "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -1,2 +1,2 @@\n+inserted above\n+segunda\n"
-	candidate := []byte("uno\ndos\ninserted above\nnuevo\n")
+	candidate := []byte("uno\ndos\ntres\ncuatro\ncinco\nseis\nsiete\nnuevo\n")
 	p.files.files[fullPath("a.go")] = candidate
 	p.files.files[filepath.Join(p.git.candidateDir, "a.go")] = candidate
-	p.shell.output = `{"inspection":{"status":"completed","paths":["a.go"]},"passes":[{"path":"a.go","lens":"reliability"}],"findings":[{"path":"a.go","line":4,"severity":"CRITICAL","lens":"reliability","causal":true,"proof":["a.go:4"],"why":"a.go:4 el turno se pierde"}]}`
+	p.shell.output = `{"inspection":{"status":"completed","paths":["a.go"]},"passes":[{"path":"a.go","lens":"reliability"}],"findings":[{"path":"a.go","line":8,"severity":"CRITICAL","lens":"reliability","causal":true,"proof":["a.go:8"],"why":"a.go:8 el turno se pierde"}]}`
 
 	result := p.run(review.Options{Exec: "claude -p", Since: otherTree})
 	if result.Code != review.CodeOK {
@@ -213,6 +217,63 @@ func TestACorrectionShiftedLocatorParrotOutsideHunksStaysDismissed(t *testing.T)
 	if said := strings.Join(result.Lines, "\n") + result.Message; !strings.Contains(said, "kept dismissed: 1") {
 		t.Errorf("the answer does not count the discarded re-raise:\n%s", said)
 	}
+}
+
+// TestALegacySidecarLocatorParrotAtWindowBoundary pins both edges of
+// the proximity window (0500 correction 17): against a legacy sidecar
+// (no stored anchor, no surviving evidence, no candidate file to anchor
+// from) proximity is the only matching mechanism, so distance exactly 3
+// from the record line (3) is suppressed and distance exactly 4 stands.
+// Changing the constant or <= to < must fail the distance-3 case.
+func TestALegacySidecarLocatorParrotAtWindowBoundary(t *testing.T) {
+	run := func(t *testing.T, line int) (domainreview.Verdict, string) {
+		t.Helper()
+		p := humanDismissedProjectAnchor(t, "")
+		p.git.blobs["a.go"] = "9e8d7c6b5a4b3c2d1e0f9a8b7c6d5e4f3a2b1c0d"
+		p.git.changed = []string{"a.go"}
+		p.git.diff = "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -2,1 +3,2 @@\n+inserted above\n+nuevo\n"
+		p.shell.output = `{"inspection":{"status":"completed","paths":["a.go"]},"passes":[{"path":"a.go","lens":"reliability"}],"findings":[{"path":"a.go","line":` +
+			string(rune('0'+line)) + `,"severity":"CRITICAL","lens":"reliability","causal":true,"proof":["a.go:` +
+			string(rune('0'+line)) + `"],"why":"a.go:` + string(rune('0'+line)) + ` el turno se pierde"}]}`
+
+		result := p.run(review.Options{Exec: "claude -p"})
+		if result.Code != review.CodeOK {
+			t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+		}
+		parsed, err := domainreview.Parse(p.files.files[storePath(currentTree)])
+		if err != nil {
+			t.Fatalf("the stored verdict does not parse: %v", err)
+		}
+		return parsed, strings.Join(result.Lines, "\n") + result.Message
+	}
+
+	t.Run("distance exactly 3 is suppressed", func(t *testing.T) {
+		parsed, said := run(t, 6)
+		if parsed.Verdict != domainreview.Approved {
+			t.Fatalf("verdict = %q, findings = %+v, want approved at the window edge", parsed.Verdict, parsed.Findings)
+		}
+		for _, finding := range parsed.Findings {
+			if !domainreview.IsDismissed(finding) {
+				t.Fatalf("findings = %+v, want no open row standing at distance 3", parsed.Findings)
+			}
+		}
+		if !strings.Contains(said, "kept dismissed: 1") {
+			t.Errorf("the answer does not count the discarded re-raise:\n%s", said)
+		}
+	})
+
+	t.Run("distance exactly 4 stands", func(t *testing.T) {
+		parsed, _ := run(t, 7)
+		var standing *domainreview.Finding
+		for i := range parsed.Findings {
+			if !domainreview.IsDismissed(parsed.Findings[i]) {
+				standing = &parsed.Findings[i]
+			}
+		}
+		if standing == nil || standing.Line != 7 {
+			t.Fatalf("verdict = %q, findings = %+v, want the distance-4 row standing open", parsed.Verdict, parsed.Findings)
+		}
+	})
 }
 
 // prunedLifecycleProject stores a one-warning verdict through the real
