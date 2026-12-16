@@ -3081,6 +3081,62 @@ func (r *runner) storeIn(parsed domain.Verdict, work *worktree, base string, jud
 		appliedExisting, mergeNotes := r.dismissedCopies(tree, existing.Findings, names)
 		existing.Findings = appliedExisting
 		notes = append(notes, mergeNotes...)
+		// Store-global gate (0500 correction 33): this tree's own sidecar is
+		// not the only judgment in the store. The existing rows are weighed
+		// against the records potentRows collects from EVERY stored tree -
+		// the same gateDismissed the successor, correction and docs-only
+		// lanes share - so a stored open copy of a row refuted or retired
+		// elsewhere travels dismissed under the matched reason instead of
+		// riding the merge open beside its twin.
+		potentFindings, _, dismissedEvidence, records, potentNotes, potentProblem := r.potentRows(tree, work.paths)
+		if potentProblem != nil {
+			return *potentProblem
+		}
+		notes = append(notes, potentNotes...)
+		dismissedFP := make(map[string]bool)
+		dismissedKeySet := make(map[string]bool)
+		for _, finding := range potentFindings {
+			if domain.IsDismissed(finding) {
+				dismissedFP[domain.Fingerprint(finding)] = true
+				if strings.TrimSpace(finding.Check) == "" {
+					dismissedKeySet[dismissedKey(finding)] = true
+				}
+			}
+		}
+		existingIDs := domain.FindingIDs(existing.Findings)
+		// A record read from this tree's own bytes cannot judge novelty
+		// about them: its anchor may be the very content it would compare,
+		// so matching it is circular and would suppress every cited row at
+		// that line (0500 correction 33, found by the round-10 guard). This
+		// tree's own judgments are applied above by dismissedCopies; the
+		// records that carry a judgment these bytes have not already seen
+		// come from other trees.
+		mergeRecords := make([]dismissedRecord, 0, len(records))
+		for _, rec := range records {
+			if rec.tree == tree {
+				continue
+			}
+			mergeRecords = append(mergeRecords, rec)
+		}
+		regated := make([]domain.Finding, 0, len(existing.Findings))
+		for i, finding := range existing.Findings {
+			if domain.IsDismissed(finding) || strings.TrimSpace(finding.Check) != "" {
+				regated = append(regated, finding)
+				continue
+			}
+			record, suppressed := r.gateDismissed(finding, existingIDs[i], tree, work.diff, mergeRecords, dismissedEvidence, dismissedFP, dismissedKeySet)
+			if !suppressed {
+				regated = append(regated, finding)
+				continue
+			}
+			// Not counted again: inherit already counted this copy's
+			// discard when it weighed the same row moments ago, and the
+			// kept-dismissed line stays truthful at one (0500 corr. 33).
+			if record != nil && strings.TrimSpace(record.reason) != "" {
+				regated = append(regated, domain.Dismiss(finding, record.reason))
+			}
+		}
+		existing.Findings = regated
 		sealed = r.mergeForStore(existing, sealed)
 		// A measured pass or failure owns the current tool state. An unmeasured
 		// result keeps the existing evidence and may add its own blocking row.
@@ -4073,6 +4129,7 @@ func (r *runner) gateDismissed(finding domain.Finding, id, tree, diff string, re
 // normalized cited content (empty when the row cited nothing readable),
 // and evidence is the diff its witnesses judged.
 type dismissedRecord struct {
+	tree     string
 	path     string
 	line     int
 	blob     string
@@ -4393,6 +4450,7 @@ func (r *runner) potentRows(verdictTree string, paths []string) (findings []doma
 						anchor = retiredAnchor
 					}
 					records = append(records, dismissedRecord{
+						tree:     tree,
 						path:     canonicalRowPath(finding.Path),
 						line:     finding.Line,
 						blob:     strings.TrimSpace(finding.Blob),
