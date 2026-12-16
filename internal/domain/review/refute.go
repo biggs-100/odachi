@@ -414,6 +414,106 @@ func validateLocatedCitation(in CitationInput, located citation) CitationResult 
 	return CitationResult{Status: CitationValid}
 }
 
+// NovelCitation reports whether the locator is a valid citation against the
+// current evidence whose cited content is absent from the predecessor
+// evidence (0500 correction). Presence in the current cumulative diff is
+// not novelty — a predecessor's own line or fragment still stands there —
+// so a parrot repeating the locator it was handed validates against the
+// current evidence and against the predecessor's alike, and only content
+// the predecessor never showed counts as new. For a path:line citation the
+// content is that line's text in the current diff; for a quoted fragment
+// it is the quote itself. No predecessor evidence at all contradicts
+// nothing, so validity against the current evidence decides.
+func NovelCitation(in CitationInput, predecessor CitationEvidence) bool {
+	candidates := parseCitationsForFinding(in.Locator, in.Finding.Path)
+	if len(candidates) == 0 {
+		if located, ok := parseCitation(in.Locator); ok {
+			candidates = append(candidates, located)
+		}
+	}
+	for _, located := range candidates {
+		if validateLocatedCitation(in, located).Status != CitationValid {
+			continue
+		}
+		if citedAbsent(located, in, predecessor) {
+			return true
+		}
+	}
+	return false
+}
+
+// citedAbsent reports whether what a validated citation points at does not
+// appear in the predecessor evidence, in either of the forms evidence
+// takes (raw diff, shown diff, or source text).
+func citedAbsent(located citation, in CitationInput, predecessor CitationEvidence) bool {
+	if strings.TrimSpace(predecessor.Diff) == "" && strings.TrimSpace(predecessor.Source) == "" {
+		return true
+	}
+	texts := []string{predecessor.Diff, candidateDiffText(predecessor.Diff), candidateDiffText(shownDiff(predecessor.Diff)), predecessor.Source}
+
+	var needle string
+	if located.line > 0 {
+		content, ok := citedLineContent(located, in.Evidence)
+		if !ok || strings.TrimSpace(content) == "" {
+			return false
+		}
+		needle = strings.TrimSpace(content)
+	} else {
+		needle = strings.TrimSpace(located.quote)
+		if needle == "" {
+			return false
+		}
+	}
+	for _, text := range texts {
+		if strings.Contains(text, needle) {
+			return false
+		}
+	}
+	return true
+}
+
+// citedLineContent reads the text of one new-file line from the evidence
+// the citation validated against: the diff hunk line when the evidence is
+// a diff, the source line when it is not.
+func citedLineContent(located citation, evidence CitationEvidence) (string, bool) {
+	if strings.TrimSpace(evidence.Diff) != "" {
+		file, known, checkable := citationDiffFile(evidence.Diff, located.path)
+		if !known || !checkable {
+			return "", false
+		}
+		current := 0
+		inHunk := false
+		for raw := range strings.SplitSeq(strings.ReplaceAll(file.text, "\r\n", "\n"), "\n") {
+			if strings.HasPrefix(raw, "@@ ") {
+				start, ok := hunkStart(raw)
+				if !ok {
+					inHunk = false
+					continue
+				}
+				current, inHunk = start, true
+				continue
+			}
+			if !inHunk || raw == "" {
+				continue
+			}
+			switch raw[0] {
+			case '+', ' ':
+				if current == located.line {
+					return raw[1:], true
+				}
+				current++
+			case '-', '\\':
+			}
+		}
+		return "", false
+	}
+	lines := strings.Split(strings.TrimSuffix(strings.ReplaceAll(evidence.Source, "\r\n", "\n"), "\n"), "\n")
+	if located.line < 1 || located.line > len(lines) {
+		return "", false
+	}
+	return lines[located.line-1], true
+}
+
 // CitationResults applies ValidateCitation to every refuted judgment. Stands and
 // unanswered rows lend no votes and need no locator.
 func (r Refutation) CitationResults(findings []Finding, evidence CitationEvidence) []CitationResult {
