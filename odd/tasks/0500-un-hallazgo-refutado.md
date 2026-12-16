@@ -9,7 +9,7 @@ R1 · "un hallazgo refutado o corregido no resucita como causal sin evidencia nu
 ## Done when
 
 ## Steps
-- [ ] T1 · un hallazgo refutado o corregido no resucita como causal sin evidencia nueva citada del diff   R1 · S1
+- [x] T1 · un hallazgo refutado o corregido no resucita como causal sin evidencia nueva citada del diff   R1 · S1 · tree:d9b7c5dd7fc194766a64d3aad145999bebd64ca5
 
 ## History
 L1 · "un hallazgo refutado o corregido no resucita como causal sin evidencia nueva citada del diff"
