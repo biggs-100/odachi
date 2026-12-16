@@ -7,6 +7,10 @@ tomorrow. Every `## vX.Y.Z` heading here names a tag: a version with no tag is
 not a release (`docs/releases.md`). `## Unreleased` is the worklog, and it is
 not a version.
 
+## Unreleased
+
+- **The proof ignores untracked files git ignores.** The tree a proof binds to is computed through git's own ignore machinery — `.gitignore`, `.git/info/exclude` and the global excludes file — so tooling state an ignore rule covers no longer stales a proof when it is created or changed after the run; this repo now lists `.commandcode/` for exactly that. Untracked files no rule covers and tracked modifications still stale the proof, and are still named. Patch (0499).
+
 ## v0.77.2 - 2026-12-15
 
 - **The proof waits as long as the suite takes, by configuration.** The proof budget is now `proof_timeout_s` (seconds) in the same per-key resolution chain as the lens budget — a typed `--timeout` still wins for one run, then the machine global over the project file over the shipped default — and the shipped default rises from 900 to 1800, because a full suite repeatedly outlived 900 on a loaded machine and every close needed `--timeout 1800` by hand. An explicit zero in a layer declares that shipped default over the layer below, and the budget is refused past one hour or below zero, naming the range. The verify prompt's frozen-candidate section now also names what the candidate does not carry — installed dependencies: a probe that needs a compiler or package manager is unverified and names that absence instead of measuring the live tree, the sentence the review prompt has carried since 0492. Patch (0498).
