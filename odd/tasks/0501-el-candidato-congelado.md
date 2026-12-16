@@ -9,7 +9,7 @@ R1 · "el candidato congelado se limpia en Windows esperando a sus procesos sin 
 ## Done when
 
 ## Steps
-- [ ] T1 · el candidato congelado se limpia en Windows esperando a sus procesos sin avisar de mas   R1 · S1
+- [x] T1 · el candidato congelado se limpia en Windows esperando a sus procesos sin avisar de mas   R1 · S1 · tree:1819006a240c82e8fdcf2d9f26b0140252449199
 
 ## History
 L1 · "el candidato congelado se limpia en Windows esperando a sus procesos sin avisar de mas"
