@@ -84,6 +84,10 @@ const (
 	// ReasonReviewChanges means the verdict for this tree requests changes, and
 	// the run names the first finding that blocks and nobody refuted.
 	ReasonReviewChanges = "review_changes_requested"
+	// ReasonReviewPendingAck means the verdict is approved but waits for the
+	// acknowledgement that makes it final: the token is in the file and the
+	// exact command is the only thing that seals it.
+	ReasonReviewPendingAck = "review_pending_ack"
 	// ReasonReviewLensMissing means the verdict exists but does not cover a lens
 	// the evidence requires.
 	ReasonReviewLensMissing = "review_lens_missing"
@@ -2287,6 +2291,33 @@ func (r *runner) requireReview(base string) *Result {
 				message,
 				"next: " + next,
 				"why: a verdict describes the bytes it judged; the closing commit is not the feature",
+			},
+		}
+		return &problem
+	}
+
+	// A pending approval is not authority: the token lives in the file and only
+	// the exact ack seals it. The gate names that command instead of counting
+	// the verdict, and a verdict without the record is final, so the legacy
+	// store passes exactly as it did.
+	if verdict.Verdict == reviewdomain.Approved && verdict.Pending() {
+		command := verdict.AckCommand()
+		if command == "" {
+			// A record with no token cannot be sealed: send the human to the
+			// verb that shows the file instead of printing a command with a
+			// hole in it.
+			command = "odachi review --show"
+		}
+		message := "the review of this tree is approved but pending acknowledgement: run " + command
+		problem := Result{
+			Code:    int(gate.NeedsDecision),
+			Reason:  ReasonReviewPendingAck,
+			Message: message,
+			Next:    command,
+			Lines: []string{
+				message,
+				"next: " + command,
+				"why: a stored token is not authority until it is acknowledged, and the store is the only source of it",
 			},
 		}
 		return &problem

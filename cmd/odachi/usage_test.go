@@ -160,7 +160,7 @@ const pinnedUsageBlock = `usage:
   odachi evidence export <tree> --out <path>
   odachi evidence import <bundle>
   odachi check [flags]
-  odachi review [--exec "<command>" | --attach <file> | --show | --refute <verdict>]
+  odachi review [--exec "<command>" | --attach <file> | --show | --refute <verdict> | --ack <token>]
   odachi review [--lens <lens>]
   odachi review mode [status|on|off]
   odachi review checks [status|approve]

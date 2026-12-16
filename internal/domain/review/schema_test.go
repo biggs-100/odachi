@@ -58,14 +58,14 @@ func TestAVerdictFromANewerOdachiAsksForAnUpgrade(t *testing.T) {
 // measures over a frozen candidate and seals into the verdict.
 var snapshotDigest = strings.Repeat("a", 64)
 
-// TestAVerdictWrittenTodaySealsTheSnapshotAndSchema14: the sealed verdict
+// TestAVerdictWrittenTodaySealsTheSnapshotAndSchema15: the sealed verdict
 // carries the digest the tool measured over the frozen candidate, and the
-// schema that names the new field moved to 14 in the same write. Without the
-// bump an older binary would call the digest an unknown field in a file that
-// is not broken.
-func TestAVerdictWrittenTodaySealsTheSnapshotAndSchema14(t *testing.T) {
-	if schema.Current != 14 {
-		t.Fatalf("schema.Current = %d, want 14: the verdict gained the snapshot field", schema.Current)
+// schema that names the new fields moved to 15 in the same write. Without the
+// bump an older binary would call the ack an unknown field in a file that is
+// not broken.
+func TestAVerdictWrittenTodaySealsTheSnapshotAndSchema15(t *testing.T) {
+	if schema.Current != 15 {
+		t.Fatalf("schema.Current = %d, want 15: the verdict gained the acknowledgement", schema.Current)
 	}
 
 	sealed, err := review.Seal(review.Verdict{Reviewer: "humano", Snapshot: snapshotDigest}, tree, "HEAD", now)

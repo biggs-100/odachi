@@ -47,6 +47,7 @@ func RunReview(dir string, args []string, stdout, stderr io.Writer) int {
 	flags.StringVar(&opts.Attach, "attach", "", "save a verdict or a refutation already written in this file")
 	flags.BoolVar(&opts.Fill, "fill", false, "complete the kept answer a coverage refusal stored for this tree by re-asking only its missing rows (with --exec it merges the answer and saves; alone it prints the fill prompt)")
 	flags.BoolVar(&opts.Show, "show", false, "which verdict exists for this tree, or that there is none (also prices the next review)")
+	flags.StringVar(&opts.Ack, "ack", "", "seal this tree's pending approval with the token the store printed: the exact token is the acknowledgement")
 	flags.BoolVar(&opts.All, "all", false, "list every verdict the clone's store holds, newest first")
 	flags.StringVar(&opts.Lens, "lens", "", "explicit lens: risk | readability | reliability | resilience | all (repeatable or comma-separated)")
 	flags.IntVar(&opts.Runs, "runs", 1, "how many draws each lens answers: N calls per lens filed as one verdict (1 to 10)")
@@ -99,31 +100,37 @@ func RunReview(dir string, args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "odachi: --timeout %d: a reviewer answer gets a positive number of seconds (the default is %d)\n", opts.Timeout, reviewapp.ExecTimeoutSeconds)
 		return start.CodeBlocked
 	}
+	// An empty token matches nothing and the flag was typed: refuse it here,
+	// naming the verb that prints the valid one, instead of a mismatch later.
+	if HasFlag(args, "ack") && strings.TrimSpace(opts.Ack) == "" {
+		_, _ = fmt.Fprintln(stderr, "odachi: --ack needs the token the store printed: run odachi review --show to read it")
+		return start.CodeBlocked
+	}
 
 	// The four forms answer different questions, and asking for two at once is a
 	// mistake worth naming instead of resolving by precedence.
 	forms := 0
-	for _, used := range []bool{opts.Exec != "", opts.Attach != "", opts.Show, opts.All, opts.Refute != ""} {
+	for _, used := range []bool{opts.Exec != "", opts.Attach != "", opts.Show, opts.All, opts.Refute != "", opts.Ack != ""} {
 		if used {
 			forms++
 		}
 	}
 	if forms > 1 {
-		_, _ = fmt.Fprintln(stderr, `odachi: --exec, --attach, --show, --all and --refute do not go together: choose a single form (odachi review | odachi review --exec "<command>" | odachi review --attach <file> | odachi review --fill [--exec "<command>"] | odachi review --show | odachi review --all | odachi review --refute <verdict>)`)
+		_, _ = fmt.Fprintln(stderr, `odachi: --exec, --attach, --show, --all, --refute and --ack do not go together: choose a single form (odachi review | odachi review --exec "<command>" | odachi review --attach <file> | odachi review --fill [--exec "<command>"] | odachi review --show | odachi review --all | odachi review --refute <verdict> | odachi review --ack <token>)`)
 		return start.CodeBlocked
 	}
 	// --fill is a modifier of --exec, not a rival form: it completes a kept
 	// answer or prints what to ask, and beside a form that reads or saves a
 	// different document it would be accepted and silently ignored.
-	if opts.Fill && (opts.Attach != "" || opts.Show || opts.All || opts.Refute != "" || opts.Dismiss != "") {
-		_, _ = fmt.Fprintln(stderr, "odachi: --fill does not go with --attach, --show, --all, --refute or --dismiss: it completes the kept answer with --exec, or prints what to ask alone")
+	if opts.Fill && (opts.Attach != "" || opts.Show || opts.All || opts.Refute != "" || opts.Dismiss != "" || opts.Ack != "") {
+		_, _ = fmt.Fprintln(stderr, "odachi: --fill does not go with --attach, --show, --all, --refute, --dismiss or --ack: it completes the kept answer with --exec, or prints what to ask alone")
 		return start.CodeBlocked
 	}
 
 	// --since corrects a verdict, so it belongs to the forms that produce one: a
 	// correction of a read-only form would be a flag nobody reads.
-	if opts.Since != "" && (opts.Show || opts.All || opts.Refute != "" || opts.Dismiss != "" || opts.Fill) {
-		_, _ = fmt.Fprintln(stderr, "odachi: --since corrects a verdict; it does not go with --show, --all, --refute, --dismiss or --fill")
+	if opts.Since != "" && (opts.Show || opts.All || opts.Refute != "" || opts.Dismiss != "" || opts.Fill || opts.Ack != "") {
+		_, _ = fmt.Fprintln(stderr, "odachi: --since corrects a verdict; it does not go with --show, --all, --refute, --dismiss, --fill or --ack")
 		return start.CodeBlocked
 	}
 	// The base of a correction is the one its predecessor judged: a --base beside
@@ -141,9 +148,10 @@ func RunReview(dir string, args []string, stdout, stderr io.Writer) int {
 	opts.BaseExplicit = FlagSet(flags, "base")
 
 	// A candidate-bearing review asks the same change-range question as check.
-	// --all only lists stored verdicts, so an unresolved remote cannot change its
-	// answer and must not block it.
-	if !opts.All {
+	// --all only lists stored verdicts, and --ack only reads this tree's stored
+	// one, so an unresolved remote cannot change their answer and must not block
+	// them.
+	if !opts.All && opts.Ack == "" {
 		changeBase, err := SelectedChangeBase(dir, opts.Base, FlagSet(flags, "base"))
 		if err != nil {
 			_, _ = fmt.Fprintln(stderr, "odachi: "+OneLine(err.Error()))
@@ -676,6 +684,7 @@ func ReportReview(result reviewapp.Result, asJSON bool, stdout, stderr io.Writer
 			Lenses     []string              `json:"lenses,omitempty"`
 			Refutation any                   `json:"refutation,omitempty"`
 			Files      []string              `json:"files"`
+			Ack        string                `json:"ack,omitempty"`
 		}{
 			Code:       result.Code,
 			Message:    result.Message,
@@ -686,6 +695,7 @@ func ReportReview(result reviewapp.Result, asJSON bool, stdout, stderr io.Writer
 			Lenses:     result.Lenses,
 			Refutation: result.Refutation,
 			Files:      files,
+			Ack:        result.Ack,
 		}
 		data, err := json.MarshalIndent(payload, "", "  ")
 		if err != nil {

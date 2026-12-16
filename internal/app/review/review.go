@@ -183,6 +183,11 @@ type Options struct {
 	Fill bool
 	// Show reads this tree's verdict instead of producing one.
 	Show bool
+	// Ack is the token that seals this tree's pending approval. It is its own
+	// form: the token is read from the stored verdict, compared exactly, and
+	// sealing it is a write - a replay answers the same line and writes
+	// nothing, because the file already carries the seal.
+	Ack string
 	// All lists every verdict the clone's store holds, newest first. The store is
 	// keyed by tree and a person needs a tree to correct or to compare, so the verb
 	// that prints one is the door to the others.
@@ -329,6 +334,9 @@ type Result struct {
 	Output string
 	// Verdict is the verdict that was stored or shown.
 	Verdict *domain.Verdict
+	// Ack is the acknowledgement token the verdict carries, when it carries
+	// one: the machine field beside the command the lines print.
+	Ack string
 	// Lenses are the lenses this run asked for, in the fixed order. The prompt
 	// carries their rules; the stored verdict records them.
 	Lenses []string
@@ -421,6 +429,8 @@ func Run(opts Options, files Files, git Git, shell Shell, lenses Lenses, host Ho
 
 	var result Result
 	switch {
+	case opts.Ack != "":
+		result = r.acknowledge()
 	case opts.Show:
 		result = r.show()
 	case opts.All:
@@ -2692,6 +2702,11 @@ func (r *runner) show() Result {
 
 	summary := summaryLine(tree, parsed, required)
 	lines := shown(summary, r.storeLabel(rel), parsed)
+	if parsed.Pending() {
+		// A pending verdict is stored and not authority: --show is where the
+		// human reads the token, so it prints the exact command that seals it.
+		lines = append(lines, "ack: pending - seal it with "+parsed.AckCommand())
+	}
 	lines = append(lines, r.lensCoverage(work, parsed)...)
 	if assessed {
 		lines = append(lines, r.modelPlan(required)...)
@@ -2738,6 +2753,7 @@ func (r *runner) show() Result {
 		Message: summary,
 		Lines:   lines,
 		Verdict: &parsed,
+		Ack:     parsed.AckToken(),
 		Lenses:  parsed.Lenses,
 		Files:   []string{rel},
 	}
@@ -2746,6 +2762,67 @@ func (r *runner) show() Result {
 	if answers, refFiles := r.storedRefutations(tree, parsed.Findings, evidence); len(refFiles) > 0 {
 		result.Files = append(result.Files, refFiles...)
 		result.Lines = append(result.Lines, refutationLines(answers, refFiles, parsed.Findings, evidence)...)
+	}
+	return result
+}
+
+// acknowledge seals this tree's pending approval with the token the human
+// typed. It is its own verb because burning authority is an act, not a side
+// effect of reading a file: the token is compared against the stored bytes, and
+// a replay of the same command answers the same line without writing.
+//
+// It reads the verdict of the worktree's tree - the same name the gate reads -
+// and never rewrites another tree's file: a token from elsewhere simply does
+// not match, and the refusal names where the valid one is read.
+func (r *runner) acknowledge() Result {
+	tree, problem := r.treeHash()
+	if problem != nil {
+		return *problem
+	}
+
+	rel, err := domain.Path(tree)
+	if err != nil {
+		return blocked(oneLine(err.Error()) + "; check the git tree and run odachi review --ack again")
+	}
+
+	data, err := r.files.Read(r.storePath(rel))
+	if err != nil {
+		return blocked("there is no review for this tree, so there is nothing to acknowledge; run odachi review")
+	}
+
+	stored, err := domain.Parse(data)
+	if err != nil {
+		return blocked(fmt.Sprintf("the review of this tree cannot be read (%s): %s; write it again with odachi review --attach <file>",
+			rel, oneLine(err.Error())))
+	}
+
+	sealed, replayed, err := domain.Acknowledge(stored, r.opts.Ack, r.opts.Now)
+	if err != nil {
+		return blocked(oneLine(err.Error()) + "; read the valid token with odachi review --show")
+	}
+
+	if !replayed {
+		// The seal is the only change, and it is written whole: a file half
+		// written would be a verdict nobody can read.
+		if err := sealed.Validate(); err != nil {
+			return blocked(oneLine(err.Error()) + "; read the verdict with odachi review --show")
+		}
+		if err := r.files.Write(r.storePath(rel), domain.Render(sealed)); err != nil {
+			return blocked(fmt.Sprintf("could not write the acknowledgement in %s: %s; check the permissions and run odachi review --ack again",
+				r.storeLabel(rel), oneLine(err.Error())))
+		}
+	}
+
+	message := "review of " + tree + " acknowledged"
+	result := Result{
+		Code:    CodeOK,
+		Message: message,
+		Lines:   []string{message, "ack: " + sealed.AckToken(), "next: odachi check"},
+		Verdict: &sealed,
+		Ack:     sealed.AckToken(),
+	}
+	if !replayed {
+		result.Files = []string{r.storeLabel(rel)}
 	}
 	return result
 }
@@ -3028,6 +3105,10 @@ func (r *runner) storeIn(parsed domain.Verdict, work *worktree, base string, jud
 	if err != nil {
 		return blocked(fmt.Sprintf("could not check whether %s already exists: %s; check the permissions", rel, oneLine(err.Error())))
 	}
+	// storedAck is what the file already said about its own finality, kept
+	// across the rewrite: a top-up of a pending verdict must not launder it
+	// into final, and a top-up of a legacy final must not turn it pending.
+	var storedAck *domain.Acknowledgement
 	if exists {
 		// A verdict that already answered these lenses is not rewritten: the run
 		// answers only what the tree still owes. A shared lens is either a lens
@@ -3037,6 +3118,7 @@ func (r *runner) storeIn(parsed domain.Verdict, work *worktree, base string, jud
 		if problem != nil {
 			return *problem
 		}
+		storedAck = existing.Ack
 		if lens := collision(sealed.Lenses, existing.Lenses, landed); lens != "" {
 			if r.baseDiffersFromStored(&existing, sealBase) {
 				// A different sealed base is a new judging question (0488 T4),
@@ -3280,6 +3362,22 @@ func (r *runner) storeIn(parsed domain.Verdict, work *worktree, base string, jud
 		}
 	}
 
+	// An approval is born pending: the token is minted over the file that is
+	// written, and only the exact ack makes it final. A file this tree already
+	// had keeps what it said - a verdict stored before the verb stays final and
+	// a pending one keeps the token that was printed - because rewriting it is
+	// not a new approval.
+	switch {
+	case sealed.Verdict != domain.Approved:
+		sealed.Ack = nil
+	case exists:
+		sealed.Ack = storedAck
+	default:
+		// The token is a function of the file it seals, so the same review
+		// stores the same bytes however many times it is run.
+		sealed.Ack = &domain.Acknowledgement{Token: domain.AckTokenFor(sealed)}
+	}
+
 	if err := r.files.Write(target, domain.Render(sealed)); err != nil {
 		return blocked(fmt.Sprintf("could not write the verdict %s: %s; check the permissions and run odachi review --attach <file> again",
 			rel, oneLine(err.Error())))
@@ -3293,6 +3391,12 @@ func (r *runner) storeIn(parsed domain.Verdict, work *worktree, base string, jud
 
 	message := "verdict saved in " + r.storeLabel(rel) + ": " + sealed.Verdict
 	lines := []string{message, "reviewer: " + whoAndWhen(sealed), lenses(sealed.Lenses)}
+	if sealed.Pending() {
+		// The token is printed here and nowhere else: the file is the only
+		// source afterwards, and a command assembled from a field name is one
+		// the human would get wrong once.
+		lines = append(lines, "ack: pending - seal it with "+sealed.AckCommand())
+	}
 	if downgraded > 0 {
 		lines = append(lines, fmt.Sprintf("earned blocking: %d finding(s) downgraded for citing outside the candidate", downgraded))
 	}
@@ -3319,6 +3423,7 @@ func (r *runner) storeIn(parsed domain.Verdict, work *worktree, base string, jud
 		Message: message,
 		Lines:   lines,
 		Verdict: &sealed,
+		Ack:     sealed.AckToken(),
 		Lenses:  sealed.Lenses,
 		Files:   []string{r.storeLabel(rel)},
 	}

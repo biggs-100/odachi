@@ -54,6 +54,8 @@ review flags:
                   declaration: with --exec it merges the answer and saves the
                   verdict; alone it prints the fill prompt and replaces nothing
   --show          which verdict exists for this tree, or that there is none; also prices the review it would run
+  --ack token     seal this tree's pending approval with the token the store printed;
+                  until then the gate does not count the verdict
   --all           every verdict the clone's store holds, newest first: the tree a
                   correction is named after comes from here
   --since tree    correct the verdict for that tree: the prompt is only what moved since
@@ -351,6 +353,7 @@ after start:
   odachi review --since <tree>                  correct that verdict: the prompt is only what moved,
                                                  and the stored verdict keeps its rows
   odachi review --show                          which verdict exists for this tree, and what it would cost
+  odachi review --ack <token>                   seal this tree's pending approval; the run that stored it printed the token
   odachi review --all                           every verdict the clone's store holds, newest first
   odachi review --lens risk                     add a lens to the ones the evidence asks for
   odachi review --lens --show                   which lenses this tree asks for and which are missing

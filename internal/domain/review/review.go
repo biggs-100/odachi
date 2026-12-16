@@ -187,8 +187,14 @@ type Verdict struct {
 	// did not move under the judge. It is stamped by the tool from its own
 	// measurement, never taken from the reviewer's answer. A verdict stored
 	// before the field existed carries none and still parses.
-	Snapshot string    `json:"snapshot,omitempty"`
-	Findings []Finding `json:"findings"`
+	Snapshot string `json:"snapshot,omitempty"`
+	// Ack is the acknowledgement that makes an approval final. It is absent
+	// from every verdict stored before the verb existed, and absence reads as
+	// final: those files answered a gate that had no ack. A token with no time
+	// is pending - the gate does not count it -, and the token stays after the
+	// seal so a replay of the same command answers the same line.
+	Ack      *Acknowledgement `json:"ack,omitempty"`
+	Findings []Finding        `json:"findings"`
 	// Lenses are the specialists the prompt asked this verdict to answer. The tool
 	// stamps them, because the reviewer's opinion about which lenses it used is not
 	// evidence; the prompt it was given is. A verdict stored before lenses existed
@@ -384,6 +390,21 @@ func (v Verdict) Validate() error {
 		return fmt.Errorf("the verdict says snapshot %q, which is not a digest: the snapshot is a hex digest of the frozen candidate, measured by the tool", snapshot)
 	}
 
+	if ack := v.Ack; ack != nil {
+		token := strings.TrimSpace(ack.Token)
+		if token == "" {
+			return errors.New(`the verdict carries an acknowledgement without a token: drop "ack" or add the token the store printed`)
+		}
+		if !hashLike(token) {
+			return fmt.Errorf("the verdict says ack token %q; a token is hex like a hash", token)
+		}
+		if at := strings.TrimSpace(ack.At); at != "" {
+			if _, err := time.Parse(time.RFC3339, at); err != nil {
+				return fmt.Errorf("the verdict says the ack at %q, which is not RFC3339: use for example 2026-10-21T20:31:00Z", at)
+			}
+		}
+	}
+
 	switch strings.TrimSpace(v.Verdict) {
 	case "", Approved, ChangesRequested:
 	default:
@@ -541,6 +562,14 @@ func Seal(v Verdict, tree, base string, now time.Time) (Verdict, error) {
 	sealed.Lenses = inOrder(v.Lenses)
 	sealed.Draws = normalizeDraws(v.Draws)
 	sealed.Verdict = Derive(v.Findings)
+	// An acknowledgement belongs to an approval: a verdict that asks for
+	// changes is answered by the changes, and carrying a pending token over it
+	// would make the gate ask for an ack that decides nothing. An approval
+	// keeps the record it came with - a merge of a stored verdict carries it -
+	// because rewriting a file is not a new approval.
+	if sealed.Verdict != Approved {
+		sealed.Ack = nil
+	}
 	if sealed.Findings == nil {
 		sealed.Findings = []Finding{}
 	}

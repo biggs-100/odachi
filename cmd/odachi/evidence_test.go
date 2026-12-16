@@ -78,9 +78,11 @@ func TestInitKeepsTheProofValidAcrossAReview(t *testing.T) {
 		t.Fatalf("the proof was not written: %v", err)
 	}
 
-	if code, out, errOut := runDir(t, dir, []string{"review", "--attach", attach}, ""); code != 0 {
+	code, out, errOut := runDir(t, dir, []string{"review", "--attach", attach}, "")
+	if code != 0 {
 		t.Fatalf("review --attach: code = %d (stdout: %q, stderr: %q)", code, out, errOut)
 	}
+	ackStored(t, dir, out)
 
 	after, err := os.ReadFile(proofPath)
 	if err != nil {
@@ -90,7 +92,7 @@ func TestInitKeepsTheProofValidAcrossAReview(t *testing.T) {
 		t.Fatalf("the review rewrote the proof:\n%q\nvs\n%q", after, before)
 	}
 
-	code, out, errOut := runDir(t, dir, []string{"check", "--require-review"}, "")
+	code, out, errOut = runDir(t, dir, []string{"check", "--require-review"}, "")
 	if code != 0 {
 		t.Fatalf("check --require-review: code = %d, want 0 — the proof did not move (stdout: %q, stderr: %q)", code, out, errOut)
 	}

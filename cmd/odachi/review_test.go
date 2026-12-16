@@ -393,15 +393,17 @@ func TestCheckRequireReviewInTheThreeSituations(t *testing.T) {
 	// says what it looked at: one pass row for the changed file, whose content
 	// receipt the tool stamps.
 	writeFile(t, dir, "veredicto.json", `{"reviewer":"humano","model":"fixture/reviewer","inspection":{"status":"completed","paths":["internal/app/turnos.go","veredicto.json","proof/.gitignore"]},"findings":[],"passes":[{"path":"internal/app/turnos.go","lens":"reliability"},{"path":"veredicto.json","lens":"reliability"}]}`)
-	if code, out, errOut := runDir(t, dir, []string{"review", "--attach", "veredicto.json"}, ""); code != 0 {
+	code, out, errOut := runDir(t, dir, []string{"review", "--attach", "veredicto.json"}, "")
+	if code != 0 {
 		t.Fatalf("attach: code = %d (stdout: %q, stderr: %q)", code, out, errOut)
 	}
+	ackStored(t, dir, out)
 	if code, out, errOut := runDir(t, dir, []string{"check", "--run", "echo ok"}, ""); code != 0 {
 		t.Fatalf("check --run after the store appeared: code = %d (stdout: %q, stderr: %q)", code, out, errOut)
 	}
 
 	// 3. An approved verdict with a current pass row lets the gate continue.
-	code, out, errOut := runDir(t, dir, []string{"check", "--require-review"}, "")
+	code, out, errOut = runDir(t, dir, []string{"check", "--require-review"}, "")
 	if code != 0 {
 		t.Fatalf("check --require-review with an approved verdict: code = %d, want 0 (stdout: %q, stderr: %q)", code, out, errOut)
 	}
@@ -594,11 +596,13 @@ func TestCheckAcceptsAVerdictThatNamesTheBaseShort(t *testing.T) {
 	// the project. A short spelling of the base is the same diff.
 	verdict := filepath.Join(t.TempDir(), "veredicto.json")
 	writeAt(t, verdict, `{"reviewer":"humano",`+declared(t, dir)+`"findings":[],"passes":[{"path":"internal/app/turnos.go","lens":"reliability"},{"path":".gitignore","lens":"reliability"}]}`)
-	if code, out, errOut := runDir(t, dir, []string{"review", "--attach", verdict, "--base", base[:7]}, ""); code != 0 {
+	code, out, errOut := runDir(t, dir, []string{"review", "--attach", verdict, "--base", base[:7]}, "")
+	if code != 0 {
 		t.Fatalf("attach with a short base: code = %d (stdout: %q, stderr: %q)", code, out, errOut)
 	}
+	ackStored(t, dir, out)
 
-	code, out, errOut := runDir(t, dir, []string{"check", "--run", "echo ok", "--require-review"}, "")
+	code, out, errOut = runDir(t, dir, []string{"check", "--run", "echo ok", "--require-review"}, "")
 	if code != 0 {
 		t.Fatalf("a verdict naming the base short was refused: code = %d (stdout: %q, stderr: %q)", code, out, errOut)
 	}
@@ -917,9 +921,11 @@ func TestAReviewOfADeclaredRiskIsAcceptedByCheck(t *testing.T) {
 	}
 	verdict := filepath.Join(t.TempDir(), "veredicto.json")
 	writeAt(t, verdict, `{"reviewer":"humano",`+declared(t, dir)+`"findings":[],"passes":[`+strings.Join(passes, ",")+`]}`)
-	if code, out, errOut := runDir(t, dir, []string{"review", "--attach", verdict, "--base", base}, ""); code != 0 {
+	code, out, errOut = runDir(t, dir, []string{"review", "--attach", verdict, "--base", base}, "")
+	if code != 0 {
 		t.Fatalf("attach: code = %d (stdout: %q, stderr: %q)", code, out, errOut)
 	}
+	ackStored(t, dir, out)
 
 	code, out, errOut = runDir(t, dir, []string{"check", "--require-review"}, "")
 	if code != 0 {
