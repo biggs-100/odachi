@@ -232,7 +232,7 @@ func TestARenamedAndShiftedParrotStaysDismissed(t *testing.T) {
 		t.Fatalf("the stored verdict does not parse: %v", err)
 	}
 	if parsed.Verdict != domainreview.Approved {
-		t.Fatalf("verdict = %q, findings = %+v, want approved: rename+shift locator parrot resurrect­ed", parsed.Verdict, parsed.Findings)
+		t.Fatalf("verdict = %q, findings = %+v, want approved: rename+shift locator parrot resurrected", parsed.Verdict, parsed.Findings)
 	}
 	for _, finding := range parsed.Findings {
 		if !domainreview.IsDismissed(finding) {
@@ -265,7 +265,7 @@ func TestACorrectionRenamedAndShiftedParrotStaysDismissed(t *testing.T) {
 		t.Fatalf("the stored verdict does not parse: %v", err)
 	}
 	if parsed.Verdict != domainreview.Approved {
-		t.Fatalf("verdict = %q, findings = %+v, want approved: correction-lane rename+shift resurrect­ed", parsed.Verdict, parsed.Findings)
+		t.Fatalf("verdict = %q, findings = %+v, want approved: correction-lane rename+shift resurrected", parsed.Verdict, parsed.Findings)
 	}
 	for _, finding := range parsed.Findings {
 		if !domainreview.IsDismissed(finding) {
