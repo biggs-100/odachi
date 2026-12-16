@@ -400,6 +400,40 @@ func TestAnchorsMatchDistinctiveContainment(t *testing.T) {
 	}
 }
 
+// TestNovelCitationQuotingTheRecordAnchorIsNotNovel: the matched
+// record's stored anchor IS predecessor-shown content (0500 correction
+// 28) — quoting it back, even with no surviving predecessor evidence,
+// is not new evidence. A genuinely new fragment still yields.
+func TestNovelCitationQuotingTheRecordAnchorIsNotNovel(t *testing.T) {
+	finding := review.Finding{Path: "a.go", Line: 2, Severity: review.Critical, Causal: true, Lens: "reliability"}
+	current := "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -1,1 +1,2 @@\n+inserted above\n+nuevo\n"
+	input := func(locator string) review.CitationInput {
+		return review.CitationInput{
+			FindingID:    "F1",
+			Finding:      finding,
+			Locator:      locator,
+			DeclaredTree: currentTreeFixture,
+			Evidence:     review.CitationEvidence{Tree: currentTreeFixture, Diff: current},
+		}
+	}
+	empty := review.CitationEvidence{Tree: otherTreeFixture}
+
+	if review.NovelCitationFor(input("a.go \"+nuevo\" el turno se pierde"), empty, "nuevo") {
+		t.Error("quoting the record's own anchor read as novel on empty evidence, want shown")
+	}
+	freshInput := input("a.go \"+fragmento fresco\" el turno se pierde")
+	freshInput.Evidence = review.CitationEvidence{Tree: currentTreeFixture, Diff: "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -1,1 +1,2 @@\n+inserted above\n+fragmento fresco\n"}
+	if !review.NovelCitationFor(freshInput, empty, "nuevo") {
+		t.Error("genuinely new fragment on empty evidence did not yield, want stands")
+	}
+	// The quote is in the current diff at line 2, so it validates; with
+	// successor-only text but the anchor word inside it, containment
+	// against the anchor still reads present when distinctive.
+	if review.NovelCitationFor(input("a.go \"+nuevo\" el turno se pierde"), review.CitationEvidence{Tree: otherTreeFixture, Diff: noveltyAddedDiff}, "nuevo") {
+		t.Error("quoting the anchor against non-empty evidence read as novel, want shown")
+	}
+}
+
 const (
 	currentTreeFixture = "4a1c9f7d2e3b5a6c8d9e0f1a2b3c4d5e6f7a8b9c"
 	otherTreeFixture   = "9f2b7c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b"

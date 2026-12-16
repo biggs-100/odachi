@@ -456,7 +456,7 @@ func NovelCitationFor(in CitationInput, predecessor CitationEvidence, recordAnch
 		if located.line == 0 && !quoteTiedToRecord(located, in, recordAnchor) {
 			continue
 		}
-		if citedAbsent(located, in, predecessor) {
+		if citedAbsent(located, in, predecessor, recordAnchor) {
 			return true
 		}
 	}
@@ -514,6 +514,28 @@ func AnchorsMatch(a, b string) bool {
 	if !distinctiveAnchor(shorter) {
 		return false
 	}
+	return containsAligned(longer, shorter)
+}
+
+// quoteMatchesAnchor reports whether a normalized quoted fragment reads
+// as the matched record's own shown content: equal to the record anchor,
+// or a distinctive fragment contained in it at word boundaries — the
+// quote direction of AnchorsMatch only (0500 correction 28). A quote
+// extending BEYOND the anchor carries new content and does not match
+// here; the evidence forms below judge that extension.
+func quoteMatchesAnchor(normalizedQuote, recordAnchor string) bool {
+	if normalizedQuote == recordAnchor {
+		return normalizedQuote != ""
+	}
+	if !distinctiveAnchor(normalizedQuote) {
+		return false
+	}
+	return containsAligned(recordAnchor, normalizedQuote)
+}
+
+// containsAligned reports whether shorter occurs in longer at a word
+// boundary on both ends of the contained span.
+func containsAligned(longer, shorter string) bool {
 	for at := 0; ; {
 		idx := strings.Index(longer[at:], shorter)
 		if idx < 0 {
@@ -628,7 +650,18 @@ func tiedToFinding(located citation, finding Finding) bool {
 // citedAbsent reports whether what a validated citation points at does not
 // appear in the predecessor evidence, in either of the forms evidence
 // takes (raw diff, shown diff, or source text).
-func citedAbsent(located citation, in CitationInput, predecessor CitationEvidence) bool {
+func citedAbsent(located citation, in CitationInput, predecessor CitationEvidence, recordAnchor string) bool {
+	// The matched record's stored anchor is predecessor-shown content
+	// (0500 correction 28): quoting it back — equal to it, or a
+	// distinctive fragment contained in it — is present by construction,
+	// even when no predecessor evidence survives to search. The quote
+	// CONTAINING the anchor does not count: its extension beyond the
+	// anchor is new content, judged absent through the forms below.
+	if located.line == 0 {
+		if ra := strings.TrimSpace(recordAnchor); ra != "" && quoteMatchesAnchor(strings.TrimSpace(stripDiffRoles(located.quote)), ra) {
+			return false
+		}
+	}
 	if strings.TrimSpace(predecessor.Diff) == "" && strings.TrimSpace(predecessor.Source) == "" {
 		// No predecessor evidence to compare against — the human-dismissal
 		// shape, whose sidecar carries no diff and whose prompt may be

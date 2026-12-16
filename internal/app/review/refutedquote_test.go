@@ -193,6 +193,45 @@ func TestATrailingSpaceParrotStaysDismissed(t *testing.T) {
 	}
 }
 
+// TestAQuotingTheStoredAnchorAfterPruneStaysDismissed: the verifier
+// probe (0500 correction 28) — human-retired under the default pruned
+// lifecycle, the sidecar stores the anchor; a successor that inserts a
+// line above and quotes that very anchor content must not resurrect.
+func TestAQuotingTheStoredAnchorAfterPruneStaysDismissed(t *testing.T) {
+	p := prunedLifecycleProject(t)
+	if result := p.run(review.Options{Dismiss: "a.go:1", Because: "la prueba existe en feature_test.go, línea 139", By: "humano"}); result.Code != review.CodeOK {
+		t.Fatalf("retire: code = %d (%s)", result.Code, result.Message)
+	}
+
+	const successorTree = "2222222222222222222222222222222222222222"
+	p.git.tree = successorTree
+	p.git.blobs["a.go"] = "9e8d7c6b5a4b3c2d1e0f9a8b7c6d5e4f3a2b1c0d"
+	p.git.changed = []string{"a.go"}
+	p.git.diff = "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -1,1 +1,2 @@\n+inserted above\n+nuevo\n"
+	p.shell.output = `{"inspection":{"status":"completed","paths":["a.go"]},"passes":[{"path":"a.go","lens":"reliability"}],"findings":[{"path":"a.go","line":2,"severity":"CRITICAL","lens":"reliability","causal":true,"proof":["a.go:2"],"why":"a.go \"+nuevo\" el turno se pierde"}]}`
+
+	result := p.run(review.Options{Exec: "claude -p"})
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+
+	parsed, err := domainreview.Parse(p.files.files[storePath(successorTree)])
+	if err != nil {
+		t.Fatalf("the stored verdict does not parse: %v", err)
+	}
+	if parsed.Verdict != domainreview.Approved {
+		t.Fatalf("verdict = %q, findings = %+v, want approved: quoting the stored anchor resurrected the row", parsed.Verdict, parsed.Findings)
+	}
+	for _, finding := range parsed.Findings {
+		if !domainreview.IsDismissed(finding) {
+			t.Fatalf("findings = %+v, want no open row standing", parsed.Findings)
+		}
+	}
+	if said := strings.Join(result.Lines, "\n") + result.Message; !strings.Contains(said, "kept dismissed: 1") {
+		t.Errorf("the answer does not count the discarded re-raise:\n%s", said)
+	}
+}
+
 // TestAGenericAnchorSubstringDoesNotMatch: the containment floor
 // (0500 correction 19) — a record anchor of one generic word ("return")
 // must not nominate every successor line containing it. A genuinely new
