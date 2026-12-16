@@ -634,6 +634,34 @@ func TestACorrectionCarriesOpenARowRefutedBelowQuorum(t *testing.T) {
 	}
 }
 
+// TestAParrotOverARoleFlippedLineStaysDismissed: the verifier probe
+// (0500 correction 6) — the successor diff carries a.go line 3 as context
+// where the predecessor hunk added it, plus a new line 4. The parrot
+// cites only the repeated locator; the content is unchanged evidence in
+// another diff role, so the row stays dismissed and counted.
+func TestAParrotOverARoleFlippedLineStaysDismissed(t *testing.T) {
+	p := refutedTwiceProject(t)
+	p.git.changed = []string{"a.go"}
+	p.git.diff = "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -1,3 +1,4 @@\n uno\n dos\n nuevo\n+cuatro\n"
+	p.shell.output = `{"inspection":{"status":"completed","paths":["a.go"]},"findings":[{"path":"a.go","line":3,"severity":"CRITICAL","lens":"reliability","causal":true,"proof":["a.go:3"],"why":"a.go:3 el turno se pierde"}]}`
+
+	result := p.run(review.Options{Exec: "claude -p"})
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+
+	parsed, err := domainreview.Parse(p.files.files[storePath(currentTree)])
+	if err != nil {
+		t.Fatalf("the stored verdict does not parse: %v", err)
+	}
+	if parsed.Verdict != domainreview.Approved || len(parsed.Findings) != 1 || !domainreview.IsDismissed(parsed.Findings[0]) {
+		t.Fatalf("verdict = %q, findings = %+v, want approved with the row dismissed: a role flip is not new evidence", parsed.Verdict, parsed.Findings)
+	}
+	if said := strings.Join(result.Lines, "\n") + result.Message; !strings.Contains(said, "kept dismissed: 1") {
+		t.Errorf("the answer does not count the discarded re-raise:\n%s", said)
+	}
+}
+
 // TestARefutedRowStandsAgainWithFreshEvidenceFromTheCurrentDiff: the same
 // parrot, but its claim now quotes a fragment that stands in the current
 // candidate diff — new evidence for the same row — so the finding stands

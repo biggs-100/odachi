@@ -421,9 +421,11 @@ func validateLocatedCitation(in CitationInput, located citation) CitationResult 
 // so a parrot repeating the locator it was handed validates against the
 // current evidence and against the predecessor's alike, and only content
 // the predecessor never showed counts as new. For a path:line citation the
-// content is that line's text in the current diff; for a quoted fragment
-// it is the quote itself. No predecessor evidence at all contradicts
-// nothing, so validity against the current evidence decides.
+// content is that line's text in the current diff, compared without its
+// diff role prefix — added there, context here, or the reverse is the
+// same content, not new evidence (0500 correction 6); for a quoted
+// fragment it is the quote itself. No predecessor evidence at all
+// contradicts nothing, so validity against the current evidence decides.
 func NovelCitation(in CitationInput, predecessor CitationEvidence) bool {
 	candidates := parseCitationsForFinding(in.Locator, in.Finding.Path)
 	if len(candidates) == 0 {
@@ -465,11 +467,15 @@ func citedAbsent(located citation, in CitationInput, predecessor CitationEvidenc
 	// built by the one clipLongLines helper shownDiff itself uses.
 	var needles []string
 	if located.line > 0 {
-		content, ok := citedLineContent(located, in.Evidence)
-		if !ok || strings.TrimSpace(content) == "" {
+		full, bare, ok := citedLineContent(located, in.Evidence)
+		if !ok || strings.TrimSpace(full) == "" {
 			return false
 		}
-		needles = []string{content, clipLongLines(content)}
+		// Role-insensitive (0500 correction 6): the bare content matches
+		// the same line in any predecessor role — added there, context
+		// here, or the reverse — while the clipped full line still
+		// matches its shown form when the line runs past the limit.
+		needles = []string{bare, clipLongLines(full)}
 	} else {
 		quote := strings.TrimSpace(located.quote)
 		if quote == "" {
@@ -488,13 +494,17 @@ func citedAbsent(located citation, in CitationInput, predecessor CitationEvidenc
 }
 
 // citedLineContent reads the text of one new-file line from the evidence
-// the citation validated against: the diff hunk line when the evidence is
-// a diff, the source line when it is not.
-func citedLineContent(located citation, evidence CitationEvidence) (string, bool) {
+// the citation validated against, in both spellings novelty compares: the
+// whole diff line with its role prefix — whose clipped form is exactly
+// what shownDiff sealed, marker count and all (0500 correction 2) — and
+// the bare content without the prefix, which is the same line whatever
+// role (added, context) either diff gave it (0500 correction 6). A source
+// line has no prefix, so both spellings are the line itself.
+func citedLineContent(located citation, evidence CitationEvidence) (full, bare string, ok bool) {
 	if strings.TrimSpace(evidence.Diff) != "" {
 		file, known, checkable := citationDiffFile(evidence.Diff, located.path)
 		if !known || !checkable {
-			return "", false
+			return "", "", false
 		}
 		current := 0
 		inHunk := false
@@ -514,22 +524,20 @@ func citedLineContent(located citation, evidence CitationEvidence) (string, bool
 			switch raw[0] {
 			case '+', ' ':
 				if current == located.line {
-					// The whole diff line, prefix included: its clipped
-					// form is then exactly what shownDiff sealed, marker
-					// count and all (0500 correction 2).
-					return raw, true
+					return raw, raw[1:], true
 				}
 				current++
 			case '-', '\\':
 			}
 		}
-		return "", false
+		return "", "", false
 	}
 	lines := strings.Split(strings.TrimSuffix(strings.ReplaceAll(evidence.Source, "\r\n", "\n"), "\n"), "\n")
 	if located.line < 1 || located.line > len(lines) {
-		return "", false
+		return "", "", false
 	}
-	return lines[located.line-1], true
+	line := lines[located.line-1]
+	return line, line, true
 }
 
 // CitationResults applies ValidateCitation to every refuted judgment. Stands and
