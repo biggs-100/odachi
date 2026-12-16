@@ -3958,7 +3958,7 @@ func (r *runner) inherit(verdict domain.Verdict, tree string, paths []string, di
 			continue
 		}
 		evidence := predecessorFor(dismissedEvidence, finding)
-		if record != nil {
+		if record != nil && !citationEvidenceEmpty(record.evidence) {
 			evidence = record.evidence
 		}
 		if !novelCitation(finding, ids[i], tree, diff, evidence) {
@@ -4027,26 +4027,44 @@ type dismissedRecord struct {
 func matchDismissedRecord(records []dismissedRecord, finding domain.Finding, anchor string) *dismissedRecord {
 	path := canonicalRowPath(finding.Path)
 	blob := strings.TrimSpace(finding.Blob)
-	if anchor != "" {
+	// pick returns the first record satisfying match, preferring one whose
+	// evidence is non-empty: several records can anchor-match the same
+	// fresh row (the refuted predecessor and an evidence-less dismissed
+	// successor of it), and the novelty decision must read the retained
+	// evidence for the identity, never an empty record's (0500
+	// correction 15).
+	pick := func(match func(*dismissedRecord) bool) *dismissedRecord {
+		var first *dismissedRecord
 		for i := range records {
-			if records[i].anchor != "" && records[i].anchor == anchor {
+			if !match(&records[i]) {
+				continue
+			}
+			if first == nil {
+				first = &records[i]
+			}
+			if !citationEvidenceEmpty(records[i].evidence) {
 				return &records[i]
 			}
+		}
+		return first
+	}
+	if anchor != "" {
+		if record := pick(func(record *dismissedRecord) bool {
+			return record.anchor != "" && record.anchor == anchor
+		}); record != nil {
+			return record
 		}
 	}
 	if blob != "" {
-		for i := range records {
-			if records[i].blob == blob && records[i].line == finding.Line {
-				return &records[i]
-			}
+		if record := pick(func(record *dismissedRecord) bool {
+			return record.blob == blob && record.line == finding.Line
+		}); record != nil {
+			return record
 		}
 	}
-	for i := range records {
-		if records[i].path == path && records[i].line == finding.Line {
-			return &records[i]
-		}
-	}
-	return nil
+	return pick(func(record *dismissedRecord) bool {
+		return record.path == path && record.line == finding.Line
+	})
 }
 
 // novelCitation reports whether the finding's own claim cites evidence
