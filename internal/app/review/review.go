@@ -3969,20 +3969,21 @@ func (r *runner) inherit(verdict domain.Verdict, tree string, paths []string, di
 	kept := make([]domain.Finding, 0, len(verdict.Findings))
 	ids := domain.FindingIDs(verdict.Findings)
 	current := domain.CitationEvidence{Tree: tree, Diff: diff}
-	for i, finding := range verdict.Findings {
-		if domain.IsDismissed(finding) || strings.TrimSpace(finding.Check) != "" {
-			kept = append(kept, finding)
-			continue
-		}
+	// suppressedByDismissal is the one gate fresh rows and potent-carry
+	// rows share (0500 correction 30): a row matching a dismissed record
+	// is discarded unless its own citation is novel tied evidence
+	// against that record's predecessor evidence. Carried open copies
+	// stored before the refuted predecessor resurrect through no other
+	// door — potentRows dismisses a row only with its own tree's
+	// judgments, and dedup alone lets the open copy win the key.
+	suppressedByDismissal := func(finding domain.Finding, id string) bool {
 		anchor := domain.CitationAnchor(finding, current)
 		if anchor == "" {
 			anchor = r.candidateAnchor(finding, tree)
 		}
 		record := matchDismissedRecord(records, finding, anchor)
-		rejudged := record != nil || dismissed[domain.Fingerprint(finding)] || dismissedKeys[dismissedKey(finding)]
-		if !rejudged {
-			kept = append(kept, finding)
-			continue
+		if record == nil && !dismissed[domain.Fingerprint(finding)] && !dismissedKeys[dismissedKey(finding)] {
+			return false
 		}
 		evidence := predecessorFor(dismissedEvidence, finding)
 		if record != nil && !citationEvidenceEmpty(record.evidence) {
@@ -3992,7 +3993,14 @@ func (r *runner) inherit(verdict domain.Verdict, tree string, paths []string, di
 		if record != nil {
 			recordAnchor = record.anchor
 		}
-		if !novelCitation(finding, ids[i], tree, diff, evidence, recordAnchor) {
+		return !novelCitation(finding, id, tree, diff, evidence, recordAnchor)
+	}
+	for i, finding := range verdict.Findings {
+		if domain.IsDismissed(finding) || strings.TrimSpace(finding.Check) != "" {
+			kept = append(kept, finding)
+			continue
+		}
+		if suppressedByDismissal(finding, ids[i]) {
 			carried.suppressed++
 			continue
 		}
@@ -4004,7 +4012,12 @@ func (r *runner) inherit(verdict domain.Verdict, tree string, paths []string, di
 	for _, finding := range merged.Findings {
 		seen[inheritanceKey(finding)] = true
 	}
-	for _, finding := range knowFindings {
+	knowIDs := domain.FindingIDs(knowFindings)
+	for i, finding := range knowFindings {
+		if !domain.IsDismissed(finding) && strings.TrimSpace(finding.Check) == "" && suppressedByDismissal(finding, knowIDs[i]) {
+			carried.suppressed++
+			continue
+		}
 		key := inheritanceKey(finding)
 		if seen[key] {
 			continue
