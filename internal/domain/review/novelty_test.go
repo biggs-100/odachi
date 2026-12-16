@@ -105,6 +105,35 @@ func TestNovelCitationAppendedLocatorOutsideLocusDoesNotYield(t *testing.T) {
 	}
 }
 
+// TestNovelCitationAppendedQuoteOutsideLocusDoesNotYield: probe B in
+// quote form (0500 correction 19) — a novel quoted fragment from another
+// line of the same file, appended beside the row's own locator, is not
+// evidence for this row. The same fragment cited by a finding at its own
+// line does yield.
+func TestNovelCitationAppendedQuoteOutsideLocusDoesNotYield(t *testing.T) {
+	current := "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -3,1 +3,2 @@\n+nuevo\n+linea nueva\n"
+	predecessor := review.CitationEvidence{Tree: otherTreeFixture, Diff: noveltyAddedDiff}
+
+	finding := review.Finding{Path: "a.go", Line: 3, Severity: review.Critical, Causal: true, Lens: "reliability"}
+	in := review.CitationInput{
+		FindingID:    "F1",
+		Finding:      finding,
+		Locator:      "a.go:3 pierde el turno y a.go \"+linea nueva\" otro defecto",
+		DeclaredTree: currentTreeFixture,
+		Evidence:     review.CitationEvidence{Tree: currentTreeFixture, Diff: current},
+	}
+	if review.NovelCitationFor(in, predecessor, "nuevo") {
+		t.Error("an appended unrelated quote yielded, want locus-tied novelty only")
+	}
+
+	atOwnLine := in
+	atOwnLine.Finding = review.Finding{Path: "a.go", Line: 4, Severity: review.Critical, Causal: true, Lens: "reliability"}
+	atOwnLine.Locator = "a.go \"+linea nueva\" otro defecto"
+	if !review.NovelCitationFor(atOwnLine, predecessor, "nuevo") {
+		t.Error("a novel fragment at the finding's own line did not yield, want stands")
+	}
+}
+
 const (
 	currentTreeFixture = "4a1c9f7d2e3b5a6c8d9e0f1a2b3c4d5e6f7a8b9c"
 	otherTreeFixture   = "9f2b7c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b"

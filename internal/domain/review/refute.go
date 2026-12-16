@@ -427,6 +427,17 @@ func validateLocatedCitation(in CitationInput, located citation) CitationResult 
 // fragment it is the quote itself. No predecessor evidence at all
 // contradicts nothing, so validity against the current evidence decides.
 func NovelCitation(in CitationInput, predecessor CitationEvidence) bool {
+	return NovelCitationFor(in, predecessor, "")
+}
+
+// NovelCitationFor is NovelCitation about one dismissed record: a novel
+// citation only yields for that record when it pertains to the record's
+// locus or content (0500 correction 19) — a quoted fragment tied when
+// its containing current line is the finding's own line or its content
+// overlaps the record's anchor. An appended quote from an unrelated line
+// of the same file validates anywhere in that file's diff yet proves
+// nothing about this row.
+func NovelCitationFor(in CitationInput, predecessor CitationEvidence, recordAnchor string) bool {
 	candidates := parseCitationsForFinding(in.Locator, in.Finding.Path)
 	if len(candidates) == 0 {
 		if located, ok := parseCitation(in.Locator); ok {
@@ -440,11 +451,86 @@ func NovelCitation(in CitationInput, predecessor CitationEvidence) bool {
 		if validateLocatedCitation(in, located).Status != CitationValid {
 			continue
 		}
+		if located.line == 0 && !quoteTiedToRecord(located, in, recordAnchor) {
+			continue
+		}
 		if citedAbsent(located, in, predecessor) {
 			return true
 		}
 	}
 	return false
+}
+
+// quoteTiedToRecord reports whether a quoted fragment pertains to the
+// dismissed record: its containing line in the current evidence is the
+// finding's own line, or its normalized content overlaps the record's
+// anchor (containment either way, as anchors compare elsewhere).
+func quoteTiedToRecord(located citation, in CitationInput, recordAnchor string) bool {
+	if start, ok := quoteContainingLine(located, in.Evidence); ok {
+		// The quote spans consecutive candidate lines from its first;
+		// it pertains to this row when the finding's line falls inside
+		// that span (a multi-line fragment need not start on it).
+		span := strings.Count(strings.TrimSpace(stripDiffRoles(located.quote)), "\n") + 1
+		if in.Finding.Line >= start && in.Finding.Line < start+span {
+			return true
+		}
+	}
+	quote := anchorOf(located, in.Evidence)
+	if quote == "" || strings.TrimSpace(recordAnchor) == "" {
+		return false
+	}
+	return strings.Contains(quote, recordAnchor) || strings.Contains(recordAnchor, quote)
+}
+
+// quoteContainingLine finds the new-file line of the first candidate line
+// whose bare content carries the quote's first normalized line, in the
+// evidence the citation validated against.
+func quoteContainingLine(located citation, evidence CitationEvidence) (int, bool) {
+	quoteLines := strings.Split(stripDiffRoles(located.quote), "\n")
+	if len(quoteLines) == 0 {
+		return 0, false
+	}
+	first := strings.TrimSpace(quoteLines[0])
+	if first == "" {
+		return 0, false
+	}
+	if strings.TrimSpace(evidence.Diff) != "" {
+		file, known, checkable := citationDiffFile(evidence.Diff, located.path)
+		if !known || !checkable {
+			return 0, false
+		}
+		current := 0
+		inHunk := false
+		for raw := range strings.SplitSeq(strings.ReplaceAll(file.text, "\r\n", "\n"), "\n") {
+			if strings.HasPrefix(raw, "@@ ") {
+				start, ok := hunkStart(raw)
+				if !ok {
+					inHunk = false
+					continue
+				}
+				current, inHunk = start, true
+				continue
+			}
+			if !inHunk || raw == "" {
+				continue
+			}
+			switch raw[0] {
+			case '+', ' ':
+				if strings.Contains(raw[1:], first) {
+					return current, true
+				}
+				current++
+			case '-', '\\':
+			}
+		}
+		return 0, false
+	}
+	for i, line := range strings.Split(strings.TrimSuffix(strings.ReplaceAll(evidence.Source, "\r\n", "\n"), "\n"), "\n") {
+		if strings.Contains(line, first) {
+			return i + 1, true
+		}
+	}
+	return 0, false
 }
 
 // tiedToFinding reports whether a citation pertains to the finding's own

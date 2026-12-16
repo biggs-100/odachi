@@ -26,6 +26,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/biggs-100/odachi/internal/app/check/changecontext"
 	"github.com/biggs-100/odachi/internal/app/lock"
@@ -3965,7 +3967,11 @@ func (r *runner) inherit(verdict domain.Verdict, tree string, paths []string, di
 		if record != nil && !citationEvidenceEmpty(record.evidence) {
 			evidence = record.evidence
 		}
-		if !novelCitation(finding, ids[i], tree, diff, evidence) {
+		recordAnchor := ""
+		if record != nil {
+			recordAnchor = record.anchor
+		}
+		if !novelCitation(finding, ids[i], tree, diff, evidence, recordAnchor) {
 			carried.suppressed++
 			continue
 		}
@@ -4059,8 +4065,7 @@ func matchDismissedRecord(records []dismissedRecord, finding domain.Finding, anc
 		// carrying the record's whole anchor absorbs it. Exact substring
 		// either way, never fuzzy; matching only nominates the record.
 		if record := pick(func(record *dismissedRecord) bool {
-			return record.anchor != "" && (record.anchor == anchor ||
-				strings.Contains(record.anchor, anchor) || strings.Contains(anchor, record.anchor))
+			return record.anchor != "" && anchorsMatch(record.anchor, anchor)
 		}); record != nil {
 			return record
 		}
@@ -4086,6 +4091,65 @@ func matchDismissedRecord(records []dismissedRecord, finding domain.Finding, anc
 	return pick(func(record *dismissedRecord) bool {
 		return record.path == path && lineDistance(record.line, finding.Line) <= dismissedLineWindow
 	})
+}
+
+// minContainedAnchorRunes bounds anchor containment (0500 correction
+// 19): a proper substring counts as the same cited content only when the
+// shorter anchor is at least this many runes — roughly a two-word phrase,
+// the scale of the verifier's 'pierde el turno' (16). Below it, single
+// generic words ('nuevo', 'return') appear inside countless unrelated
+// lines and must not nominate a dismissal; exact equality always
+// matches, at any length.
+const minContainedAnchorRunes = 12
+
+// anchorsMatch reports whether two anchors name the same cited content:
+// exact equality always, or proper containment either way when the
+// shorter anchor clears minContainedAnchorRunes and sits at word
+// boundaries in the longer — 'pierde el turno' inside 'retorna pierde el
+// turno siempre' matches; 'return' inside 'return err' does not.
+func anchorsMatch(a, b string) bool {
+	if a == b {
+		return a != ""
+	}
+	shorter, longer := a, b
+	if len([]rune(a)) > len([]rune(b)) {
+		shorter, longer = b, a
+	}
+	if len([]rune(shorter)) < minContainedAnchorRunes {
+		return false
+	}
+	for at := 0; ; {
+		idx := strings.Index(longer[at:], shorter)
+		if idx < 0 {
+			return false
+		}
+		start := at + idx
+		end := start + len(shorter)
+		if wordBoundary(longer, start) && wordBoundaryEnd(longer, end) {
+			return true
+		}
+		at = start + 1
+	}
+}
+
+func wordBoundary(text string, at int) bool {
+	if at <= 0 {
+		return true
+	}
+	r, _ := utf8.DecodeLastRuneInString(text[:at])
+	return !isWordRune(r)
+}
+
+func wordBoundaryEnd(text string, at int) bool {
+	if at >= len(text) {
+		return true
+	}
+	r, _ := utf8.DecodeRuneInString(text[at:])
+	return !isWordRune(r)
+}
+
+func isWordRune(r rune) bool {
+	return r == '_' || unicode.IsLetter(r) || unicode.IsDigit(r)
 }
 
 // dismissedLineWindow bounds the proximity tier: a unified diff carries
@@ -4135,14 +4199,14 @@ func (r *runner) candidateAnchor(finding domain.Finding, tree string) string {
 // from the predecessor's (0500 correction). A locator repeated from the
 // predecessor row, or a fragment quoted from its hunk, validates against
 // the cumulative diff yet proves nothing new, so it does not yield.
-func novelCitation(finding domain.Finding, id, tree, diff string, predecessor domain.CitationEvidence) bool {
-	return domain.NovelCitation(domain.CitationInput{
+func novelCitation(finding domain.Finding, id, tree, diff string, predecessor domain.CitationEvidence, recordAnchor string) bool {
+	return domain.NovelCitationFor(domain.CitationInput{
 		FindingID:    id,
 		Finding:      finding,
 		Locator:      finding.Why,
 		DeclaredTree: tree,
 		Evidence:     domain.CitationEvidence{Tree: tree, Diff: diff},
-	}, predecessor)
+	}, predecessor, recordAnchor)
 }
 
 // recordDismissedEvidence keeps the first non-empty evidence recorded for
