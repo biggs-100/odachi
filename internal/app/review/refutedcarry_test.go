@@ -419,6 +419,97 @@ func TestASeverityEscalatedParrotStaysDismissed(t *testing.T) {
 	}
 }
 
+// dismissedSuccessorAt seeds a second stored verdict at tree2 carrying
+// the same row already dismissed — with no prompt and no refutation of
+// its own, so no predecessor evidence resolves for it (0500 corr. 4).
+func dismissedSuccessorAt(t *testing.T, p *project, tree2 string) {
+	t.Helper()
+	finding := domainreview.Finding{
+		Path: "a.go", Line: 3, Severity: domainreview.Critical, Causal: true,
+		Why: "pierde el turno", Blob: gitBlob, Lens: "reliability",
+		Status: domainreview.Dismissed, Reason: "a.go:3 la transaccion guarda el turno",
+	}
+	finding.Fingerprint = domainreview.Fingerprint(finding)
+	sealed, err := domainreview.Seal(domainreview.Verdict{
+		Reviewer: "claude",
+		Verdict:  domainreview.Approved,
+		Findings: []domainreview.Finding{finding},
+	}, tree2, "HEAD", now)
+	if err != nil {
+		t.Fatalf("sealing the empty-evidence successor: %v", err)
+	}
+	p.files.files[storePath(tree2)] = domainreview.Render(sealed)
+}
+
+// TestDismissedEvidenceRetentionIsOrderIndependent: potent rows are
+// processed in sorted store order, and an empty-evidence dismissed
+// successor must never erase the real predecessor evidence for the same
+// dismissal identity — in either processing order a parrot quoting the
+// predecessor hunk stays dismissed, while a genuinely new fragment
+// still stands (0500 correction 4, verifier probe on tree 04d02322).
+func TestDismissedEvidenceRetentionIsOrderIndependent(t *testing.T) {
+	afterTree := "f" + strings.Repeat("0", 39)  // sorts after otherTree (9f2b…)
+	beforeTree := "1" + strings.Repeat("0", 39) // sorts before otherTree
+
+	parrot := func(t *testing.T, tree2 string) (review.Result, []byte) {
+		t.Helper()
+		p := refutedTwiceProject(t)
+		dismissedSuccessorAt(t, p, tree2)
+		p.shell.output = `{"inspection":{"status":"completed","paths":["a.go"]},"findings":[{"path":"a.go","line":3,"severity":"CRITICAL","lens":"reliability","causal":true,"proof":["a.go:3"],"why":"el turno se pierde: a.go \"+nuevo\""}]}`
+		result := p.run(review.Options{Exec: "claude -p"})
+		if result.Code != review.CodeOK {
+			t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+		}
+		return result, p.files.files[storePath(currentTree)]
+	}
+
+	for _, tc := range []struct {
+		name  string
+		tree2 string
+	}{
+		{"empty-evidence successor processed last", afterTree},
+		{"empty-evidence successor processed first", beforeTree},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			result, storedBytes := parrot(t, tc.tree2)
+
+			parsed, err := domainreview.Parse(storedBytes)
+			if err != nil {
+				t.Fatalf("the stored verdict does not parse: %v", err)
+			}
+			if parsed.Verdict != domainreview.Approved || len(parsed.Findings) != 1 || !domainreview.IsDismissed(parsed.Findings[0]) {
+				t.Fatalf("verdict = %q, findings = %+v, want approved with the one dismissed row regardless of processing order", parsed.Verdict, parsed.Findings)
+			}
+			if said := strings.Join(result.Lines, "\n") + result.Message; !strings.Contains(said, "kept dismissed: 1") {
+				t.Errorf("the answer does not count the discarded re-raise:\n%s", said)
+			}
+		})
+	}
+
+	t.Run("genuinely new fragment still stands with the empty successor last", func(t *testing.T) {
+		p := refutedTwiceProject(t)
+		dismissedSuccessorAt(t, p, afterTree)
+		p.git.changed = []string{"a.go"}
+		p.git.diff = "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -3 +3 @@\n-viejo\n+fragmento fresco del diff\n"
+		p.shell.output = `{"inspection":{"status":"completed","paths":["a.go"]},"findings":[{"path":"a.go","line":3,"severity":"CRITICAL","lens":"reliability","causal":true,"proof":["a.go:3"],"why":"el turno se pierde: a.go \"+fragmento fresco del diff\""}]}`
+
+		result := p.run(review.Options{Exec: "claude -p"})
+		if result.Code != review.CodeOK {
+			t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+		}
+		parsed, err := domainreview.Parse(p.files.files[storePath(currentTree)])
+		if err != nil {
+			t.Fatalf("the stored verdict does not parse: %v", err)
+		}
+		if parsed.Verdict != domainreview.ChangesRequested || len(parsed.Findings) != 1 || domainreview.IsDismissed(parsed.Findings[0]) || !parsed.Findings[0].Causal {
+			t.Fatalf("verdict = %q, findings = %+v, want the genuinely new fragment standing causal", parsed.Verdict, parsed.Findings)
+		}
+		if said := strings.Join(result.Lines, "\n") + result.Message; strings.Contains(said, "kept dismissed") {
+			t.Errorf("the answer counts a dismissal that did not happen:\n%s", said)
+		}
+	})
+}
+
 // TestARefutedRowStandsAgainWithFreshEvidenceFromTheCurrentDiff: the same
 // parrot, but its claim now quotes a fragment that stands in the current
 // candidate diff — new evidence for the same row — so the finding stands

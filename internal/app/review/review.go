@@ -3954,6 +3954,25 @@ func novelCitation(finding domain.Finding, id, tree, diff string, predecessor do
 	}, predecessor)
 }
 
+// recordDismissedEvidence keeps the first non-empty evidence recorded for
+// a dismissal identity (0500 correction 4): potent rows are processed in
+// sorted store order, and a later neighbor whose dismissal carries no
+// evidence — no prompt, no refutation of its own — must never erase the
+// real predecessor evidence an earlier neighbor provided. Empty evidence
+// is recorded only while nothing better is held.
+func recordDismissedEvidence(recorded map[string]domain.CitationEvidence, key string, evidence domain.CitationEvidence) {
+	if existing, ok := recorded[key]; ok && !citationEvidenceEmpty(existing) {
+		return
+	}
+	recorded[key] = evidence
+}
+
+// citationEvidenceEmpty reports whether an evidence carries neither a diff
+// nor source text to compare a citation against.
+func citationEvidenceEmpty(evidence domain.CitationEvidence) bool {
+	return strings.TrimSpace(evidence.Diff) == "" && strings.TrimSpace(evidence.Source) == ""
+}
+
 // predecessorFor resolves the evidence of the dismissed row a fresh claim
 // rejudges, by dismissed key first and fingerprint second — the two
 // identities inherit suppresses by. No recorded evidence reads as the
@@ -4099,8 +4118,8 @@ func (r *runner) potentRows(verdictTree string, paths []string) (findings []doma
 					finding.Fingerprint = domain.Fingerprint(finding)
 				}
 				if !checkRow {
-					dismissedEvidence[domain.Fingerprint(finding)] = predecessor
-					dismissedEvidence[dismissedKey(finding)] = predecessor
+					recordDismissedEvidence(dismissedEvidence, domain.Fingerprint(finding), predecessor)
+					recordDismissedEvidence(dismissedEvidence, dismissedKey(finding), predecessor)
 				}
 			}
 			// A tool judged the candidate, not a path: no blob can stale-check its
