@@ -251,21 +251,28 @@ func extractTar(path, dir string) error {
 }
 
 // discardAttempts is how many times Discard tries to remove a copy before it
-// answers the failure it could not clear. Ten, because a stopped reviewer
+// answers the failure it could not clear. Twenty, because a stopped reviewer
 // — and the grandchildren it spawned, which inherit the frozen cwd and can
 // outlive the shell its command waited for — can hold the candidate's files
-// well past the old window, and a shorter one names leftovers a moment's
-// more patience would have taken. Bounded, because a copy whose handles
-// never close must not hang the verb that owned it.
-const discardAttempts = 10
+// well past the old ten-try window (measured on Windows: the warning fired
+// on nearly every close while the sweep took the leftover a run later).
+// Bounded, because a copy whose handles never close must not hang the verb
+// that owned it.
+const discardAttempts = 20
 
-// discardDelay is the first wait between removal tries: each retry waits
-// twice the one before it, so the ten tries wait about 12.7 seconds in
-// all (25ms doubling to 6400ms) — long enough for a reviewer's
-// grandchildren to exit and close their handles, bounded so a copy that
-// will never move still answers. The happy path pays none of it: a
-// first-try removal returns before the first wait.
+// discardDelay is the first wait between removal tries, and
+// discardMaxDelay caps each wait: the wait doubles from 25ms to the 5s cap
+// and stays there, so the twenty tries wait about 61 seconds in all —
+// long enough for a reviewer's grandchildren to finish exiting and close
+// their handles, bounded so a copy that will never move still answers.
+// The happy path pays none of it: a first-try removal returns before the
+// first wait.
 var discardDelay = 25 * time.Millisecond
+
+// discardMaxDelay caps one wait between removal tries: past the doubling
+// ramp the tries poll at this spacing, so a release is noticed within
+// seconds instead of after one long blind sleep (0501).
+const discardMaxDelay = 5 * time.Second
 
 // removeAll is os.RemoveAll behind a variable, so a test can fail a counted
 // number of removals instead of holding a real handle open to make the same
@@ -297,6 +304,9 @@ func Discard(dir string) error {
 		if attempt+1 < discardAttempts {
 			sleep(delay)
 			delay *= 2
+			if delay > discardMaxDelay {
+				delay = discardMaxDelay
+			}
 		}
 	}
 	return err
