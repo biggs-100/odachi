@@ -4,6 +4,8 @@ dist/
 /odachi.exe
 .DS_Store
 .atl/
+# opencode tooling state; writing it must not stale a proof (0499)
+.commandcode/
 
 # a killed run leaves the write lock behind on purpose; it is not content
 .odachi/lock
