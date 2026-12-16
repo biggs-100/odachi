@@ -53,6 +53,29 @@ func TestNovelCitationIsDiffRoleInsensitive(t *testing.T) {
 	}
 }
 
+// TestCitationAnchorCrossesPathLineAndBlob: the same cited content
+// anchors alike whatever path, line, lens or blob each finding arrived
+// with, and different content anchors differently (0500 correction 12).
+func TestNovelCitationAnchorCrossesPathLineAndBlob(t *testing.T) {
+	predecessor := review.CitationEvidence{Tree: otherTreeFixture, Diff: noveltyAddedDiff}
+	before := review.Finding{Path: "a.go", Line: 3, Severity: review.Critical, Causal: true, Why: "pierde el turno", Lens: "reliability"}
+
+	renamed := review.Finding{Path: "b.go", Line: 4, Severity: review.Blocker, Causal: true, Why: "b.go:4 el turno se pierde", Lens: "readability"}
+	current := review.CitationEvidence{Tree: currentTreeFixture, Diff: "diff --git a/b.go b/b.go\n--- a/b.go\n+++ b/b.go\n@@ -2,1 +3,2 @@\n+inserted above\n+nuevo\n"}
+
+	anchorBefore := review.CitationAnchor(before, predecessor)
+	anchorAfter := review.CitationAnchor(renamed, current)
+	if anchorBefore == "" || anchorBefore != anchorAfter {
+		t.Fatalf("anchors = %q (before) vs %q (after a rename+shift), want equal non-empty", anchorBefore, anchorAfter)
+	}
+
+	fresh := review.Finding{Path: "b.go", Line: 4, Severity: review.Blocker, Causal: true, Why: "b.go:4 otro defecto", Lens: "readability"}
+	freshEvidence := review.CitationEvidence{Tree: currentTreeFixture, Diff: "diff --git a/b.go b/b.go\n--- a/b.go\n+++ b/b.go\n@@ -2,1 +3,2 @@\n+inserted above\n+recien llegado\n"}
+	if got := review.CitationAnchor(fresh, freshEvidence); got == anchorBefore || got == "" {
+		t.Errorf("anchor of successor-only content = %q, want non-empty and different from %q", got, anchorBefore)
+	}
+}
+
 const (
 	currentTreeFixture = "4a1c9f7d2e3b5a6c8d9e0f1a2b3c4d5e6f7a8b9c"
 	otherTreeFixture   = "9f2b7c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b"

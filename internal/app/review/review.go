@@ -3991,22 +3991,22 @@ type dismissedRecord struct {
 
 // matchDismissedRecord finds the dismissed record a fresh claim rejudges.
 // Identity is semantic (0500 correction 10), and a rename does not escape
-// it (correction 11): first by content anchor — the same cited content at
-// the same canonical path, or at any path when the bytes are the record's
-// own (blob equality is the same-file signal a rename preserves) — then
-// by blob+line under any path, then by path+line locator identity where
-// no anchor compares. The cross-path tiers require the blob, so a
-// genuinely distinct file quoting a generic fragment that happens to
-// appear in predecessor evidence is not matched. Either match only ever
-// suppresses without novel evidence; the yield test that follows
-// decides, so a genuinely new citation still stands.
+// it (correction 11): first by content anchor — the same cited content,
+// at any path, blob or line (correction 12: rename+shift resurrects
+// nothing, because the anchor follows the content) — then by blob+line
+// under any path, then by path+line locator identity where no anchor
+// compares. Anchor equality is exact, never fuzzy; the residual risk is
+// a genuinely distinct finding whose cited content is byte-identical to
+// a dismissed record's — by construction that content is predecessor
+// evidence, so the novelty gate below already treats it as not new.
+// Either match only ever suppresses without novel evidence; the yield
+// test that follows decides, so a genuinely new citation still stands.
 func matchDismissedRecord(records []dismissedRecord, finding domain.Finding, anchor string) *dismissedRecord {
 	path := canonicalRowPath(finding.Path)
 	blob := strings.TrimSpace(finding.Blob)
 	if anchor != "" {
 		for i := range records {
-			if records[i].anchor != "" && records[i].anchor == anchor &&
-				(records[i].path == path || (records[i].blob != "" && records[i].blob == blob)) {
+			if records[i].anchor != "" && records[i].anchor == anchor {
 				return &records[i]
 			}
 		}
