@@ -39,19 +39,21 @@ func TestAAppendedQuoteParrotStaysDismissed(t *testing.T) {
 }
 
 // TestAMultiLineQuoteWithNewLastLineStands: harness guard for the
-// per-line clip fix (0500 correction 22) — a two-line quote whose last
-// line is successor-only content stands causal over a refuted
-// predecessor, even though the joined fragment passes 499 runes.
+// per-line clip fix (0500 corrections 22-23) — a two-line quote whose
+// joined fragment passes 499 runes (a 599-rune first line carried whole
+// plus a successor-only second line) stands causal over a refuted
+// predecessor: per-line presence must not let the unchanged head absorb
+// the new line.
 func TestAMultiLineQuoteWithNewLastLineStands(t *testing.T) {
-	p := refutedTwiceProject(t)
+	p := refutedLongLineProject(t)
 	p.git.changed = []string{"a.go"}
-	p.git.diff = "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -2,2 +2,2 @@\n contexto\n+fragmento fresco del diff\n"
+	p.git.diff = "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -1,1 +1,2 @@\n " + strings.Repeat("x", 599) + "\n+linea nueva del sucesor\n"
 	answer := map[string]any{
 		"inspection": map[string]any{"status": "completed", "paths": []string{"a.go"}},
 		"findings": []map[string]any{{
-			"path": "a.go", "line": 3, "severity": "CRITICAL", "lens": "reliability",
-			"causal": true, "proof": []string{"a.go:3"},
-			"why": "a.go \" contexto\n+fragmento fresco del diff\" el turno se pierde",
+			"path": "a.go", "line": 1, "severity": "CRITICAL", "lens": "reliability",
+			"causal": true, "proof": []string{"a.go:1"},
+			"why": "a.go \"" + strings.Repeat("x", 599) + "\n+linea nueva del sucesor\" el turno se pierde",
 		}},
 	}
 	encoded, err := json.Marshal(answer)
@@ -75,8 +77,86 @@ func TestAMultiLineQuoteWithNewLastLineStands(t *testing.T) {
 			standing = &parsed.Findings[i]
 		}
 	}
-	if parsed.Verdict != domainreview.ChangesRequested || standing == nil || !strings.Contains(standing.Why, "fragmento fresco") {
+	if parsed.Verdict != domainreview.ChangesRequested || standing == nil || !strings.Contains(standing.Why, "linea nueva del sucesor") {
 		t.Fatalf("verdict = %q, findings = %+v, want the multi-line novel row standing causal", parsed.Verdict, parsed.Findings)
+	}
+}
+
+// TestAMultiLineQuoteWithClippedFirstLineStaysDismissed: the verifier
+// harness probe (0500 correction 23) — an unchanged two-line quote whose
+// first line runs 600 runes: predecessor evidence holds it only clipped,
+// so per-line presence must recognize the clipped first line and the
+// whole second line; the row stays dismissed and counted.
+func TestAMultiLineQuoteWithClippedFirstLineStaysDismissed(t *testing.T) {
+	p := newProject()
+	p.host.model = "host/default"
+	p.git.blobs = map[string]string{"a.go": gitBlob}
+	payload := strings.Repeat("x", 599)
+	predecessorDiff := "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -0,0 +1,2 @@\n+" + payload + "\n+dos\n"
+	findings := []domainreview.Finding{
+		{Path: "a.go", Line: 1, Severity: domainreview.Critical, Causal: true, Why: "pierde el turno", Blob: gitBlob, Lens: "reliability"},
+	}
+	sealed, err := domainreview.Seal(domainreview.Verdict{
+		Reviewer: "claude",
+		Verdict:  domainreview.ChangesRequested,
+		Findings: findings,
+	}, otherTree, "HEAD", now)
+	if err != nil {
+		t.Fatalf("sealing the predecessor: %v", err)
+	}
+	p.files.files[storePath(otherTree)] = domainreview.Render(sealed)
+	p.files.files[storeFile(domainreview.Dir+"/"+otherTree+".prompt.md")] = []byte(domainreview.Prompt(domainreview.PromptInput{Tree: otherTree, Base: "HEAD", Paths: []string{"a.go"}, Diff: predecessorDiff}))
+	for round, refuter := range []string{"uno", "dos"} {
+		answer := domainreview.Refutation{
+			Refuter:     refuter,
+			Refutations: []domainreview.Judgment{{ID: "F1", Verdict: domainreview.Refuted, Why: "a.go:1 la transaccion guarda el turno"}},
+		}
+		sealedRefutation, err := domainreview.SealRefutation(answer, findings, domainreview.CitationEvidence{Tree: otherTree, Diff: predecessorDiff}, now)
+		if err != nil {
+			t.Fatalf("sealing witness %s: %v", refuter, err)
+		}
+		refRel, err := domainreview.RefutationPath(otherTree, round+1)
+		if err != nil {
+			t.Fatalf("the refutation path: %v", err)
+		}
+		p.files.files[storeFile(refRel)] = domainreview.RenderRefutation(sealedRefutation)
+	}
+
+	p.git.changed = []string{"a.go"}
+	p.git.diff = "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -1,2 +1,2 @@\n " + payload + "\n+dos\n"
+	answer := map[string]any{
+		"inspection": map[string]any{"status": "completed", "paths": []string{"a.go"}},
+		"findings": []map[string]any{{
+			"path": "a.go", "line": 1, "severity": "CRITICAL", "lens": "reliability",
+			"causal": true, "proof": []string{"a.go:1"},
+			"why": "a.go \"" + payload + "\n+dos\" el turno se pierde",
+		}},
+	}
+	encoded, err := json.Marshal(answer)
+	if err != nil {
+		t.Fatalf("encode the successor answer: %v", err)
+	}
+	p.shell.output = string(encoded)
+
+	result := p.run(review.Options{Exec: "claude -p"})
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+
+	parsed, err := domainreview.Parse(p.files.files[storePath(currentTree)])
+	if err != nil {
+		t.Fatalf("the stored verdict does not parse: %v", err)
+	}
+	if parsed.Verdict != domainreview.Approved {
+		t.Fatalf("verdict = %q, findings = %+v, want approved: unchanged multi-line quote with clipped first line resurrected", parsed.Verdict, parsed.Findings)
+	}
+	for _, finding := range parsed.Findings {
+		if !domainreview.IsDismissed(finding) {
+			t.Fatalf("findings = %+v, want no open row standing", parsed.Findings)
+		}
+	}
+	if said := strings.Join(result.Lines, "\n") + result.Message; !strings.Contains(said, "kept dismissed: 1") {
+		t.Errorf("the answer does not count the discarded re-raise:\n%s", said)
 	}
 }
 

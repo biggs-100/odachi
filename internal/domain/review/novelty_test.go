@@ -235,6 +235,47 @@ func TestNovelCitationMultiLineQuoteClipsPerLine(t *testing.T) {
 	}
 }
 
+// TestNovelCitationMultiLineQuoteWithClippedFirstLine: presence for a
+// multi-line quote whose first line runs past the shown limit is judged
+// per line against predecessor evidence in every form (0500 correction
+// 23) — the first line surviving only clipped, the second whole. The
+// unchanged quote is not novel in either role direction; a genuinely
+// new second line still yields.
+func TestNovelCitationMultiLineQuoteWithClippedFirstLine(t *testing.T) {
+	payload := strings.Repeat("x", 599)
+	clipped := "+" + strings.Repeat("x", 499) + "... [truncated: line has 600 chars]"
+	diffOf := func(first, second string) string {
+		return "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -2,2 +3,2 @@\n" + first + "\n" + second + "\n"
+	}
+	finding := review.Finding{Path: "a.go", Line: 3, Severity: review.Critical, Causal: true, Lens: "reliability"}
+	input := func(locator, diff string) review.CitationInput {
+		return review.CitationInput{
+			FindingID:    "F1",
+			Finding:      finding,
+			Locator:      locator,
+			DeclaredTree: currentTreeFixture,
+			Evidence:     review.CitationEvidence{Tree: currentTreeFixture, Diff: diff},
+		}
+	}
+	quote := "a.go \"" + payload + "\n+dos\""
+
+	// Predecessor added the long line (shown clipped), successor carries
+	// it as context: the bare quote reads present per line.
+	if review.NovelCitation(input(quote, diffOf(" "+payload, "+dos")), review.CitationEvidence{Tree: otherTreeFixture, Diff: diffOf(clipped, "+dos")}) {
+		t.Error("unchanged multi-line quote with clipped first line read as novel (context now)")
+	}
+	// Reverse: predecessor context (shown clipped), successor added.
+	if review.NovelCitation(input(quote, diffOf("+"+payload, "+dos")), review.CitationEvidence{Tree: otherTreeFixture, Diff: diffOf(" "+strings.Repeat("x", 499)+"... [truncated: line has 600 chars]", "+dos")}) {
+		t.Error("unchanged multi-line quote read as novel (added now)")
+	}
+
+	// Guard: same shape, genuinely new second line -> novel stands.
+	newSecond := input("a.go \""+payload+"\n+tres\" el turno se pierde", diffOf(" "+payload, "+tres"))
+	if !review.NovelCitation(newSecond, review.CitationEvidence{Tree: otherTreeFixture, Diff: diffOf(clipped, "+dos")}) {
+		t.Error("multi-line quote with a new second line did not yield novel, want stands")
+	}
+}
+
 const (
 	currentTreeFixture = "4a1c9f7d2e3b5a6c8d9e0f1a2b3c4d5e6f7a8b9c"
 	otherTreeFixture   = "9f2b7c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b"

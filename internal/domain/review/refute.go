@@ -634,6 +634,7 @@ func citedAbsent(located citation, in CitationInput, predecessor CitationEvidenc
 	// predecessor form, so presence is also tested in the clipped form,
 	// built by the one clipLongLines helper shownDiff itself uses.
 	var needles []string
+	quoteBare := ""
 	if located.line > 0 {
 		full, bare, ok := citedLineContent(located, in.Evidence)
 		if !ok || strings.TrimSpace(full) == "" {
@@ -658,6 +659,7 @@ func citedAbsent(located citation, in CitationInput, predecessor CitationEvidenc
 		// clippedContentPrefix needle, applied line by line so a new
 		// line deep in a multi-line fragment still reads absent.
 		bare := strings.TrimSpace(stripDiffRoles(quote))
+		quoteBare = bare
 		needles = []string{quote, clipLongLines(quote), clippedQuotePrefix(bare)}
 	}
 	for _, text := range texts {
@@ -692,6 +694,43 @@ func citedAbsent(located citation, in CitationInput, predecessor CitationEvidenc
 					return false
 				}
 			}
+		}
+		// Per-line presence (0500 correction 23): a multi-line quote whose
+		// first line survives only clipped in the predecessor evidence
+		// has the marker between its lines, so no whole-quote needle
+		// matches — but every line present under some form means the
+		// fragment as a whole was already shown.
+		if quoteLinesPresent(quoteBare, texts) {
+			return false
+		}
+	}
+	return true
+}
+
+// quoteLinesPresent reports whether every content line of a bare quoted
+// fragment appears in predecessor evidence under some form: whole line
+// in a role-stripped text, or its clipped prefix there (the shown form
+// of a long line, marker and all, contains that prefix in either role).
+// One absent line makes the fragment novel — the guard correction 22
+// pinned for genuinely new successor lines.
+func quoteLinesPresent(bare string, texts []string) bool {
+	stripped := make([]string, len(texts))
+	for i, text := range texts {
+		stripped[i] = stripDiffRoles(text)
+	}
+	for _, line := range strings.Split(bare, "\n") {
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		present := false
+		for _, text := range stripped {
+			if strings.Contains(text, line) || strings.Contains(text, clippedContentPrefix(line)) {
+				present = true
+				break
+			}
+		}
+		if !present {
+			return false
 		}
 	}
 	return true
