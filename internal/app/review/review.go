@@ -2489,11 +2489,23 @@ func (r *runner) retire() Result {
 	if at.IsZero() {
 		at = time.Now()
 	}
+	// The anchor is captured here, from the evidence of the tree being
+	// judged, while the judged bytes still stand: a dismissal that
+	// remembers only its fingerprint cannot recognize its own defect
+	// after a rename or a shift (0500 correction 13). No evidence
+	// surviving leaves the anchor empty, the legacy shape.
+	anchor := ""
+	if names, listErr := r.files.List(r.storePath(domain.Dir)); listErr == nil {
+		if evidence, _ := r.predecessorEvidence(tree, names); true {
+			anchor = domain.CitationAnchor(*matched, evidence)
+		}
+	}
 	judgment := domain.Dismissal{
 		Fingerprint: domain.Fingerprint(*matched),
 		Path:        matched.Path,
 		Line:        matched.Line,
 		Check:       matched.Check,
+		Anchor:      anchor,
 		Reason:      strings.TrimSpace(r.opts.Because),
 		By:          strings.TrimSpace(r.opts.By),
 		At:          at.UTC().Format(time.RFC3339),
@@ -4195,8 +4207,10 @@ func (r *runner) potentRows(verdictTree string, paths []string) (findings []doma
 			// The human's judgment outranks a re-report and the reviewer's own
 			// dismissal for path findings. Check authority is applied later using
 			// only the current tree's sidecar, never this predecessor's.
+			retiredAnchor := ""
 			if row, wasRetired := retired.Retires(finding); wasRetired && !checkRow {
 				finding = domain.Dismiss(finding, row.Reason)
+				retiredAnchor = strings.TrimSpace(row.Anchor)
 			}
 			if domain.IsDismissed(finding) {
 				if strings.TrimSpace(finding.Reason) == "" {
@@ -4211,12 +4225,18 @@ func (r *runner) potentRows(verdictTree string, paths []string) (findings []doma
 					// Recorded for suppression apart from carry-over: the
 					// blob gate below decides whether the row travels,
 					// never whether its judgment is remembered (0500
-					// correction 10).
+					// correction 10). A human dismissal's stored anchor
+					// wins over re-deriving one from evidence that may
+					// no longer resolve (correction 13).
+					anchor := domain.CitationAnchor(finding, predecessor)
+					if retiredAnchor != "" {
+						anchor = retiredAnchor
+					}
 					records = append(records, dismissedRecord{
 						path:     canonicalRowPath(finding.Path),
 						line:     finding.Line,
 						blob:     strings.TrimSpace(finding.Blob),
-						anchor:   domain.CitationAnchor(finding, predecessor),
+						anchor:   anchor,
 						evidence: predecessor,
 					})
 				}

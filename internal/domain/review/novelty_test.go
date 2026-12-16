@@ -81,6 +81,37 @@ const (
 	otherTreeFixture   = "9f2b7c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b"
 )
 
+// TestDismissalAnchorRoundTripsAndLegacySidecarsParse: the anchor field
+// writes and reads back, and a sidecar written before the field existed
+// (no anchor key) still parses — strict decoding accepts the old shape
+// unchanged (0500 correction 13).
+func TestDismissalAnchorRoundTripsAndLegacySidecarsParse(t *testing.T) {
+	withAnchor := review.Dismissals{Rows: []review.Dismissal{{
+		Fingerprint: "39946ac72a89d734",
+		Path:        "a.go",
+		Line:        3,
+		Reason:      "la prueba existe",
+		By:          "humano",
+		Anchor:      "nuevo",
+	}}}
+	parsed, err := review.ParseDismissals(review.RenderDismissals(withAnchor))
+	if err != nil {
+		t.Fatalf("parse with anchor: %v", err)
+	}
+	if len(parsed.Rows) != 1 || parsed.Rows[0].Anchor != "nuevo" {
+		t.Fatalf("rows = %+v, want the anchor round-tripped", parsed.Rows)
+	}
+
+	legacy := []byte("{\n  \"dismissed\": [\n    {\n      \"fingerprint\": \"39946ac72a89d734\",\n      \"path\": \"a.go\",\n      \"line\": 3,\n      \"reason\": \"la prueba existe\"\n    }\n  ]\n}\n")
+	parsedLegacy, err := review.ParseDismissals(legacy)
+	if err != nil {
+		t.Fatalf("parse legacy sidecar: %v", err)
+	}
+	if len(parsedLegacy.Rows) != 1 || parsedLegacy.Rows[0].Anchor != "" {
+		t.Fatalf("rows = %+v, want one row with no anchor", parsedLegacy.Rows)
+	}
+}
+
 // generatedRawDiff and generatedShownDiff are one added bundle line in raw
 // form and in the shown form a seal stores since 0494: the generated
 // summary naming the path, its content omitted.
