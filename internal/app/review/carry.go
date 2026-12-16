@@ -87,6 +87,65 @@ func (r *runner) carrySince(cand candidate) Result {
 	}
 	applied, carryNotes := r.dismissedCopies(predecessor.Tree, carried.Findings, names)
 	carried.Findings = applied
+	// Store-global gate (0500 correction 32): the named predecessor's own
+	// dismissals are not the only judgments in the store — an open copy
+	// of a row refuted or retired under ANOTHER tree must not ride this
+	// carry open either. Records are collected the potentRows way and
+	// judged by the one gateDismissed every lane shares; a suppressed
+	// copy travels dismissed under the matched record's reason (or drops
+	// when the match carries none), counted once below.
+	potentFindings, _, dismissedEvidence, records, potentNotes, potentProblem := r.potentRows(cand.tree, cand.paths)
+	if potentProblem != nil {
+		result := *potentProblem
+		if note := discardNote(r.git, run); note != "" {
+			result.Lines = append(result.Lines, note)
+		}
+		return result
+	}
+	for _, note := range potentNotes {
+		seenNote := false
+		for _, existing := range carryNotes {
+			if existing == note {
+				seenNote = true
+				break
+			}
+		}
+		if !seenNote {
+			carryNotes = append(carryNotes, note)
+		}
+	}
+	dismissedFP := make(map[string]bool)
+	dismissedKeySet := make(map[string]bool)
+	for _, finding := range potentFindings {
+		if domain.IsDismissed(finding) {
+			dismissedFP[domain.Fingerprint(finding)] = true
+			if strings.TrimSpace(finding.Check) == "" {
+				dismissedKeySet[dismissedKey(finding)] = true
+			}
+		}
+	}
+	ids := domain.FindingIDs(carried.Findings)
+	gated := make([]domain.Finding, 0, len(carried.Findings))
+	suppressedCount := 0
+	for i, finding := range carried.Findings {
+		if domain.IsDismissed(finding) || strings.TrimSpace(finding.Check) != "" {
+			gated = append(gated, finding)
+			continue
+		}
+		record, suppressed := r.gateDismissed(finding, ids[i], cand.tree, cand.diff, records, dismissedEvidence, dismissedFP, dismissedKeySet)
+		if !suppressed {
+			gated = append(gated, finding)
+			continue
+		}
+		suppressedCount++
+		if record != nil && strings.TrimSpace(record.reason) != "" {
+			gated = append(gated, domain.Dismiss(finding, record.reason))
+		}
+	}
+	carried.Findings = gated
+	if suppressedCount > 0 {
+		carryNotes = append(carryNotes, fmt.Sprintf("kept dismissed: %d re-raised finding(s) discarded by fingerprint", suppressedCount))
+	}
 	// The carried declaration no longer describes the rows it now holds
 	// (a dismissed blocker derives approved): clear it so Seal derives
 	// the verdict instead of refusing the contradiction.
