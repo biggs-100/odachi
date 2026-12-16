@@ -2,6 +2,7 @@ package review_test
 
 import (
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -94,6 +95,40 @@ func TestAJustAtFloorAnchorContainmentStillMatches(t *testing.T) {
 	}
 	if parsed.Verdict != domainreview.Approved {
 		t.Fatalf("verdict = %q, findings = %+v, want approved: a floor-length word-aligned containment must still match", parsed.Verdict, parsed.Findings)
+	}
+	for _, finding := range parsed.Findings {
+		if !domainreview.IsDismissed(finding) {
+			t.Fatalf("findings = %+v, want no open row standing", parsed.Findings)
+		}
+	}
+	if said := strings.Join(result.Lines, "\n") + result.Message; !strings.Contains(said, "kept dismissed: 1") {
+		t.Errorf("the answer does not count the discarded re-raise:\n%s", said)
+	}
+}
+
+// TestABareQuoteLongLineParrotStaysDismissed: the verifier app probe
+// (0500 correction 21) — over the long-line refuted predecessor, the
+// successor re-raises quoting the unchanged 599-rune line BARE (no diff
+// prefix). Against the clipped shown predecessor evidence that quote
+// must read present, exactly as the locator spelling does.
+func TestABareQuoteLongLineParrotStaysDismissed(t *testing.T) {
+	p := refutedLongLineProject(t)
+	p.git.changed = []string{"a.go"}
+	p.git.diff = longLineDiff(strings.Repeat("x", 599))
+	why := "a.go \"" + strings.Repeat("x", 599) + "\" el turno se pierde"
+	p.shell.output = `{"inspection":{"status":"completed","paths":["a.go"]},"passes":[{"path":"a.go","lens":"reliability"}],"findings":[{"path":"a.go","line":1,"severity":"CRITICAL","lens":"reliability","causal":true,"proof":["a.go:1"],"why":` + strconv.Quote(why) + `}]}`
+
+	result := p.run(review.Options{Exec: "claude -p"})
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+
+	parsed, err := domainreview.Parse(p.files.files[storePath(currentTree)])
+	if err != nil {
+		t.Fatalf("the stored verdict does not parse: %v", err)
+	}
+	if parsed.Verdict != domainreview.Approved {
+		t.Fatalf("verdict = %q, findings = %+v, want approved: bare-quote long-line parrot resurrected", parsed.Verdict, parsed.Findings)
 	}
 	for _, finding := range parsed.Findings {
 		if !domainreview.IsDismissed(finding) {

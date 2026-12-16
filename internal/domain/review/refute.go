@@ -651,7 +651,12 @@ func citedAbsent(located citation, in CitationInput, predecessor CitationEvidenc
 		if quote == "" {
 			return false
 		}
-		needles = []string{quote, clipLongLines(quote)}
+		// Clip-form-insensitive (0500 correction 21): a bare quote of an
+		// unchanged long line never matches its clipped predecessor form
+		// whole, in either role — the bare clipped prefix does, exactly
+		// as the locator branch's clippedContentPrefix needle.
+		bare := strings.TrimSpace(stripDiffRoles(quote))
+		needles = []string{quote, clipLongLines(quote), clippedContentPrefix(bare)}
 	}
 	for _, text := range texts {
 		for _, needle := range needles {
@@ -677,7 +682,10 @@ func citedAbsent(located citation, in CitationInput, predecessor CitationEvidenc
 	if located.line == 0 {
 		if normalized := stripDiffRoles(strings.TrimSpace(located.quote)); strings.TrimSpace(normalized) != "" {
 			for _, text := range texts {
-				if strings.Contains(stripDiffRoles(text), normalized) {
+				// The clipped prefix too (0500 correction 21): a bare
+				// long quote matches the clipped predecessor line once
+				// both sides are role-stripped and prefix-clipped.
+				if stripped := stripDiffRoles(text); strings.Contains(stripped, normalized) || strings.Contains(stripped, clippedContentPrefix(normalized)) {
 					return false
 				}
 			}

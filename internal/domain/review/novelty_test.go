@@ -165,6 +165,41 @@ func TestNovelCitationAppendedGenericQuoteDoesNotYield(t *testing.T) {
 	}
 }
 
+// TestNovelCitationBareQuoteOfUnchangedLongLine: a bare-content quote of
+// an unchanged long line must read present against clipped predecessor
+// evidence, exactly as the locator spelling does (0500 correction 21,
+// verifier domain probe) — including a partial quote whose clipped
+// prefix form matches. Genuinely new long content still yields.
+func TestNovelCitationBareQuoteOfUnchangedLongLine(t *testing.T) {
+	payload := strings.Repeat("x", 599)
+	finding := review.Finding{Path: "a.go", Line: 3, Severity: review.Critical, Causal: true, Lens: "reliability"}
+	current := longPayloadDiff('+', payload)
+	predecessor := review.CitationEvidence{Tree: otherTreeFixture, Diff: clippedLongDiff('+', payload)}
+	input := func(locator string) review.CitationInput {
+		return review.CitationInput{
+			FindingID:    "F1",
+			Finding:      finding,
+			Locator:      locator,
+			DeclaredTree: currentTreeFixture,
+			Evidence:     review.CitationEvidence{Tree: currentTreeFixture, Diff: current},
+		}
+	}
+
+	if review.NovelCitation(input("a.go \""+payload+"\""), predecessor) {
+		t.Error("bare quote of the unchanged long line read as novel, want shown")
+	}
+	if review.NovelCitation(input("a.go \""+strings.Repeat("x", 550)+"\""), predecessor) {
+		t.Error("550-rune partial bare quote read as novel, want shown by its clipped prefix")
+	}
+
+	fresh := review.CitationEvidence{Tree: otherTreeFixture, Diff: clippedLongDiff('+', payload)}
+	freshInput := input("a.go \"" + strings.Repeat("y", 599) + "\"")
+	freshInput.Evidence = review.CitationEvidence{Tree: currentTreeFixture, Diff: longPayloadDiff('+', strings.Repeat("y", 599))}
+	if !review.NovelCitation(freshInput, fresh) {
+		t.Error("genuinely new long content did not yield novel, want stands")
+	}
+}
+
 const (
 	currentTreeFixture = "4a1c9f7d2e3b5a6c8d9e0f1a2b3c4d5e6f7a8b9c"
 	otherTreeFixture   = "9f2b7c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b"
