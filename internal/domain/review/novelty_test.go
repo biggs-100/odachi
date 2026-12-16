@@ -56,3 +56,65 @@ const (
 	currentTreeFixture = "4a1c9f7d2e3b5a6c8d9e0f1a2b3c4d5e6f7a8b9c"
 	otherTreeFixture   = "9f2b7c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b"
 )
+
+// longPayload is one diff line of 600 runes with its prefix: past the
+// 500-rune shown limit, so sealed predecessor evidence holds it clipped.
+func longPayloadDiff(marker byte, payload string) string {
+	return "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -2,1 +3,1 @@\n" + string(marker) + payload + "\n"
+}
+
+// clippedLongDiff is the shown form of longPayloadDiff: the prefixed line
+// cut at the limit, marker naming its full length, as SealRefutation
+// stores since 0493.
+func clippedLongDiff(marker byte, payload string) string {
+	line := string(marker) + payload
+	clipped := line[:500] + "... [truncated: line has 600 chars]"
+	return "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -2,1 +3,1 @@\n" + clipped + "\n"
+}
+
+// TestNovelCitationLongLineIsRoleAndClipInsensitive: for a line past the
+// shown limit, the predecessor evidence shows only its clipped form, and
+// the role prefix differs between eras — novelty must compare content
+// forms, not raw prefixed needles (0500 correction 7, verifier probe).
+func TestNovelCitationLongLineIsRoleAndClipInsensitive(t *testing.T) {
+	payload := ""
+	for i := 0; i < 599; i++ {
+		payload += "x"
+	}
+	freshPayload := ""
+	for i := 0; i < 599; i++ {
+		freshPayload += "y"
+	}
+	finding := review.Finding{Path: "a.go", Line: 3, Severity: review.Critical, Causal: true, Why: "a.go:3 el turno se pierde", Lens: "reliability"}
+	input := func(diff string) review.CitationInput {
+		return review.CitationInput{
+			FindingID:    "F1",
+			Finding:      finding,
+			Locator:      finding.Why,
+			DeclaredTree: currentTreeFixture,
+			Evidence:     review.CitationEvidence{Tree: currentTreeFixture, Diff: diff},
+		}
+	}
+	predecessor := func(diff string) review.CitationEvidence {
+		return review.CitationEvidence{Tree: otherTreeFixture, Diff: diff}
+	}
+
+	cases := []struct {
+		name        string
+		current     string
+		predecessor string
+		wantNovel   bool
+	}{
+		{"added clipped predecessor, context now", longPayloadDiff(' ', payload), clippedLongDiff('+', payload), false},
+		{"context clipped predecessor, added now", longPayloadDiff('+', payload), clippedLongDiff(' ', payload), false},
+		{"added clipped predecessor, added now", longPayloadDiff('+', payload), clippedLongDiff('+', payload), false},
+		{"genuinely new long content", longPayloadDiff('+', freshPayload), clippedLongDiff('+', payload), true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := review.NovelCitation(input(tc.current), predecessor(tc.predecessor)); got != tc.wantNovel {
+				t.Errorf("NovelCitation = %v, want %v", got, tc.wantNovel)
+			}
+		})
+	}
+}

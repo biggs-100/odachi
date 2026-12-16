@@ -471,11 +471,13 @@ func citedAbsent(located citation, in CitationInput, predecessor CitationEvidenc
 		if !ok || strings.TrimSpace(full) == "" {
 			return false
 		}
-		// Role-insensitive (0500 correction 6): the bare content matches
-		// the same line in any predecessor role — added there, context
-		// here, or the reverse — while the clipped full line still
-		// matches its shown form when the line runs past the limit.
-		needles = []string{bare, clipLongLines(full)}
+		// Role-insensitive (0500 correction 6), and clip-form-insensitive
+		// (correction 7): the bare content matches the same line in any
+		// predecessor role, the clipped full line matches its shown form
+		// in the same role, and the content prefix matches the clipped
+		// form in the opposite role — shownDiff clips the prefixed line
+		// at the limit, so at most limit-1 payload runes survive there.
+		needles = []string{bare, clipLongLines(full), clippedContentPrefix(bare)}
 	} else {
 		quote := strings.TrimSpace(located.quote)
 		if quote == "" {
@@ -491,6 +493,19 @@ func citedAbsent(located citation, in CitationInput, predecessor CitationEvidenc
 		}
 	}
 	return true
+}
+
+// clippedContentPrefix is the leading content a clipped diff line can
+// show in either role: shownDiff clips the prefixed line at
+// longLineChars, so at most longLineChars-1 payload runes survive — this
+// prefix is a substring of the clipped form whatever marker the
+// predecessor's role prefix produced (0500 correction 7).
+func clippedContentPrefix(bare string) string {
+	runes := []rune(bare)
+	if len(runes) <= longLineChars-1 {
+		return bare
+	}
+	return string(runes[:longLineChars-1])
 }
 
 // citedLineContent reads the text of one new-file line from the evidence

@@ -662,6 +662,47 @@ func TestAParrotOverARoleFlippedLineStaysDismissed(t *testing.T) {
 	}
 }
 
+// TestACorrectionCarriesAHumanDismissedRowDismissed: the correction lane
+// applies the predecessor's human retirement too — a clean fresh answer
+// completes the predecessor with the row dismissed and the human's reason
+// preserved in the stored record (0500 correction 7, pinning the
+// carriedRows Retires application the successor-lane tests never reach).
+func TestACorrectionCarriesAHumanDismissedRowDismissed(t *testing.T) {
+	p := humanDismissedProject(t)
+	p.host.model = "host/default"
+	// Reseal the predecessor over the short base the correction lane
+	// resolves, as correction fixtures do.
+	stored := p.files.files[storePath(otherTree)]
+	parsedVerdict, err := domainreview.Parse(stored)
+	if err != nil {
+		t.Fatalf("parse predecessor: %v", err)
+	}
+	parsedVerdict.Base = "abc1234"
+	p.git.resolved = map[string]string{"abc1234": correctedBase}
+	resealed, err := domainreview.Seal(parsedVerdict, otherTree, "abc1234", now)
+	if err != nil {
+		t.Fatalf("resealing the predecessor: %v", err)
+	}
+	p.files.files[storePath(otherTree)] = domainreview.Render(resealed)
+	p.shell.output = `{"findings":[],"passes":[{"path":"a.go","lens":"reliability"}],"inspection":{"status":"completed","paths":["a.go"]}}`
+
+	result := p.run(review.Options{Exec: "claude -p", Since: otherTree})
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+
+	parsed, err := domainreview.Parse(p.files.files[storePath(currentTree)])
+	if err != nil {
+		t.Fatalf("the stored verdict does not parse: %v", err)
+	}
+	if parsed.Verdict != domainreview.Approved || len(parsed.Findings) != 1 || !domainreview.IsDismissed(parsed.Findings[0]) {
+		t.Fatalf("verdict = %q, findings = %+v, want approved with the human-dismissed row carried dismissed", parsed.Verdict, parsed.Findings)
+	}
+	if !strings.Contains(parsed.Findings[0].Reason, "feature_test.go") {
+		t.Errorf("reason = %q, want the human's judgment preserved", parsed.Findings[0].Reason)
+	}
+}
+
 // TestARefutedRowStandsAgainWithFreshEvidenceFromTheCurrentDiff: the same
 // parrot, but its claim now quotes a fragment that stands in the current
 // candidate diff — new evidence for the same row — so the finding stands
