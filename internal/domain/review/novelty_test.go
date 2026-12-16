@@ -276,6 +276,52 @@ func TestNovelCitationMultiLineQuoteWithClippedFirstLine(t *testing.T) {
 	}
 }
 
+// TestNovelCitationTrailingSpaceReadsPresent: novelty compares the same
+// trimmed content anchors compare (0500 correction 24) — a successor
+// line that only gained a trailing space is the predecessor line, for
+// locator and quoted citations alike.
+func TestNovelCitationTrailingSpaceReadsPresent(t *testing.T) {
+	finding := review.Finding{Path: "a.go", Line: 3, Severity: review.Critical, Causal: true, Lens: "reliability"}
+	predecessor := review.CitationEvidence{Tree: otherTreeFixture, Diff: noveltyAddedDiff}
+	input := func(locator, diff string) review.CitationInput {
+		return review.CitationInput{
+			FindingID:    "F1",
+			Finding:      finding,
+			Locator:      locator,
+			DeclaredTree: currentTreeFixture,
+			Evidence:     review.CitationEvidence{Tree: currentTreeFixture, Diff: diff},
+		}
+	}
+	trailing := "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -2,1 +3,1 @@\n+nuevo \n"
+
+	if review.NovelCitation(input("a.go:3 el turno se pierde", trailing), predecessor) {
+		t.Error("locator to a trailing-space line read as novel, want shown")
+	}
+	if review.NovelCitation(input("a.go \"nuevo \"", trailing), predecessor) {
+		t.Error("quoted trailing-space content read as novel, want shown")
+	}
+}
+
+// TestNovelCitationInternalWhitespaceStaysExact: the chosen semantics
+// (0500 correction 24) — trimming is ends-only, exactly as anchorOf
+// normalizes: an internal whitespace change (collapsed runs, tab for
+// spaces) is new content and yields novel.
+func TestNovelCitationInternalWhitespaceStaysExact(t *testing.T) {
+	finding := review.Finding{Path: "a.go", Line: 3, Severity: review.Critical, Causal: true, Lens: "reliability"}
+	predecessor := review.CitationEvidence{Tree: otherTreeFixture, Diff: "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -2,1 +3,1 @@\n+nuevo  doble\n"}
+	current := "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -2,1 +3,1 @@\n+nuevo doble\n"
+	in := review.CitationInput{
+		FindingID:    "F1",
+		Finding:      finding,
+		Locator:      "a.go:3 el turno se pierde",
+		DeclaredTree: currentTreeFixture,
+		Evidence:     review.CitationEvidence{Tree: currentTreeFixture, Diff: current},
+	}
+	if !review.NovelCitation(in, predecessor) {
+		t.Error("collapsed internal whitespace read as shown, want exact-internal semantics (novel)")
+	}
+}
+
 const (
 	currentTreeFixture = "4a1c9f7d2e3b5a6c8d9e0f1a2b3c4d5e6f7a8b9c"
 	otherTreeFixture   = "9f2b7c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b"

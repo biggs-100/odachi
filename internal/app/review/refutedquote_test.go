@@ -160,6 +160,39 @@ func TestAMultiLineQuoteWithClippedFirstLineStaysDismissed(t *testing.T) {
 	}
 }
 
+// TestATrailingSpaceParrotStaysDismissed: the verifier probe (0500
+// correction 24) — successor line gains one trailing space (blob
+// changes), locator-only parrot at the same line. Anchors already match
+// trimmed; novelty must compare trimmed too, so the row stays dismissed.
+func TestATrailingSpaceParrotStaysDismissed(t *testing.T) {
+	p := refutedTwiceProject(t)
+	p.git.blobs["a.go"] = "9e8d7c6b5a4b3c2d1e0f9a8b7c6d5e4f3a2b1c0d"
+	p.git.changed = []string{"a.go"}
+	p.git.diff = "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -2,1 +3,1 @@\n+nuevo \n"
+	p.shell.output = `{"inspection":{"status":"completed","paths":["a.go"]},"passes":[{"path":"a.go","lens":"reliability"}],"findings":[{"path":"a.go","line":3,"severity":"CRITICAL","lens":"reliability","causal":true,"proof":["a.go:3"],"why":"a.go:3 el turno se pierde"}]}`
+
+	result := p.run(review.Options{Exec: "claude -p"})
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+
+	parsed, err := domainreview.Parse(p.files.files[storePath(currentTree)])
+	if err != nil {
+		t.Fatalf("the stored verdict does not parse: %v", err)
+	}
+	if parsed.Verdict != domainreview.Approved {
+		t.Fatalf("verdict = %q, findings = %+v, want approved: trailing-space parrot resurrected", parsed.Verdict, parsed.Findings)
+	}
+	for _, finding := range parsed.Findings {
+		if !domainreview.IsDismissed(finding) {
+			t.Fatalf("findings = %+v, want no open row standing", parsed.Findings)
+		}
+	}
+	if said := strings.Join(result.Lines, "\n") + result.Message; !strings.Contains(said, "kept dismissed: 1") {
+		t.Errorf("the answer does not count the discarded re-raise:\n%s", said)
+	}
+}
+
 // TestAGenericAnchorSubstringDoesNotMatch: the containment floor
 // (0500 correction 19) — a record anchor of one generic word ("return")
 // must not nominate every successor line containing it. A genuinely new

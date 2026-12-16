@@ -640,13 +640,15 @@ func citedAbsent(located citation, in CitationInput, predecessor CitationEvidenc
 		if !ok || strings.TrimSpace(full) == "" {
 			return false
 		}
-		// Role-insensitive (0500 correction 6), and clip-form-insensitive
-		// (correction 7): the bare content matches the same line in any
-		// predecessor role, the clipped full line matches its shown form
-		// in the same role, and the content prefix matches the clipped
-		// form in the opposite role — shownDiff clips the prefixed line
-		// at the limit, so at most limit-1 payload runes survive there.
-		needles = []string{bare, clipLongLines(full), clippedContentPrefix(bare)}
+		// Role-insensitive (0500 correction 6), clip-form-insensitive
+		// (correction 7), and trimmed at the ends (correction 24): the
+		// bare content — trimmed exactly as anchorOf trims it — matches
+		// the same line in any predecessor role, the clipped full line
+		// matches its shown form in the same role, and the content
+		// prefix matches the clipped form in the opposite role.
+		// Internal whitespace stays exact: a collapsed run is new content.
+		trimmedBare := strings.TrimSpace(bare)
+		needles = []string{trimmedBare, clipLongLines(full), clippedContentPrefix(trimmedBare)}
 	} else {
 		quote := strings.TrimSpace(located.quote)
 		if quote == "" {
@@ -660,7 +662,9 @@ func citedAbsent(located citation, in CitationInput, predecessor CitationEvidenc
 		// line deep in a multi-line fragment still reads absent.
 		bare := strings.TrimSpace(stripDiffRoles(quote))
 		quoteBare = bare
-		needles = []string{quote, clipLongLines(quote), clippedQuotePrefix(bare)}
+		// Trimmed per line too (0500 correction 24): the same ends-only
+		// normalization anchors use, applied to every bare form searched.
+		needles = []string{quote, clipLongLines(quote), clippedQuotePrefix(bare), trimLines(bare), clippedQuotePrefix(trimLines(bare))}
 	}
 	for _, text := range texts {
 		for _, needle := range needles {
@@ -684,7 +688,7 @@ func citedAbsent(located citation, in CitationInput, predecessor CitationEvidenc
 	// diff-role marker stripped per line. Path:line needles above already
 	// compare bare content; this is the same normalization for quotes.
 	if located.line == 0 {
-		if normalized := stripDiffRoles(strings.TrimSpace(located.quote)); strings.TrimSpace(normalized) != "" {
+		if normalized := trimLines(stripDiffRoles(strings.TrimSpace(located.quote))); strings.TrimSpace(normalized) != "" {
 			for _, text := range texts {
 				// The clipped prefix too (0500 corrections 21-22): a bare
 				// long quote matches the clipped predecessor line once
@@ -718,8 +722,9 @@ func quoteLinesPresent(bare string, texts []string) bool {
 	for i, text := range texts {
 		stripped[i] = stripDiffRoles(text)
 	}
-	for _, line := range strings.Split(bare, "\n") {
-		if strings.TrimSpace(line) == "" {
+	for _, rawLine := range strings.Split(bare, "\n") {
+		line := strings.TrimSpace(rawLine)
+		if line == "" {
 			continue
 		}
 		present := false
@@ -734,6 +739,18 @@ func quoteLinesPresent(bare string, texts []string) bool {
 		}
 	}
 	return true
+}
+
+// trimLines trims trailing and leading whitespace on every line: the
+// ends-only normalization anchors already use, applied line by line so
+// quote presence compares the same trimmed content (0500 correction
+// 24). Internal whitespace runs stay exact.
+func trimLines(text string) string {
+	lines := strings.Split(text, "\n")
+	for i := range lines {
+		lines[i] = strings.TrimSpace(lines[i])
+	}
+	return strings.Join(lines, "\n")
 }
 
 // stripDiffRoles removes one leading diff-role marker ('+', '-' or ' ')
