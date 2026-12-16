@@ -374,6 +374,32 @@ func TestNovelCitationIndentedLongLineReadsPresent(t *testing.T) {
 	}
 }
 
+// TestAnchorsMatchDistinctiveContainment: proper containment matches
+// only when the shorter anchor is distinctive — at least 8 runes AND at
+// least two words, word-boundary aligned (0500 correction 26). Single
+// generic words never nominate by containment at any length; exact
+// equality always matches.
+func TestAnchorsMatchDistinctiveContainment(t *testing.T) {
+	cases := []struct {
+		name string
+		a, b string
+		want bool
+	}{
+		{"eight-rune two-word fragment inside predecessor line", "retorna pierde el turno siempre que falla", "el turno", true},
+		{"single generic word password", "password", "password = \"x\"", false},
+		{"single generic word return", "return", "return err", false},
+		{"twelve-rune two-word phrase still matches", "return error", "return error: handle it", true},
+		{"exact equality at any length", "nuevo", "nuevo", true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := review.AnchorsMatch(tc.a, tc.b); got != tc.want {
+				t.Errorf("AnchorsMatch(%q, %q) = %v, want %v", tc.a, tc.b, got, tc.want)
+			}
+		})
+	}
+}
+
 const (
 	currentTreeFixture = "4a1c9f7d2e3b5a6c8d9e0f1a2b3c4d5e6f7a8b9c"
 	otherTreeFixture   = "9f2b7c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b"

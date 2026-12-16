@@ -486,21 +486,23 @@ func quoteTiedToRecord(located citation, in CitationInput, recordAnchor string) 
 }
 
 // minContainedAnchorRunes bounds anchor containment, the one rule both
-// seams share (0500 corrections 19-20): a proper substring counts as the
-// same cited content only when the shorter anchor is at least this many
-// runes — roughly a two-word phrase, the scale of 'pierde el turno'
-// (16). Below it, single generic words ('nuevo', 'return') appear inside
-// countless unrelated lines and must not nominate a dismissal; exact
-// equality always matches, at any length.
-const minContainedAnchorRunes = 12
+// seams share (0500 corrections 19-20, refined 26): a proper substring
+// counts as the same cited content only when the shorter anchor is
+// DISTINCTIVE — at least this many runes AND at least two words. Below
+// it, or as a single generic word at any length ('nuevo', 'return',
+// 'password'), anchors appear inside countless unrelated lines and must
+// not nominate a dismissal; exact equality always matches, at any
+// length.
+const minContainedAnchorRunes = 8
 
 // AnchorsMatch reports whether two cited-content anchors name the same
 // defect content: exact equality always, or proper containment either
-// way when the shorter anchor clears minContainedAnchorRunes and sits at
-// word boundaries in the longer — 'pierde el turno' inside 'retorna
-// pierde el turno siempre' matches; 'return' inside 'return err' does
-// not. This is the single distinctive-containment predicate: dismissal
-// matching and quote tying both go through it (0500 correction 20).
+// way when the shorter anchor is distinctive (minContainedAnchorRunes
+// runes and two words) and sits at word boundaries in the longer —
+// 'el turno' inside 'retorna pierde el turno siempre' matches;
+// 'return' inside 'return err' does not. This is the single
+// distinctive-containment predicate: dismissal matching and quote tying
+// both go through it (0500 corrections 20, 26).
 func AnchorsMatch(a, b string) bool {
 	if a == b {
 		return a != ""
@@ -509,7 +511,7 @@ func AnchorsMatch(a, b string) bool {
 	if len([]rune(a)) > len([]rune(b)) {
 		shorter, longer = b, a
 	}
-	if len([]rune(shorter)) < minContainedAnchorRunes {
+	if !distinctiveAnchor(shorter) {
 		return false
 	}
 	for at := 0; ; {
@@ -524,6 +526,17 @@ func AnchorsMatch(a, b string) bool {
 		}
 		at = start + 1
 	}
+}
+
+// distinctiveAnchor reports whether a contained anchor is distinctive
+// enough to nominate by substring: at least minContainedAnchorRunes
+// runes and at least two words. A single word, however long, is generic
+// vocabulary, not a defect's content (0500 correction 26).
+func distinctiveAnchor(s string) bool {
+	if len([]rune(s)) < minContainedAnchorRunes {
+		return false
+	}
+	return len(strings.Fields(s)) >= 2
 }
 
 func wordBoundary(text string, at int) bool {
