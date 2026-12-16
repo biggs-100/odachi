@@ -7,7 +7,7 @@ tomorrow. Every `## vX.Y.Z` heading here names a tag: a version with no tag is
 not a release (`docs/releases.md`). `## Unreleased` is the worklog, and it is
 not a version.
 
-## Unreleased
+## v0.78.0 - 2026-12-16
 
 - **The proof ignores untracked files git ignores.** The tree a proof binds to is computed through git's own ignore machinery — `.gitignore`, `.git/info/exclude` and the global excludes file — so tooling state an ignore rule covers no longer stales a proof when it is created or changed after the run; this repo now lists `.commandcode/` for exactly that. Untracked files no rule covers and tracked modifications still stale the proof, and are still named. Patch (0499).
 
