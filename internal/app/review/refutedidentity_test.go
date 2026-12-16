@@ -110,7 +110,7 @@ func TestABlobChangedVerbatimParrotStaysDismissed(t *testing.T) {
 	// is no longer potent — but it is recorded for suppression, so the
 	// verbatim re-raise is discarded and counted, never stored causal.
 	if parsed.Verdict != domainreview.Approved {
-		t.Fatalf("verdict = %q, findings = %+v, want approved: the verbatim re-raise resurrect­ed", parsed.Verdict, parsed.Findings)
+		t.Fatalf("verdict = %q, findings = %+v, want approved: the verbatim re-raise resurrected", parsed.Verdict, parsed.Findings)
 	}
 	for _, finding := range parsed.Findings {
 		if !domainreview.IsDismissed(finding) {
