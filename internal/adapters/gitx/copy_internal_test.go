@@ -89,21 +89,22 @@ func TestDiscardRetriesUntilTheRemovalSucceeds(t *testing.T) {
 
 // TestDiscardTakesACandidateAStrayReviewerGrandchildHeldPastTheOldWindow:
 // a reviewer shell can return while its grandchildren still hold the frozen
-// candidate, so the eighth refusal — the old last try — is not yet the end
-// of the story. Nine refusals and the removal that lands on the tenth try
-// is the widened window doing its one job: patience a stray handle needs,
-// named in waits counted instead of time paid.
+// candidate, so the tenth refusal — the old last try — is not yet the end
+// of the story. Twelve refusals and the removal that lands on the
+// thirteenth try is the widened window doing its one job: patience a stray
+// handle needs, named in waits counted instead of time paid, with the
+// waits capped once the doubling ramp reaches the cap.
 func TestDiscardTakesACandidateAStrayReviewerGrandchildHeldPastTheOldWindow(t *testing.T) {
-	attempts, slept := failingRemoval(t, 9)
+	attempts, slept := failingRemoval(t, 12)
 
 	if err := Discard(filepath.Join("some", "candidate")); err != nil {
-		t.Fatalf("Discard after nine failures: %v, want the tenth try to land", err)
+		t.Fatalf("Discard after twelve failures: %v, want the thirteenth try to land", err)
 	}
-	if *attempts != 10 {
-		t.Fatalf("attempts = %d, want 10: nine refusals and the removal that lands", *attempts)
+	if *attempts != 13 {
+		t.Fatalf("attempts = %d, want 13: twelve refusals and the removal that lands", *attempts)
 	}
-	if len(*slept) != 9 || (*slept)[8] != 6400*time.Millisecond {
-		t.Fatalf("waits = %v, want nine doubling waits ending at 6400ms", *slept)
+	if len(*slept) != 12 || (*slept)[8] != discardMaxDelay || (*slept)[11] != discardMaxDelay {
+		t.Fatalf("waits = %v, want twelve waits with the last ones capped at %v", *slept, discardMaxDelay)
 	}
 }
 
@@ -111,8 +112,9 @@ func TestDiscardTakesACandidateAStrayReviewerGrandchildHeldPastTheOldWindow(t *t
 // handles never close must not hang the verb that owned it — the tries are
 // bounded, the waits grow between them, and the last failure is the error
 // the caller names, never a success the removal did not earn. The bound is
-// counted, not felt: ten tries and the nine doubling waits between them,
-// about thirteen seconds of patience for a reviewer's handles to close.
+// counted, not felt: twenty tries, the waits doubling to their cap and
+// then holding it, about sixty-one seconds of patience in all (0501; the
+// old window was ten tries and about thirteen seconds).
 func TestDiscardGivesUpAfterBoundedAttemptsAndReturnsTheLastError(t *testing.T) {
 	attempts, slept := failingRemoval(t, discardAttempts)
 
@@ -123,13 +125,17 @@ func TestDiscardGivesUpAfterBoundedAttemptsAndReturnsTheLastError(t *testing.T) 
 	if !strings.Contains(err.Error(), "being used by another process") {
 		t.Fatalf("err = %v, want the last removal failure", err)
 	}
-	if *attempts != 10 {
-		t.Fatalf("attempts = %d, want the bounded 10", *attempts)
+	if *attempts != discardAttempts {
+		t.Fatalf("attempts = %d, want the bounded %d", *attempts, discardAttempts)
 	}
 	wantWaits := []time.Duration{
 		25 * time.Millisecond, 50 * time.Millisecond, 100 * time.Millisecond,
 		200 * time.Millisecond, 400 * time.Millisecond, 800 * time.Millisecond,
-		1600 * time.Millisecond, 3200 * time.Millisecond, 6400 * time.Millisecond,
+		1600 * time.Millisecond, 3200 * time.Millisecond,
+		5000 * time.Millisecond, 5000 * time.Millisecond, 5000 * time.Millisecond,
+		5000 * time.Millisecond, 5000 * time.Millisecond, 5000 * time.Millisecond,
+		5000 * time.Millisecond, 5000 * time.Millisecond, 5000 * time.Millisecond,
+		5000 * time.Millisecond, 5000 * time.Millisecond,
 	}
 	if len(*slept) != len(wantWaits) {
 		t.Fatalf("waits = %v, want the %d doubling waits %v", *slept, len(wantWaits), wantWaits)
@@ -138,6 +144,49 @@ func TestDiscardGivesUpAfterBoundedAttemptsAndReturnsTheLastError(t *testing.T) 
 		if (*slept)[i] != want {
 			t.Fatalf("waits = %v, want %v: each wait doubles the one before", *slept, wantWaits)
 		}
+	}
+}
+
+// TestDiscardWaitsOutAHolderPastTheOldWindow: twelve refusals before the
+// removal lands is past every try the old ten-attempt window had and past
+// its whole ~12.7s of waits — the widened bounded window (0501) is what
+// takes the candidate on the thirteenth try, with the waits counted and
+// capped instead of paid.
+func TestDiscardWaitsOutAHolderPastTheOldWindow(t *testing.T) {
+	attempts, slept := failingRemoval(t, 12)
+
+	if err := Discard(filepath.Join("some", "candidate")); err != nil {
+		t.Fatalf("Discard after twelve failures: %v, want the thirteenth try to land inside the widened window", err)
+	}
+	if *attempts != 13 {
+		t.Fatalf("attempts = %d, want 13: twelve refusals and the removal that lands", *attempts)
+	}
+	var total time.Duration
+	for _, wait := range *slept {
+		total += wait
+	}
+	if total <= 12775*time.Millisecond {
+		t.Fatalf("waits total %v, want past the old window's ~12.7s", total)
+	}
+	if total > 70*time.Second {
+		t.Fatalf("waits total %v, want the bounded ~60s window, not an open-ended wait", total)
+	}
+}
+
+// TestDiscardUncontendedSucceedsOnTheFirstAttempt: the happy path pays no
+// patience at all — one removal, no waits — so the wider window costs
+// nothing when nothing holds the candidate (0501).
+func TestDiscardUncontendedSucceedsOnTheFirstAttempt(t *testing.T) {
+	attempts, slept := failingRemoval(t, 0)
+
+	if err := Discard(filepath.Join("some", "candidate")); err != nil {
+		t.Fatalf("Discard uncontended: %v, want nil on the first try", err)
+	}
+	if *attempts != 1 {
+		t.Fatalf("attempts = %d, want 1", *attempts)
+	}
+	if len(*slept) != 0 {
+		t.Fatalf("waits = %v, want none on the uncontended path", *slept)
 	}
 }
 
