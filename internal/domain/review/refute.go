@@ -492,7 +492,36 @@ func citedAbsent(located citation, in CitationInput, predecessor CitationEvidenc
 			}
 		}
 	}
+	// Role-insensitive quote comparison (0500 correction 8): a multi-line
+	// fragment whose lines flipped diff role between the diffs — context
+	// here, added there, or the reverse — is the same evidence, so the
+	// quote and each predecessor text are also compared with one leading
+	// diff-role marker stripped per line. Path:line needles above already
+	// compare bare content; this is the same normalization for quotes.
+	if located.line == 0 {
+		if normalized := stripDiffRoles(strings.TrimSpace(located.quote)); strings.TrimSpace(normalized) != "" {
+			for _, text := range texts {
+				if strings.Contains(stripDiffRoles(text), normalized) {
+					return false
+				}
+			}
+		}
+	}
 	return true
+}
+
+// stripDiffRoles removes one leading diff-role marker ('+', '-' or ' ')
+// from every line: the same content in either role normalizes to the same
+// text, so a role-flipped fragment compares equal to what the
+// predecessor showed (0500 correction 8).
+func stripDiffRoles(text string) string {
+	lines := strings.Split(text, "\n")
+	for i, line := range lines {
+		if line != "" && (line[0] == '+' || line[0] == '-' || line[0] == ' ') {
+			lines[i] = line[1:]
+		}
+	}
+	return strings.Join(lines, "\n")
 }
 
 // clippedContentPrefix is the leading content a clipped diff line can

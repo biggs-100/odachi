@@ -57,6 +57,63 @@ const (
 	otherTreeFixture   = "9f2b7c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b"
 )
 
+// twoLineDiffs are the same two content lines in opposite diff roles per
+// line: context+added now, added+context in the predecessor, and the
+// reverse (0500 correction 8, verifier probe).
+const (
+	twoLineContextAddedDiff = "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -1,2 +1,2 @@\n uno\n+dos\n"
+	twoLineAddedContextDiff = "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -1,2 +1,2 @@\n+uno\n dos\n"
+	twoLineFreshDiff        = "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -1,2 +1,2 @@\n uno\n+recien llegado\n"
+)
+
+// TestNovelCitationTwoLineQuoteIsRoleInsensitive: a quoted two-line
+// fragment whose lines flipped diff role between predecessor and current
+// evidence is the same evidence, not new — in both directions. One
+// genuinely new successor line keeps the citation novel (guard).
+func TestNovelCitationTwoLineQuoteIsRoleInsensitive(t *testing.T) {
+	quoteOf := func(current string) string {
+		switch current {
+		case twoLineContextAddedDiff:
+			return " uno\n+dos"
+		case twoLineAddedContextDiff:
+			return "+uno\n dos"
+		default:
+			return " uno\n+recien llegado"
+		}
+	}
+	input := func(diff string) review.CitationInput {
+		finding := review.Finding{Path: "a.go", Line: 2, Severity: review.Critical, Causal: true, Lens: "reliability"}
+		return review.CitationInput{
+			FindingID:    "F1",
+			Finding:      finding,
+			Locator:      "a.go \"" + quoteOf(diff) + "\"",
+			DeclaredTree: currentTreeFixture,
+			Evidence:     review.CitationEvidence{Tree: currentTreeFixture, Diff: diff},
+		}
+	}
+	predecessor := func(diff string) review.CitationEvidence {
+		return review.CitationEvidence{Tree: otherTreeFixture, Diff: diff}
+	}
+
+	cases := []struct {
+		name        string
+		current     string
+		predecessor string
+		wantNovel   bool
+	}{
+		{"context+added now, added+context before", twoLineContextAddedDiff, twoLineAddedContextDiff, false},
+		{"added+context now, context+added before", twoLineAddedContextDiff, twoLineContextAddedDiff, false},
+		{"one genuinely new successor line", twoLineFreshDiff, twoLineAddedContextDiff, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := review.NovelCitation(input(tc.current), predecessor(tc.predecessor)); got != tc.wantNovel {
+				t.Errorf("NovelCitation = %v, want %v", got, tc.wantNovel)
+			}
+		})
+	}
+}
+
 // longPayload is one diff line of 600 runes with its prefix: past the
 // 500-rune shown limit, so sealed predecessor evidence holds it clipped.
 func longPayloadDiff(marker byte, payload string) string {
