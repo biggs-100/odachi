@@ -7,6 +7,10 @@ tomorrow. Every `## vX.Y.Z` heading here names a tag: a version with no tag is
 not a release (`docs/releases.md`). `## Unreleased` is the worklog, and it is
 not a version.
 
+## Unreleased
+
+- **An approved verdict is pending until its exact acknowledgement, and a capture is admitted strictly.** `odachi review --ack <token>` seals a stored approval whose token is derived from the verdict content; the gate refuses a pending approval naming that command, a replay answers the same and writes nothing, and a wrong token mutates no byte. Older verdicts without the field read as final, and schema 15 announces the optional acknowledgement. Before any authority is written, an answer is now refused for placeholder proof refs, a high-severity open row without an evidence class, a high-severity finding without its causal disposition, a lens the answer was not asked to judge, and an unavailable inspection without a reason - each naming its field, with a malformed capture consuming no slot. Store artifacts publish without replacement through a hard-link primitive, so concurrent writers leave exactly one complete file, and the acknowledgement seal is the one allowed in-place mutation under the store lock. Minor (0502).
+
 ## v0.78.0 - 2026-12-16
 
 - **The proof ignores untracked files git ignores.** The tree a proof binds to is computed through git's own ignore machinery — `.gitignore`, `.git/info/exclude` and the global excludes file — so tooling state an ignore rule covers no longer stales a proof when it is created or changed after the run; this repo now lists `.commandcode/` for exactly that. Untracked files no rule covers and tracked modifications still stale the proof, and are still named. Patch (0499).
