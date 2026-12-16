@@ -592,6 +592,64 @@ func citedLineContent(located citation, evidence CitationEvidence) (full, bare s
 	return line, line, true
 }
 
+// CitationAnchor is the content anchor of a finding's citation: the
+// normalized cited content — a quoted fragment with diff roles stripped,
+// or the bare content of the cited line in the given evidence — clipped
+// to the prefix a shown line can carry. Two findings citing the same
+// content anchor to the same string whatever lens, severity, blob or
+// line number each arrived with (0500 correction 10). Empty when the
+// finding cites nothing the evidence can read.
+func CitationAnchor(finding Finding, evidence CitationEvidence) string {
+	candidates := parseCitationsForFinding(finding.Why, finding.Path)
+	if len(candidates) == 0 {
+		if located, ok := parseCitation(finding.Why); ok && RowPath(located.path) == RowPath(finding.Path) {
+			candidates = append(candidates, located)
+		}
+	}
+	for _, located := range candidates {
+		if anchor := anchorOf(located, evidence); anchor != "" {
+			return anchor
+		}
+	}
+	for _, ref := range finding.Proof {
+		pathPart, linePart, ok := strings.Cut(ref, ":")
+		if !ok || RowPath(pathPart) != RowPath(finding.Path) {
+			continue
+		}
+		line, err := strconv.Atoi(strings.TrimSpace(linePart))
+		if err != nil || line <= 0 {
+			continue
+		}
+		if anchor := anchorOf(citation{path: pathPart, line: line}, evidence); anchor != "" {
+			return anchor
+		}
+	}
+	// No citation anywhere: the finding's own line in this evidence is its
+	// anchor — a predecessor row that cited nothing still names the content
+	// its line carried when it was judged (0500 correction 10).
+	if finding.Line > 0 {
+		if anchor := anchorOf(citation{path: finding.Path, line: finding.Line}, evidence); anchor != "" {
+			return anchor
+		}
+	}
+	return ""
+}
+
+// anchorOf normalizes one citation's content: a quote with diff roles
+// stripped per line, a cited line's bare content — either way clipped to
+// the prefix a shown line can carry, so clipped and raw forms of the
+// same content anchor alike.
+func anchorOf(located citation, evidence CitationEvidence) string {
+	if located.line > 0 {
+		_, bare, ok := citedLineContent(located, evidence)
+		if !ok {
+			return ""
+		}
+		return clippedContentPrefix(strings.TrimSpace(bare))
+	}
+	return clippedContentPrefix(strings.TrimSpace(stripDiffRoles(located.quote)))
+}
+
 // CitationResults applies ValidateCitation to every refuted judgment. Stands and
 // unanswered rows lend no votes and need no locator.
 func (r Refutation) CitationResults(findings []Finding, evidence CitationEvidence) []CitationResult {
