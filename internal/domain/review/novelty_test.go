@@ -200,6 +200,41 @@ func TestNovelCitationBareQuoteOfUnchangedLongLine(t *testing.T) {
 	}
 }
 
+// TestNovelCitationMultiLineQuoteClipsPerLine: the clipped-prefix needle
+// for quotes is per line, like clipLongLines itself (0500 correction
+// 22) — a multi-line fragment whose lines each sit under the limit but
+// whose total passes it must not match the predecessor on a whole-string
+// 499-rune prefix alone: a genuinely new last line stands novel. The
+// unchanged multi-line quote stays not novel.
+func TestNovelCitationMultiLineQuoteClipsPerLine(t *testing.T) {
+	lineA := strings.Repeat("a", 300)
+	lineBOld := strings.Repeat("b", 300)
+	lineBNew := strings.Repeat("b", 299) + "N"
+	diffOf := func(lineB string) string {
+		return "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -1,2 +1,2 @@\n " + lineA + "\n+" + lineB + "\n"
+	}
+	finding := review.Finding{Path: "a.go", Line: 2, Severity: review.Critical, Causal: true, Lens: "reliability"}
+	predecessor := review.CitationEvidence{Tree: otherTreeFixture, Diff: diffOf(lineBOld)}
+
+	changed := review.CitationInput{
+		FindingID:    "F1",
+		Finding:      finding,
+		Locator:      "a.go \" " + lineA + "\n+" + lineBNew + "\"",
+		DeclaredTree: currentTreeFixture,
+		Evidence:     review.CitationEvidence{Tree: currentTreeFixture, Diff: diffOf(lineBNew)},
+	}
+	if !review.NovelCitation(changed, predecessor) {
+		t.Error("multi-line quote with a genuinely new last line read as shown, want novel")
+	}
+
+	unchanged := changed
+	unchanged.Locator = "a.go \" " + lineA + "\n+" + lineBOld + "\""
+	unchanged.Evidence = review.CitationEvidence{Tree: currentTreeFixture, Diff: diffOf(lineBOld)}
+	if review.NovelCitation(unchanged, predecessor) {
+		t.Error("unchanged multi-line quote read as novel, want shown")
+	}
+}
+
 const (
 	currentTreeFixture = "4a1c9f7d2e3b5a6c8d9e0f1a2b3c4d5e6f7a8b9c"
 	otherTreeFixture   = "9f2b7c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b"

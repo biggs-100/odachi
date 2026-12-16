@@ -651,12 +651,14 @@ func citedAbsent(located citation, in CitationInput, predecessor CitationEvidenc
 		if quote == "" {
 			return false
 		}
-		// Clip-form-insensitive (0500 correction 21): a bare quote of an
-		// unchanged long line never matches its clipped predecessor form
-		// whole, in either role — the bare clipped prefix does, exactly
-		// as the locator branch's clippedContentPrefix needle.
+		// Clip-form-insensitive (0500 correction 21), per line
+		// (correction 22): a bare quote of an unchanged long line never
+		// matches its clipped predecessor form whole, in either role —
+		// the bare clipped prefix does, exactly as the locator branch's
+		// clippedContentPrefix needle, applied line by line so a new
+		// line deep in a multi-line fragment still reads absent.
 		bare := strings.TrimSpace(stripDiffRoles(quote))
-		needles = []string{quote, clipLongLines(quote), clippedContentPrefix(bare)}
+		needles = []string{quote, clipLongLines(quote), clippedQuotePrefix(bare)}
 	}
 	for _, text := range texts {
 		for _, needle := range needles {
@@ -682,10 +684,11 @@ func citedAbsent(located citation, in CitationInput, predecessor CitationEvidenc
 	if located.line == 0 {
 		if normalized := stripDiffRoles(strings.TrimSpace(located.quote)); strings.TrimSpace(normalized) != "" {
 			for _, text := range texts {
-				// The clipped prefix too (0500 correction 21): a bare
+				// The clipped prefix too (0500 corrections 21-22): a bare
 				// long quote matches the clipped predecessor line once
-				// both sides are role-stripped and prefix-clipped.
-				if stripped := stripDiffRoles(text); strings.Contains(stripped, normalized) || strings.Contains(stripped, clippedContentPrefix(normalized)) {
+				// both sides are role-stripped and prefix-clipped per
+				// line, as clipLongLines itself clips per line.
+				if stripped := stripDiffRoles(text); strings.Contains(stripped, normalized) || strings.Contains(stripped, clippedQuotePrefix(normalized)) {
 					return false
 				}
 			}
@@ -704,6 +707,18 @@ func stripDiffRoles(text string) string {
 		if line != "" && (line[0] == '+' || line[0] == '-' || line[0] == ' ') {
 			lines[i] = line[1:]
 		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+// clippedQuotePrefix clips a possibly multi-line quote's bare content
+// per line, the way clipLongLines clips each shown line (0500
+// correction 22): a whole-string prefix would let a fragment whose later
+// lines are new match on its unchanged head alone.
+func clippedQuotePrefix(bare string) string {
+	lines := strings.Split(bare, "\n")
+	for i, line := range lines {
+		lines[i] = clippedContentPrefix(line)
 	}
 	return strings.Join(lines, "\n")
 }

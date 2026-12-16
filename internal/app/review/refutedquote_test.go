@@ -1,6 +1,7 @@
 package review_test
 
 import (
+	"encoding/json"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -34,6 +35,48 @@ func TestAAppendedQuoteParrotStaysDismissed(t *testing.T) {
 	}
 	if said := strings.Join(result.Lines, "\n") + result.Message; !strings.Contains(said, "kept dismissed: 1") {
 		t.Errorf("the answer does not count the discarded re-raise:\n%s", said)
+	}
+}
+
+// TestAMultiLineQuoteWithNewLastLineStands: harness guard for the
+// per-line clip fix (0500 correction 22) — a two-line quote whose last
+// line is successor-only content stands causal over a refuted
+// predecessor, even though the joined fragment passes 499 runes.
+func TestAMultiLineQuoteWithNewLastLineStands(t *testing.T) {
+	p := refutedTwiceProject(t)
+	p.git.changed = []string{"a.go"}
+	p.git.diff = "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -2,2 +2,2 @@\n contexto\n+fragmento fresco del diff\n"
+	answer := map[string]any{
+		"inspection": map[string]any{"status": "completed", "paths": []string{"a.go"}},
+		"findings": []map[string]any{{
+			"path": "a.go", "line": 3, "severity": "CRITICAL", "lens": "reliability",
+			"causal": true, "proof": []string{"a.go:3"},
+			"why": "a.go \" contexto\n+fragmento fresco del diff\" el turno se pierde",
+		}},
+	}
+	encoded, err := json.Marshal(answer)
+	if err != nil {
+		t.Fatalf("encode the successor answer: %v", err)
+	}
+	p.shell.output = string(encoded)
+
+	result := p.run(review.Options{Exec: "claude -p"})
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+
+	parsed, err := domainreview.Parse(p.files.files[storePath(currentTree)])
+	if err != nil {
+		t.Fatalf("the stored verdict does not parse: %v", err)
+	}
+	var standing *domainreview.Finding
+	for i := range parsed.Findings {
+		if !domainreview.IsDismissed(parsed.Findings[i]) && parsed.Findings[i].Causal {
+			standing = &parsed.Findings[i]
+		}
+	}
+	if parsed.Verdict != domainreview.ChangesRequested || standing == nil || !strings.Contains(standing.Why, "fragmento fresco") {
+		t.Fatalf("verdict = %q, findings = %+v, want the multi-line novel row standing causal", parsed.Verdict, parsed.Findings)
 	}
 }
 
