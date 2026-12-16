@@ -510,6 +510,130 @@ func TestDismissedEvidenceRetentionIsOrderIndependent(t *testing.T) {
 	})
 }
 
+// refutedCorrectionProject is the correction-lane shape of the verifier
+// probe (0500 correction 5): a predecessor at otherTree whose argued
+// CRITICAL row the named witnesses refuted, sealed over the short base
+// the correction lane resolves, with the successor candidate ready to
+// correct it.
+func refutedCorrectionProject(t *testing.T, witnesses []string) *project {
+	t.Helper()
+	p := newProject()
+	p.host.model = "host/default"
+	p.git.blobs = map[string]string{"a.go": gitBlob, "b.go": gitBlob}
+	p.git.resolved = map[string]string{"abc1234": correctedBase}
+	findings := []domainreview.Finding{
+		{Path: "a.go", Line: 3, Severity: domainreview.Critical, Causal: true, Why: "pierde el turno", Blob: gitBlob, Lens: "reliability"},
+	}
+	sealed, err := domainreview.Seal(domainreview.Verdict{
+		Reviewer: "claude",
+		Verdict:  domainreview.ChangesRequested,
+		Findings: findings,
+	}, otherTree, "abc1234", now)
+	if err != nil {
+		t.Fatalf("sealing the predecessor: %v", err)
+	}
+	p.files.files[storePath(otherTree)] = domainreview.Render(sealed)
+	p.files.files[storeFile(domainreview.Dir+"/"+otherTree+".prompt.md")] = []byte(domainreview.Prompt(domainreview.PromptInput{Tree: otherTree, Base: "HEAD", Paths: []string{"a.go"}, Diff: diff}))
+
+	for round, refuter := range witnesses {
+		answer := domainreview.Refutation{
+			Refuter:     refuter,
+			Refutations: []domainreview.Judgment{{ID: "F1", Verdict: domainreview.Refuted, Why: "a.go:3 la transaccion guarda el turno"}},
+		}
+		sealedRefutation, err := domainreview.SealRefutation(answer, findings, domainreview.CitationEvidence{Tree: otherTree, Diff: diff}, now)
+		if err != nil {
+			t.Fatalf("sealing witness %s: %v", refuter, err)
+		}
+		refRel, err := domainreview.RefutationPath(otherTree, round+1)
+		if err != nil {
+			t.Fatalf("the refutation path: %v", err)
+		}
+		p.files.files[storeFile(refRel)] = domainreview.RenderRefutation(sealedRefutation)
+	}
+	return p
+}
+
+// TestACorrectionCarriesARefutedRowDismissed: the verifier probe — a
+// correction over a predecessor whose row two witnesses refuted, with a
+// clean fresh answer, must not store the row open causal. The carried
+// row travels dismissed with the witnesses' reason, and nothing was
+// discarded from the fresh answer, so no kept-dismissed count is claimed
+// (0500 correction 5).
+func TestACorrectionCarriesARefutedRowDismissed(t *testing.T) {
+	p := refutedCorrectionProject(t, []string{"uno", "dos"})
+	p.shell.output = `{"findings":[],"passes":[{"path":"a.go","lens":"reliability"}],"inspection":{"status":"completed","paths":["a.go"]}}`
+
+	result := p.run(review.Options{Exec: "claude -p", Since: otherTree})
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+
+	parsed, err := domainreview.Parse(p.files.files[storePath(currentTree)])
+	if err != nil {
+		t.Fatalf("the stored verdict does not parse: %v", err)
+	}
+	if parsed.Verdict != domainreview.Approved || len(parsed.Findings) != 1 || !domainreview.IsDismissed(parsed.Findings[0]) {
+		t.Fatalf("verdict = %q, findings = %+v, want approved with the refuted row carried dismissed", parsed.Verdict, parsed.Findings)
+	}
+	if !strings.Contains(parsed.Findings[0].Reason, "transaccion") {
+		t.Errorf("reason = %q, want the witnesses' evidence", parsed.Findings[0].Reason)
+	}
+	if said := strings.Join(result.Lines, "\n") + result.Message; strings.Contains(said, "kept dismissed") {
+		t.Errorf("the answer counts a discarded re-raise that never happened:\n%s", said)
+	}
+}
+
+// TestACorrectionStandsAgainWithNovelEvidence: the same correction lane
+// must not silently drop a fresh re-raise that carries genuinely new
+// cited evidence — the fresh row stands causal with its own words
+// (0500 correction 5, guard).
+func TestACorrectionStandsAgainWithNovelEvidence(t *testing.T) {
+	p := refutedCorrectionProject(t, []string{"uno", "dos"})
+	p.git.changed = []string{"a.go"}
+	p.git.diff = "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -3 +3 @@\n-viejo\n+fragmento fresco del diff\n"
+	p.git.correctionPaths = map[string][]string{otherTree: {"a.go"}}
+	p.git.diff = "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -3 +3 @@\n-viejo\n+fragmento fresco del diff\n"
+	p.shell.output = `{"inspection":{"status":"completed","paths":["a.go"]},"findings":[{"path":"a.go","line":3,"severity":"CRITICAL","lens":"reliability","causal":true,"proof":["a.go:3"],"why":"el turno se pierde: a.go \"+fragmento fresco del diff\""}]}`
+
+	result := p.run(review.Options{Exec: "claude -p", Since: otherTree, Lens: "reliability"})
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+
+	parsed, err := domainreview.Parse(p.files.files[storePath(currentTree)])
+	if err != nil {
+		t.Fatalf("the stored verdict does not parse: %v", err)
+	}
+	if parsed.Verdict != domainreview.ChangesRequested || len(parsed.Findings) != 1 {
+		t.Fatalf("verdict = %q, findings = %+v, want changes requested with the one fresh row", parsed.Verdict, parsed.Findings)
+	}
+	row := parsed.Findings[0]
+	if domainreview.IsDismissed(row) || !row.Causal || !strings.Contains(row.Why, "fragmento fresco") {
+		t.Fatalf("row = %+v, want the fresh causal row with its own words standing", row)
+	}
+}
+
+// TestACorrectionCarriesOpenARowRefutedBelowQuorum: one witness does not
+// lift an argued row — quorum semantics are unchanged on the correction
+// lane, and the row still travels open (0500 correction 5, guard).
+func TestACorrectionCarriesOpenARowRefutedBelowQuorum(t *testing.T) {
+	p := refutedCorrectionProject(t, []string{"uno"})
+	p.shell.output = `{"findings":[],"passes":[{"path":"a.go","lens":"reliability"}],"inspection":{"status":"completed","paths":["a.go"]}}`
+
+	result := p.run(review.Options{Exec: "claude -p", Since: otherTree})
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+
+	parsed, err := domainreview.Parse(p.files.files[storePath(currentTree)])
+	if err != nil {
+		t.Fatalf("the stored verdict does not parse: %v", err)
+	}
+	if parsed.Verdict != domainreview.ChangesRequested || len(parsed.Findings) != 1 || domainreview.IsDismissed(parsed.Findings[0]) {
+		t.Fatalf("verdict = %q, findings = %+v, want changes requested with the row still open below quorum", parsed.Verdict, parsed.Findings)
+	}
+}
+
 // TestARefutedRowStandsAgainWithFreshEvidenceFromTheCurrentDiff: the same
 // parrot, but its claim now quotes a fragment that stands in the current
 // candidate diff — new evidence for the same row — so the finding stands

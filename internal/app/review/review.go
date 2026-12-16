@@ -3065,9 +3065,30 @@ func (r *runner) storeIn(parsed domain.Verdict, work *worktree, base string, jud
 		// its blob still matches -the rule 0133 wrote for inheritance-, and a
 		// finding still travels when it blocks over a path the feature's root range
 		// introduced.
-		findings, passes, problem := r.carriedRows(predecessor)
+		findings, passes, carriedNotes, problem := r.carriedRows(predecessor)
 		if problem != nil {
 			return *problem
+		}
+		notes = append(notes, carriedNotes...)
+		// A fresh row that already survived inherit's novelty test
+		// supersedes its dismissed carried twin: without this, the merge's
+		// first-wins dedup would keep the dismissed predecessor row and
+		// drop the standing fresh one (0500 correction 5).
+		standing := make(map[string]bool, len(sealed.Findings))
+		for _, finding := range sealed.Findings {
+			if !domain.IsDismissed(finding) && strings.TrimSpace(finding.Check) == "" {
+				standing[findingKey(finding)] = true
+			}
+		}
+		if len(standing) > 0 {
+			kept := make([]domain.Finding, 0, len(findings))
+			for _, finding := range findings {
+				if domain.IsDismissed(finding) && standing[findingKey(finding)] {
+					continue
+				}
+				kept = append(kept, finding)
+			}
+			findings = kept
 		}
 		predecessor.Findings = findings
 		predecessor.Passes = passes
@@ -4994,7 +5015,12 @@ func (r *runner) sinceVerdict() (domain.Verdict, *Result) {
 // blocker is the reason not to ship, not a row about a path- but only when the
 // feature's root range introduced that path; outside it, the blocker travels as
 // a follow-up.
-func (r *runner) carriedRows(predecessor domain.Verdict) ([]domain.Finding, []domain.Pass, *Result) {
+//
+// Dismissal application is the same potentRows applies on the successor
+// lane (0500 correction 5): a row killed by sealed refutations at quorum,
+// or retired by the human on the predecessor, travels dismissed here too —
+// never as the open row it was when the predecessor sealed.
+func (r *runner) carriedRows(predecessor domain.Verdict) ([]domain.Finding, []domain.Pass, []string, *Result) {
 	blobs := make(map[string]string)
 	measure := func(path string) (string, *Result) {
 		if blob, ok := blobs[path]; ok {
@@ -5010,25 +5036,57 @@ func (r *runner) carriedRows(predecessor domain.Verdict) ([]domain.Finding, []do
 		return blob, nil
 	}
 
+	names, err := r.files.List(r.storePath(domain.Dir))
+	if err != nil {
+		problem := blocked(fmt.Sprintf("could not read the review store to weigh the carried rows: %s; I wrote nothing; run odachi review again", oneLine(err.Error())))
+		return nil, nil, nil, &problem
+	}
+	killed, _, note := r.refutedFindings(predecessor.Tree, predecessor.Findings, names)
+	var notes []string
+	if note != "" {
+		// Ambiguous refutation evidence lends no votes, exactly as on the
+		// successor lane: doubt keeps the predecessor's rows standing.
+		notes = append(notes, note)
+	}
+	retired, note := r.dismissedRows(predecessor.Tree)
+	if note != "" {
+		notes = append(notes, note)
+	}
+
 	var findings []domain.Finding
 	roots, problem := r.rootPaths()
 	if problem != nil {
-		return nil, nil, problem
+		return nil, nil, nil, problem
 	}
 	// A correction measures a carried row against the feature's root range, not
 	// against its delta: a path the feature introduced still blocks even when this
 	// fix did not touch it. A pathless row keeps what it has.
 	rooted := rootedIn(roots)
-	for _, finding := range predecessor.Findings {
+	ids := domain.FindingIDs(predecessor.Findings)
+	for i, finding := range predecessor.Findings {
 		// A deterministic check judged the candidate, not a file's bytes. Its
 		// predecessor waiver does not travel; only the current tree may waive it.
 		if strings.TrimSpace(finding.Check) != "" {
 			findings = append(findings, sanitizeCheckFinding(finding))
 			continue
 		}
+		if reason, wasKilled := killed[ids[i]]; wasKilled {
+			finding = domain.Dismiss(finding, reason)
+		}
+		if row, wasRetired := retired.Retires(finding); wasRetired {
+			finding = domain.Dismiss(finding, row.Reason)
+		}
+		if domain.IsDismissed(finding) {
+			if strings.TrimSpace(finding.Reason) == "" {
+				continue
+			}
+			if strings.TrimSpace(finding.Fingerprint) == "" {
+				finding.Fingerprint = domain.Fingerprint(finding)
+			}
+		}
 		blob, problem := measure(finding.Path)
 		if problem != nil {
-			return nil, nil, problem
+			return nil, nil, nil, problem
 		}
 		switch {
 		case blob != "" && blob == strings.TrimSpace(finding.Blob):
@@ -5051,13 +5109,13 @@ func (r *runner) carriedRows(predecessor domain.Verdict) ([]domain.Finding, []do
 	for _, pass := range predecessor.Passes {
 		blob, problem := measure(pass.Path)
 		if problem != nil {
-			return nil, nil, problem
+			return nil, nil, nil, problem
 		}
 		if blob != "" && blob == strings.TrimSpace(pass.Blob) {
 			passes = append(passes, pass)
 		}
 	}
-	return findings, passes, nil
+	return findings, passes, notes, nil
 }
 
 // sealedBase is the one resolution every seal routes through (0488): the
