@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/biggs-100/odachi/internal/domain/answer"
 	"github.com/biggs-100/odachi/internal/domain/schema"
@@ -412,6 +414,555 @@ func validateLocatedCitation(in CitationInput, located citation) CitationResult 
 		return CitationResult{CitationInvalid, fmt.Sprintf("quotes %q, which is not a fragment in the available source for %s", quote, located.path)}
 	}
 	return CitationResult{Status: CitationValid}
+}
+
+// NovelCitation reports whether the locator is a valid citation against the
+// current evidence whose cited content is absent from the predecessor
+// evidence (0500 correction). Presence in the current cumulative diff is
+// not novelty — a predecessor's own line or fragment still stands there —
+// so a parrot repeating the locator it was handed validates against the
+// current evidence and against the predecessor's alike, and only content
+// the predecessor never showed counts as new. For a path:line citation the
+// content is that line's text in the current diff, compared without its
+// diff role prefix — added there, context here, or the reverse is the
+// same content, not new evidence (0500 correction 6); for a quoted
+// fragment it is the quote itself. No predecessor evidence at all
+// contradicts nothing, so validity against the current evidence decides.
+func NovelCitation(in CitationInput, predecessor CitationEvidence) bool {
+	return NovelCitationFor(in, predecessor, "")
+}
+
+// NovelCitationFor is NovelCitation about one dismissed record: a novel
+// citation only yields for that record when it pertains to the record's
+// locus or content (0500 correction 19) — a quoted fragment tied when
+// its containing current line is the finding's own line or its content
+// overlaps the record's anchor. An appended quote from an unrelated line
+// of the same file validates anywhere in that file's diff yet proves
+// nothing about this row.
+func NovelCitationFor(in CitationInput, predecessor CitationEvidence, recordAnchor string) bool {
+	candidates := parseCitationsForFinding(in.Locator, in.Finding.Path)
+	if len(candidates) == 0 {
+		if located, ok := parseCitation(in.Locator); ok {
+			candidates = append(candidates, located)
+		}
+	}
+	for _, located := range candidates {
+		if !tiedToFinding(located, in.Finding) {
+			continue
+		}
+		if validateLocatedCitation(in, located).Status != CitationValid {
+			continue
+		}
+		if located.line == 0 && !quoteTiedToRecord(located, in, recordAnchor) {
+			continue
+		}
+		if citedAbsent(located, in, predecessor, recordAnchor) {
+			return true
+		}
+	}
+	return false
+}
+
+// quoteTiedToRecord reports whether a quoted fragment pertains to the
+// dismissed record: its containing line in the current evidence is the
+// finding's own line, or its normalized content matches the record's
+// anchor under AnchorsMatch — the one predicate both matching seams
+// share (0500 correction 20).
+func quoteTiedToRecord(located citation, in CitationInput, recordAnchor string) bool {
+	if start, ok := quoteContainingLine(located, in.Evidence); ok {
+		// The quote spans consecutive candidate lines from its first;
+		// it pertains to this row when the finding's line falls inside
+		// that span (a multi-line fragment need not start on it).
+		span := strings.Count(strings.TrimSpace(stripDiffRoles(located.quote)), "\n") + 1
+		if in.Finding.Line >= start && in.Finding.Line < start+span {
+			return true
+		}
+	}
+	quote := anchorOf(located, in.Evidence)
+	if quote == "" || strings.TrimSpace(recordAnchor) == "" {
+		return false
+	}
+	return AnchorsMatch(quote, recordAnchor)
+}
+
+// minContainedAnchorRunes bounds anchor containment, the one rule both
+// seams share (0500 corrections 19-20, refined 26): a proper substring
+// counts as the same cited content only when the shorter anchor is
+// DISTINCTIVE — at least this many runes AND at least two words. Below
+// it, or as a single generic word at any length ('nuevo', 'return',
+// 'password'), anchors appear inside countless unrelated lines and must
+// not nominate a dismissal; exact equality always matches, at any
+// length.
+const minContainedAnchorRunes = 8
+
+// AnchorsMatch reports whether two cited-content anchors name the same
+// defect content: exact equality always, or proper containment either
+// way when the shorter anchor is distinctive (minContainedAnchorRunes
+// runes and two words) and sits at word boundaries in the longer —
+// 'el turno' inside 'retorna pierde el turno siempre' matches;
+// 'return' inside 'return err' does not. This is the single
+// distinctive-containment predicate: dismissal matching and quote tying
+// both go through it (0500 corrections 20, 26).
+func AnchorsMatch(a, b string) bool {
+	if a == b {
+		return a != ""
+	}
+	shorter, longer := a, b
+	if len([]rune(a)) > len([]rune(b)) {
+		shorter, longer = b, a
+	}
+	if !distinctiveAnchor(shorter) {
+		return false
+	}
+	return containsAligned(longer, shorter)
+}
+
+// quoteMatchesAnchor reports whether a normalized quoted fragment reads
+// as the matched record's own shown content: equal to the record anchor,
+// or a distinctive fragment contained in it at word boundaries — the
+// quote direction of AnchorsMatch only (0500 correction 28). A quote
+// extending BEYOND the anchor carries new content and does not match
+// here; the evidence forms below judge that extension.
+func quoteMatchesAnchor(normalizedQuote, recordAnchor string) bool {
+	if normalizedQuote == recordAnchor {
+		return normalizedQuote != ""
+	}
+	if distinctiveAnchor(normalizedQuote) && containsAligned(recordAnchor, normalizedQuote) {
+		return true
+	}
+	// Clipped storage (0500 correction 29): the stored anchor is the
+	// shown prefix of its line, clipped by anchorOf — so compare clipped
+	// forms symmetrically. A full quote whose per-line clipped prefix
+	// equals (or sits inside) the clipped anchor reads present; a quote
+	// extending beyond an UNCLIPPED anchor still does not, because its
+	// clipped form contains the anchor rather than sitting inside it.
+	clippedQuote := clippedQuotePrefix(normalizedQuote)
+	clippedAnchor := clippedQuotePrefix(recordAnchor)
+	if clippedQuote == clippedAnchor {
+		return clippedQuote != ""
+	}
+	return distinctiveAnchor(clippedQuote) && containsAligned(clippedAnchor, clippedQuote)
+}
+
+// containsAligned reports whether shorter occurs in longer at a word
+// boundary on both ends of the contained span.
+func containsAligned(longer, shorter string) bool {
+	for at := 0; ; {
+		idx := strings.Index(longer[at:], shorter)
+		if idx < 0 {
+			return false
+		}
+		start := at + idx
+		end := start + len(shorter)
+		if wordBoundary(longer, start) && wordBoundaryEnd(longer, end) {
+			return true
+		}
+		at = start + 1
+	}
+}
+
+// distinctiveAnchor reports whether a contained anchor is distinctive
+// enough to nominate by substring: at least minContainedAnchorRunes
+// runes and at least two words. A single word, however long, is generic
+// vocabulary, not a defect's content (0500 correction 26).
+func distinctiveAnchor(s string) bool {
+	if len([]rune(s)) < minContainedAnchorRunes {
+		return false
+	}
+	return len(strings.Fields(s)) >= 2
+}
+
+func wordBoundary(text string, at int) bool {
+	if at <= 0 {
+		return true
+	}
+	r, _ := utf8.DecodeLastRuneInString(text[:at])
+	return !isWordRune(r)
+}
+
+func wordBoundaryEnd(text string, at int) bool {
+	if at >= len(text) {
+		return true
+	}
+	r, _ := utf8.DecodeRuneInString(text[at:])
+	return !isWordRune(r)
+}
+
+func isWordRune(r rune) bool {
+	return r == '_' || unicode.IsLetter(r) || unicode.IsDigit(r)
+}
+
+// quoteContainingLine finds the new-file line of the first candidate line
+// whose bare content carries the quote's first normalized line, in the
+// evidence the citation validated against.
+func quoteContainingLine(located citation, evidence CitationEvidence) (int, bool) {
+	quoteLines := strings.Split(stripDiffRoles(located.quote), "\n")
+	if len(quoteLines) == 0 {
+		return 0, false
+	}
+	first := strings.TrimSpace(quoteLines[0])
+	if first == "" {
+		return 0, false
+	}
+	if strings.TrimSpace(evidence.Diff) != "" {
+		file, known, checkable := citationDiffFile(evidence.Diff, located.path)
+		if !known || !checkable {
+			return 0, false
+		}
+		current := 0
+		inHunk := false
+		for raw := range strings.SplitSeq(strings.ReplaceAll(file.text, "\r\n", "\n"), "\n") {
+			if strings.HasPrefix(raw, "@@ ") {
+				start, ok := hunkStart(raw)
+				if !ok {
+					inHunk = false
+					continue
+				}
+				current, inHunk = start, true
+				continue
+			}
+			if !inHunk || raw == "" {
+				continue
+			}
+			switch raw[0] {
+			case '+', ' ':
+				if strings.Contains(raw[1:], first) {
+					return current, true
+				}
+				current++
+			case '-', '\\':
+			}
+		}
+		return 0, false
+	}
+	for i, line := range strings.Split(strings.TrimSuffix(strings.ReplaceAll(evidence.Source, "\r\n", "\n"), "\n"), "\n") {
+		if strings.Contains(line, first) {
+			return i + 1, true
+		}
+	}
+	return 0, false
+}
+
+// tiedToFinding reports whether a citation pertains to the finding's own
+// locus (0500 correction 18): a quoted fragment anchored to the finding's
+// path, or a path:line locator naming the finding's exact line. A novel
+// citation appended beside the row's own locator — another line, another
+// defect — does not yield for this row, however new its content is.
+func tiedToFinding(located citation, finding Finding) bool {
+	if RowPath(located.path) != RowPath(finding.Path) {
+		return false
+	}
+	if located.line == 0 {
+		return true
+	}
+	return located.line == finding.Line
+}
+
+// citedAbsent reports whether what a validated citation points at does not
+// appear in the predecessor evidence, in either of the forms evidence
+// takes (raw diff, shown diff, or source text).
+func citedAbsent(located citation, in CitationInput, predecessor CitationEvidence, recordAnchor string) bool {
+	// The matched record's stored anchor is predecessor-shown content
+	// (0500 correction 28): quoting it back — equal to it, or a
+	// distinctive fragment contained in it — is present by construction,
+	// even when no predecessor evidence survives to search. The quote
+	// CONTAINING the anchor does not count: its extension beyond the
+	// anchor is new content, judged absent through the forms below.
+	if located.line == 0 {
+		if ra := strings.TrimSpace(recordAnchor); ra != "" && quoteMatchesAnchor(strings.TrimSpace(stripDiffRoles(located.quote)), ra) {
+			return false
+		}
+	}
+	if strings.TrimSpace(predecessor.Diff) == "" && strings.TrimSpace(predecessor.Source) == "" {
+		// No predecessor evidence to compare against — the human-dismissal
+		// shape, whose sidecar carries no diff and whose prompt may be
+		// pruned (0500 correction 3). A repeated path:line locator proves
+		// nothing there: it may have been handed over verbatim. Only a
+		// quoted fragment — content the successor itself quotes from the
+		// current diff — counts as new evidence in that shape.
+		return located.line == 0 && strings.TrimSpace(located.quote) != ""
+	}
+	texts := []string{predecessor.Diff, candidateDiffText(predecessor.Diff), candidateDiffText(shownDiff(predecessor.Diff)), predecessor.Source}
+
+	// Era-tolerant needles (0500 correction 2): predecessor evidence sealed
+	// since 0493 is the shown form, where a line over the limit survives
+	// only clipped — first the limit's runes plus the marker naming its
+	// length. The raw current line therefore never matches its own clipped
+	// predecessor form, so presence is also tested in the clipped form,
+	// built by the one clipLongLines helper shownDiff itself uses.
+	var needles []string
+	quoteBare := ""
+	if located.line > 0 {
+		full, bare, ok := citedLineContent(located, in.Evidence)
+		if !ok || strings.TrimSpace(full) == "" {
+			return false
+		}
+		// Role-insensitive (0500 correction 6), clip-form-insensitive
+		// (correction 7), and trimmed at the ends (correction 24): every
+		// bare form matches the same line in any predecessor role, the
+		// clipped full line matches its shown form in the same role, and
+		// the content prefixes match the clipped form in the opposite
+		// role — both spellings, because trimming an indented line
+		// shifts its prefix past what the predecessor showed (correction
+		// 25). Internal whitespace stays exact.
+		needles = append([]string{clipLongLines(full)}, bareForms(bare)...)
+	} else {
+		quote := strings.TrimSpace(located.quote)
+		if quote == "" {
+			return false
+		}
+		// Clip-form-insensitive (0500 correction 21), per line
+		// (correction 22): a bare quote of an unchanged long line never
+		// matches its clipped predecessor form whole, in either role —
+		// the bare clipped prefix does, exactly as the locator branch's
+		// clippedContentPrefix needle, applied line by line so a new
+		// line deep in a multi-line fragment still reads absent.
+		bare := strings.TrimSpace(stripDiffRoles(quote))
+		quoteBare = bare
+		// Trimmed per line too (0500 correction 24): the same ends-only
+		// normalization anchors use, applied to every bare form searched.
+		needles = []string{quote, clipLongLines(quote), clippedQuotePrefix(bare), trimLines(bare), clippedQuotePrefix(trimLines(bare))}
+	}
+	for _, text := range texts {
+		for _, needle := range needles {
+			if needle != "" && strings.Contains(text, needle) {
+				return false
+			}
+		}
+		// A generated file's shown form is its summary line, content
+		// omitted (0494): for a path:line citation the summary naming
+		// the cited path is how that line was shown, so it counts as
+		// already present however the raw content compares (0500
+		// correction 9). Quoted fragments keep the semantics above.
+		if located.line > 0 && generatedSummaryNames(text, located.path) {
+			return false
+		}
+	}
+	// Role-insensitive quote comparison (0500 correction 8): a multi-line
+	// fragment whose lines flipped diff role between the diffs — context
+	// here, added there, or the reverse — is the same evidence, so the
+	// quote and each predecessor text are also compared with one leading
+	// diff-role marker stripped per line. Path:line needles above already
+	// compare bare content; this is the same normalization for quotes.
+	if located.line == 0 {
+		if normalized := trimLines(stripDiffRoles(strings.TrimSpace(located.quote))); strings.TrimSpace(normalized) != "" {
+			for _, text := range texts {
+				// The clipped prefix too (0500 corrections 21-22): a bare
+				// long quote matches the clipped predecessor line once
+				// both sides are role-stripped and prefix-clipped per
+				// line, as clipLongLines itself clips per line.
+				if stripped := stripDiffRoles(text); strings.Contains(stripped, normalized) || strings.Contains(stripped, clippedQuotePrefix(normalized)) {
+					return false
+				}
+			}
+		}
+		// Per-line presence (0500 correction 23): a multi-line quote whose
+		// first line survives only clipped in the predecessor evidence
+		// has the marker between its lines, so no whole-quote needle
+		// matches — but every line present under some form means the
+		// fragment as a whole was already shown.
+		if quoteLinesPresent(quoteBare, texts) {
+			return false
+		}
+	}
+	return true
+}
+
+// quoteLinesPresent reports whether every content line of a bare quoted
+// fragment appears in predecessor evidence under some form: whole line
+// in a role-stripped text, or its clipped prefix there (the shown form
+// of a long line, marker and all, contains that prefix in either role).
+// One absent line makes the fragment novel — the guard correction 22
+// pinned for genuinely new successor lines.
+func quoteLinesPresent(bare string, texts []string) bool {
+	stripped := make([]string, len(texts))
+	for i, text := range texts {
+		stripped[i] = stripDiffRoles(text)
+	}
+	for _, rawLine := range strings.Split(bare, "\n") {
+		line := strings.TrimSpace(rawLine)
+		if line == "" {
+			continue
+		}
+		present := false
+		for _, text := range stripped {
+			if strings.Contains(text, line) || strings.Contains(text, clippedContentPrefix(line)) {
+				present = true
+				break
+			}
+		}
+		if !present {
+			return false
+		}
+	}
+	return true
+}
+
+// trimLines trims trailing and leading whitespace on every line: the
+// ends-only normalization anchors already use, applied line by line so
+// quote presence compares the same trimmed content (0500 correction
+// 24). Internal whitespace runs stay exact.
+func trimLines(text string) string {
+	lines := strings.Split(text, "\n")
+	for i := range lines {
+		lines[i] = strings.TrimSpace(lines[i])
+	}
+	return strings.Join(lines, "\n")
+}
+
+// stripDiffRoles removes one leading diff-role marker ('+', '-' or ' ')
+// from every line: the same content in either role normalizes to the same
+// text, so a role-flipped fragment compares equal to what the
+// predecessor showed (0500 correction 8).
+func stripDiffRoles(text string) string {
+	lines := strings.Split(text, "\n")
+	for i, line := range lines {
+		if line != "" && (line[0] == '+' || line[0] == '-' || line[0] == ' ') {
+			lines[i] = line[1:]
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+// clippedQuotePrefix clips a possibly multi-line quote's bare content
+// per line, the way clipLongLines clips each shown line (0500
+// correction 22): a whole-string prefix would let a fragment whose later
+// lines are new match on its unchanged head alone.
+func clippedQuotePrefix(bare string) string {
+	lines := strings.Split(bare, "\n")
+	for i, line := range lines {
+		lines[i] = clippedContentPrefix(line)
+	}
+	return strings.Join(lines, "\n")
+}
+
+// bareForms is the one needle set for a cited line's bare content, in
+// untrimmed and trimmed spellings, each whole and clipped-prefix form
+// (0500 correction 25): trimming first shifts an indented long line's
+// prefix beyond the payload a clipped predecessor line ever showed, so
+// both spellings must be searched — the same set the quote branch
+// carries per line.
+func bareForms(bare string) []string {
+	trimmed := strings.TrimSpace(bare)
+	return []string{bare, trimmed, clippedContentPrefix(bare), clippedContentPrefix(trimmed)}
+}
+
+// clippedContentPrefix is the leading content a clipped diff line can
+// show in either role: shownDiff clips the prefixed line at
+// longLineChars, so at most longLineChars-1 payload runes survive — this
+// prefix is a substring of the clipped form whatever marker the
+// predecessor's role prefix produced (0500 correction 7).
+func clippedContentPrefix(bare string) string {
+	runes := []rune(bare)
+	if len(runes) <= longLineChars-1 {
+		return bare
+	}
+	return string(runes[:longLineChars-1])
+}
+
+// citedLineContent reads the text of one new-file line from the evidence
+// the citation validated against, in both spellings novelty compares: the
+// whole diff line with its role prefix — whose clipped form is exactly
+// what shownDiff sealed, marker count and all (0500 correction 2) — and
+// the bare content without the prefix, which is the same line whatever
+// role (added, context) either diff gave it (0500 correction 6). A source
+// line has no prefix, so both spellings are the line itself.
+func citedLineContent(located citation, evidence CitationEvidence) (full, bare string, ok bool) {
+	if strings.TrimSpace(evidence.Diff) != "" {
+		file, known, checkable := citationDiffFile(evidence.Diff, located.path)
+		if !known || !checkable {
+			return "", "", false
+		}
+		current := 0
+		inHunk := false
+		for raw := range strings.SplitSeq(strings.ReplaceAll(file.text, "\r\n", "\n"), "\n") {
+			if strings.HasPrefix(raw, "@@ ") {
+				start, ok := hunkStart(raw)
+				if !ok {
+					inHunk = false
+					continue
+				}
+				current, inHunk = start, true
+				continue
+			}
+			if !inHunk || raw == "" {
+				continue
+			}
+			switch raw[0] {
+			case '+', ' ':
+				if current == located.line {
+					return raw, raw[1:], true
+				}
+				current++
+			case '-', '\\':
+			}
+		}
+		return "", "", false
+	}
+	lines := strings.Split(strings.TrimSuffix(strings.ReplaceAll(evidence.Source, "\r\n", "\n"), "\n"), "\n")
+	if located.line < 1 || located.line > len(lines) {
+		return "", "", false
+	}
+	line := lines[located.line-1]
+	return line, line, true
+}
+
+// CitationAnchor is the content anchor of a finding's citation: the
+// normalized cited content — a quoted fragment with diff roles stripped,
+// or the bare content of the cited line in the given evidence — clipped
+// to the prefix a shown line can carry. Two findings citing the same
+// content anchor to the same string whatever lens, severity, blob or
+// line number each arrived with (0500 correction 10). Empty when the
+// finding cites nothing the evidence can read.
+func CitationAnchor(finding Finding, evidence CitationEvidence) string {
+	candidates := parseCitationsForFinding(finding.Why, finding.Path)
+	if len(candidates) == 0 {
+		if located, ok := parseCitation(finding.Why); ok && RowPath(located.path) == RowPath(finding.Path) {
+			candidates = append(candidates, located)
+		}
+	}
+	for _, located := range candidates {
+		if anchor := anchorOf(located, evidence); anchor != "" {
+			return anchor
+		}
+	}
+	for _, ref := range finding.Proof {
+		pathPart, linePart, ok := strings.Cut(ref, ":")
+		if !ok || RowPath(pathPart) != RowPath(finding.Path) {
+			continue
+		}
+		line, err := strconv.Atoi(strings.TrimSpace(linePart))
+		if err != nil || line <= 0 {
+			continue
+		}
+		if anchor := anchorOf(citation{path: pathPart, line: line}, evidence); anchor != "" {
+			return anchor
+		}
+	}
+	// No citation anywhere: the finding's own line in this evidence is its
+	// anchor — a predecessor row that cited nothing still names the content
+	// its line carried when it was judged (0500 correction 10).
+	if finding.Line > 0 {
+		if anchor := anchorOf(citation{path: finding.Path, line: finding.Line}, evidence); anchor != "" {
+			return anchor
+		}
+	}
+	return ""
+}
+
+// anchorOf normalizes one citation's content: a quote with diff roles
+// stripped per line, a cited line's bare content — either way clipped to
+// the prefix a shown line can carry, so clipped and raw forms of the
+// same content anchor alike.
+func anchorOf(located citation, evidence CitationEvidence) string {
+	if located.line > 0 {
+		_, bare, ok := citedLineContent(located, evidence)
+		if !ok {
+			return ""
+		}
+		return clippedContentPrefix(strings.TrimSpace(bare))
+	}
+	return clippedContentPrefix(strings.TrimSpace(stripDiffRoles(located.quote)))
 }
 
 // CitationResults applies ValidateCitation to every refuted judgment. Stands and

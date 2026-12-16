@@ -37,6 +37,13 @@ type Dismissal struct {
 	// Check names the tool that filed the row, when a tool did. A check row has
 	// no place: what it judged is the candidate, and this is how the file says so.
 	Check string `json:"check,omitempty"`
+	// Anchor is the normalized cited content of the row at dismissal time,
+	// captured from the evidence of the tree being judged so a later
+	// candidate can recognize the same defect by content even when its
+	// path, line or bytes moved (0500 correction 13). Empty on sidecars
+	// written before the field existed; those keep matching by their
+	// fingerprint, key and place only.
+	Anchor string `json:"anchor,omitempty"`
 	// Reason is the human's evidence. It is required: a dismissal without one is
 	// silence wearing a decision's clothes.
 	Reason string `json:"reason"`

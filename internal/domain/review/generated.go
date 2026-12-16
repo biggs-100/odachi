@@ -153,6 +153,28 @@ func generatedSummary(file diffFile) string {
 	return out.String()
 }
 
+// generatedSummaryNames reports whether text carries the generated
+// summary line naming this path: the shown form of a generated file that
+// stands in for its omitted hunks (0500 correction 9). The path named is
+// compared in RowPath spelling, so case and slash variants of the same
+// file name the same summary.
+func generatedSummaryNames(text, path string) bool {
+	want := RowPath(path)
+	for _, line := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
+		content := strings.TrimPrefix(line, "+")
+		content = strings.TrimPrefix(content, " ")
+		rest, ok := strings.CutPrefix(content, generatedSummaryPrefix)
+		if !ok {
+			continue
+		}
+		name, _, found := strings.Cut(rest, " (")
+		if found && RowPath(name) == want {
+			return true
+		}
+	}
+	return false
+}
+
 // hasGeneratedSummary reports whether a diff section already carries the
 // summary line, so summarizing shown text a second time leaves it - and the
 // size it carries - untouched.
