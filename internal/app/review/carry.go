@@ -73,6 +73,24 @@ func (r *runner) carrySince(cand candidate) Result {
 	carried.At = ""
 	carried.DeclaredAt = ""
 	carried.Findings = append([]domain.Finding{}, predecessor.Findings...)
+	// The same dismissal application the successor and correction lanes
+	// use (0500 correction 27): a row the predecessor's witnesses killed
+	// at quorum, or the human retired on it, travels dismissed — never as
+	// the open row the predecessor file still shows.
+	names, err := r.files.List(r.storePath(domain.Dir))
+	if err != nil {
+		result := blocked(oneLine(err.Error()) + "; run odachi review --since " + predecessor.Tree + " again; I wrote nothing")
+		if note := discardNote(r.git, run); note != "" {
+			result.Lines = append(result.Lines, note)
+		}
+		return result
+	}
+	applied, carryNotes := r.dismissedCopies(predecessor.Tree, carried.Findings, names)
+	carried.Findings = applied
+	// The carried declaration no longer describes the rows it now holds
+	// (a dismissed blocker derives approved): clear it so Seal derives
+	// the verdict instead of refusing the contradiction.
+	carried.Verdict = ""
 	carried.Passes = append([]domain.Pass{}, predecessor.Passes...)
 	carried.Lenses = append([]string{}, predecessor.Lenses...)
 	if predecessor.Draws != nil {
@@ -128,6 +146,7 @@ func (r *runner) carrySince(cand candidate) Result {
 		fmt.Sprintf("completed the verdict of %s -> %s: documents only, no lens was paid, same base %s",
 			predecessor.Tree, cand.tree, repairedBase),
 	}
+	lines = append(lines, carryNotes...)
 	if pruneNote != "" {
 		lines = append(lines, pruneNote)
 	}
