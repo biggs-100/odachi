@@ -322,6 +322,58 @@ func TestNovelCitationInternalWhitespaceStaysExact(t *testing.T) {
 	}
 }
 
+// TestNovelCitationIndentedLongLineReadsPresent: a locator citation to
+// an indented line past the shown limit must read present against the
+// clipped predecessor form in EITHER role and with a trailing space
+// added (0500 correction 25) — the untrimmed clipped prefix is the form
+// that survives there; trimming the indent first shifts the prefix past
+// what the predecessor ever showed. Genuinely new indented content
+// still yields novel.
+func TestNovelCitationIndentedLongLineReadsPresent(t *testing.T) {
+	indent := strings.Repeat(" ", 60)
+	payload := strings.Repeat("x", 550)
+	bare := indent + payload
+
+	shownLine := func(marker byte) string {
+		line := string(marker) + bare
+		runes := []rune(line)
+		return string(runes[:500]) + "... [truncated: line has " + itoa(len(runes)) + " chars]"
+	}
+	diffOf := func(line string) string {
+		return "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -2,1 +3,1 @@\n" + line + "\n"
+	}
+	finding := review.Finding{Path: "a.go", Line: 3, Severity: review.Critical, Causal: true, Lens: "reliability"}
+	input := func(diff string) review.CitationInput {
+		return review.CitationInput{
+			FindingID:    "F1",
+			Finding:      finding,
+			Locator:      "a.go:3 el turno se pierde",
+			DeclaredTree: currentTreeFixture,
+			Evidence:     review.CitationEvidence{Tree: currentTreeFixture, Diff: diff},
+		}
+	}
+
+	cases := []struct {
+		name        string
+		current     string
+		predecessor string
+		wantNovel   bool
+	}{
+		{"flipped role, context predecessor clipped", diffOf("+" + bare), diffOf(shownLine(' ')), false},
+		{"flipped role, added predecessor clipped", diffOf(" " + bare), diffOf(shownLine('+')), false},
+		{"same role added, trailing space added", diffOf("+" + bare + " "), diffOf(shownLine('+')), false},
+		{"genuinely new indented content", diffOf("+" + indent + strings.Repeat("y", 550)), diffOf(shownLine('+')), true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			predecessor := review.CitationEvidence{Tree: otherTreeFixture, Diff: tc.predecessor}
+			if got := review.NovelCitation(input(tc.current), predecessor); got != tc.wantNovel {
+				t.Errorf("NovelCitation = %v, want %v", got, tc.wantNovel)
+			}
+		})
+	}
+}
+
 const (
 	currentTreeFixture = "4a1c9f7d2e3b5a6c8d9e0f1a2b3c4d5e6f7a8b9c"
 	otherTreeFixture   = "9f2b7c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b"

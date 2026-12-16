@@ -641,14 +641,14 @@ func citedAbsent(located citation, in CitationInput, predecessor CitationEvidenc
 			return false
 		}
 		// Role-insensitive (0500 correction 6), clip-form-insensitive
-		// (correction 7), and trimmed at the ends (correction 24): the
-		// bare content — trimmed exactly as anchorOf trims it — matches
-		// the same line in any predecessor role, the clipped full line
-		// matches its shown form in the same role, and the content
-		// prefix matches the clipped form in the opposite role.
-		// Internal whitespace stays exact: a collapsed run is new content.
-		trimmedBare := strings.TrimSpace(bare)
-		needles = []string{trimmedBare, clipLongLines(full), clippedContentPrefix(trimmedBare)}
+		// (correction 7), and trimmed at the ends (correction 24): every
+		// bare form matches the same line in any predecessor role, the
+		// clipped full line matches its shown form in the same role, and
+		// the content prefixes match the clipped form in the opposite
+		// role — both spellings, because trimming an indented line
+		// shifts its prefix past what the predecessor showed (correction
+		// 25). Internal whitespace stays exact.
+		needles = append([]string{clipLongLines(full)}, bareForms(bare)...)
 	} else {
 		quote := strings.TrimSpace(located.quote)
 		if quote == "" {
@@ -777,6 +777,17 @@ func clippedQuotePrefix(bare string) string {
 		lines[i] = clippedContentPrefix(line)
 	}
 	return strings.Join(lines, "\n")
+}
+
+// bareForms is the one needle set for a cited line's bare content, in
+// untrimmed and trimmed spellings, each whole and clipped-prefix form
+// (0500 correction 25): trimming first shifts an indented long line's
+// prefix beyond the payload a clipped predecessor line ever showed, so
+// both spellings must be searched — the same set the quote branch
+// carries per line.
+func bareForms(bare string) []string {
+	trimmed := strings.TrimSpace(bare)
+	return []string{bare, trimmed, clippedContentPrefix(bare), clippedContentPrefix(trimmed)}
 }
 
 // clippedContentPrefix is the leading content a clipped diff line can
