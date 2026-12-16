@@ -9,7 +9,7 @@ R1 · "la prueba ignora los archivos sin trackear que git ignora al computar su 
 ## Done when
 
 ## Steps
-- [ ] T1 · la prueba ignora los archivos sin trackear que git ignora al computar su estado   R1 · S1
+- [x] T1 · la prueba ignora los archivos sin trackear que git ignora al computar su estado   R1 · S1 · tree:f21e872aec46ec13514a34d3c2220814ac5bcb4e
 
 ## History
 L1 · "la prueba ignora los archivos sin trackear que git ignora al computar su estado"
