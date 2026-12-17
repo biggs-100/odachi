@@ -314,6 +314,8 @@ run flags:
   --expected n    dispatch only: required expected journal revision (CAS guard)
   --key s         dispatch only: required idempotency key for this intent
   --role worker   dispatch only: T1 accepts a worker mission only
+  --runtime s     dispatch only: opencode | commandcode (default opencode): the runtime
+                  that creates the fresh worker session and reports the observed model
   --model id      dispatch only: optional planned provider/model identity
   --json          machine output: the view, dispatch evidence or refusal as one object
 

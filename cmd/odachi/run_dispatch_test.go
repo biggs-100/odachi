@@ -265,6 +265,91 @@ func TestRunDispatchCapturesOutputSettlesVerifyingAndClosesTheLease(t *testing.T
 	}
 }
 
+// TestRunDispatchUsesCommandCodeRuntimeAndRecordsObservedModel: choosing the
+// Command Code runtime records the runtime and the observed model in the
+// attempt, and a same-key replay spends no second session.
+func TestRunDispatchUsesCommandCodeRuntimeAndRecordsObservedModel(t *testing.T) {
+	dir, id := seedManagedDispatchJournal(t)
+	root, err := store.Root(dir, gitRepo{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	runtime := &dispatchWritingRuntime{}
+	args := []string{
+		"--run", id.String(), "--expected", "2", "--key", "dispatch-cc",
+		"--role", "worker", "--runtime", "commandcode", "--model", "subq/subq-savant-1.4", "--json",
+	}
+	closer := func(string) delegate.LeaseCloser { return realDispatchCloser(dir, root) }
+	code, stdout, stderr := runDispatchWithBoundaries(dir, args, runtime, closer)
+	if code != start.CodeOK {
+		t.Fatalf("code = %d, stderr = %s", code, stderr)
+	}
+	var payload struct {
+		Code    int               `json:"code"`
+		Attempt rundomain.Attempt `json:"attempt"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &payload); err != nil {
+		t.Fatalf("dispatch output is not JSON: %v\n%s", err, stdout)
+	}
+	if payload.Code != start.CodeOK || payload.Attempt.Runtime != delegate.RuntimeCommandCode {
+		t.Fatalf("payload = %+v, want a Command Code attempt", payload)
+	}
+	if payload.Attempt.ObservedModel != "openai/gpt-5" || payload.Attempt.Session != "ses_dispatch_writer" {
+		t.Fatalf("attempt = %+v, want the observed model and fresh session", payload.Attempt)
+	}
+
+	code, stdout, stderr = runDispatchWithBoundaries(dir, args, runtime, closer)
+	if code != start.CodeOK {
+		t.Fatalf("replay code = %d, stderr = %s", code, stderr)
+	}
+	var replay struct {
+		Replayed bool `json:"replayed"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &replay); err != nil {
+		t.Fatal(err)
+	}
+	if !replay.Replayed || runtime.calls != 1 || runtime.handle.calls != 1 {
+		t.Fatalf("replay respent a session: %+v calls=%d executions=%d", replay, runtime.calls, runtime.handle.calls)
+	}
+}
+
+// TestRunDispatchRefusesUnknownRuntimeWithoutTouchingTheStore: an unknown
+// runtime is refused naming both supported ones before a lease, grant or
+// session exists.
+func TestRunDispatchRefusesUnknownRuntimeWithoutTouchingTheStore(t *testing.T) {
+	dir, id := seedManagedDispatchJournal(t)
+	root, err := store.Root(dir, gitRepo{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := tree(t, root)
+	runtime := &dispatchWritingRuntime{}
+	args := []string{
+		"--run", id.String(), "--expected", "2", "--key", "dispatch-unknown",
+		"--role", "worker", "--runtime", "inventado",
+	}
+	code, stdout, stderr := runDispatchWithBoundaries(dir, args, runtime, func(string) delegate.LeaseCloser {
+		return realDispatchCloser(dir, root)
+	})
+	if code != start.CodeBlocked {
+		t.Fatalf("code = %d, want blocked", code)
+	}
+	if stdout != "" {
+		t.Errorf("stdout = %q, want nothing", stdout)
+	}
+	for _, want := range []string{"inventado", "opencode", "commandcode"} {
+		if !strings.Contains(stderr, want) {
+			t.Errorf("refusal does not name %q:\n%s", want, stderr)
+		}
+	}
+	if runtime.calls != 0 {
+		t.Errorf("runtime was called %d times, want 0", runtime.calls)
+	}
+	if after := tree(t, root); !maps.Equal(after, before) {
+		t.Fatalf("a refused runtime moved the store:\nbefore %v\nafter  %v", before, after)
+	}
+}
+
 func TestRunDispatchReportsBlockedPartialSuccessAndReplayRetriesCleanup(t *testing.T) {
 	dir, id := seedManagedDispatchJournal(t)
 	root, err := store.Root(dir, gitRepo{})
