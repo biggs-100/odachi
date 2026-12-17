@@ -1127,7 +1127,11 @@ func (r *runner) clientSelection() (string, []persona.Client, string, bool) {
 // guessed.
 func (r *runner) personaNote(clients []persona.Client) (string, bool) {
 	present, missing := []string{}, []string{}
+	anyPrimary := false
 	for _, client := range clients {
+		if client.HasPrimary {
+			anyPrimary = true
+		}
 		owned := persona.SubagentFilesFor(client.Agent)
 		if primary, ok := persona.FilesFor(client.Agent, ""); ok && primary.Path != "" {
 			owned = append([]persona.File{primary}, owned...)
@@ -1156,6 +1160,18 @@ func (r *runner) personaNote(clients []persona.Client) (string, bool) {
 	// agentHere false: the file is what the inference looks for.
 	adopted := r.adoptedHere(false)
 	store := persona.SelectionPath + ": project_agents = "
+	installed := "the door is installed"
+	notInstalled := "the door is not installed"
+	homeMissing := "the home does not carry the door"
+	homeRuns := "the door in the home is the one that runs"
+	itIs := "it is what the agent comes from"
+	if !anyPrimary {
+		installed = "the subagents are installed"
+		notInstalled = "the subagents are not installed"
+		homeMissing = "the home does not carry the subagents"
+		homeRuns = "the subagents in the home are the ones that run"
+		itIs = "they are what the agent comes from"
+	}
 
 	switch {
 	case len(missing) > 0 && adopted && home:
@@ -1163,20 +1179,20 @@ func (r *runner) personaNote(clients []persona.Client) (string, bool) {
 		// rules and the hook here, the craft and the agent in the machine. The store
 		// keeps no choice because an inference is not a decision, and a note that
 		// called that gap would send the human to record one nobody made.
-		return "this project adopted odachi: the rules and the hook live here, and the craft and the agent live in the machine -the door is installed-; " +
+		return "this project adopted odachi: the rules and the hook live here, and the craft and the agent live in the machine -" + installed + "-; " +
 			persona.SelectionPath + " keeps no choice because the adoption is inferred, not decided: nothing to run", false
 	case len(missing) > 0 && adopted:
 		// The adoption, without the door: the machine is the only place the agent
 		// comes from, and `setup` installs it once per machine without recording a
 		// choice in the project's store.
 		return "this project adopted odachi: the rules and the hook live here, and the craft and the agent live in the machine; " +
-			"the door is not installed, and it is what the agent comes from: run odachi setup once", false
+			notInstalled + ", and " + itIs + ": run odachi setup once", false
 	case choice == persona.ProjectAgentsNone && home:
 		return "the project has no agent files, and the store says so (" + store +
-			"none): the door in the home is the one that runs", false
+			"none): " + homeRuns, false
 	case choice == persona.ProjectAgentsNone:
 		return "the project has no agent files because the store keeps the agent in the home (" + store +
-			"none), and the home does not carry the door: run odachi init", false
+			"none), and " + homeMissing + ": run odachi init", false
 	case choice == persona.ProjectAgentsWrite:
 		// The store says write, and this version writes no project agent: the key is
 		// inert, not an instruction. A file it wrote is the leftover check's business.
@@ -1185,7 +1201,7 @@ func (r *runner) personaNote(clients []persona.Client) (string, bool) {
 	case home:
 		// The store is silent and the door is up: nothing is missing and there is
 		// nothing to record, because no command chooses a project agent any more.
-		return "the project has no agent files: the door in the home is the one that runs; nothing to record", false
+		return "the project has no agent files: " + homeRuns + "; nothing to record", false
 	default:
 		return "the native agent or its subagents are missing in " + strings.Join(missing, ", ") +
 			"; this version keeps the agent in the home: run odachi init", false
@@ -1253,13 +1269,11 @@ func (r *runner) homeCarriesTheAgents(clients []persona.Client) bool {
 		return false
 	}
 	for _, client := range clients {
-		file, ok := persona.GlobalFilesFor(client.Agent)
-		if !ok {
-			continue
-		}
-		exists, err := r.files.Exists(filepath.Join(r.opts.Home, filepath.FromSlash(file.Path)))
-		if err != nil || !exists {
-			return false
+		if file, ok := persona.GlobalFilesFor(client.Agent); ok {
+			exists, err := r.files.Exists(filepath.Join(r.opts.Home, filepath.FromSlash(file.Path)))
+			if err != nil || !exists {
+				return false
+			}
 		}
 		for _, sub := range persona.GlobalSubagentFilesFor(client.Agent) {
 			subExists, subErr := r.files.Exists(filepath.Join(r.opts.Home, filepath.FromSlash(sub.Path)))
@@ -1281,11 +1295,13 @@ func (r *runner) globalPersonaNote(clients []persona.Client) string {
 	}
 
 	missing, stale := []string{}, []string{}
+	doors := 0
 	for _, client := range clients {
 		file, ok := persona.GlobalFilesFor(client.Agent)
 		if !ok {
 			continue
 		}
+		doors++
 		path := filepath.Join(r.opts.Home, filepath.FromSlash(file.Path))
 		display := "~/" + file.Path
 
@@ -1308,26 +1324,41 @@ func (r *runner) globalPersonaNote(clients []persona.Client) string {
 	}
 
 	var result string
-	switch {
-	case len(missing) > 0:
-		result = "the global door is not in " + strings.Join(missing, ", ") + "; it is opt-in: run odachi init --global if you want odachi in any folder"
-	case len(stale) > 0:
-		result = "the global door does not match this binary in " + strings.Join(stale, ", ") + "; run odachi init --global"
-	default:
-		result = "the global door is up to date in the home"
+	if doors > 0 {
+		switch {
+		case len(missing) > 0:
+			result = "the global door is not in " + strings.Join(missing, ", ") + "; it is opt-in: run odachi init --global if you want odachi in any folder"
+		case len(stale) > 0:
+			result = "the global door does not match this binary in " + strings.Join(stale, ", ") + "; run odachi init --global"
+		default:
+			result = "the global door is up to date in the home"
+		}
 	}
 
 	// The door is global and the agents it invokes are too, so they are compared
-	// by the same command and named by the same line.
+	// by the same command and named by the same line. A client without a door
+	// (Command Code) has only its subagents, which still carry this part.
 	if extra := r.globalSubagentsNote(clients); extra != "" {
-		result += "; " + extra
+		if result == "" {
+			result = extra
+		} else {
+			result += "; " + extra
+		}
 	}
 
 	if extra := r.opencodeDefaultNote(clients); extra != "" {
-		result += "; " + extra
+		if result == "" {
+			result = extra
+		} else {
+			result += "; " + extra
+		}
 	}
 	if extra := r.designPluginNote(clients); extra != "" {
-		result += "; " + extra
+		if result == "" {
+			result = extra
+		} else {
+			result += "; " + extra
+		}
 	}
 	return result
 }
