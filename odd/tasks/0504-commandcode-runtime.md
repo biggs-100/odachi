@@ -21,7 +21,7 @@ R1 · "odachi solo le damos soporte a opencode: quiero ahora darle soporte tambi
 - [x] T2 · Politica de permisos ACP por rol: reviewer, verify y worker; lo demas se rechaza   R1 · S5 · route:inline · tree:05aaf3f7c86f03b0ee4f549471ad39cdeff71cd2
 - [x] T3 · Los puertos de sesion de review y verify reciben directorio y modelo del candidato   R1 · S6 · route:inline · tree:e74c6a7aa1ca1b12d50a96e55c97da0eb7af83bd
 - [x] T4 · run dispatch acepta --runtime opencode|commandcode y registra runtime y modelo observado   R1 · S7 · route:inline · tree:87f8bc37233e4ca9d04a65b08865b9f6d438d959
-- [ ] T5 · El arnes opt-in de runtime prueba los controles de Command Code con un servidor ACP falso   R1 · S8 · route:inline
+- [x] T5 · El arnes opt-in de runtime prueba los controles de Command Code con un servidor ACP falso   R1 · S8 · route:inline · tree:15c54c133d7cfc3114e93946aa0177caa38b2309
 - [ ] T6 · Ayuda, changelog y Unreleased nombran Command Code como runtime administrado   R1 · S1 · route:inline
 
 ## History
