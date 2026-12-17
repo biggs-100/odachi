@@ -199,6 +199,7 @@ var clients = []Client{
 	// omitted `tools` as no tools at all.
 	{
 		Agent:           "commandcode",
+		Dir:             ".commandcode/agents",
 		HomeDir:         ".commandcode/agents",
 		SubagentDir:     ".commandcode/agents",
 		HomeSubagentDir: ".commandcode/agents",

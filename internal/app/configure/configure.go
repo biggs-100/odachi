@@ -138,7 +138,7 @@ func normalize(s State) (State, []string) {
 	var problems []string
 
 	if clients, err := persona.NormalizeSelection(s.Clients); err != nil {
-		problems = append(problems, "elige al menos un cliente: opencode, claude o both")
+		problems = append(problems, "elige al menos un cliente: opencode, claude, commandcode o both")
 	} else {
 		s.Clients = clients
 	}

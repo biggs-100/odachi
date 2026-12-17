@@ -12,22 +12,23 @@ import (
 // project had before the switch existed.
 const SelectionPath = store.Agents
 
-// The three values `odachi init --agents` and the store know.
+// The values `odachi init --agents` and the store know.
 const (
-	SelectionBoth     = "both"
-	SelectionOpenCode = "opencode"
-	SelectionClaude   = "claude"
+	SelectionBoth        = "both"
+	SelectionOpenCode    = "opencode"
+	SelectionClaude      = "claude"
+	SelectionCommandCode = "commandcode"
 )
 
-// NormalizeSelection accepts the three values the switch knows. Matching is case
+// NormalizeSelection accepts the values the switch knows. Matching is case
 // insensitive and ignores surrounding space because a human writes the file;
 // anything else is refused instead of guessed.
 func NormalizeSelection(value string) (string, error) {
 	switch normalized := strings.ToLower(strings.TrimSpace(value)); normalized {
-	case SelectionBoth, SelectionOpenCode, SelectionClaude:
+	case SelectionBoth, SelectionOpenCode, SelectionClaude, SelectionCommandCode:
 		return normalized, nil
 	default:
-		return "", fmt.Errorf("invalid client selection %q: use both, opencode or claude", strings.TrimSpace(value))
+		return "", fmt.Errorf("invalid client selection %q: use both, opencode, claude or commandcode", strings.TrimSpace(value))
 	}
 }
 

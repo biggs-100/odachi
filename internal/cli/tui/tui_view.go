@@ -747,13 +747,13 @@ func scopeLabels() []string {
 	return []string{"configurar la máquina (setup)", "inicializar el proyecto (init)"}
 }
 
-// clientLabels names the three client choices the way the screen reads them.
+// clientLabels names the client choices the way the screen reads them.
 func clientLabels() []string {
 	labels := make([]string, len(tuiClients))
 	for i, value := range tuiClients {
 		labels[i] = value
 		if value == persona.SelectionBoth {
-			labels[i] = "ambos (opencode y claude)"
+			labels[i] = "todos (opencode, claude y commandcode)"
 		}
 	}
 	return labels

@@ -270,6 +270,54 @@ func TestInitGlobalInstallsTheGlobalSubagents(t *testing.T) {
 	}
 }
 
+// TestInitForCommandCodeWritesOnlyItsSubagents: choosing Command Code installs
+// its three home subagents and nothing else: there is no primary agent file and
+// no door, and a second run leaves the bytes alone.
+func TestInitForCommandCodeWritesOnlyItsSubagents(t *testing.T) {
+	home := "hogar"
+	files := newFakeFiles(map[string]string{".git/HEAD": "ref: refs/heads/main\n"})
+	opts := initapp.Options{Dir: dir, Home: fakeHome{dir: home}, Global: true, Agents: persona.SelectionCommandCode}
+
+	got := initapp.Run(opts, files, &fakeSkills{})
+	if got.Code != 0 {
+		t.Fatalf("Code = %d, want 0 (message %q)", got.Code, got.Message)
+	}
+	subagents := persona.GlobalSubagentFilesFor("commandcode")
+	if len(subagents) != len(persona.SubagentNames()) {
+		t.Fatalf("GlobalSubagentFilesFor(commandcode) = %d files, want %d", len(subagents), len(persona.SubagentNames()))
+	}
+	for _, file := range subagents {
+		content, ok := files.files[filepath.Join(home, filepath.FromSlash(file.Path))]
+		if !ok {
+			t.Errorf("%s was not installed in the home", file.Path)
+			continue
+		}
+		if string(content) != file.Content {
+			t.Errorf("%s is not the Command Code subagent", file.Path)
+		}
+	}
+	if _, ok := files.files[homeFile(home, ".commandcode/agents/odachi.md")]; ok {
+		t.Error("init wrote a primary agent for Command Code")
+	}
+	for path := range files.files {
+		if strings.Contains(path, ".commandcode") && !strings.HasPrefix(path, home+string(filepath.Separator)) {
+			t.Errorf("init wrote a Command Code agent in the project: %s", path)
+		}
+		if strings.Contains(path, ".opencode") || strings.Contains(path, ".claude") {
+			t.Errorf("init wrote another client's file when only Command Code was chosen: %s", path)
+		}
+	}
+
+	files.events = nil
+	again := initapp.Run(opts, files, &fakeSkills{})
+	if again.Code != 0 {
+		t.Fatalf("second Code = %d, want 0 (message %q)", again.Code, again.Message)
+	}
+	if len(files.events) != 0 {
+		t.Errorf("the second run touched the home: %v", files.events)
+	}
+}
+
 // TestInitWritesTheHomeOnly: the project keeps the rules and the plan; the door
 // and its subagents live in the home, and nothing writes a project agent file.
 func TestInitWritesTheHomeOnly(t *testing.T) {

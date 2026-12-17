@@ -126,7 +126,7 @@ func TestTUIFirstScreenNamesTheState(t *testing.T) {
 
 	for _, want := range []string{
 		"odachi 9.9.9", "instalación y configuración",
-		"Proyecto", "sí", "Clientes", "ambos (opencode y claude)", "Skills", "home", "Voz", "novato", "Review", "on",
+		"Proyecto", "sí", "Clientes", "todos (opencode, claude y commandcode)", "Skills", "home", "Voz", "novato", "Review", "on",
 		"q salir",
 	} {
 		if !strings.Contains(view, want) {
