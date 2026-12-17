@@ -3788,3 +3788,43 @@
 - `both` sigue significando todos los clientes de la tabla (ADR 0012): Command Code entra en el default; una seleccion explicita lo filtra.
 - El modelo del cliente vive en la clave raiz `model` de su archivo de ajustes; se edita en sitio preservando cada clave ajena, como el resto de clientes.
 - First usable version: this week.
+
+## 0504 · commandcode-runtime
+
+## What must exist
+- odachi solo le damos soporte a opencode: quiero ahora darle soporte tambien a commandcode como runtime administrado, en una feature separada del cliente
+- un adaptador `internal/adapters/commandcode` habla ACP por stdio con `cmdc acp`: `initialize`, `session/new` crea la sesion fresca en el directorio del candidato, `session/set_model` fija el modelo planificado cuando se nombra, `session/prompt` envia el unico prompt y el proceso se cierra al terminar; el adaptador no expone ni envia `session/load`, `session/resume` ni `continue`
+- el modelo resuelto se observa de la respuesta de `session/new` (estado de modelos/configuracion) y el modelo que respondio se registra al terminar; una diferencia entre planificado y observado queda visible sin cambiar el veredicto
+- la respuesta se arma de los updates `agent_message_chunk` y solo un `stopReason` `end_turn` con texto completa una respuesta; un stop distinto, un texto vacio, un proceso que sale mal o un NDJSON malformado fallan cerrado
+- los permisos de herramientas los decide el cliente ACP y no el prompt: el adaptador recibe una politica por rol; reviewer rechaza toda peticion que no sea lectura/busqueda; verify permite ejecutar y leer pero no editar; worker permite editar y ejecutar dentro de su worktree en lease
+- los puertos de sesion de review y verify reciben un request con el directorio del candidato congelado y el modelo planificado (sin sesion, continue, resume ni fork), de modo que la sesion ACP nazca confinada al candidato y el contrato de frescura siga probado
+- `odachi run dispatch` acepta `--runtime opencode|commandcode` (default opencode): el journal registra el runtime elegido y el modelo observado, y un runtime desconocido se rechaza nombrando los dos antes de crear lease, grant o sesion
+- el arnes opt-in de runtime prueba los controles de Command Code con un servidor ACP falso determinista: un spawn por grant, replay del mismo grant sin segundo spawn, sesiones distintas por actor, ausencia de load/resume y candidato mutado que no se sella
+
+## Done when
+- las pruebas del adaptador contra un servidor ACP falso prueban initialize, session/new, set_model opcional, un solo session/prompt, cierre del proceso, observacion del modelo y mapeo de fallos: sin sesion, modelo faltante, NDJSON malformado, salida no cero, autenticacion requerida y respuesta sin texto o con stop distinto de end_turn
+- el adaptador rechaza una segunda ejecucion sobre el mismo handle, una sesion repetida en el proceso y cualquier metodo o campo de reanudacion; el argv por defecto es `acp` con binario `cmdc` y se puede sustituir para pruebas
+- la politica de permisos responde a `session/request_permission`: reviewer solo aprueba lectura y busqueda; verify aprueba ejecucion y lectura; worker aprueba edicion y ejecucion; toda otra peticion se rechaza sin llamar al modelo
+- `odachi run dispatch --runtime commandcode --model <id>` sobre un fixture crea un lease, un grant, una sesion fresca del control ACP y registra el intento con runtime `commandcode`; repetir con la misma clave devuelve el intento registrado sin segundo spawn; un runtime desconocido se rechaza nombrando opencode y commandcode sin tocar lease, grant ni sesion
+- `odachi run dispatch --runtime opencode` conserva byte por byte el comportamiento de hoy
+- los fakes y pruebas de review y verify usan el request de sesion con directorio y modelo, y siguen probando que no existe entrada de resume/continue/fork
+- el arnes opt-in prueba un spawn por grant, replay sin segundo spawn, sesiones distintas por actor, ningun metodo load/resume y candidato mutado sin receipt sellado para Command Code, y conserva el de OpenCode
+- `go test ./...` is green and `odachi check --run "go test ./..."` is green
+- `## Unreleased` names it, minor (0504)
+
+## Not included (first version)
+- cablear review y verify administrados a los verbos de odachi: hoy tampoco OpenCode los cablea, y los servicios prueban el contrato; vuelve cuando esos verbos creen el flag administrado y necesiten elegir runtime
+- adaptadores para otros clientes distintos de OpenCode y Command Code: vuelven cuando un runtime tenga contrato de sesion verificado
+- reanudar, continuar, bifurcar o cargar sesiones: el contrato de frescura lo prohibe; vuelve cuando se revise ese contrato
+- llamadas vivas a un modelo en CI o en las pruebas ordinarias: solo el arnes opt-in con control falso; vuelven cuando exista presupuesto y secretos separados
+- reglas de permisos, hooks o ajustes de Command Code mas alla de la politica del adaptador: vuelve cuando otro rol necesite una regla propia
+- no se toca la cerca ni el flujo de entrega: vuelve cuando el humano autorice entrega
+
+## Decisions taken
+- ACP en vez del modo headless: el headless solo entrega la identidad de sesion cuando el prompt ya arranco, asi que no permite crear la sesion y enlazar el grant antes de ejecutar; `session/new` de ACP acuña una sesion fresca sin gastar modelo y `session/prompt` lleva el unico prompt, igual que el contrato de dos fases de OpenCode.
+- El modelo observado sale del estado de modelos de `session/new` y de `session/set_model` cuando se pidio uno; la diferencia planificado/observado sigue siendo telemetria no bloqueante.
+- Los permisos se aplican en el cliente ACP: la politica la elige quien construye el adaptador para el rol, y el enforcer de superficies del lease sigue verificando el worktree despues.
+- El default de `--runtime` sigue siendo opencode para no cambiar los scripts existentes; commandcode se elige por nombre canonico.
+- El binario por defecto es `cmdc` (el shim del paquete npm existe en todas las plataformas) y se puede sustituir para pruebas y control.
+- El arnes opt-in usa un servidor ACP falso en Go sin llamadas vivas, como el control de OpenCode.
+- First usable version: this week.
