@@ -20,7 +20,7 @@ R1 · "el reporte de `odachi init` dice la verdad sobre un cliente sin primario:
 - [x] T1 · init agrupa por directorio las filas de personas y reporta Command Code sin puerta ni (nothing)   R1 · S1 · route:inline · tree:eeaa8e46799fd1226e2621b88460557ec7193611
 - [x] T2 · Las pruebas de init comparten un solo doble de rehearsal con intentos de escritura y nombres al dia   R1 · S2 · route:inline · tree:f1b798939bac69086125e52084cbf47d47a08b0f
 - [x] T3 · doctor arma la nota de personas con un helper de union   R1 · S3 · route:inline · tree:123b38148905253729f94298f75719e4594e96cb
-- [ ] T4 · Una prueba fija productionDispatchRuntime para opencode, commandcode y el desconocido   R1 · S4 · route:inline
+- [x] T4 · Una prueba fija productionDispatchRuntime para opencode, commandcode y el desconocido   R1 · S4 · route:inline · tree:5f1ea5c7d5270c9c28b9065de58c802fdf272576
 - [ ] T5 · El adaptador ACP limita la respuesta, quita done, separa Resolved de Observed y usa errors.As   R1 · S5 · route:inline
 - [ ] T6 · Las pruebas ACP limpian campos muertos, prueban el exit envuelto y crean sesiones en paralelo   R1 · S6 · route:inline
 - [ ] T7 · El changelog registra la limpieza en Unreleased, patch (0505)   R1 · S1 · route:inline
