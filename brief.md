@@ -3828,3 +3828,38 @@
 - El binario por defecto es `cmdc` (el shim del paquete npm existe en todas las plataformas) y se puede sustituir para pruebas y control.
 - El arnes opt-in usa un servidor ACP falso en Go sin llamadas vivas, como el control de OpenCode.
 - First usable version: this week.
+
+## 0505 · limpieza-del-review
+
+## What must exist
+- el reporte de `odachi init` dice la verdad sobre un cliente sin primario: `init --agents commandcode` nombra `~/.commandcode/agents` en el resumen, trae su fila en el payload `personas` con los tres archivos, nunca imprime "(nothing)" ni habla de una puerta que el cliente no tiene, y agrupa por directorio los archivos de agente de cada cliente (opencode suma su puerta y sus tres subagentes en una fila, Claude suma su directorio de subagentes y Command Code tiene la suya)
+- las pruebas de `init` usan un solo doble de rehearsal con intentos de escritura registrados, y los nombres, comentarios y mensajes desactualizados de las pruebas de agente, TUI y setup ausente dicen lo que prueban
+- `doctor` arma su nota de personas con un solo lugar que une las partes, sin repetir el mismo bloque de join tres veces
+- una prueba llama a `productionDispatchRuntime` con `opencode`, `commandcode` y un nombre desconocido: devuelve el adaptador de cada runtime y rechaza el desconocido nombrando ambos
+- el adaptador ACP de Command Code limita la respuesta acumulada al mismo tope que OpenCode y falla cerrado, no conserva el campo de cierre sin uso, captura el modelo resuelto al crear la sesion y el observado al responder, y clasifica el error de salida con `errors.As`
+- las pruebas del adaptador ACP no tienen campos de tabla muertos, crean sesiones en paralelo de verdad y prueban el error de salida envuelto
+
+## Done when
+- `odachi init --agents commandcode --json` devuelve una fila `home|~/.commandcode/agents` con 3 archivos y el resumen nombra `~/.commandcode/agents`; no aparece "(nothing)" ni "the door in the home is the one that runs"; un segundo run deja los 3 archivos como unchanged
+- `odachi init --json` por defecto reporta cuatro filas: `~/.config/opencode/agents` con 4 archivos, `~/.claude/output-styles` con 1, `~/.claude/agents` con 3 y `~/.commandcode/agents` con 3; Written+Unchanged coincide con len(Files) en cada una y el resumen usa los mismos directorios
+- no existe el doble duplicado de rehearsal: las pruebas de setup usan el doble compartido y una escritura intentada durante el dry run hace fallar la prueba
+- las pruebas renombradas y sus comentarios/mensajes coinciden con lo que afirman, y `doctor` usa el helper de union con la salida actual intacta
+- una prueba fija `productionDispatchRuntime`: opencode construye `runFreshRuntime`, commandcode construye `runCommandCodeFreshRuntime`, y un runtime inventado devuelve error nombrando opencode y commandcode
+- una respuesta ACP que supera el tope falla con `ErrMalformedOutput`, `Resolved` es el modelo de `session/new` y `Observed` es el modelo vigente tras `session/set_model`/`config_option_update`, y un `ExitError` envuelto se clasifica como `ErrExit`
+- las pruebas del adaptador crean dos sesiones concurrentes sin carrera y ya no declaran campos muertos
+- `go test ./...` is green and `odachi check --run "go test ./..."` is green
+- `## Unreleased` names it, patch (0505)
+
+## Not included (first version)
+- un verbo, flag o dependencia nuevos: esta feature corrige reportes y pruebas existentes - back when una capacidad nueva lo exija
+- cambiar la politica global de modelos de review o el catalogo de modelos - back when el humano decida el modelo global
+- cambiar el comportamiento del adaptador ACP fuera de los puntos listados - back when un defecto medido lo pida
+- entregar o publicar el release: push, pull request, merge y tag siguen siendo decision humana - back when el humano lo autorice
+
+## Decisions taken
+- El reporte de init agrupa por directorio porque `PersonaDest` ya prometia los archivos que el run posee en ese directorio; se cumple la promesa en vez de inventar otra forma.
+- Las pruebas de rehearsal usan un solo doble con intentos registrados: un doble que ignora escrituras no puede fallar la prueba que las vigila.
+- `productionDispatchRuntime` se prueba directamente en la capa que decide el adaptador: el limite con runtime inyectado prueba la bandera, no el cableado real.
+- En ACP, `Resolved` es el modelo que `session/new` reporto y `Observed` es el estado vigente que la sesion confirma; son dos hechos distintos cuando `set_model` los separa.
+- El tope de respuesta usa el mismo valor de familia que OpenCode y falla cerrado para no dejar crecer memoria por un stream atascado.
+- First usable version: this week.
