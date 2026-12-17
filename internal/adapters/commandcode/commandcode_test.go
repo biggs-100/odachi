@@ -600,6 +600,94 @@ func TestPermissionPoliciesPerRole(t *testing.T) {
 	}
 }
 
+func TestZeroPolicyDeniesEveryKind(t *testing.T) {
+	var zero Policy
+	for _, kind := range []string{"read", "search", "edit", "execute", ""} {
+		if zero.Allows(kind) {
+			t.Errorf("zero Policy allowed %q", kind)
+		}
+	}
+}
+
+func TestPermissionOptionFallbacksAndForeignSession(t *testing.T) {
+	t.Run("allow_always and reject_always are selected when allow_once is absent", func(t *testing.T) {
+		cfg := acpConfig{
+			SessionID: "sess-fallback", Model: "m/x", PromptChunks: []string{"ok"},
+			PromptHook: func(server *fakeACP, sessionID string) error {
+				options := []map[string]any{
+					{"optionId": permissionAllowAll, "name": "Always allow", "kind": permissionAllowAll},
+					{"optionId": permissionRejectAll, "name": "Always reject", "kind": permissionRejectAll},
+				}
+				if _, err := server.askPermissionWith(sessionID, "edit", options); err != nil {
+					return err
+				}
+				if _, err := server.askPermissionWith(sessionID, "fetch", options); err != nil {
+					return err
+				}
+				return nil
+			},
+		}
+		runner, worker, err := newWorker(t, cfg, PolicyWorker, WorkerRequest{})
+		if err != nil {
+			t.Fatalf("StartFresh: %v", err)
+		}
+		if _, err := worker.Execute(context.Background(), WorkerExecutionRequest{Prompt: "work"}); err != nil {
+			t.Fatalf("Execute: %v", err)
+		}
+		want := []string{permissionAllowAll, permissionRejectAll}
+		if got := runner.startedServers()[0].permissionAnswers(); !slices.Equal(got, want) {
+			t.Errorf("answers = %v, want %v", got, want)
+		}
+	})
+
+	t.Run("an allowed kind with no matching option is cancelled", func(t *testing.T) {
+		cfg := acpConfig{
+			SessionID: "sess-no-option", Model: "m/x", PromptChunks: []string{"ok"},
+			PromptHook: func(server *fakeACP, sessionID string) error {
+				options := []map[string]any{
+					{"optionId": permissionRejectOnce, "name": "Reject", "kind": permissionRejectOnce},
+				}
+				_, err := server.askPermissionWith(sessionID, "edit", options)
+				return err
+			},
+		}
+		runner, worker, err := newWorker(t, cfg, PolicyWorker, WorkerRequest{})
+		if err != nil {
+			t.Fatalf("StartFresh: %v", err)
+		}
+		if _, err := worker.Execute(context.Background(), WorkerExecutionRequest{Prompt: "work"}); err != nil {
+			t.Fatalf("Execute: %v", err)
+		}
+		if got := runner.startedServers()[0].permissionAnswers(); !slices.Equal(got, []string{outcomeCancelled}) {
+			t.Errorf("answers = %v, want cancelled", got)
+		}
+	})
+
+	t.Run("a permission request for another session fails closed", func(t *testing.T) {
+		cfg := acpConfig{
+			SessionID: "sess-mine", Model: "m/x", PromptChunks: []string{"ok"},
+			PromptHook: func(server *fakeACP, _ string) error {
+				return server.writeLine(map[string]any{
+					"jsonrpc": "2.0", "id": 700, "method": methodPermission,
+					"params": map[string]any{
+						"sessionId": "sess-other",
+						"toolCall":  map[string]any{"toolCallId": "c1", "kind": "read"},
+						"options": []map[string]any{
+							{"optionId": permissionAllowOnce, "name": "Allow", "kind": permissionAllowOnce},
+						},
+					},
+				})
+			},
+		}
+		_, worker, err := newWorker(t, cfg, PolicyWorker, WorkerRequest{})
+		if err != nil {
+			t.Fatalf("StartFresh: %v", err)
+		}
+		_, err = worker.Execute(context.Background(), WorkerExecutionRequest{Prompt: "work"})
+		wantErr(t, err, ErrMalformedOutput)
+	})
+}
+
 func TestUnknownServerRequestIsRefused(t *testing.T) {
 	var code atomic.Int64
 	cfg := acpConfig{

@@ -142,6 +142,14 @@ func (server *fakeACP) nextMessage() (serverMessage, error) {
 // askPermission sends session/request_permission and waits for the client's
 // answer, returning the selected option id or "cancelled".
 func (server *fakeACP) askPermission(sessionID, kind string) (string, error) {
+	options := []map[string]any{
+		{"optionId": permissionAllowOnce, "name": "Allow once", "kind": permissionAllowOnce},
+		{"optionId": permissionRejectOnce, "name": "Reject", "kind": permissionRejectOnce},
+	}
+	return server.askPermissionWith(sessionID, kind, options)
+}
+
+func (server *fakeACP) askPermissionWith(sessionID, kind string, options []map[string]any) (string, error) {
 	server.mu.Lock()
 	server.nextAskID++
 	id := server.nextAskID
@@ -155,10 +163,7 @@ func (server *fakeACP) askPermission(sessionID, kind string) (string, error) {
 				"title":      "tool " + kind,
 				"kind":       kind,
 			},
-			"options": []map[string]any{
-				{"optionId": permissionAllowOnce, "name": "Allow once", "kind": permissionAllowOnce},
-				{"optionId": permissionRejectOnce, "name": "Reject", "kind": permissionRejectOnce},
-			},
+			"options": options,
 		},
 	})
 	if err != nil {
