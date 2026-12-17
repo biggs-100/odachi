@@ -3205,20 +3205,15 @@ func (r *runner) storeIn(parsed domain.Verdict, work *worktree, base string, jud
 	if err != nil {
 		return blocked(fmt.Sprintf("could not check whether %s already exists: %s; check the permissions", rel, oneLine(err.Error())))
 	}
-	// storedAck is what the file already said about its own finality, kept
-	// across the rewrite: a top-up of a pending verdict must not launder it
-	// into final, and a top-up of a legacy final must not turn it pending.
-	var storedAck *domain.Acknowledgement
+	// A verdict that already answered these lenses is not rewritten: the run
+	// answers only what the tree still owes. A shared lens is either a lens
+	// this run landed a moment ago or another run's answer, and the store says
+	// which instead of replacing what it holds.
 	if exists {
-		// A verdict that already answered these lenses is not rewritten: the run
-		// answers only what the tree still owes. A shared lens is either a lens
-		// this run landed a moment ago or another run's answer, and the store says
-		// which instead of replacing what it holds.
 		existing, problem := r.storedVerdictFor(tree)
 		if problem != nil {
 			return *problem
 		}
-		storedAck = existing.Ack
 		if lens := collision(sealed.Lenses, existing.Lenses, landed); lens != "" {
 			if r.baseDiffersFromStored(&existing, sealBase) {
 				// A different sealed base is a new judging question (0488 T4),
@@ -3463,20 +3458,13 @@ func (r *runner) storeIn(parsed domain.Verdict, work *worktree, base string, jud
 	}
 
 	// An approval is born pending: the token is minted over the file that is
-	// written, and only the exact ack makes it final. A file this tree already
-	// had keeps what it said - a verdict stored before the verb stays final and
-	// a pending one keeps the token that was printed - because rewriting it is
-	// not a new approval.
-	switch {
-	case sealed.Verdict != domain.Approved:
-		sealed.Ack = nil
-	case exists:
-		sealed.Ack = storedAck
-	default:
-		// The token is a function of the file it seals, so the same review
-		// stores the same bytes however many times it is run.
-		sealed.Ack = &domain.Acknowledgement{Token: domain.AckTokenFor(sealed)}
-	}
+	// written, and only the exact ack makes it final. The rule is one function
+	// (domain.SealAck) because this is not the only writer: a rewrite re-asks
+	// for the ack, since the token hashes the rendered verdict - seal instant
+	// included - and a merge can never prove a stored seal describes the bytes
+	// it writes. A changes_requested carries none. A legacy file still READS as
+	// final (absence is final); rewriting it is what asks for a token.
+	sealed = domain.SealAck(sealed)
 
 	// A verdict that already stood is merged and rewritten under the store lock;
 	// a verdict that did not exist is published, never replaced. The second

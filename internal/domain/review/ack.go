@@ -103,3 +103,23 @@ func Acknowledge(v Verdict, token string, now time.Time) (Verdict, bool, error) 
 	sealed.Ack = &ack
 	return sealed, false, nil
 }
+
+// SealAck is the one rule every writer of a verdict applies before storing it:
+// an approval carries an acknowledgement whose token is the token of the file
+// as it will be written, and a record that seals other bytes is not authority.
+// A missing or stale record is minted fresh and pending - the caller stores it
+// and prints the command - so a rewrite can never hand a tree a seal for bytes
+// it never covered, and a merge can never land an approval final with no token.
+// Any other answer carries none. Reading is not writing: a legacy file with no
+// record still reads as final, because absence is final.
+func SealAck(v Verdict) Verdict {
+	if v.Verdict != Approved {
+		v.Ack = nil
+		return v
+	}
+	if v.Ack != nil && v.Ack.Token == AckTokenFor(v) {
+		return v
+	}
+	v.Ack = &Acknowledgement{Token: AckTokenFor(v)}
+	return v
+}
