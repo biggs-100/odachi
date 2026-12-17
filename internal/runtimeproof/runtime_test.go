@@ -1,9 +1,9 @@
 package runtimeproof
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 )
@@ -72,13 +72,39 @@ func TestOpenCodeRuntimeControls(t *testing.T) {
 	if len(proof.Argv) != 3 {
 		t.Fatalf("the control executable recorded %d argv entries, want 3: %v", len(proof.Argv), proof.Argv)
 	}
-	want := []string{"api", "post", "/api/session", "--data", "{}"}
+	wantPrefix := []string{"api", "post", "/api/session", "--data"}
 	for index, argv := range proof.Argv {
-		if !slices.Equal(argv, want) {
-			t.Errorf("spawn %d carried %q, want the fresh-session request only %q", index+1, argv, want)
+		if len(argv) != len(wantPrefix)+1 {
+			t.Errorf("spawn %d carried %d arguments, want %d: %q", index+1, len(argv), len(wantPrefix)+1, argv)
+			continue
 		}
+		for argIndex, want := range wantPrefix {
+			if argv[argIndex] != want {
+				t.Errorf("spawn %d arg %d = %q, want %q", index+1, argIndex, argv[argIndex], want)
+			}
+		}
+		var body struct {
+			Location *struct {
+				Directory string `json:"directory"`
+			} `json:"location"`
+			Model *struct {
+				ProviderID string `json:"providerID"`
+				ID         string `json:"id"`
+			} `json:"model"`
+		}
+		if err := json.Unmarshal([]byte(argv[len(wantPrefix)]), &body); err != nil {
+			t.Errorf("spawn %d body is not JSON: %q: %v", index+1, argv[len(wantPrefix)], err)
+			continue
+		}
+		if body.Location == nil || body.Location.Directory == "" {
+			t.Errorf("spawn %d did not bind the frozen session directory: %q", index+1, argv)
+		}
+		if body.Model == nil || body.Model.ProviderID != "control" || body.Model.ID != "planned" {
+			t.Errorf("spawn %d did not request the planned model: %q", index+1, argv)
+		}
+		joined := strings.Join(argv, " ")
 		for _, forbidden := range []string{"--session", "--continue", "--fork", "--resume", "sessionID", "parentID"} {
-			if strings.Contains(strings.Join(argv, " "), forbidden) {
+			if strings.Contains(joined, forbidden) {
 				t.Errorf("spawn %d carried the forbidden input %q: %q", index+1, forbidden, argv)
 			}
 		}

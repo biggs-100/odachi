@@ -114,17 +114,26 @@ func writeReviewLenses(writer io.Writer, lenses []string) {
 }
 
 // ReviewSession is the fresh runtime fact a session creator observed: the
-// identity OpenCode minted and the model it reported for that session.
+// identity the runtime minted and the model it reported for that session.
 type ReviewSession struct {
 	ID    domaingrant.SessionID
 	Model string
 }
 
-// ReviewSessions creates one fresh runtime session per reviewer process. It
-// takes no session, continue, fork or resume value, so a caller cannot reopen an
-// existing one.
+// ReviewSessionRequest is what a fresh reviewer session binds at creation: the
+// frozen candidate directory the runtime is confined to and the planned model.
+// It carries no existing session, continue, resume or fork input.
+type ReviewSessionRequest struct {
+	Dir   string
+	Model string
+}
+
+// ReviewSessions creates one fresh runtime session per reviewer process. The
+// request names the frozen directory and the planned model only; it takes no
+// session, continue, fork or resume value, so a caller cannot reopen an existing
+// one.
 type ReviewSessions interface {
-	CreateFreshSession(ctx context.Context) (ReviewSession, error)
+	CreateFreshSession(ctx context.Context, request ReviewSessionRequest) (ReviewSession, error)
 }
 
 // ReviewGrants is the one-shot authority boundary each reviewer process
@@ -359,7 +368,7 @@ func RunManagedReview(ctx context.Context, request ManagedReview, deps ManagedRe
 			return blockedReview(result, "the claimed grant does not match "+unitLabel(unit))
 		}
 
-		session, err := deps.Sessions.CreateFreshSession(ctx)
+		session, err := deps.Sessions.CreateFreshSession(ctx, ReviewSessionRequest{Dir: frozen, Model: unit.Model})
 		if err != nil {
 			failReviewGrant(ctx, deps.Grants, issued.ID)
 			return blockedReview(result, "could not create a fresh reviewer session for "+unitLabel(unit)+": "+oneLine(err.Error()))

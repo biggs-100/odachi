@@ -17,13 +17,13 @@ internal/app/lease/recover_test.go 1625
 internal/app/pack/pack_test.go 1247
 internal/app/plan/plan_test.go 1050
 internal/app/review/checks_test.go 1355
-internal/app/review/managed_test.go 923
+internal/app/review/managed_test.go 947
 internal/app/review/review_test.go 4296
 internal/app/review/review.go 6752
 internal/app/review/vision_test.go 849
 internal/app/skilleval/eval_test.go 1274
 internal/app/start/start_test.go 1714
-internal/app/verify/managed_test.go 884
+internal/app/verify/managed_test.go 906
 internal/cli/files.go 805
 internal/domain/gate/gate_test.go 827
 internal/domain/review/refute_test.go 837

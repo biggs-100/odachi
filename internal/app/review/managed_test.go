@@ -163,15 +163,17 @@ type fakeReviewSessions struct {
 	responses      []review.ReviewSession
 	err            error
 	created        []review.ReviewSession
+	requests       []review.ReviewSessionRequest
 }
 
 func newFakeReviewSessions(log *reviewEvents) *fakeReviewSessions {
 	return &fakeReviewSessions{log: log, seen: make(map[domaingrant.SessionID]bool)}
 }
 
-func (fake *fakeReviewSessions) CreateFreshSession(_ context.Context) (review.ReviewSession, error) {
+func (fake *fakeReviewSessions) CreateFreshSession(_ context.Context, request review.ReviewSessionRequest) (review.ReviewSession, error) {
 	fake.log.add("create-session")
 	fake.calls++
+	fake.requests = append(fake.requests, request)
 	if fake.err != nil {
 		return review.ReviewSession{}, fake.err
 	}
@@ -314,7 +316,7 @@ func managedPlan(units ...review.ManagedUnit) review.ManagedReview {
 // run is discarded once at the end.
 func TestManagedReviewFreezesOneTreeForEveryUnitAndDraw(t *testing.T) {
 	log := &reviewEvents{}
-	deps, freezer, _, _, executor := reviewDeps(log)
+	deps, freezer, _, sessions, executor := reviewDeps(log)
 	plan := managedPlan(
 		managedUnit("reliability", "opencode/model-a", 1, 2, 1, 1),
 		managedUnit("risk", "opencode/model-b", 1, 2, 1, 2),
@@ -330,6 +332,15 @@ func TestManagedReviewFreezesOneTreeForEveryUnitAndDraw(t *testing.T) {
 	}
 	if len(freezer.archived) != 1 || freezer.archived[0] != currentTree {
 		t.Fatalf("archived = %v, want the candidate %q", freezer.archived, currentTree)
+	}
+	if len(sessions.requests) != len(plan.Units) {
+		t.Fatalf("session requests = %d, want %d", len(sessions.requests), len(plan.Units))
+	}
+	for i, unit := range plan.Units {
+		got := sessions.requests[i]
+		if got.Dir != freezer.candidate || got.Model != unit.Model {
+			t.Errorf("session request %d = %+v, want the frozen dir %q and unit model %q", i, got, freezer.candidate, unit.Model)
+		}
 	}
 	if len(executor.requests) != 3 {
 		t.Fatalf("executions = %d, want 3", len(executor.requests))
@@ -842,8 +853,21 @@ func TestManagedReviewExecutionExposesNoResumeInput(t *testing.T) {
 	if method.Name != "CreateFreshSession" {
 		t.Fatalf("the only runtime operation is %q, want CreateFreshSession", method.Name)
 	}
-	if method.Type.NumIn() != 1 {
-		t.Fatalf("CreateFreshSession takes %d inputs, want just the context", method.Type.NumIn())
+	if method.Type.NumIn() != 2 {
+		t.Fatalf("CreateFreshSession takes %d inputs, want the context and the session request", method.Type.NumIn())
+	}
+	sessionRequest := method.Type.In(1)
+	if sessionRequest != reflect.TypeFor[review.ReviewSessionRequest]() {
+		t.Fatalf("CreateFreshSession second input = %s, want the reviewer session request", sessionRequest)
+	}
+	for i := range sessionRequest.NumField() {
+		switch sessionRequest.Field(i).Name {
+		case "Resume", "Continue", "Fork", "ParentID", "SessionID", "Session":
+			t.Fatalf("the session request exposes caller-supplied %s", sessionRequest.Field(i).Name)
+		}
+	}
+	if sessionRequest.NumField() != 2 {
+		t.Fatalf("ReviewSessionRequest has %d fields, want only Dir and Model", sessionRequest.NumField())
 	}
 	for _, forbidden := range []string{"Resume", "Continue", "Fork"} {
 		if _, ok := typ.MethodByName(forbidden); ok {
