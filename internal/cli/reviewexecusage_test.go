@@ -2,6 +2,8 @@ package cli
 
 import (
 	"bytes"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -29,6 +31,30 @@ func TestReviewExecUsageSaysTheCommandIsTheReviewerAndMustReturnTheVerdictJSON(t
 	for _, want := range []string{"{prompt}", "{model}", "{verdict}", "is the reviewer", "verdict JSON"} {
 		if !strings.Contains(block, want) {
 			t.Errorf("the review --exec usage lines do not say %q:\n%s", want, block)
+		}
+	}
+}
+
+// TestUsageAndReadmeNameCommandCodeAsAClient: the help and the README name the
+// third client and both of its destinations, and the help says it has no primary
+// selector and no door.
+func TestUsageAndReadmeNameCommandCodeAsAClient(t *testing.T) {
+	var out bytes.Buffer
+	Usage(&out)
+	text := out.String()
+	for _, want := range []string{"commandcode", "~/.commandcode/agents", "~/.commandcode/settings.json", "Command Code has no primary selector"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("usage does not name %q", want)
+		}
+	}
+
+	readme, err := os.ReadFile(filepath.Join("..", "..", "README.md"))
+	if err != nil {
+		t.Fatalf("read README.md: %v", err)
+	}
+	for _, want := range []string{"Command Code", ".commandcode/skills", "~/.commandcode/agents/", "~/.commandcode/settings.json"} {
+		if !strings.Contains(string(readme), want) {
+			t.Errorf("README.md does not name %q", want)
 		}
 	}
 }
