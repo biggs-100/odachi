@@ -95,7 +95,14 @@ func New(runner Runner) *Adapter {
 // reported identity and model are the observed response facts, validated before
 // they are returned; a duplicate identity is refused instead of reported twice.
 func (adapter *Adapter) CreateFreshSession(ctx context.Context) (Session, error) {
-	return adapter.createSession(ctx, "", "")
+	return adapter.CreateFreshSessionIn(ctx, "", "")
+}
+
+// CreateFreshSessionIn is the fresh-session surface with the session's location
+// and optional model bound at creation: the request still has no identity field,
+// so the runtime always mints a new session every time.
+func (adapter *Adapter) CreateFreshSessionIn(ctx context.Context, dir, model string) (Session, error) {
+	return adapter.createSession(ctx, dir, model)
 }
 
 // createSession mints one fresh session, optionally at an absolute directory and

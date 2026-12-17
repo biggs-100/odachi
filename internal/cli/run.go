@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/biggs-100/odachi/internal/adapters/commandcode"
 	"github.com/biggs-100/odachi/internal/adapters/gitx"
 	"github.com/biggs-100/odachi/internal/adapters/opencode"
 	"github.com/biggs-100/odachi/internal/app/delegate"
@@ -28,7 +29,7 @@ import (
 // the action, flags or identity are wrong; dispatch's detailed usage line names
 // the additional flags its fresh attempt requires.
 const runUsageLine = "usage: odachi run <status|next|events|dispatch> --run <id> [--json]"
-const RunDispatchUsageLine = "usage: odachi run dispatch --run <id> --expected <n> --key <key> --role worker [--model <id>] [--json]"
+const RunDispatchUsageLine = "usage: odachi run dispatch --run <id> --expected <n> --key <key> --role worker [--runtime opencode|commandcode] [--model <id>] [--json]"
 
 const (
 	RunActionStatus   = "status"
@@ -210,12 +211,62 @@ func (handle RunFreshHandle) Execute(ctx context.Context, request delegate.Worke
 	return delegate.HandleResult{Output: result.Text, Model: result.Observed.String()}, nil
 }
 
+// runCommandCodeFreshRuntime adapts the Command Code ACP worker to the managed
+// dispatch boundary. One handle owns one fresh session and one prompt.
+type runCommandCodeFreshRuntime struct{ adapter *commandcode.Adapter }
+
+func (runtime runCommandCodeFreshRuntime) StartFresh(ctx context.Context, request delegate.FreshRequest) (delegate.FreshHandle, error) {
+	worker, err := runtime.adapter.StartFresh(ctx, commandcode.WorkerRequest{Dir: request.Dir, Model: request.Model})
+	if err != nil {
+		return nil, err
+	}
+	return RunCommandCodeFreshHandle{Worker: worker}, nil
+}
+
+// RunCommandCodeFreshHandle is the delegate.FreshHandle of one Command Code
+// worker. It maps the typed exit failure to the exit code the coordinator reads.
+type RunCommandCodeFreshHandle struct{ Worker *commandcode.Worker }
+
+func (handle RunCommandCodeFreshHandle) Session() delegate.Session {
+	session := handle.Worker.Session()
+	return delegate.Session{ID: session.ID, Model: session.Model.String()}
+}
+
+func (handle RunCommandCodeFreshHandle) Execute(ctx context.Context, request delegate.WorkerExecutionRequest) (delegate.HandleResult, error) {
+	result, err := handle.Worker.Execute(ctx, commandcode.WorkerExecutionRequest{Prompt: request.Prompt})
+	if errors.Is(err, commandcode.ErrExit) && !errors.Is(err, commandcode.ErrTimeout) && !errors.Is(err, commandcode.ErrCanceled) {
+		if exit, ok := errors.AsType[*commandcode.ExitError](err); ok {
+			return delegate.HandleResult{ExitCode: exit.Code}, err
+		}
+	}
+	if err != nil {
+		return delegate.HandleResult{}, err
+	}
+	return delegate.HandleResult{Output: result.Text, Model: result.Observed.String()}, nil
+}
+
+// dispatchRuntimeFactory resolves the runtime a dispatch named. Validation of
+// the name happens before this is called, and production builds only the
+// adapter that was chosen.
+type dispatchRuntimeFactory func(name string) (delegate.FreshRuntime, error)
+
+func productionDispatchRuntime(name string) (delegate.FreshRuntime, error) {
+	switch name {
+	case delegate.RuntimeCommandCode:
+		return runCommandCodeFreshRuntime{adapter: commandcode.New(commandcode.ExecRunner{}, commandcode.PolicyWorker)}, nil
+	case delegate.RuntimeOpenCode:
+		return runFreshRuntime{adapter: opencode.New(opencode.ExecRunner{})}, nil
+	default:
+		return nil, fmt.Errorf("runtime %q is not supported; the runtimes are opencode and commandcode", name)
+	}
+}
+
 // runDispatch parses and wires one managed worker dispatch. It never starts a
 // run: the journal must already be Planned, and the application reconciles the
 // idempotency key before creating a lease, grant or fresh session.
 func runDispatch(dir string, args []string, stdout, stderr io.Writer) int {
 	return runDispatchWithWriters(dir, args, stdout, stderr,
-		runFreshRuntime{adapter: opencode.New(opencode.ExecRunner{})},
+		productionDispatchRuntime,
 		func(root string) delegate.LeaseCloser {
 			return RunLeaseCloser{Dir: dir, StoreRoot: root, Deps: lease.Deps{Git: RunGit{}, Files: lease.Disk{}, Now: time.Now}}
 		})
@@ -223,11 +274,13 @@ func runDispatch(dir string, args []string, stdout, stderr io.Writer) int {
 
 func RunDispatchWithBoundaries(dir string, args []string, runtime delegate.FreshRuntime, closer func(string) delegate.LeaseCloser) (int, string, string) {
 	var stdout, stderr bytes.Buffer
-	code := runDispatchWithWriters(dir, args, &stdout, &stderr, runtime, closer)
+	code := runDispatchWithWriters(dir, args, &stdout, &stderr, func(string) (delegate.FreshRuntime, error) {
+		return runtime, nil
+	}, closer)
 	return code, stdout.String(), stderr.String()
 }
 
-func runDispatchWithWriters(dir string, args []string, stdout, stderr io.Writer, runtime delegate.FreshRuntime, closer func(string) delegate.LeaseCloser) int {
+func runDispatchWithWriters(dir string, args []string, stdout, stderr io.Writer, runtimeFor dispatchRuntimeFactory, closer func(string) delegate.LeaseCloser) int {
 	flags := flag.NewFlagSet("odachi run dispatch", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	var (
@@ -235,6 +288,7 @@ func runDispatchWithWriters(dir string, args []string, stdout, stderr io.Writer,
 		expected uint64
 		key      string
 		role     string
+		runtime  string
 		model    string
 		asJSON   bool
 	)
@@ -242,6 +296,7 @@ func runDispatchWithWriters(dir string, args []string, stdout, stderr io.Writer,
 	flags.Uint64Var(&expected, "expected", 0, "expected journal revision")
 	flags.StringVar(&key, "key", "", "idempotency key for this dispatch")
 	flags.StringVar(&role, "role", "", "worker")
+	flags.StringVar(&runtime, "runtime", delegate.RuntimeOpenCode, "opencode | commandcode")
 	flags.StringVar(&model, "model", "", "optional planned provider/model identity")
 	flags.BoolVar(&asJSON, "json", false, "machine output")
 	if err := flags.Parse(args); err != nil {
@@ -274,6 +329,15 @@ func runDispatchWithWriters(dir string, args []string, stdout, stderr io.Writer,
 		_, _ = fmt.Fprintf(stderr, "odachi: --role %q is not supported; T1 dispatches workers only; %s\n", role, RunDispatchUsageLine)
 		return start.CodeBlocked
 	}
+	if runtime != delegate.RuntimeOpenCode && runtime != delegate.RuntimeCommandCode {
+		_, _ = fmt.Fprintf(stderr, "odachi: --runtime %q is not supported; the runtimes are opencode and commandcode; %s\n", runtime, RunDispatchUsageLine)
+		return start.CodeBlocked
+	}
+	freshRuntime, err := runtimeFor(runtime)
+	if err != nil {
+		_, _ = fmt.Fprintln(stderr, "odachi: "+OneLine(err.Error())+"; "+RunDispatchUsageLine)
+		return start.CodeBlocked
+	}
 	root, err := store.Root(dir, Git{})
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "odachi: "+OneLine(err.Error())+"; odachi run dispatch needs the clone's store")
@@ -287,13 +351,13 @@ func runDispatchWithWriters(dir string, args []string, stdout, stderr io.Writer,
 	leaseDeps := lease.Deps{Git: RunGit{}, Files: lease.Disk{}, Now: time.Now}
 	result := delegate.Dispatch(context.Background(), delegate.DispatchOptions{
 		Dir: dir, StoreRoot: root, RunID: id, Expected: rundomain.Revision(expected),
-		Key: idempotencyKey, Role: rundomain.RoleWorker, Runtime: "opencode", Model: model,
+		Key: idempotencyKey, Role: rundomain.RoleWorker, Runtime: runtime, Model: model,
 	}, delegate.DispatchDeps{
 		Files: Disk(dir), Grants: grantapp.NewService(grantStore),
 		Leases:  runLeaseCreator{deps: leaseDeps},
 		Trees:   RunGit{},
 		Closer:  closer(root),
-		Runtime: runtime, Enforcer: lease.Enforcer{Worktrees: RunGit{}},
+		Runtime: freshRuntime, Enforcer: lease.Enforcer{Worktrees: RunGit{}},
 		Reconstruct: runstore.Reconstruct, Apply: runstore.Apply,
 		Now: time.Now, Lock: &Lock{},
 	})

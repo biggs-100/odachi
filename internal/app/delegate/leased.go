@@ -30,6 +30,13 @@ var (
 	ErrBaseMismatch = errors.New("lease base does not match the run candidate")
 )
 
+// The managed runtimes a dispatch may name. OpenCode is the default and
+// Command Code the second verified fresh-session runtime.
+const (
+	RuntimeOpenCode    = "opencode"
+	RuntimeCommandCode = "commandcode"
+)
+
 // DispatchOptions identifies one existing Planned run and one caller intent.
 // StoreRoot is the clone-local odachi store, not a path supplied by the worker.
 type DispatchOptions struct {
@@ -145,7 +152,7 @@ type DispatchResult struct {
 // append, a retry returns the recorded attempt instead of spawning another actor.
 func Dispatch(ctx context.Context, opts DispatchOptions, deps DispatchDeps) (result DispatchResult) {
 	if opts.Runtime == "" {
-		opts.Runtime = "opencode"
+		opts.Runtime = RuntimeOpenCode
 	}
 	if ctx == nil {
 		return blockedDispatch(ErrInvalidDispatch, "the dispatch context is missing")
@@ -375,8 +382,8 @@ func validateDispatchOptions(opts DispatchOptions) error {
 	if opts.Role != run.RoleWorker {
 		return fmt.Errorf("%w: T1 dispatches workers only", ErrInvalidDispatch)
 	}
-	if opts.Runtime != "opencode" {
-		return fmt.Errorf("%w: runtime %q is not supported", ErrInvalidDispatch, opts.Runtime)
+	if opts.Runtime != RuntimeOpenCode && opts.Runtime != RuntimeCommandCode {
+		return fmt.Errorf("%w: runtime %q is not supported; the runtimes are opencode and commandcode", ErrInvalidDispatch, opts.Runtime)
 	}
 	if opts.Model != "" {
 		if _, err := domainreview.NormalizeModel(opts.Model); err != nil {

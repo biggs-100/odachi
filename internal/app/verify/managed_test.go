@@ -202,11 +202,13 @@ type fakeManagedSessions struct {
 	responses []verify.VerifierSession
 	err       error
 	created   []verify.VerifierSession
+	requests  []verify.VerifierSessionRequest
 }
 
-func (fake *fakeManagedSessions) CreateFreshSession(_ context.Context) (verify.VerifierSession, error) {
+func (fake *fakeManagedSessions) CreateFreshSession(_ context.Context, request verify.VerifierSessionRequest) (verify.VerifierSession, error) {
 	fake.log.add("create-session")
 	fake.calls++
+	fake.requests = append(fake.requests, request)
 	if fake.err != nil {
 		return verify.VerifierSession{}, fake.err
 	}
@@ -337,7 +339,8 @@ func TestManagedVerifyFreezesOneCandidateAndRunsOnlyThere(t *testing.T) {
 	log := &managedEvents{}
 	fixture := newManagedFixture(log)
 
-	result := verify.RunManagedVerify(t.Context(), managedRequest(), fixture.deps)
+	request := managedRequest()
+	result := verify.RunManagedVerify(t.Context(), request, fixture.deps)
 	if result.Code != verify.CodeOK {
 		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
 	}
@@ -347,15 +350,21 @@ func TestManagedVerifyFreezesOneCandidateAndRunsOnlyThere(t *testing.T) {
 	if !slices.Equal(fixture.freezer.archived, []string{tree}) {
 		t.Fatalf("archived = %v, want the candidate %q", fixture.freezer.archived, tree)
 	}
+	if len(fixture.sessions.requests) != 1 {
+		t.Fatalf("session requests = %d, want 1", len(fixture.sessions.requests))
+	}
+	if got := fixture.sessions.requests[0]; got.Dir != fixture.freezer.candidate || got.Model != request.Model {
+		t.Errorf("session request = %+v, want the frozen dir %q and planned model %q", got, fixture.freezer.candidate, request.Model)
+	}
 	if len(fixture.executor.requests) != 1 {
 		t.Fatalf("executions = %d, want 1", len(fixture.executor.requests))
 	}
-	request := fixture.executor.requests[0]
-	if request.Dir != fixture.freezer.candidate {
-		t.Errorf("the verifier ran in %q, want the frozen candidate %q", request.Dir, fixture.freezer.candidate)
+	executed := fixture.executor.requests[0]
+	if executed.Dir != fixture.freezer.candidate {
+		t.Errorf("the verifier ran in %q, want the frozen candidate %q", executed.Dir, fixture.freezer.candidate)
 	}
-	if request.Tree != tree || request.Base != verifierBase {
-		t.Errorf("the verifier bound tree/base %q/%q, want %q/%q", request.Tree, request.Base, tree, verifierBase)
+	if executed.Tree != tree || executed.Base != verifierBase {
+		t.Errorf("the verifier bound tree/base %q/%q, want %q/%q", executed.Tree, executed.Base, tree, verifierBase)
 	}
 	if !slices.Equal(fixture.freezer.discarded, []string{fixture.freezer.run}) {
 		t.Errorf("discarded = %v, want the whole run %q", fixture.freezer.discarded, fixture.freezer.run)
@@ -541,8 +550,21 @@ func TestManagedVerifyExecutionExposesNoResumeInput(t *testing.T) {
 	if method.Name != "CreateFreshSession" {
 		t.Fatalf("the only runtime operation is %q, want CreateFreshSession", method.Name)
 	}
-	if method.Type.NumIn() != 1 {
-		t.Fatalf("CreateFreshSession takes %d inputs, want just the context", method.Type.NumIn())
+	if method.Type.NumIn() != 2 {
+		t.Fatalf("CreateFreshSession takes %d inputs, want the context and the session request", method.Type.NumIn())
+	}
+	sessionRequest := method.Type.In(1)
+	if sessionRequest != reflect.TypeFor[verify.VerifierSessionRequest]() {
+		t.Fatalf("CreateFreshSession second input = %s, want the verifier session request", sessionRequest)
+	}
+	for i := range sessionRequest.NumField() {
+		switch sessionRequest.Field(i).Name {
+		case "Resume", "Continue", "Fork", "ParentID", "SessionID", "Session":
+			t.Fatalf("the session request exposes caller-supplied %s", sessionRequest.Field(i).Name)
+		}
+	}
+	if sessionRequest.NumField() != 2 {
+		t.Fatalf("VerifierSessionRequest has %d fields, want only Dir and Model", sessionRequest.NumField())
 	}
 	for _, forbidden := range []string{"Resume", "Continue", "Fork"} {
 		if _, ok := typ.MethodByName(forbidden); ok {

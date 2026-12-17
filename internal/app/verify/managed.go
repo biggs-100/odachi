@@ -78,17 +78,26 @@ func writeVerifierField(writer io.Writer, value string) {
 }
 
 // VerifierSession is the fresh runtime fact a session creator observed: the
-// identity OpenCode minted and the model it reported for that session.
+// identity the runtime minted and the model it reported for that session.
 type VerifierSession struct {
 	ID    domaingrant.SessionID
 	Model string
 }
 
-// VerifierSessions creates one fresh runtime session per verifier process. It
-// takes no session, continue, fork or resume value, so a caller cannot reopen an
-// existing one.
+// VerifierSessionRequest is what a fresh verifier session binds at creation: the
+// frozen candidate directory the runtime is confined to and the planned model.
+// It carries no existing session, continue, resume or fork input.
+type VerifierSessionRequest struct {
+	Dir   string
+	Model string
+}
+
+// VerifierSessions creates one fresh runtime session per verifier process. The
+// request names the frozen directory and the planned model only; it takes no
+// session, continue, fork or resume value, so a caller cannot reopen an existing
+// one.
 type VerifierSessions interface {
-	CreateFreshSession(ctx context.Context) (VerifierSession, error)
+	CreateFreshSession(ctx context.Context, request VerifierSessionRequest) (VerifierSession, error)
 }
 
 // VerifierGrants is the one-shot authority boundary the verifier consumes. The
@@ -302,7 +311,7 @@ func RunManagedVerify(ctx context.Context, request ManagedVerify, deps ManagedVe
 		return blockedManagedVerify(result, "the claimed grant does not match the verifier input")
 	}
 
-	session, err := deps.Sessions.CreateFreshSession(ctx)
+	session, err := deps.Sessions.CreateFreshSession(ctx, VerifierSessionRequest{Dir: frozen, Model: request.Model})
 	if err != nil {
 		failVerifierGrant(ctx, deps.Grants, issued.ID)
 		return blockedManagedVerify(result, "could not create a fresh verifier session: "+oneLine(err.Error()))

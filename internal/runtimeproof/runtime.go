@@ -208,8 +208,8 @@ type runtimeSessions struct {
 	adapter *opencode.Adapter
 }
 
-func (sessions runtimeSessions) CreateFreshSession(ctx context.Context) (verifyapp.VerifierSession, error) {
-	session, err := sessions.adapter.CreateFreshSession(ctx)
+func (sessions runtimeSessions) CreateFreshSession(ctx context.Context, request verifyapp.VerifierSessionRequest) (verifyapp.VerifierSession, error) {
+	session, err := sessions.adapter.CreateFreshSessionIn(ctx, request.Dir, request.Model)
 	if err != nil {
 		return verifyapp.VerifierSession{}, err
 	}
@@ -385,14 +385,31 @@ import (
 )
 
 func main() {
-	expected := []string{"api", "post", "/api/session", "--data", "{}"}
 	args := os.Args[1:]
-	if len(args) != len(expected) {
+	prefix := []string{"api", "post", "/api/session"}
+	if len(args) < len(prefix) {
 		fail("unexpected argv: " + strings.Join(args, " "))
 	}
-	for index := range expected {
-		if args[index] != expected[index] {
+	for index := range prefix {
+		if args[index] != prefix[index] {
 			fail("unexpected argv: " + strings.Join(args, " "))
+		}
+	}
+	body := "{}"
+	switch {
+	case len(args) == len(prefix):
+	case len(args) == len(prefix)+2 && args[len(prefix)] == "--data":
+		body = args[len(prefix)+1]
+	default:
+		fail("unexpected argv: " + strings.Join(args, " "))
+	}
+	var payload map[string]any
+	if err := json.Unmarshal([]byte(body), &payload); err != nil || payload == nil {
+		fail("the session body is not a JSON object: " + body)
+	}
+	for _, forbidden := range []string{"session", "sessionID", "continue", "resume", "fork", "parentID"} {
+		if _, ok := payload[forbidden]; ok {
+			fail("the session body carries forbidden input: " + forbidden)
 		}
 	}
 

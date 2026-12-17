@@ -304,16 +304,20 @@ run:
       reads one local run from the clone's journal: status is the full picture,
       next is the one command that follows, and events is the proven log in order.
       dispatch runs one Planned worker under one lease, one fresh grant and one
-      fresh session. The pending attempt is durable before its only prompt; a
-      successful actor still awaits T2 output capture, so dispatch never fabricates
-      an output tree or settles success. Other future mutating actions and recover
-      still fail closed until their coordinator step lands.
+      fresh session -opencode (default) or Command Code over ACP, chosen with
+      --runtime- and reports the observed model. The pending attempt is durable
+      before its only prompt; a successful actor still awaits T2 output capture,
+      so dispatch never fabricates an output tree or settles success. Other
+      future mutating actions and recover still fail closed until their
+      coordinator step lands.
 
 run flags:
   --run id        required: the canonical run identity the journal was started with
   --expected n    dispatch only: required expected journal revision (CAS guard)
   --key s         dispatch only: required idempotency key for this intent
   --role worker   dispatch only: T1 accepts a worker mission only
+  --runtime s     dispatch only: opencode | commandcode (default opencode): the runtime
+                  that creates the fresh worker session and reports the observed model
   --model id      dispatch only: optional planned provider/model identity
   --json          machine output: the view, dispatch evidence or refusal as one object
 

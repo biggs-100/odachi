@@ -42,7 +42,7 @@ func TestUsageAndReadmeNameCommandCodeAsAClient(t *testing.T) {
 	var out bytes.Buffer
 	Usage(&out)
 	text := out.String()
-	for _, want := range []string{"commandcode", "~/.commandcode/agents", "~/.commandcode/settings.json", "Command Code has no primary selector"} {
+	for _, want := range []string{"commandcode", "~/.commandcode/agents", "~/.commandcode/settings.json", "Command Code has no primary selector", "Command Code over ACP"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("usage does not name %q", want)
 		}
