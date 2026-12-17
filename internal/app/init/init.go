@@ -857,7 +857,7 @@ func (r *runner) result() Result {
 		written = append(written, "the skills ("+humanList(r.skillLabels)+")")
 	}
 	if len(r.personaFiles) > 0 {
-		written = append(written, "the native agent ("+humanList(r.personaLabels)+")")
+		written = append(written, "the native agents ("+humanList(r.personaLabels)+")")
 	}
 	message := "done: " + humanList(written) + " are up to date"
 	if r.dryRun {
@@ -977,6 +977,18 @@ func oneLine(message string) string {
 	return oneline.Line(message)
 }
 
+// anyPrimaryClient reports whether at least one chosen client has a primary
+// agent file and a home door. Command Code has native subagents only, so a
+// Command Code-only run must not promise a door that does not exist.
+func (r *runner) anyPrimaryClient() bool {
+	for _, client := range r.clients {
+		if client.HasPrimary {
+			return true
+		}
+	}
+	return false
+}
+
 // skipProjectPersonas is the clean mode: the project keeps the rules and the
 // plan, and the agents it would have written stay in the home, where the door
 // and its subagents are the ones that run.
@@ -985,12 +997,18 @@ func (r *runner) skipProjectPersonas() {
 	if r.adoptAgent {
 		reason = "this repository already lives, so the agent stays in the machine"
 	}
-	r.lines = append(r.lines, "project agents: not written ("+reason+"); the door in the home is the one that runs, and odachi init writes no agent file here")
+	runs := "the door in the home is the one that runs"
+	installs := "it installs the door the agent comes from"
+	if !r.anyPrimaryClient() {
+		runs = "the subagents in the home are the ones that run"
+		installs = "it installs the subagents the agent comes from"
+	}
+	r.lines = append(r.lines, "project agents: not written ("+reason+"); "+runs+", and odachi init writes no agent file here")
 	// The minimal footprint skips both halves here, so the machine is the only
 	// place the agent can come from. Saying it is not advice: without setup the
 	// project has no agent at all.
 	if r.adoptAgent {
-		r.lines = append(r.lines, "if this machine never ran odachi setup, do it once: it installs the door the agent comes from")
+		r.lines = append(r.lines, "if this machine never ran odachi setup, do it once: "+installs)
 	}
 	// An agent an older release wrote here still works, and odachi does not delete
 	// a file it did not write in this version: the human is the one who decides.

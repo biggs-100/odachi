@@ -3,6 +3,7 @@ package init
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/biggs-100/odachi/internal/domain/persona"
@@ -57,7 +58,7 @@ func (r *runner) installGlobalPersonas() {
 		}
 
 		display := "~/" + file.Path
-		dest := PersonaDest{Client: client.Agent, Scope: ScopeHome, Dir: "~/" + client.HomeDir}
+		dir := "~/" + client.HomeDir
 		path := filepath.Join(home, filepath.FromSlash(file.Path))
 
 		exists, err := r.files.Exists(path)
@@ -72,11 +73,8 @@ func (r *runner) installGlobalPersonas() {
 				continue
 			}
 			if string(current) == file.Content {
-				dest.Kept = 1
-				dest.Files = append(dest.Files, display)
-				r.personaDests = append(r.personaDests, dest)
-				r.personaLabels = append(r.personaLabels, dest.Dir)
-				r.lines = append(r.lines, personaLine(dest.Dir, client.Switch, nil, []string{persona.FileName}, false, r.dryRun))
+				r.addPersonaFile(client, dir, display, true)
+				r.lines = append(r.lines, personaLine(dir, client.Switch, nil, []string{persona.FileName}, false, r.dryRun))
 				continue
 			}
 			if _, err := r.files.Backup(path); err != nil {
@@ -89,15 +87,38 @@ func (r *runner) installGlobalPersonas() {
 			r.pendGlobal("could not write " + display + ": " + oneLine(err.Error()) + "; check the permissions and run odachi init again")
 			continue
 		}
-		dest.Written = 1
-		dest.Files = append(dest.Files, display)
-		r.personaDests = append(r.personaDests, dest)
-		r.personaLabels = append(r.personaLabels, dest.Dir)
+		r.addPersonaFile(client, dir, display, false)
 		r.personaFiles = append(r.personaFiles, display)
-		r.lines = append(r.lines, personaLine(dest.Dir, client.Switch, []string{persona.FileName}, nil, false, r.dryRun))
+		r.lines = append(r.lines, personaLine(dir, client.Switch, []string{persona.FileName}, nil, false, r.dryRun))
 	}
 
 	r.installGlobalSubagents(home)
+}
+
+// addPersonaFile records one generated agent file under the directory row this
+// run owns for that client. A missing row is created once per client and
+// directory, and personaLabels keeps each directory once for the summary.
+func (r *runner) addPersonaFile(client persona.Client, dir, display string, kept bool) {
+	var dest *PersonaDest
+	for i := range r.personaDests {
+		if r.personaDests[i].Client == client.Agent && r.personaDests[i].Dir == dir {
+			dest = &r.personaDests[i]
+			break
+		}
+	}
+	if dest == nil {
+		r.personaDests = append(r.personaDests, PersonaDest{Client: client.Agent, Scope: ScopeHome, Dir: dir})
+		dest = &r.personaDests[len(r.personaDests)-1]
+		if !slices.Contains(r.personaLabels, dir) {
+			r.personaLabels = append(r.personaLabels, dir)
+		}
+	}
+	if kept {
+		dest.Kept++
+	} else {
+		dest.Written++
+	}
+	dest.Files = append(dest.Files, display)
 }
 
 // installGlobalSubagents writes the worker, the verifier and the reviewer in the
@@ -118,7 +139,8 @@ func (r *runner) installGlobalSubagents(home string) {
 		// returned.
 		_ = subagentSync{
 			files: r.files, home: home, clients: []persona.Client{client}, models: r.subagentModels,
-			file: func(_ persona.Client, display, base string, isKept bool) {
+			file: func(client persona.Client, display, base string, isKept bool) {
+				r.addPersonaFile(client, dir, display, isKept)
 				if isKept {
 					kept = append(kept, base)
 					return

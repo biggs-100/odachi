@@ -307,6 +307,24 @@ func TestInitForCommandCodeWritesOnlyItsSubagents(t *testing.T) {
 			t.Errorf("init wrote another client's file when only Command Code was chosen: %s", path)
 		}
 	}
+	if strings.Contains(got.Message, "(nothing)") || strings.Contains(got.Message, "the door") {
+		t.Errorf("the summary lies about a client without a door: %q", got.Message)
+	}
+	if !strings.Contains(got.Message, "~/.commandcode/agents") {
+		t.Errorf("the summary does not name the Command Code directory: %q", got.Message)
+	}
+	if len(got.PersonaDests) != 1 {
+		t.Fatalf("PersonaDests = %+v, want one Command Code row", got.PersonaDests)
+	}
+	row := got.PersonaDests[0]
+	if row.Client != "commandcode" || row.Scope != initapp.ScopeHome || row.Dir != "~/.commandcode/agents" ||
+		row.Written != 3 || row.Kept != 0 || len(row.Files) != 3 {
+		t.Errorf("persona row = %+v, want three written files in ~/.commandcode/agents", row)
+	}
+	if joined := strings.Join(got.Lines, "\n"); strings.Contains(joined, "the door in the home is the one that runs") ||
+		!strings.Contains(joined, "the subagents in the home are the ones that run") {
+		t.Errorf("the lines promise a door Command Code does not have:\n%s", joined)
+	}
 
 	files.events = nil
 	again := initapp.Run(opts, files, &fakeSkills{})
@@ -315,6 +333,12 @@ func TestInitForCommandCodeWritesOnlyItsSubagents(t *testing.T) {
 	}
 	if len(files.events) != 0 {
 		t.Errorf("the second run touched the home: %v", files.events)
+	}
+	if !strings.Contains(strings.Join(again.Lines, "\n"), "unchanged") {
+		t.Errorf("the second run does not say the files are unchanged:\n%s", strings.Join(again.Lines, "\n"))
+	}
+	if len(again.PersonaDests) != 1 || again.PersonaDests[0].Kept != 3 || again.PersonaDests[0].Written != 0 {
+		t.Errorf("second PersonaDests = %+v, want three kept files", again.PersonaDests)
 	}
 }
 

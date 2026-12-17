@@ -244,10 +244,13 @@ func TestInitJSONCarriesTheNativeAgent(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &payload); err != nil {
 		t.Fatalf("stdout is not JSON: %v\n%s", err, out)
 	}
-	// One row per client, in the home: the door is the agent every folder reads.
+	// One row per client and destination directory: a door and its subagents
+	// share a directory when the client reads both from the same folder.
 	want := map[string]int{
-		"home|~/.config/opencode/agents": 1,
+		"home|~/.config/opencode/agents": 4,
 		"home|~/.claude/output-styles":   1,
+		"home|~/.claude/agents":          3,
+		"home|~/.commandcode/agents":     3,
 	}
 	if len(payload.Personas) != len(want) {
 		t.Fatalf("personas = %+v, want %d destination rows", payload.Personas, len(want))
