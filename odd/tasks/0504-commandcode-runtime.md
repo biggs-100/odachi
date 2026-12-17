@@ -17,6 +17,12 @@ R1 · "odachi solo le damos soporte a opencode: quiero ahora darle soporte tambi
 - `## Unreleased` names it, minor (0504)
 
 ## Steps
+- [ ] T1 · Adaptador ACP de Command Code: initialize, sesion nueva, modelo observado, prompt y fallos   R1 · S2,S3,S4 · route:inline
+- [ ] T2 · Politica de permisos ACP por rol: reviewer, verify y worker; lo demas se rechaza   R1 · S5 · route:inline
+- [ ] T3 · Los puertos de sesion de review y verify reciben directorio y modelo del candidato   R1 · S6 · route:inline
+- [ ] T4 · run dispatch acepta --runtime opencode|commandcode y registra runtime y modelo observado   R1 · S7 · route:inline
+- [ ] T5 · El arnes opt-in de runtime prueba los controles de Command Code con un servidor ACP falso   R1 · S8 · route:inline
+- [ ] T6 · Ayuda, changelog y Unreleased nombran Command Code como runtime administrado   R1 · S1 · route:inline
 
 ## History
 L1 · "odachi solo le damos soporte a opencode: quiero ahora darle soporte tambien a commandcode como runtime administrado, en una feature separada del cliente"
