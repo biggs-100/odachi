@@ -25,8 +25,9 @@ func (f dryFiles) Remove(string) error         { return nil }
 func (f dryFiles) MakeExecutable(string) error { return nil }
 
 const (
-	opencodeConfig = ".config/opencode/opencode.json"
-	claudeSettings = ".claude/settings.json"
+	opencodeConfig      = ".config/opencode/opencode.json"
+	claudeSettings      = ".claude/settings.json"
+	commandCodeSettings = ".commandcode/settings.json"
 )
 
 // TestInitWritesTheModelWhereEachClientReadsIt: one flag per client, each file
@@ -398,6 +399,109 @@ func TestTheWriterAndTheReaderAgreeOnTheFilePath(t *testing.T) {
 	}
 	if got["opencode"] != "anthropic/claude#fast" || got["claude"] != "sonnet" {
 		t.Fatalf("models = %v, want what the run just wrote", got)
+	}
+}
+
+// TestCommandCodeModelIsWrittenAndReadPreservingKeys: the model lives at the root
+// "model" member of Command Code's settings file; every other key and comment
+// stays, and the reader returns the value the writer wrote.
+func TestCommandCodeModelIsWrittenAndReadPreservingKeys(t *testing.T) {
+	home := "hogar"
+	path := homeFile(home, commandCodeSettings)
+	original := "{\n  \"theme\": \"dark\",\n  \"model\": \"old/model\",\n  \"permissions\": {\"allow\": [\"Shell(git status:*)\"]}\n}\n"
+	files := newFakeFiles(map[string]string{".git/HEAD": "ref: refs/heads/main\n"})
+	files.files[path] = []byte(original)
+
+	got := initapp.Run(initapp.Options{
+		Dir:    dir,
+		Home:   fakeHome{dir: home},
+		Global: true,
+		Models: map[string]string{"commandcode": "moonshotai/Kimi-K2.6"},
+	}, files, &fakeSkills{})
+
+	if got.Code != 0 {
+		t.Fatalf("Code = %d, want 0 (message %q)", got.Code, got.Message)
+	}
+	want := strings.Replace(original, `"old/model"`, `"moonshotai/Kimi-K2.6"`, 1)
+	if string(files.files[path]) != want {
+		t.Errorf("the settings moved more than the model:\n%q\nwant\n%q", files.files[path], want)
+	}
+	joined := strings.Join(got.Lines, "\n")
+	for _, w := range []string{"~/.commandcode/settings.json", "moonshotai/Kimi-K2.6"} {
+		if !strings.Contains(joined, w) {
+			t.Errorf("the report does not name %q:\n%s", w, joined)
+		}
+	}
+
+	read, _, err := initapp.ReadClientModels(home, files)
+	if err != nil {
+		t.Fatalf("ReadClientModels: %v", err)
+	}
+	if read["commandcode"] != "moonshotai/Kimi-K2.6" {
+		t.Fatalf("models = %v, want the Command Code model", read)
+	}
+}
+
+// TestCommandCodeMissingSettingsIsOneLine: a settings file that does not exist
+// yet is created as the smallest document, one line and a trailing newline.
+func TestCommandCodeMissingSettingsIsOneLine(t *testing.T) {
+	home := "hogar"
+	path := homeFile(home, commandCodeSettings)
+	files := newFakeFiles(map[string]string{".git/HEAD": "ref: refs/heads/main\n"})
+
+	got := initapp.Run(initapp.Options{
+		Dir:    dir,
+		Home:   fakeHome{dir: home},
+		Global: true,
+		Models: map[string]string{"commandcode": "moonshotai/Kimi-K2.6"},
+	}, files, &fakeSkills{})
+
+	if got.Code != 0 {
+		t.Fatalf("Code = %d, want 0 (message %q)", got.Code, got.Message)
+	}
+	if gotBytes, ok := files.files[path]; !ok {
+		t.Fatal("the Command Code settings file was not created")
+	} else if want := "{\"model\": \"moonshotai/Kimi-K2.6\"}\n"; string(gotBytes) != want {
+		t.Errorf("settings = %q, want %q", gotBytes, want)
+	}
+}
+
+// TestCommandCodeRerunLeavesTheSettingsIdentical: naming the model the file
+// already carries writes nothing and says so.
+func TestCommandCodeRerunLeavesTheSettingsIdentical(t *testing.T) {
+	home := "hogar"
+	path := homeFile(home, commandCodeSettings)
+	original := "{\n  \"theme\": \"dark\",\n  \"model\": \"moonshotai/Kimi-K2.6\"\n}\n"
+	files := newFakeFiles(map[string]string{".git/HEAD": "ref: refs/heads/main\n"})
+	files.files[path] = []byte(original)
+	options := initapp.Options{
+		Dir:    dir,
+		Home:   fakeHome{dir: home},
+		Global: true,
+		Models: map[string]string{"commandcode": "moonshotai/Kimi-K2.6"},
+	}
+
+	got := initapp.Run(options, files, &fakeSkills{})
+
+	if got.Code != 0 {
+		t.Fatalf("Code = %d, want 0 (message %q)", got.Code, got.Message)
+	}
+	if string(files.files[path]) != original {
+		t.Errorf("the settings changed:\n%q", files.files[path])
+	}
+	if joined := strings.Join(got.Lines, "\n"); !strings.Contains(joined, "already the model") {
+		t.Errorf("the run does not say the model is already there:\n%s", joined)
+	}
+}
+
+// TestParseModelsAcceptsCommandCode: the flag reads the third client by name.
+func TestParseModelsAcceptsCommandCode(t *testing.T) {
+	got, err := initapp.ParseModels([]string{"commandcode=moonshotai/Kimi-K2.6"})
+	if err != nil {
+		t.Fatalf("ParseModels: %v", err)
+	}
+	if got["commandcode"] != "moonshotai/Kimi-K2.6" {
+		t.Fatalf("models = %v, want the Command Code model", got)
 	}
 }
 

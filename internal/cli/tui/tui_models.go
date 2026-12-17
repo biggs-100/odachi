@@ -71,6 +71,9 @@ func (m tuiModel) modelList(row string) ([]string, string) {
 	if row == persona.SelectionClaude {
 		return claudeModelAliases, claudeAliasNote
 	}
+	if row == persona.SelectionCommandCode {
+		return nil, commandCodeModelNote
+	}
 	return m.modelCatalog(), ""
 }
 
@@ -586,6 +589,8 @@ func modelLabel(row string) string {
 		return "OpenCode"
 	case persona.SelectionClaude:
 		return "Claude"
+	case persona.SelectionCommandCode:
+		return "Command Code"
 	}
 	return row
 }

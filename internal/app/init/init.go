@@ -266,7 +266,7 @@ func Run(opts Options, files Files, skills Skills) Result {
 	models, err := NormalizeModels(opts.Models)
 	if err != nil {
 		return blocked("the model flag is not valid: " + oneLine(err.Error()) +
-			"; run odachi init --model opencode=<id> or --model claude=<id>")
+			"; run odachi init --model opencode=<id>, --model claude=<id> or --model commandcode=<id>")
 	}
 	// The subagent assignments are checked before the first write for the same
 	// reason: a name that is not a subagent is a question about the command.

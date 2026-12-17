@@ -2,7 +2,7 @@ odachi 9.9.9 · modelos
   › verificador  (ninguno)
     OpenCode     (ninguno)
     Claude       (ninguno)
-    commandcode  (ninguno)
+    Command Code (ninguno)
     risk         (la sesión)
     readability  (la sesión)
   ↓ más
