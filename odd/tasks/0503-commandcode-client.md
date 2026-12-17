@@ -22,7 +22,7 @@ R1 · "odachi solo le damos soporte a opencode: quiero ahora darle soporte tambi
 - [x] T3 · Seleccion de clientes con Command Code, both sobre los tres y pantalla de clientes de la TUI   R1 · S4 · route:inline · tree:38600a3b6ca595c520ec2034875997e0685d1a1f
 - [x] T4 · doctor detecta Command Code y compara sus subagentes sin exigir archivo primario ni puerta   R1 · S5 · route:inline · tree:6ad5c5048d83babfff82752f4737bd4d86f7c64b
 - [x] T5 · Modelo de Command Code en la clave model de su archivo de ajustes: init, setup y TUI   R1 · S6 · route:inline · tree:d5545bb8a8a6dd72948eabbfe316613db6b64ee2
-- [ ] T6 · Ayuda, README y frames de la TUI nombran Command Code; changelog registra 0503 en Unreleased   R1 · S7 · route:inline
+- [x] T6 · Ayuda, README y frames de la TUI nombran Command Code; changelog registra 0503 en Unreleased   R1 · S7 · route:inline · tree:aeb2a22b4f32a3ec77729d0b52ed989fef6107da
 
 ## History
 L1 · "odachi solo le damos soporte a opencode: quiero ahora darle soporte tambien a commandcode como cliente"
