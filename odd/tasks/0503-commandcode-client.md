@@ -20,7 +20,7 @@ R1 · "odachi solo le damos soporte a opencode: quiero ahora darle soporte tambi
 - [x] T1 · Command Code en la tabla de agentes: skills en .commandcode/skills, deteccion y pack propios   R1 · S2 · route:inline · tree:61fb14ef108f8ab68a433ba524cf4f18e5c579ad
 - [x] T2 · Los tres subagentes de Command Code con herramientas por rol, sin espejo primario ni puerta   R1 · S3 · route:inline · tree:a38bf3ca77f17a4750eda3da1b2e4f06cc2916ba
 - [x] T3 · Seleccion de clientes con Command Code, both sobre los tres y pantalla de clientes de la TUI   R1 · S4 · route:inline · tree:38600a3b6ca595c520ec2034875997e0685d1a1f
-- [ ] T4 · doctor detecta Command Code y compara sus subagentes sin exigir archivo primario ni puerta   R1 · S5 · route:inline
+- [x] T4 · doctor detecta Command Code y compara sus subagentes sin exigir archivo primario ni puerta   R1 · S5 · route:inline · tree:6ad5c5048d83babfff82752f4737bd4d86f7c64b
 - [ ] T5 · Modelo de Command Code en la clave model de su archivo de ajustes: init, setup y TUI   R1 · S6 · route:inline
 - [ ] T6 · Ayuda, README y frames de la TUI nombran Command Code; changelog registra 0503 en Unreleased   R1 · S7 · route:inline
 
