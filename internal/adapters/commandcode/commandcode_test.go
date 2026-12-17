@@ -215,8 +215,8 @@ func TestSetModelIsRequestedAndObserved(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Execute: %v", err)
 	}
-	if result.Resolved.String() != "subq/subq-savant-1.4" || result.Observed.String() != "subq/subq-savant-1.4" {
-		t.Errorf("models = %+v, want subq/subq-savant-1.4", result)
+	if result.Resolved.String() != "default/model" || result.Observed.String() != "subq/subq-savant-1.4" {
+		t.Errorf("models = %+v, want Resolved the creation model and Observed the selected model", result)
 	}
 
 	server := runner.startedServers()[0]
@@ -390,6 +390,17 @@ func TestNilRunnerIsRefused(t *testing.T) {
 	wantErr(t, err, ErrRequest)
 }
 
+func TestWrappedRunnerExitIsClassified(t *testing.T) {
+	runner := &fakeRunner{startErr: fmt.Errorf("runner failed: %w", &ExitError{Code: 7, Stderr: "boom"})}
+	adapter := New(runner, PolicyWorker)
+	_, err := adapter.StartFresh(context.Background(), WorkerRequest{Dir: t.TempDir()})
+	wantErr(t, err, ErrExit)
+	var exit *ExitError
+	if !errors.As(err, &exit) || exit.Code != 7 || exit.Stderr != "boom" {
+		t.Fatalf("error = %v, want a wrapped ExitError with code 7 and stderr boom", err)
+	}
+}
+
 func TestSecondExecutionIsRefusedAndPromptIsSentOnce(t *testing.T) {
 	cfg := acpConfig{SessionID: "sess-once", Model: "m/x", PromptChunks: []string{"ok"}}
 	runner, worker, err := newWorker(t, cfg, PolicyWorker, WorkerRequest{})
@@ -497,6 +508,11 @@ func TestPromptFailuresFailClosed(t *testing.T) {
 					})
 				},
 			},
+			want: ErrMalformedOutput,
+		},
+		{
+			name: "answer over the bound",
+			cfg:  acpConfig{SessionID: "sess-over", Model: "m/x", PromptChunks: []string{strings.Repeat("a", maxAnswerBytes+1)}},
 			want: ErrMalformedOutput,
 		},
 	}
