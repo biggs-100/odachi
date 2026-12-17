@@ -146,7 +146,12 @@ type Client struct {
 	// agents folder is its project one (Claude Code) repeats the path, relative
 	// to a different root.
 	HomeSubagentDir string
-	Switch          string
+	// HasPrimary reports whether the client has a primary-agent file the human
+	// selects and a matching global door. Command Code has native subagents but
+	// no primary-agent selector: the project block reaches it through AGENTS.md,
+	// so odachi writes no primary mirror and no door for it.
+	HasPrimary bool
+	Switch     string
 }
 
 // clients is the verified table, in the order the skills table lists the same
@@ -166,6 +171,7 @@ var clients = []Client{
 		HomeDir:         ".config/opencode/agents",
 		SubagentDir:     ".opencode/agents",
 		HomeSubagentDir: ".config/opencode/agents",
+		HasPrimary:      true,
 		Switch:          "selected with Tab",
 	},
 	// Claude Code: `.claude/output-styles/<name>.md`, frontmatter `name`,
@@ -181,7 +187,21 @@ var clients = []Client{
 		HomeDir:         ".claude/output-styles",
 		SubagentDir:     ".claude/agents",
 		HomeSubagentDir: ".claude/agents",
+		HasPrimary:      true,
 		Switch:          "selected with /config (output style)",
+	},
+	// Command Code: custom agents live in `.commandcode/agents/<name>.md` in
+	// the project and `~/.commandcode/agents/<name>.md` in the home, and they
+	// are subagents the main session delegates to through its agent tool. The
+	// primary session has no file selector; Command Code already reads the
+	// project's AGENTS.md block, so there is no mirror and no door to write.
+	// Tools are an explicit allowlist per agent because Command Code reads an
+	// omitted `tools` as no tools at all.
+	{
+		Agent:           "commandcode",
+		HomeDir:         ".commandcode/agents",
+		SubagentDir:     ".commandcode/agents",
+		HomeSubagentDir: ".commandcode/agents",
 	},
 }
 
@@ -280,6 +300,7 @@ type Subagent struct {
 	Prompt             string
 	OpenCodePermission string
 	ClaudeTools        string
+	CommandCodeTools   string
 }
 
 var subagents = []Subagent{
@@ -288,6 +309,7 @@ var subagents = []Subagent{
 		Description:        "odachi-worker: implements a bounded task-doc step and returns evidence",
 		Prompt:             workerPrompt,
 		OpenCodePermission: "permission:\n  task: deny\n",
+		CommandCodeTools:   "read_file, read_directory, grep, glob, edit_file, write_file, shell_command",
 	},
 	{
 		Name:               "odachi-verify",
@@ -295,6 +317,7 @@ var subagents = []Subagent{
 		Prompt:             verifierPrompt,
 		OpenCodePermission: "permission:\n  edit: deny\n  task: deny\n",
 		ClaudeTools:        "tools: Read, Grep, Glob, Bash\n",
+		CommandCodeTools:   "read_file, read_directory, grep, glob, shell_command",
 	},
 	{
 		// The reviewer reads only the frozen directory the prompt names: read,
@@ -308,6 +331,7 @@ var subagents = []Subagent{
 		Prompt:             reviewerPrompt,
 		OpenCodePermission: "permission:\n  edit: deny\n  bash: deny\n  task: deny\n  webfetch: deny\n  websearch: deny\n",
 		ClaudeTools:        "tools: Read, Grep, Glob\n",
+		CommandCodeTools:   "read_file, read_directory, grep, glob",
 	},
 }
 
@@ -327,12 +351,16 @@ func Names() []string { return []string{Novato, Senior, OfficePeru} }
 // resolves.
 func Clients() []Client { return append([]Client(nil), clients...) }
 
-// Files returns the native agent file every client gets, given the block without
-// its markers (rules.Body). One file per client: it mirrors the block, so the
-// voice the human selected and the rules the agent obeys cannot drift.
+// Files returns the native agent file every client with a primary mechanism
+// gets, given the block without its markers (rules.Body). One file per primary
+// client: it mirrors the block, so the voice the human selected and the rules
+// the agent obeys cannot drift.
 func Files(block string) []File {
 	out := make([]File, 0, len(clients))
 	for _, row := range clients {
+		if !row.HasPrimary {
+			continue
+		}
 		out = append(out, fileFor(row, block))
 	}
 	return out
@@ -349,12 +377,12 @@ func SubagentNames() []string {
 }
 
 // FilesFor returns the one file a named client gets, and false for a client
-// without a native mechanism. `init` and `level` report one destination at a
-// time, and asking by name is clearer than relying on the table's order.
+// without a native primary mechanism. `init` and `level` report one destination
+// at a time, and asking by name is clearer than relying on the table's order.
 func FilesFor(client, block string) (File, bool) {
 	key := strings.ToLower(strings.TrimSpace(client))
 	for _, row := range clients {
-		if row.Agent == key {
+		if row.Agent == key && row.HasPrimary {
 			return fileFor(row, block), true
 		}
 	}
@@ -370,23 +398,27 @@ func fileFor(row Client, block string) File {
 	}
 }
 
-// GlobalFiles returns the agent odachi installs in the human's home: one file per
-// client, in the directory that client reads global agents from. It is the door
-// the human finds in any folder, not a mirror of one project's block.
+// GlobalFiles returns the agent odachi installs in the human's home: one file
+// per client with a primary mechanism, in the directory that client reads
+// global agents from. It is the door the human finds in any folder, not a
+// mirror of one project's block.
 func GlobalFiles() []File {
 	out := make([]File, 0, len(clients))
 	for _, row := range clients {
+		if !row.HasPrimary {
+			continue
+		}
 		out = append(out, globalFileFor(row))
 	}
 	return out
 }
 
 // GlobalFilesFor returns the global file a named client gets, and false for a
-// client without a native mechanism.
+// client without a native primary mechanism.
 func GlobalFilesFor(client string) (File, bool) {
 	key := strings.ToLower(strings.TrimSpace(client))
 	for _, row := range clients {
-		if row.Agent == key {
+		if row.Agent == key && row.HasPrimary {
 			return globalFileFor(row), true
 		}
 	}
@@ -492,9 +524,11 @@ func subagentFile(row Client, sub Subagent, model string) File {
 
 // subagentWrapper is the frontmatter each client needs. OpenCode uses `mode:
 // subagent` and a permission block; Claude Code uses `name`, `description` and,
-// for the verifier, a tools allowlist that leaves out Edit and Write. An
-// assigned model is one more line both clients read; with none the wrapper is
-// byte for byte the one written before assignments existed (0490).
+// for the verifier, a tools allowlist that leaves out Edit and Write. Command
+// Code uses `name`, `description` and an explicit `tools` allowlist per role
+// because an omitted list means no tools. An assigned model is one more line
+// every client reads; with none the wrapper is byte for byte the one written
+// before assignments existed (0490).
 func subagentWrapper(client string, sub Subagent, model string) string {
 	line := ""
 	if model != "" {
@@ -502,6 +536,9 @@ func subagentWrapper(client string, sub Subagent, model string) string {
 	}
 	if client == "opencode" {
 		return "---\ndescription: \"" + sub.Description + "\"\nmode: subagent\n" + line + sub.OpenCodePermission + "---\n"
+	}
+	if client == "commandcode" {
+		return "---\nname: " + sub.Name + "\ndescription: \"" + sub.Description + "\"\ntools: \"" + sub.CommandCodeTools + "\"\n" + line + "---\n"
 	}
 	return "---\nname: " + sub.Name + "\ndescription: \"" + sub.Description + "\"\n" + line + sub.ClaudeTools + "---\n"
 }

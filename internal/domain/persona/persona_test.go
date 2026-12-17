@@ -180,8 +180,14 @@ func TestFilesMirrorTheBlockForEveryClient(t *testing.T) {
 	block := "# Project rules (odachi)\n\nla voz del perfil\n"
 	files := persona.Files(block)
 
-	if len(files) != len(persona.Clients()) {
-		t.Fatalf("Files() = %d files, want %d (one per client)", len(files), len(persona.Clients()))
+	primary := 0
+	for _, client := range persona.Clients() {
+		if client.HasPrimary {
+			primary++
+		}
+	}
+	if len(files) != primary {
+		t.Fatalf("Files() = %d files, want %d (one per primary client)", len(files), primary)
 	}
 	wantPaths := []string{
 		".opencode/agents/odachi.md",
@@ -300,6 +306,9 @@ func TestSubagentFilesAreSubagentsForEveryClient(t *testing.T) {
 		".claude/agents/odachi-worker.md",
 		".claude/agents/odachi-verify.md",
 		".claude/agents/odachi-reviewer.md",
+		".commandcode/agents/odachi-worker.md",
+		".commandcode/agents/odachi-verify.md",
+		".commandcode/agents/odachi-reviewer.md",
 	}
 	if len(files) != len(wantPaths) {
 		t.Fatalf("SubagentFiles() = %d files, want %d", len(files), len(wantPaths))
@@ -321,6 +330,10 @@ func TestSubagentFilesAreSubagentsForEveryClient(t *testing.T) {
 		case ".claude/agents/odachi-worker.md", ".claude/agents/odachi-verify.md", ".claude/agents/odachi-reviewer.md":
 			if !strings.Contains(file.Content, "name: odachi-") {
 				t.Errorf("%s does not declare the Claude name:\n%s", file.Path, file.Content)
+			}
+		case ".commandcode/agents/odachi-worker.md", ".commandcode/agents/odachi-verify.md", ".commandcode/agents/odachi-reviewer.md":
+			if !strings.Contains(file.Content, "name: odachi-") || !strings.Contains(file.Content, "tools: \"") {
+				t.Errorf("%s does not declare the Command Code name and tools:\n%s", file.Path, file.Content)
 			}
 		}
 		if strings.Contains(file.Content, "mode: primary") {
@@ -357,6 +370,18 @@ func TestTheReviewerReadsOnlyTheFrozenTree(t *testing.T) {
 			if strings.Contains(file.Content, "tools: []") {
 				t.Errorf("%s still declares an empty tool list:\n%s", file.Path, file.Content)
 			}
+		case ".commandcode/agents/odachi-reviewer.md":
+			if !strings.Contains(file.Content, "tools: \"read_file, read_directory, grep, glob\"") {
+				t.Errorf("%s does not declare only the read-only tools:\n%s", file.Path, file.Content)
+			}
+			for _, gone := range []string{"shell_command", "edit_file", "write_file", "web_fetch", "web_search"} {
+				if strings.Contains(file.Content, gone) {
+					t.Errorf("%s grants %q to the reviewer:\n%s", file.Path, gone, file.Content)
+				}
+			}
+			if !strings.Contains(file.Content, "Read only the frozen candidate") {
+				t.Errorf("%s lost the frozen-tree contract:\n%s", file.Path, file.Content)
+			}
 		}
 	}
 }
@@ -383,6 +408,19 @@ func TestTheVerifierIsReadOnly(t *testing.T) {
 			}
 			if strings.Contains(file.Content, "Edit") || strings.Contains(file.Content, "Write") {
 				t.Errorf("%s allows editing:\n%s", file.Path, file.Content)
+			}
+		case ".commandcode/agents/odachi-verify.md":
+			if !strings.Contains(file.Content, "shell_command") {
+				t.Errorf("%s cannot run verification commands:\n%s", file.Path, file.Content)
+			}
+			if strings.Contains(file.Content, "edit_file") || strings.Contains(file.Content, "write_file") {
+				t.Errorf("%s allows editing:\n%s", file.Path, file.Content)
+			}
+		case ".commandcode/agents/odachi-worker.md":
+			for _, want := range []string{"edit_file", "write_file", "shell_command"} {
+				if !strings.Contains(file.Content, want) {
+					t.Errorf("%s cannot perform the worker's job, missing %q:\n%s", file.Path, want, file.Content)
+				}
 			}
 		}
 	}
@@ -417,6 +455,51 @@ func TestTheWorkerRefusesWithoutTheSkillsSection(t *testing.T) {
 func TestSubagentFilesForUnknownClient(t *testing.T) {
 	if got := persona.SubagentFilesFor("inventado"); got != nil {
 		t.Errorf("SubagentFilesFor(inventado) = %v, want nil", got)
+	}
+}
+
+// TestCommandCodeHasSubagentsButNoPrimary: Command Code has no primary-agent
+// selector, so odachi writes no primary mirror and no home door for it, but the
+// three native subagents land in its project and home agent folders with the
+// role's own tool allowlist.
+func TestCommandCodeHasSubagentsButNoPrimary(t *testing.T) {
+	if file, ok := persona.FilesFor("commandcode", "block"); ok {
+		t.Errorf("FilesFor(commandcode) = %q, want no primary file", file.Path)
+	}
+	if file, ok := persona.GlobalFilesFor("commandcode"); ok {
+		t.Errorf("GlobalFilesFor(commandcode) = %q, want no global door", file.Path)
+	}
+	for _, file := range persona.Files("bloque\n") {
+		if strings.Contains(file.Path, "commandcode") {
+			t.Errorf("Files() wrote a Command Code primary file: %s", file.Path)
+		}
+	}
+	for _, file := range persona.GlobalFiles() {
+		if strings.Contains(file.Path, "commandcode") {
+			t.Errorf("GlobalFiles() wrote a Command Code door: %s", file.Path)
+		}
+	}
+
+	project := persona.SubagentFilesFor("commandcode")
+	if len(project) != len(persona.SubagentNames()) {
+		t.Fatalf("SubagentFilesFor(commandcode) = %d files, want %d", len(project), len(persona.SubagentNames()))
+	}
+	for _, file := range project {
+		if !strings.HasPrefix(file.Path, ".commandcode/agents/") {
+			t.Errorf("Path = %q, want the Command Code project agents folder", file.Path)
+		}
+	}
+	home := persona.GlobalSubagentFilesFor("commandcode")
+	if len(home) != len(persona.SubagentNames()) {
+		t.Fatalf("GlobalSubagentFilesFor(commandcode) = %d files, want %d", len(home), len(persona.SubagentNames()))
+	}
+	for _, file := range home {
+		if !strings.HasPrefix(file.Path, ".commandcode/agents/") {
+			t.Errorf("Path = %q, want the Command Code home agents folder", file.Path)
+		}
+	}
+	if _, ok := persona.RoleFile("commandcode", "marketing", "d", "b", "s"); ok {
+		t.Error("RoleFile(commandcode) = ok, want a refusal without a primary selector")
 	}
 }
 
@@ -520,19 +603,22 @@ func TestOnlyTheHumanChangesTheLanguage(t *testing.T) {
 
 // TestSubagentFilesWithoutModelsAreByteIdenticalToToday: with no assignment, every
 // subagent file carries exactly the frontmatter it carried before assignments
-// existed -for both clients-, so a project that never named a model gains no byte
+// existed -for every client-, so a project that never named a model gains no byte
 // (0490).
 func TestSubagentFilesWithoutModelsAreByteIdenticalToToday(t *testing.T) {
 	want := map[string]string{
-		".opencode/agents/odachi-worker.md":   "---\ndescription: \"odachi-worker: implements a bounded task-doc step and returns evidence\"\nmode: subagent\npermission:\n  task: deny\n---\n",
-		".opencode/agents/odachi-verify.md":   "---\ndescription: \"odachi-verify: verifies a delegated step without editing or committing\"\nmode: subagent\npermission:\n  edit: deny\n  task: deny\n---\n",
-		".opencode/agents/odachi-reviewer.md": "---\ndescription: \"odachi-reviewer: answers the review prompt with its JSON, reading only the frozen candidate\"\nmode: subagent\npermission:\n  edit: deny\n  bash: deny\n  task: deny\n  webfetch: deny\n  websearch: deny\n---\n",
-		".claude/agents/odachi-worker.md":     "---\nname: odachi-worker\ndescription: \"odachi-worker: implements a bounded task-doc step and returns evidence\"\n---\n",
-		".claude/agents/odachi-verify.md":     "---\nname: odachi-verify\ndescription: \"odachi-verify: verifies a delegated step without editing or committing\"\ntools: Read, Grep, Glob, Bash\n---\n",
-		".claude/agents/odachi-reviewer.md":   "---\nname: odachi-reviewer\ndescription: \"odachi-reviewer: answers the review prompt with its JSON, reading only the frozen candidate\"\ntools: Read, Grep, Glob\n---\n",
+		".opencode/agents/odachi-worker.md":      "---\ndescription: \"odachi-worker: implements a bounded task-doc step and returns evidence\"\nmode: subagent\npermission:\n  task: deny\n---\n",
+		".opencode/agents/odachi-verify.md":      "---\ndescription: \"odachi-verify: verifies a delegated step without editing or committing\"\nmode: subagent\npermission:\n  edit: deny\n  task: deny\n---\n",
+		".opencode/agents/odachi-reviewer.md":    "---\ndescription: \"odachi-reviewer: answers the review prompt with its JSON, reading only the frozen candidate\"\nmode: subagent\npermission:\n  edit: deny\n  bash: deny\n  task: deny\n  webfetch: deny\n  websearch: deny\n---\n",
+		".claude/agents/odachi-worker.md":        "---\nname: odachi-worker\ndescription: \"odachi-worker: implements a bounded task-doc step and returns evidence\"\n---\n",
+		".claude/agents/odachi-verify.md":        "---\nname: odachi-verify\ndescription: \"odachi-verify: verifies a delegated step without editing or committing\"\ntools: Read, Grep, Glob, Bash\n---\n",
+		".claude/agents/odachi-reviewer.md":      "---\nname: odachi-reviewer\ndescription: \"odachi-reviewer: answers the review prompt with its JSON, reading only the frozen candidate\"\ntools: Read, Grep, Glob\n---\n",
+		".commandcode/agents/odachi-worker.md":   "---\nname: odachi-worker\ndescription: \"odachi-worker: implements a bounded task-doc step and returns evidence\"\ntools: \"read_file, read_directory, grep, glob, edit_file, write_file, shell_command\"\n---\n",
+		".commandcode/agents/odachi-verify.md":   "---\nname: odachi-verify\ndescription: \"odachi-verify: verifies a delegated step without editing or committing\"\ntools: \"read_file, read_directory, grep, glob, shell_command\"\n---\n",
+		".commandcode/agents/odachi-reviewer.md": "---\nname: odachi-reviewer\ndescription: \"odachi-reviewer: answers the review prompt with its JSON, reading only the frozen candidate\"\ntools: \"read_file, read_directory, grep, glob\"\n---\n",
 	}
-	if len(want) != 6 {
-		t.Fatalf("the pin names %d files, want the three subagents for both clients", len(want))
+	if len(want) != 9 {
+		t.Fatalf("the pin names %d files, want the three subagents for every client", len(want))
 	}
 	for _, file := range persona.SubagentFilesWithModels(nil) {
 		prefix, ok := want[file.Path]
@@ -580,7 +666,7 @@ func TestAnAssignedModelIsDeclaredOnlyOnItsSubagent(t *testing.T) {
 			t.Errorf("%s changed although only the worker was assigned a model", file.Path)
 		}
 	}
-	for _, client := range []string{"opencode", "claude"} {
+	for _, client := range []string{"opencode", "claude", "commandcode"} {
 		for _, file := range persona.GlobalSubagentFilesForWithModels(client, map[string]string{"reviewer": "sharp/judge"}) {
 			if strings.HasSuffix(file.Path, "odachi-reviewer.md") && !strings.Contains(file.Content, "\nmodel: sharp/judge\n") {
 				t.Errorf("global %s does not declare its assigned model:\n%s", file.Path, file.Content)

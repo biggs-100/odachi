@@ -11,6 +11,9 @@ func RoleFile(client, slug, description, block, section string) (File, bool) {
 		if row.Agent != key {
 			continue
 		}
+		if !row.HasPrimary {
+			return File{}, false
+		}
 		wrapper := roleWrapper(row.Agent, slug, description)
 		if wrapper == "" {
 			return File{}, false

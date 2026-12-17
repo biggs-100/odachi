@@ -132,11 +132,12 @@ func TestSetupIsIdempotent(t *testing.T) {
 func TestSetupDoesNotCallAnUnreadableClientAbsent(t *testing.T) {
 	home := "hogar"
 	files := newFakeFiles(nil)
-	// Both clients are here, and neither folder can be read: zero clients found,
-	// which is exactly the state the old run mistook for an empty machine.
+	// Every client is here, and none of the folders can be read: zero clients
+	// found, which is exactly the state the old run mistook for an empty machine.
 	files.existsErr = map[string]error{
 		homeFile(home, ".claude"):          errors.New("permission denied"),
 		homeFile(home, ".config/opencode"): errors.New("permission denied"),
+		homeFile(home, ".commandcode"):     errors.New("permission denied"),
 	}
 
 	got := initapp.RunSetup(initapp.Options{Home: fakeHome{dir: home}}, files, &fakeSkills{})
