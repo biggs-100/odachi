@@ -17,7 +17,7 @@ R1 · "odachi solo le damos soporte a opencode: quiero ahora darle soporte tambi
 - `## Unreleased` names it, minor (0504)
 
 ## Steps
-- [ ] T1 · Adaptador ACP de Command Code: initialize, sesion nueva, modelo observado, prompt y fallos   R1 · S2,S3,S4 · route:inline
+- [x] T1 · Adaptador ACP de Command Code: initialize, sesion nueva, modelo observado, prompt y fallos   R1 · S2,S3,S4 · route:inline · tree:fd483c10a0872417bc8fd36e79ba5bccf303761c
 - [ ] T2 · Politica de permisos ACP por rol: reviewer, verify y worker; lo demas se rechaza   R1 · S5 · route:inline
 - [ ] T3 · Los puertos de sesion de review y verify reciben directorio y modelo del candidato   R1 · S6 · route:inline
 - [ ] T4 · run dispatch acepta --runtime opencode|commandcode y registra runtime y modelo observado   R1 · S7 · route:inline
