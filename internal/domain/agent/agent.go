@@ -78,6 +78,12 @@ var supported = []Agent{
 	// and `.agents/skills/`). The project path is the one we install: it is
 	// relative to the project, so nothing about it depends on the platform.
 	{Name: "opencode", Dest: ".opencode/skills", Scope: ScopeProject},
+	// Command Code reads skills from `.commandcode/skills/<name>/SKILL.md` in
+	// the project and `~/.commandcode/skills/<name>/SKILL.md` from the home, the
+	// same relative path in both roots. It also discovers `.agents/skills/` as
+	// the compatibility location; installing into its own folder keeps odachi's
+	// copy ahead of a shadowed one.
+	{Name: "commandcode", Dest: ".commandcode/skills", Scope: ScopeProject},
 }
 
 // refusals are the names this command knows and will not use, each with the
