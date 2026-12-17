@@ -36,7 +36,7 @@ func TestSetupNamesTheClientsItDidNotFind(t *testing.T) {
 
 // TestSetupWithEveryClientHasNoOneToMiss: the note is about detection, so when
 // every client's config folder exists it is not printed at all.
-func TestSetupWithBothClientsHasNoOneToMiss(t *testing.T) {
+func TestSetupWithEveryClientHasNoOneToMiss(t *testing.T) {
 	home := t.TempDir()
 	withHome(t, home)
 	writeFile(t, home, ".config/opencode/opencode.json", "{}")
@@ -51,6 +51,6 @@ func TestSetupWithBothClientsHasNoOneToMiss(t *testing.T) {
 		t.Fatalf("code = %d (stdout: %q, stderr: %q)", code, out, errOut)
 	}
 	if strings.Contains(out+errOut, "not installed here") {
-		t.Errorf("the report names an absent client when both are here:\n%s%s", out, errOut)
+		t.Errorf("the report names an absent client when every client is here:\n%s%s", out, errOut)
 	}
 }

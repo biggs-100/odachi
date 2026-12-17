@@ -144,9 +144,10 @@ func TestOpenCodeIsProjectScoped(t *testing.T) {
 	}
 }
 
-// TestOnlyOpenCodeIsProjectScoped: the seven agents verified before this unit
-// keep their home and their path. Adding a scope did not move anyone.
-func TestOnlyOpenCodeIsProjectScoped(t *testing.T) {
+// TestProjectAgentsAreTheVerifiedOnes: the project-scoped rows are the verified
+// ones that read skills relative to the project; every other verified agent keeps
+// its home and its path.
+func TestProjectAgentsAreTheVerifiedOnes(t *testing.T) {
 	project := []string{}
 	home := []string{}
 	for _, a := range agent.Supported() {
@@ -166,7 +167,7 @@ func TestOnlyOpenCodeIsProjectScoped(t *testing.T) {
 		t.Errorf("project-scoped agents = %v, want [opencode commandcode]", project)
 	}
 	if len(home) != len(verified)-2 {
-		t.Errorf("home-scoped agents = %v, want the seven verified before this unit", home)
+		t.Errorf("home-scoped agents = %v, want the seven home agents", home)
 	}
 }
 

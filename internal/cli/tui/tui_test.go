@@ -210,7 +210,7 @@ func TestTUIMachinePathSkipsTheSkillsScreen(t *testing.T) {
 
 // TestTUIClientScreenOffersEveryChoice: both, opencode, claude and commandcode
 // are the values the store knows, and the cursor picks one.
-func TestTUIClientScreenOffersTheThreeChoices(t *testing.T) {
+func TestTUIClientScreenOffersEveryChoice(t *testing.T) {
 	m := newTUIModel(wizard())
 	m, _ = press(t, m, enterKey) // state -> clients
 
