@@ -17,7 +17,7 @@ R1 · "el reporte de `odachi init` dice la verdad sobre un cliente sin primario:
 - `## Unreleased` names it, patch (0505)
 
 ## Steps
-- [ ] T1 · init agrupa por directorio las filas de personas y reporta Command Code sin puerta ni (nothing)   R1 · S1 · route:inline
+- [x] T1 · init agrupa por directorio las filas de personas y reporta Command Code sin puerta ni (nothing)   R1 · S1 · route:inline · tree:eeaa8e46799fd1226e2621b88460557ec7193611
 - [ ] T2 · Las pruebas de init comparten un solo doble de rehearsal con intentos de escritura y nombres al dia   R1 · S2 · route:inline
 - [ ] T3 · doctor arma la nota de personas con un helper de union   R1 · S3 · route:inline
 - [ ] T4 · Una prueba fija productionDispatchRuntime para opencode, commandcode y el desconocido   R1 · S4 · route:inline
