@@ -88,6 +88,14 @@ type fakeFiles struct {
 	// store, in the frozen-snapshot tests) instead of counting calls, whose
 	// index scheduling can move.
 	afterWrite func(path string)
+	// beforeWrite runs just before one artifact lands, on the writer's
+	// goroutine: a test lands a concurrent writer in the window between a
+	// run's read and its write, the race no exists-check can close.
+	beforeWrite func(path string)
+	// afterRead runs after one successful read, on the reader's goroutine: a
+	// test moves a file between a run's read and its write, the window a
+	// read-modify-write has to survive.
+	afterRead func(path string)
 }
 
 func newFakeFiles(seed map[string]string) *fakeFiles {
@@ -141,10 +149,15 @@ func (f *fakeFiles) Read(path string) ([]byte, error) {
 	if !ok {
 		return nil, errors.New("missing file: " + path)
 	}
+	if f.afterRead != nil {
+		f.afterRead(path)
+	}
 	return data, nil
 }
 
-func (f *fakeFiles) Write(path string, data []byte) error {
+// writeRefusal is every reason one write is refused, shared by Write and
+// Publish so a test's failure hooks reach both.
+func (f *fakeFiles) writeRefusal(path string) error {
 	if f.err != nil {
 		return f.err
 	}
@@ -152,16 +165,46 @@ func (f *fakeFiles) Write(path string, data []byte) error {
 		return f.writeErr
 	}
 	if f.failWrite != nil {
-		if err := f.failWrite(path); err != nil {
-			return err
-		}
+		return f.failWrite(path)
 	}
+	return nil
+}
+
+// record is the one place a landed artifact is remembered: the write log, the
+// bytes, the date and the post-write hook.
+func (f *fakeFiles) record(path string, data []byte) {
 	f.writes = append(f.writes, path)
 	f.files[path] = data
 	f.times[path] = f.clock
 	if f.afterWrite != nil {
 		f.afterWrite(path)
 	}
+}
+
+func (f *fakeFiles) Write(path string, data []byte) error {
+	if err := f.writeRefusal(path); err != nil {
+		return err
+	}
+	if f.beforeWrite != nil {
+		f.beforeWrite(path)
+	}
+	f.record(path, data)
+	return nil
+}
+
+// Publish is the no-replace half of the port: a destination that already
+// exists is refused with the port's sentinel, and its bytes are never touched.
+func (f *fakeFiles) Publish(path string, data []byte) error {
+	if err := f.writeRefusal(path); err != nil {
+		return err
+	}
+	if f.beforeWrite != nil {
+		f.beforeWrite(path)
+	}
+	if _, ok := f.files[path]; ok {
+		return fmt.Errorf("%w: %s", review.ErrAlreadyPublished, path)
+	}
+	f.record(path, data)
 	return nil
 }
 
@@ -2200,7 +2243,7 @@ func TestAnUnreadableRefutationIsKeptAndNamed(t *testing.T) {
 func TestAnAnswerThatFailsValidationIsKeptAndNamed(t *testing.T) {
 	p := newProject()
 	p.git.blobs = map[string]string{"a.go": gitBlob}
-	p.shell.output = `{"reviewer":"agente","inspection":{"status":"completed","paths":["a.go"]},"verdict":"approved","findings":[{"path":"a.go","line":1,"severity":"BLOCKER","causal":true,"lens":"reliability","why":"pierde el turno"}]}`
+	p.shell.output = `{"reviewer":"agente","inspection":{"status":"completed","paths":["a.go"]},"verdict":"approved","findings":[{"path":"a.go","line":1,"severity":"BLOCKER","causal":true,"evidence":"cited","lens":"reliability","why":"pierde el turno"}]}`
 
 	result := p.run(review.Options{Exec: "revisor"})
 
@@ -2382,6 +2425,7 @@ func TestTheStoreDowngradesTheUncitedFinding(t *testing.T) {
       "line": 50,
       "severity": "CRITICAL",
       "causal": true,
+      "evidence": "argued",
       "why": "no cita la escritura del candidato"
     }
   ]
@@ -2974,7 +3018,7 @@ func TestARefutedFindingTravelsDismissed(t *testing.T) {
 // fingerprint win over the fresh claim, deterministically.
 func TestAReRaisedDismissalStaysDismissed(t *testing.T) {
 	p := refutedProject(t)
-	p.shell.output = `{"inspection":{"status":"completed","paths":["a.go"]},"findings":[{"path":"a.go","line":3,"severity":"CRITICAL","lens":"reliability","causal":true,"proof":["a.go:3"],"why":"pierde el turno"}]}`
+	p.shell.output = `{"inspection":{"status":"completed","paths":["a.go"]},"findings":[{"path":"a.go","line":3,"severity":"CRITICAL","lens":"reliability","causal":true,"evidence":"cited","proof":["a.go:3"],"why":"pierde el turno"}]}`
 
 	result := p.run(review.Options{Exec: "claude -p"})
 	if result.Code != review.CodeOK {
@@ -3202,7 +3246,7 @@ func TestAttachDerivesChangesRequested(t *testing.T) {
   "reviewer": "claude",
   "inspection": {"status": "completed", "paths": ["a.go"]},
   "findings": [
-    {"path": "internal/app/check/check.go", "line": 42, "severity": "BLOCKER", "causal": true, "proof": ["internal/app/check/check.go:42"], "why": "un fallo de lectura se informa como listo"}
+    {"path": "internal/app/check/check.go", "line": 42, "severity": "BLOCKER", "causal": true,"evidence":"cited", "proof": ["internal/app/check/check.go:42"], "why": "un fallo de lectura se informa como listo"}
   ]
 }`)
 
@@ -3290,7 +3334,7 @@ func TestAttachRefusesABrokenVerdictWithoutWriting(t *testing.T) {
 		"no reviewer":                  `{"findings":[]}`,
 		"finding without why":          `{"reviewer":"x","findings":[{"path":"a.go","severity":"WARNING"}]}`,
 		"invented severity":            `{"reviewer":"x","findings":[{"path":"a.go","severity":"MAJOR","why":"something"}]}`,
-		"verdict that does not follow": `{"reviewer":"x","findings":[{"path":"a.go","severity":"BLOCKER","causal":true,"why":"breaks"}],"verdict":"approved"}`,
+		"verdict that does not follow": `{"reviewer":"x","findings":[{"path":"a.go","severity":"BLOCKER","causal":true,"evidence":"cited","why":"breaks"}],"verdict":"approved"}`,
 	}
 
 	for name, content := range cases {
@@ -3420,7 +3464,7 @@ func TestShowReadsThisTreesVerdict(t *testing.T) {
 	p := newProject()
 	p.host.model = "host/default"
 	p.files.files[fullPath("veredicto.json")] = []byte(`{"reviewer":"claude","inspection":{"status":"completed","paths":["a.go"]},"findings":[
-		{"path":"a.go","line":3,"severity":"CRITICAL","causal":true,"proof":["a.go:3"],"why":"pierde el turno"}
+		{"path":"a.go","line":3,"severity":"CRITICAL","causal":true,"evidence":"cited","proof":["a.go:3"],"why":"pierde el turno"}
 	]}`)
 	if result := p.run(review.Options{Attach: "veredicto.json"}); result.Code != review.CodeOK {
 		t.Fatalf("attach failed: %s", result.Message)

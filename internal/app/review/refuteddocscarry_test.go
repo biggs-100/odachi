@@ -60,6 +60,16 @@ func TestADocsOnlyCarryGateSuppressesOpenCopySameKey(t *testing.T) {
 	if stored.Verdict != domainreview.Approved || len(stored.Findings) != 1 || !domainreview.IsDismissed(stored.Findings[0]) {
 		t.Fatalf("verdict = %q, findings = %+v, want approved with exactly the one dismissed row", stored.Verdict, stored.Findings)
 	}
+	// 0502 correction: the predecessor asked for changes, so its file carried no
+	// ack; the carry derives an approval, and an approval stored by this binary
+	// is pending until its own token is acknowledged.
+	if !stored.Pending() || stored.AckToken() == "" {
+		t.Fatalf("the carried approval is not pending with a token: ack = %+v", stored.Ack)
+	}
+	command := "odachi review --ack " + stored.AckToken()
+	if said := strings.Join(result.Lines, "\n"); !strings.Contains(said, command) {
+		t.Errorf("the carry does not print %q:\n%s", command, said)
+	}
 	if !strings.Contains(stored.Findings[0].Reason, "transaccion") {
 		t.Errorf("reason = %q, want the witnesses' evidence preserved", stored.Findings[0].Reason)
 	}

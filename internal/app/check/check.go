@@ -84,6 +84,10 @@ const (
 	// ReasonReviewChanges means the verdict for this tree requests changes, and
 	// the run names the first finding that blocks and nobody refuted.
 	ReasonReviewChanges = "review_changes_requested"
+	// ReasonReviewPendingAck means the verdict is approved but waits for the
+	// acknowledgement that makes it final: the token is in the file and the
+	// exact command is the only thing that seals it.
+	ReasonReviewPendingAck = "review_pending_ack"
 	// ReasonReviewLensMissing means the verdict exists but does not cover a lens
 	// the evidence requires.
 	ReasonReviewLensMissing = "review_lens_missing"
@@ -1726,6 +1730,17 @@ func (r *runner) judgedApproves(tree string) (bool, *Result) {
 		// A verdict that asks for changes with no row under it is still a decision.
 		return false, nil
 	}
+	// A pending approval is not authority here either. The formatting delta
+	// reuses an approval, and an approval nobody acknowledged is not one the
+	// exact-tree gate would count - the reuse must not be looser than the gate
+	// it stands in for. The exit named is the review of this tree, never the
+	// ack: --ack reads only this worktree's verdict, and the approval was filed
+	// under the tree the delta was measured from, so its token cannot be burned
+	// from here.
+	if verdict.Verdict == reviewdomain.Approved && verdict.Pending() {
+		return false, pendingAckRefusal(verdict, "odachi review",
+			"why: that approval is filed under "+tree+", and --ack reads only this worktree's tree: run odachi review to judge this tree, then ack the token the stored verdict prints")
+	}
 	evidence := reviewdomain.CitationEvidence{Tree: tree, Diff: r.refutationDiff(tree)}
 	// A refutation written before schema 13 carries no diff of its own, and the
 	// prompt that would validate it may be pruned: its citation cannot be re-read, so
@@ -1746,6 +1761,30 @@ func (r *runner) judgedApproves(tree string) (bool, *Result) {
 		return false, nil
 	}
 	return true, nil
+}
+
+// pendingAckRefusal is the one refusal for an approval that waits for its
+// acknowledgement. exit is the command that actually unblocks it - the ack when
+// the verdict is filed under this worktree's tree, a fresh review when it is not
+// - and why is the last line, the reason in one sentence. Both gates that can
+// count a stored approval answer a pending one the same way.
+func pendingAckRefusal(verdict reviewdomain.Verdict, exit, why string) *Result {
+	if exit == "" {
+		exit = verdict.AckCommand()
+	}
+	if exit == "" {
+		// A record with no token cannot be sealed: send the human to the verb
+		// that shows the file instead of printing a command with a hole in it.
+		exit = "odachi review --show"
+	}
+	message := "the review of this tree is approved but pending acknowledgement: run " + exit
+	return &Result{
+		Code:    int(gate.NeedsDecision),
+		Reason:  ReasonReviewPendingAck,
+		Message: message,
+		Next:    exit,
+		Lines:   []string{message, "next: " + exit, why},
+	}
 }
 
 // refutationDiff answers the diff a refutation filed for tree carried: the answer
@@ -2290,6 +2329,14 @@ func (r *runner) requireReview(base string) *Result {
 			},
 		}
 		return &problem
+	}
+
+	// A pending approval is not authority: the token lives in the file and only
+	// the exact ack seals it. The gate names that command instead of counting
+	// the verdict, and a verdict without the record is final, so the legacy
+	// store passes exactly as it did.
+	if verdict.Verdict == reviewdomain.Approved && verdict.Pending() {
+		return pendingAckRefusal(verdict, "", "why: a stored token is not authority until it is acknowledged, and the store is the only source of it")
 	}
 
 	// Identity before coverage: a lens judged by the model that produced the proof

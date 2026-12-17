@@ -27,6 +27,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/biggs-100/odachi/internal/adapters/fsx"
 	"github.com/biggs-100/odachi/internal/app/check/changecontext"
 	"github.com/biggs-100/odachi/internal/app/lock"
 	"github.com/biggs-100/odachi/internal/app/tasks"
@@ -76,6 +77,12 @@ const MaxRuns = 10
 // and a part of a split candidate -of which domain.Split has no maximum- is not a
 // reason to start another dozen agents.
 const maxParallel = 4
+
+// ackAttempts is how many times an acknowledgement re-reads a verdict that
+// moved under it before it gives up and names the moving store. Three is one
+// honest attempt, one to fold in a concurrent writer, and one to prove the
+// store is still moving.
+const ackAttempts = 3
 
 // briefFile is the vision the review is judged against.
 const briefFile = "brief.md"
@@ -183,6 +190,11 @@ type Options struct {
 	Fill bool
 	// Show reads this tree's verdict instead of producing one.
 	Show bool
+	// Ack is the token that seals this tree's pending approval. It is its own
+	// form: the token is read from the stored verdict, compared exactly, and
+	// sealing it is a write - a replay answers the same line and writes
+	// nothing, because the file already carries the seal.
+	Ack string
 	// All lists every verdict the clone's store holds, newest first. The store is
 	// keyed by tree and a person needs a tree to correct or to compare, so the verb
 	// that prints one is the door to the others.
@@ -218,6 +230,38 @@ type Files interface {
 	// store's trees by the newest file of each, so a store whose dates cannot be
 	// read is never pruned on a guess.
 	ModTime(path string) (time.Time, error)
+}
+
+// Publisher is the no-replace half of the store: a Files adapter that can
+// create an artifact atomically and refuse a name that is taken. The store is
+// immutable by name - a verdict, a refutation and a prompt are named by what
+// they judge - so a creation is a publication, and an exists-check before a
+// write is a race two writers can both win.
+type Publisher interface {
+	Publish(path string, data []byte) error
+}
+
+// ErrAlreadyPublished reports that the name a run tried to create was already
+// taken: the first artifact is intact, and the run names it instead of
+// replacing it.
+var ErrAlreadyPublished = errors.New("review: the artifact is already published")
+
+// publish creates path with data and never replaces what is there. An adapter
+// that owns no-replace publication does it; the fsx record edge is the default,
+// because that is where the primitive is proven on every platform: the no-replace
+// step is a hard link, which the kernel refuses when the destination exists, so
+// two writers cannot both publish. A taken name is ErrAlreadyPublished.
+func (r *runner) publish(path string, data []byte) error {
+	if publisher, ok := r.files.(Publisher); ok {
+		return publisher.Publish(path, data)
+	}
+	if err := fsx.PublishOnce(path, data, 0o644); err != nil {
+		if errors.Is(err, fsx.ErrRecordExists) {
+			return fmt.Errorf("%w: %s", ErrAlreadyPublished, path)
+		}
+		return err
+	}
+	return nil
 }
 
 // Git is the repository port: which tree is here, what changed since the base,
@@ -329,6 +373,9 @@ type Result struct {
 	Output string
 	// Verdict is the verdict that was stored or shown.
 	Verdict *domain.Verdict
+	// Ack is the acknowledgement token the verdict carries, when it carries
+	// one: the machine field beside the command the lines print.
+	Ack string
 	// Lenses are the lenses this run asked for, in the fixed order. The prompt
 	// carries their rules; the stored verdict records them.
 	Lenses []string
@@ -421,6 +468,8 @@ func Run(opts Options, files Files, git Git, shell Shell, lenses Lenses, host Ho
 
 	var result Result
 	switch {
+	case opts.Ack != "":
+		result = r.acknowledge()
 	case opts.Show:
 		result = r.show()
 	case opts.All:
@@ -601,10 +650,16 @@ func (r *runner) prompt() Result {
 		return blocked(oneLine(err.Error()) + "; the prompt was not written")
 	}
 	path := r.storePath(rel)
-	if err := r.files.Write(path, []byte(text)); err != nil {
-		problem := blocked("could not write the prompt into the clone's store (" + r.storeLabel(rel) + "): " +
-			oneLine(err.Error()) + "; check the permissions and run odachi review again")
-		return problem
+	lines := r.sizeNote(text)
+	if err := r.publish(path, []byte(text)); err != nil {
+		if !errors.Is(err, ErrAlreadyPublished) {
+			problem := blocked("could not write the prompt into the clone's store (" + r.storeLabel(rel) + "): " +
+				oneLine(err.Error()) + "; check the permissions and run odachi review again")
+			return problem
+		}
+		// The question is filed once under the tree it judged: the copy that
+		// stands is kept, and the run names it instead of replacing it.
+		lines = append(lines, "the prompt was already filed in "+r.storeLabel(rel)+": it was kept, not replaced")
 	}
 
 	return Result{
@@ -613,7 +668,7 @@ func (r *runner) prompt() Result {
 		Prompt:  text,
 		Lenses:  selected,
 		Files:   []string{r.storeLabel(rel)},
-		Lines:   r.sizeNote(text),
+		Lines:   lines,
 	}
 }
 
@@ -1692,8 +1747,10 @@ func (r *runner) exec() (result Result) {
 			if answer.err == nil {
 				// A store that cannot hold the question says so and keeps going: the
 				// answer is the paid thing, and throwing it away to report a missing
-				// file would be the same loss this feature exists to prevent.
-				if writeErr := r.files.Write(r.storePath(units[ui].promptRel), []byte(text)); writeErr != nil {
+				// file would be the same loss this feature exists to prevent. A
+				// question already filed for this tree is kept, not replaced: the
+				// record of what was asked stays the first one.
+				if writeErr := r.publish(r.storePath(units[ui].promptRel), []byte(text)); writeErr != nil && !errors.Is(writeErr, ErrAlreadyPublished) {
 					notes = appendUnique(notes, "the prompt could not be filed in "+r.storeLabel(units[ui].promptRel)+": "+oneLine(writeErr.Error()))
 				}
 			}
@@ -2692,6 +2749,11 @@ func (r *runner) show() Result {
 
 	summary := summaryLine(tree, parsed, required)
 	lines := shown(summary, r.storeLabel(rel), parsed)
+	if parsed.Pending() {
+		// A pending verdict is stored and not authority: --show is where the
+		// human reads the token, so it prints the exact command that seals it.
+		lines = append(lines, "ack: pending - seal it with "+parsed.AckCommand())
+	}
 	lines = append(lines, r.lensCoverage(work, parsed)...)
 	if assessed {
 		lines = append(lines, r.modelPlan(required)...)
@@ -2738,6 +2800,7 @@ func (r *runner) show() Result {
 		Message: summary,
 		Lines:   lines,
 		Verdict: &parsed,
+		Ack:     parsed.AckToken(),
 		Lenses:  parsed.Lenses,
 		Files:   []string{rel},
 	}
@@ -2746,6 +2809,98 @@ func (r *runner) show() Result {
 	if answers, refFiles := r.storedRefutations(tree, parsed.Findings, evidence); len(refFiles) > 0 {
 		result.Files = append(result.Files, refFiles...)
 		result.Lines = append(result.Lines, refutationLines(answers, refFiles, parsed.Findings, evidence)...)
+	}
+	return result
+}
+
+// acknowledge seals this tree's pending approval with the token the human
+// typed. It is its own verb because burning authority is an act, not a side
+// effect of reading a file: the token is compared against the stored bytes, and
+// a replay of the same command answers the same line without writing.
+//
+// It reads the verdict of the worktree's tree - the same name the gate reads -
+// and never rewrites another tree's file: a token from elsewhere simply does
+// not match, and the refusal names where the valid one is read.
+//
+// The seal is the ONE mutation a store artifact allows. Every other store write
+// is a publication that never replaces a name (see publish); the ack cannot be
+// one, because the gate reads the verdict by the tree's name and a sealed copy
+// under a new name would be authority nobody reads. What keeps it safe is the
+// store lock the CLI holds for the whole run plus the re-read below: a writer
+// that changed the file between the parse and the write is folded into the
+// seal instead of being silently lost.
+func (r *runner) acknowledge() Result {
+	tree, problem := r.treeHash()
+	if problem != nil {
+		return *problem
+	}
+
+	rel, err := domain.Path(tree)
+	if err != nil {
+		return blocked(oneLine(err.Error()) + "; check the git tree and run odachi review --ack again")
+	}
+	path := r.storePath(rel)
+
+	// The seal is a read-modify-write, and another writer may land between the
+	// halves. Each attempt re-reads, re-seals the bytes it found and writes only
+	// when the file still holds them: a file that moved is folded into the next
+	// attempt, and a store that keeps moving is named, never guessed at. Two
+	// acks of the same token are safe by construction - both seal the same
+	// token, and the replay reads the seal the first one wrote.
+	var sealed domain.Verdict
+	replayed := false
+	for attempt := 1; ; attempt++ {
+		data, err := r.files.Read(path)
+		if err != nil {
+			return blocked("there is no review for this tree, so there is nothing to acknowledge; run odachi review")
+		}
+
+		stored, err := domain.Parse(data)
+		if err != nil {
+			return blocked(fmt.Sprintf("the review of this tree cannot be read (%s): %s; write it again with odachi review --attach <file>",
+				rel, oneLine(err.Error())))
+		}
+
+		sealed, replayed, err = domain.Acknowledge(stored, r.opts.Ack, r.opts.Now)
+		if err != nil {
+			return blocked(oneLine(err.Error()) + "; read the valid token with odachi review --show")
+		}
+		if replayed {
+			break
+		}
+
+		if err := sealed.Validate(); err != nil {
+			return blocked(oneLine(err.Error()) + "; read the verdict with odachi review --show")
+		}
+		// Compare before writing: the store lock closes this window against
+		// every writer that takes it, and the compare closes it against the
+		// one that does not.
+		current, err := r.files.Read(path)
+		if err != nil || !bytes.Equal(current, data) {
+			if attempt < ackAttempts {
+				continue
+			}
+			return blocked("the verdict kept changing while it was acknowledged: run odachi review --ack again")
+		}
+		// The seal is the only change, and it is written whole: a file half
+		// written would be a verdict nobody can read.
+		if err := r.files.Write(path, domain.Render(sealed)); err != nil {
+			return blocked(fmt.Sprintf("could not write the acknowledgement in %s: %s; check the permissions and run odachi review --ack again",
+				r.storeLabel(rel), oneLine(err.Error())))
+		}
+		break
+	}
+
+	message := "review of " + tree + " acknowledged"
+	result := Result{
+		Code:    CodeOK,
+		Message: message,
+		Lines:   []string{message, "ack: " + sealed.AckToken(), "next: odachi check"},
+		Verdict: &sealed,
+		Ack:     sealed.AckToken(),
+	}
+	if !replayed {
+		result.Files = []string{r.storeLabel(rel)}
 	}
 	return result
 }
@@ -2985,6 +3140,28 @@ func (r *runner) storeIn(parsed domain.Verdict, work *worktree, base string, jud
 		}
 		return r.refuseProof(stamped, oneLine(err.Error()), rel)
 	}
+	// The semantic half of the strict admission, after the proof rule: a row
+	// that can block declares the evidence class the quorum reads, before the
+	// merge can hide which group said what. Nothing is written yet, so a
+	// refusal costs no slot.
+	if err := reviewerAdmission(stamped.Findings); err != nil {
+		return r.refuseProof(stamped, oneLine(err.Error()), rel)
+	}
+	// The lens rule reads the store only when a row claims a lens this answer
+	// was not asked to judge: a successor re-raising a stored row may switch
+	// lens in carry (0500), and the stored rows are what tells the two apart.
+	// The current tree's own verdict is read beside the potent others, because
+	// a top-up re-raises exactly the rows this tree already holds.
+	if lensNeedsAdmission(stamped.Findings, asked) {
+		stored, _, _, _, _, problem := r.potentRows(tree, work.paths)
+		if problem != nil {
+			return *problem
+		}
+		stored = append(stored, r.ownStoredFindings(tree)...)
+		if err := lensAdmission(stamped.Findings, asked, stored); err != nil {
+			return r.refuseProof(stamped, oneLine(err.Error()), rel)
+		}
+	}
 	stamped.Findings = withoutReviewerCheckRows(stamped.Findings)
 
 	stamped, carried, notes, problem := r.inherit(stamped, tree, work.paths, work.diff)
@@ -3028,11 +3205,11 @@ func (r *runner) storeIn(parsed domain.Verdict, work *worktree, base string, jud
 	if err != nil {
 		return blocked(fmt.Sprintf("could not check whether %s already exists: %s; check the permissions", rel, oneLine(err.Error())))
 	}
+	// A verdict that already answered these lenses is not rewritten: the run
+	// answers only what the tree still owes. A shared lens is either a lens
+	// this run landed a moment ago or another run's answer, and the store says
+	// which instead of replacing what it holds.
 	if exists {
-		// A verdict that already answered these lenses is not rewritten: the run
-		// answers only what the tree still owes. A shared lens is either a lens
-		// this run landed a moment ago or another run's answer, and the store says
-		// which instead of replacing what it holds.
 		existing, problem := r.storedVerdictFor(tree)
 		if problem != nil {
 			return *problem
@@ -3280,7 +3457,30 @@ func (r *runner) storeIn(parsed domain.Verdict, work *worktree, base string, jud
 		}
 	}
 
-	if err := r.files.Write(target, domain.Render(sealed)); err != nil {
+	// An approval is born pending: the token is minted over the file that is
+	// written, and only the exact ack makes it final. The rule is one function
+	// (domain.SealAck) because this is not the only writer: a rewrite re-asks
+	// for the ack, since the token hashes the rendered verdict - seal instant
+	// included - and a merge can never prove a stored seal describes the bytes
+	// it writes. A changes_requested carries none. A legacy file still READS as
+	// final (absence is final); rewriting it is what asks for a token.
+	sealed = domain.SealAck(sealed)
+
+	// A verdict that already stood is merged and rewritten under the store lock;
+	// a verdict that did not exist is published, never replaced. The second
+	// writer of one tree loses the race instead of clobbering the first: the
+	// exists-check above read before this run judged, and only the no-replace
+	// publication is atomic against a writer that landed in between.
+	rendered := domain.Render(sealed)
+	if exists {
+		if err := r.files.Write(target, rendered); err != nil {
+			return blocked(fmt.Sprintf("could not write the verdict %s: %s; check the permissions and run odachi review --attach <file> again",
+				rel, oneLine(err.Error())))
+		}
+	} else if err := r.publish(target, rendered); err != nil {
+		if errors.Is(err, ErrAlreadyPublished) {
+			return r.alreadyStored(r.storeLabel(rel), nil, -1)
+		}
 		return blocked(fmt.Sprintf("could not write the verdict %s: %s; check the permissions and run odachi review --attach <file> again",
 			rel, oneLine(err.Error())))
 	}
@@ -3293,6 +3493,12 @@ func (r *runner) storeIn(parsed domain.Verdict, work *worktree, base string, jud
 
 	message := "verdict saved in " + r.storeLabel(rel) + ": " + sealed.Verdict
 	lines := []string{message, "reviewer: " + whoAndWhen(sealed), lenses(sealed.Lenses)}
+	if sealed.Pending() {
+		// The token is printed here and nowhere else: the file is the only
+		// source afterwards, and a command assembled from a field name is one
+		// the human would get wrong once.
+		lines = append(lines, "ack: pending - seal it with "+sealed.AckCommand())
+	}
 	if downgraded > 0 {
 		lines = append(lines, fmt.Sprintf("earned blocking: %d finding(s) downgraded for citing outside the candidate", downgraded))
 	}
@@ -3319,6 +3525,7 @@ func (r *runner) storeIn(parsed domain.Verdict, work *worktree, base string, jud
 		Message: message,
 		Lines:   lines,
 		Verdict: &sealed,
+		Ack:     sealed.AckToken(),
 		Lenses:  sealed.Lenses,
 		Files:   []string{r.storeLabel(rel)},
 	}
@@ -3381,7 +3588,13 @@ func (r *runner) storeRefutation(answer domain.Refutation, refuter string) Resul
 		return alreadyRefuted(rel)
 	}
 
-	if err := r.files.Write(target, domain.RenderRefutation(sealed)); err != nil {
+	// The check above is the fast path; the publication is the rule. A writer
+	// that landed the same name in between is refused here, and the first
+	// refutation stands.
+	if err := r.publish(target, domain.RenderRefutation(sealed)); err != nil {
+		if errors.Is(err, ErrAlreadyPublished) {
+			return alreadyRefuted(rel)
+		}
 		return blocked(fmt.Sprintf("could not write the refutation %s: %s; check the permissions", rel, oneLine(err.Error())))
 	}
 
@@ -5039,6 +5252,27 @@ func (r *runner) storedVerdictFor(tree string) (domain.Verdict, *Result) {
 		return domain.Verdict{}, &problem
 	}
 	return parsed, nil
+}
+
+// ownStoredFindings is the rows this tree's verdict already holds, or none when
+// it holds no verdict. It never refuses: it only feeds the lens rule's
+// exemption, and the store's own reads refuse a broken file later with the
+// command that repairs it.
+func (r *runner) ownStoredFindings(tree string) []domain.Finding {
+	rel, err := domain.Path(tree)
+	if err != nil {
+		return nil
+	}
+	data, err := r.files.Read(r.storePath(rel))
+	if err != nil {
+		return nil
+	}
+	parsed, err := domain.Parse(data)
+	if err != nil {
+		return nil
+	}
+	parsed, _, _ = r.effectiveStoredVerdict(tree, parsed)
+	return parsed.Findings
 }
 
 // noVerdictToRefute says a refutation needs a verdict to judge, and names the

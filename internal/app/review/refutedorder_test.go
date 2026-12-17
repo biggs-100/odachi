@@ -46,7 +46,7 @@ func TestADismissedEvidenceSelectionIsOrderIndependent(t *testing.T) {
 		t.Helper()
 		p := refutedTwiceProjectWhy(t, why)
 		emptyDismissedSuccessorAt(t, p, tree2, why)
-		p.shell.output = `{"inspection":{"status":"completed","paths":["a.go"]},"findings":[{"path":"a.go","line":3,"severity":"CRITICAL","lens":"reliability","causal":true,"proof":["a.go:3"],"why":"el turno se pierde: a.go \"+nuevo\""}]}`
+		p.shell.output = `{"inspection":{"status":"completed","paths":["a.go"]},"findings":[{"path":"a.go","line":3,"severity":"CRITICAL","lens":"reliability","causal":true,"evidence":"cited","proof":["a.go:3"],"why":"el turno se pierde: a.go \"+nuevo\""}]}`
 		result := p.run(review.Options{Exec: "claude -p"})
 		if result.Code != review.CodeOK {
 			t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)

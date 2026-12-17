@@ -510,9 +510,16 @@ func reviewerProof(findings []domain.Finding, changed []string, exists func(stri
 		blocking := finding.Blocks()
 		proof := make([]string, 0, len(finding.Proof))
 		for _, ref := range finding.Proof {
-			if trimmed := strings.TrimSpace(ref); trimmed != "" {
-				proof = append(proof, trimmed)
+			trimmed := strings.TrimSpace(ref)
+			// A reference that says nothing is not a reference: the markers below
+			// are what a reviewer writes when it has no evidence and still wants
+			// the row to look backed. They are refused by name, with the finding,
+			// instead of being dropped into "no proof" or read as a path.
+			if placeholderProof(trimmed) {
+				return fmt.Errorf("finding %d (%s) stands on %q, which is a placeholder and not a proof: name the candidate line as \"path:line\", or the measured row as \"check:<name>\"",
+					i+1, findingLabel(finding), trimmed)
 			}
+			proof = append(proof, trimmed)
 		}
 		if blocking && len(proof) == 0 && strings.TrimSpace(finding.Check) == "" {
 			return fmt.Errorf("finding %d (%s) requests changes with no proof: name the candidate line as \"path:line\", or the measured row as \"check:<name>\"",
@@ -550,6 +557,114 @@ func reviewerProof(findings []domain.Finding, changed []string, exists func(stri
 func normalizeProofPath(path string) string {
 	trimmed := strings.TrimPrefix(strings.TrimSpace(path), "./")
 	return filepath.ToSlash(trimmed)
+}
+
+// placeholderProof reports whether a proof reference is filler rather than
+// evidence: the empty string, and the words a reviewer writes when it has
+// nothing to cite. The comparison is trimmed and case-insensitive because "N/A"
+// and " none " are the same admission. The set is closed on purpose: a word not
+// here is judged by the reference rule that follows, never silently accepted.
+func placeholderProof(ref string) bool {
+	switch strings.ToLower(strings.TrimSpace(ref)) {
+	case "", "n/a", "none", "todo", "pass", "placeholder":
+		return true
+	}
+	return false
+}
+
+// reviewerAdmission refuses the reviewer rows that make a claim a capture cannot
+// back, before any of them reaches the store. It is the semantic half of the
+// strict admission: Parse decided the shape, and this decides that the meaning
+// the shape carries is complete.
+//
+// A severity that can block declares its evidence class: empty reads as argued
+// at use time, and a high row that never chose is the default doing the
+// reviewer's work. A tool row is skipped, because its severity is what the
+// measurement said, not the reviewer's claim, and a dismissed row is retired,
+// not a live claim.
+func reviewerAdmission(findings []domain.Finding) error {
+	for i, finding := range findings {
+		if strings.TrimSpace(finding.Check) != "" {
+			continue
+		}
+		if domain.IsDismissed(finding) {
+			continue
+		}
+		if finding.Severity.Blocks() && strings.TrimSpace(finding.Evidence) == "" {
+			return fmt.Errorf("finding %d (%s) is %s and does not declare its evidence class: write \"evidence\": %q when you quoted the diff line, or %q when you reasoned without one",
+				i+1, findingLabel(finding), finding.Severity, domain.EvidenceCited, domain.EvidenceArgued)
+		}
+	}
+	return nil
+}
+
+// lensNeedsAdmission reports whether any row claims a lens this answer was not
+// asked to judge: the only case that reads the store again, since the answer
+// alone decides it.
+func lensNeedsAdmission(findings []domain.Finding, asked []string) bool {
+	if len(asked) == 0 {
+		return false
+	}
+	for _, finding := range findings {
+		if strings.TrimSpace(finding.Check) != "" {
+			continue
+		}
+		lens := strings.TrimSpace(finding.Lens)
+		if lens != "" && !containsLens(asked, lens) {
+			return true
+		}
+	}
+	return false
+}
+
+// lensAdmission refuses a finding that names a lens this answer was not asked
+// to judge. The lens is the prefix that says who emitted the row, and asked is
+// the prompt's own set: membership, never position, so selection order decides
+// nothing. An empty lens is not a mismatch - the store stamps it elsewhere.
+//
+// stored is the exception, and it is what keeps 0500 intact: a successor row
+// that re-raises a row the store already holds may switch lens in carry, and
+// the identity machinery there decides whether it travels or stands - not this
+// rule. A row at a place the store never judged is a claim about a lens that
+// never ran, and is refused naming the claimed lens and the asked set.
+func lensAdmission(findings []domain.Finding, asked []string, stored []domain.Finding) error {
+	if len(asked) == 0 {
+		return nil
+	}
+	for i, finding := range findings {
+		if strings.TrimSpace(finding.Check) != "" {
+			continue
+		}
+		lens := strings.TrimSpace(finding.Lens)
+		if lens == "" || containsLens(asked, lens) || reRaisesStored(stored, finding) {
+			continue
+		}
+		return fmt.Errorf("finding %d (%s) says lens %q; this answer was asked to judge %s: a finding is attributed to the lens that judged it, not to another",
+			i+1, findingLabel(finding), lens, strings.Join(asked, ", "))
+	}
+	return nil
+}
+
+// reRaisesStored reports whether a fresh row is about a place the store already
+// judged: the same canonical path and line, or the same path and tool for a
+// pathless check row. It is deliberately coarse - it only decides whether the
+// lens rule stays out of the row, and the successor identity is the strict judge
+// of whether the two rows are the same defect.
+func reRaisesStored(stored []domain.Finding, fresh domain.Finding) bool {
+	path := canonicalRowPath(fresh.Path)
+	for _, row := range stored {
+		if canonicalRowPath(row.Path) != path {
+			continue
+		}
+		if fresh.Line > 0 && row.Line == fresh.Line {
+			return true
+		}
+		if fresh.Line == 0 && strings.TrimSpace(fresh.Check) != "" &&
+			strings.EqualFold(strings.TrimSpace(row.Check), strings.TrimSpace(fresh.Check)) {
+			return true
+		}
+	}
+	return false
 }
 
 // findingLabel names a finding in a refusal without making a person guess which

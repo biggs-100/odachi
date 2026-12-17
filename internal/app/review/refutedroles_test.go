@@ -52,7 +52,7 @@ func TestAParrotQuotingRoleFlippedLinesStaysDismissed(t *testing.T) {
 		"inspection": map[string]any{"status": "completed", "paths": []string{"a.go"}},
 		"findings": []map[string]any{{
 			"path": "a.go", "line": 2, "severity": "CRITICAL", "lens": "reliability",
-			"causal": true, "proof": []string{"a.go:2"},
+			"causal": true, "evidence": "cited", "proof": []string{"a.go:2"},
 			"why": "el turno se pierde: a.go \" uno\n+dos\"",
 		}},
 	}

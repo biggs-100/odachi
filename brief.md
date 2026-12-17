@@ -3716,3 +3716,38 @@
 - S# reinicia en cada bloque de feature: el task doc es el contexto que desambigua, igual que R1 reinicia por documento.
 - El espejo lo escribe el agente siguiendo la skill drive, y el binario solo nombra el topic: odachi no gana un cliente de Engram en esta slice, y el locator queda en la cabecera para que ningun lector tenga que adivinarlo.
 - Compatibilidad total hacia atras: un documento sin citas se lee como hoy, porque el formato viejo es la mayoria del archivo y ningun cierre puede depender de reescribir el pasado.
+
+## 0502 · un-veredicto-aprobado
+
+## What must exist
+- un veredicto aprobado nace pendiente con un token impreso, y solo un acuse exacto con `odachi review --ack` lo sella como final; reintentar el acuse devuelve el mismo resultado sin volver a quemar nada, y un acuse equivocado o viejo se rechaza sin mutar el store
+- la compuerta no cuenta un veredicto pendiente como satisfecho: el cierre bloquea nombrando el comando de acuse exacto, igual que nombra el review
+- la admision del capture es estricta antes de escribir autoridad: el JSON se valida en forma y semantica antes de guardar, un capture malformado no consume cupo y el siguiente intento re-ofrece el mismo lugar, y `proof_refs` rechaza marcadores de relleno como n/a, none, todo, pass o placeholder
+- un resultado de lente con severidad alta exige clase de evidencia y disposicion causal, y su id lleva el prefijo de la lente que lo emitio, no el orden de seleccion
+- una inspeccion completada exige el conjunto completo de rutas del manifest, y una no disponible exige su razon escrita; nada se infiere de la prosa
+- el veredicto y sus archivos se publican sin reemplazo: una escritura atomica que falla si el destino ya existe, en vez de pisarlo
+- cada rechazo nuevo nombra su salida
+
+## Done when
+- una corrida aprobada guarda el veredicto pendiente con token, y check bloquea nombrando `odachi review --ack <token>` hasta que se acuse
+- el acuse exacto sella el veredicto, check lo cuenta como satisfecho, y un segundo acuse del mismo token responde lo mismo sin escribir de nuevo
+- un acuse con token ajeno o de otro arbol se rechaza nombrando el token valido y no cambia ningun byte del store
+- un capture con JSON roto, campos desconocidos o marcador de relleno en proof_refs se rechaza nombrando el campo, y el mismo lugar se re-ofrece en el siguiente intento
+- un finding CRITICAL sin clase de evidencia o sin disposicion causal se rechaza nombrando el campo que falta, y un id con prefijo de otra lente se rechaza nombrando ambas
+- una inspeccion completada que omite una ruta del manifest se rechaza nombrando la ruta, y una no disponible sin razon se rechaza nombrando la razon
+- dos escrituras concurrentes al mismo nombre de veredicto dejan una sola, intacta
+- go test ./... is green and odachi check --run "go test ./..." is green
+- ## Unreleased names it, minor (0502)
+
+## Not included (first version)
+- el presupuesto de correccion medido en lineas y el cargo solo con evidencia de suite mas validacion dirigida: es la siguiente slice de autoridad - back when dos correcciones seguidas vuelvan a costar lo mismo que una
+- el validador dirigido y su disposicion por mantenedor: es otro actor del ciclo - back when una correccion necesite su propio veredicto
+- el acuse automatico dentro de otro comando: decidiste que se acusa explicitamente - back when un uso desatendido lo pida y haya un acto separado que lo reemplace
+- reformatear los veredictos ya guardados a la forma con token: los viejos se leen como finales - back when un store viejo necesite distinguir pendiente de final
+
+## Decisions taken
+- El acuse es un verbo explicito: quemar autoridad es un acto separado, reproducible y visible, no un efecto lateral de leer un archivo.
+- Un veredicto pendiente no satisface la compuerta: si no bloquea, el acuse seria decorativo, y la autoridad se consumiria sin acto.
+- El token vive dentro del veredicto guardado y se imprime al guardarlo: el archivo es la unica fuente, y el acuse compara bytes, no estado en memoria.
+- La admision estricta precede a cualquier escritura de autoridad: un capture invalido no deja rastro que haya que limpiar ni consume cupo.
+- La publicacion sin reemplazo es la primitiva: un veredicto es inmutable por nombre, y pisarlo seria perder la evidencia que lo nombraba.

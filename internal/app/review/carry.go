@@ -186,6 +186,12 @@ func (r *runner) carrySince(cand candidate) Result {
 		}
 		return result
 	}
+	// The carry is a writer of the tree's verdict too, and the predecessor's
+	// ack is not this file's: it sealed another tree, base, snapshot and
+	// instant, and Seal keeps an approval's record. The one rule every writer
+	// applies (domain.SealAck) mints a pending token instead of handing this
+	// tree a seal for bytes it never covered.
+	sealed = domain.SealAck(sealed)
 	if err := r.files.Write(r.storePath(rel), domain.Render(sealed)); err != nil {
 		result := blocked(fmt.Sprintf("could not write the verdict %s: %s; check the permissions and run odachi review --since %s again",
 			rel, oneLine(err.Error()), predecessor.Tree))
@@ -202,9 +208,14 @@ func (r *runner) carrySince(cand candidate) Result {
 		message,
 		"reviewer: " + whoAndWhen(sealed),
 		lenses(sealed.Lenses),
-		fmt.Sprintf("completed the verdict of %s -> %s: documents only, no lens was paid, same base %s",
-			predecessor.Tree, cand.tree, repairedBase),
 	}
+	if sealed.Pending() {
+		// The token is printed here because this run stored it: the file is the
+		// only source afterwards, and a carry is the run that wrote it.
+		lines = append(lines, "ack: pending - seal it with "+sealed.AckCommand())
+	}
+	lines = append(lines, fmt.Sprintf("completed the verdict of %s -> %s: documents only, no lens was paid, same base %s",
+		predecessor.Tree, cand.tree, repairedBase))
 	lines = append(lines, carryNotes...)
 	if pruneNote != "" {
 		lines = append(lines, pruneNote)

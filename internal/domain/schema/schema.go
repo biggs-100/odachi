@@ -41,7 +41,10 @@ const (
 	// need a prompt the store pruned.
 	// 14: the verdict seals the snapshot digest of the frozen candidate it
 	// judged, measured by the tool before and after the run.
-	Current = 14
+	// 15: an approved verdict carries the acknowledgement that makes it final,
+	// so a binary older than the verb refuses it by number instead of reading
+	// the token as an unknown field.
+	Current = 15
 )
 
 // Read answers which schema a file with this value was written with. A value this

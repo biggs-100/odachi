@@ -125,7 +125,7 @@ var VerbCatalog = []verb{
 	{
 		Name: "review",
 		Usage: []string{
-			`  odachi review [--exec "<command>" | --attach <file> | --show | --refute <verdict>]`,
+			`  odachi review [--exec "<command>" | --attach <file> | --show | --refute <verdict> | --ack <token>]`,
 			`  odachi review [--lens <lens>]`,
 			`  odachi review mode [status|on|off]`,
 			`  odachi review checks [status|approve]`,
