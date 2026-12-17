@@ -254,7 +254,7 @@ func (runner *fakeRunner) Start(ctx context.Context, dir string) (Process, error
 
 	go func() {
 		defer close(process.done)
-		defer serverConn.Close()
+		defer func() { _ = serverConn.Close() }()
 		for {
 			message, err := server.nextMessage()
 			if err != nil {

@@ -136,7 +136,7 @@ func (adapter *Adapter) StartFresh(ctx context.Context, request WorkerRequest) (
 // directory and planned model. The live process is kept in this adapter until
 // ExecuteSession consumes it once or CloseSession discards it.
 func (adapter *Adapter) CreateFreshSession(ctx context.Context, request SessionRequest) (Session, error) {
-	connection, session, err := adapter.openFresh(ctx, WorkerRequest{Dir: request.Dir, Model: request.Model})
+	connection, session, err := adapter.openFresh(ctx, WorkerRequest(request))
 	if err != nil {
 		return Session{}, err
 	}

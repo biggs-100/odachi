@@ -143,12 +143,6 @@ type outgoingRequest struct {
 	Params  any    `json:"params,omitempty"`
 }
 
-type outgoingNotification struct {
-	JSONRPC string `json:"jsonrpc"`
-	Method  string `json:"method"`
-	Params  any    `json:"params,omitempty"`
-}
-
 type outgoingResponse struct {
 	JSONRPC string          `json:"jsonrpc"`
 	ID      json.RawMessage `json:"id"`
@@ -527,7 +521,8 @@ func (connection *conn) handleServerRequest(id json.RawMessage, method string, p
 	if err := decodeStrict(params, &request); err != nil {
 		return fmt.Errorf("%w: %s: %w", ErrMalformedOutput, methodPermission, err)
 	}
-	if request.SessionID != "" && connection.sessionID != "" && grant.SessionID(request.SessionID) != connection.sessionID {
+	currentSession := connection.currentSessionID()
+	if request.SessionID != "" && currentSession != "" && grant.SessionID(request.SessionID) != currentSession {
 		return fmt.Errorf("%w: permission request names another session %q", ErrMalformedOutput, request.SessionID)
 	}
 	kind := ""
@@ -583,7 +578,8 @@ func (connection *conn) handleNotification(method string, params json.RawMessage
 	if err := decodeStrict(params, &update); err != nil {
 		return fmt.Errorf("%w: %s: %w", ErrMalformedOutput, methodUpdate, err)
 	}
-	if update.SessionID != nil && connection.sessionID != "" && grant.SessionID(*update.SessionID) != connection.sessionID {
+	currentSession := connection.currentSessionID()
+	if update.SessionID != nil && currentSession != "" && grant.SessionID(*update.SessionID) != currentSession {
 		return fmt.Errorf("%w: update names another session %q", ErrMalformedOutput, *update.SessionID)
 	}
 	if update.Update == nil || update.Update.SessionUpdate == nil {
@@ -693,7 +689,7 @@ func modelFromNewSession(result newSessionResult) (Model, bool, error) {
 
 func (connection *conn) setModel(ctx context.Context, model string) error {
 	params := map[string]any{
-		"sessionId": string(connection.sessionID),
+		"sessionId": string(connection.currentSessionID()),
 		"modelId":   model,
 	}
 	return connection.call(ctx, methodSessionSet, params, nil)
@@ -710,8 +706,9 @@ func (connection *conn) prompt(ctx context.Context, text string) (WorkerResult, 
 		connection.mu.Unlock()
 	}()
 
+	sessionID := connection.currentSessionID()
 	params := promptParams{
-		SessionID: string(connection.sessionID),
+		SessionID: string(sessionID),
 		Prompt:    []promptContent{{Type: "text", Text: text}},
 	}
 	var result promptResult
@@ -733,7 +730,7 @@ func (connection *conn) prompt(ctx context.Context, text string) (WorkerResult, 
 		return WorkerResult{}, ErrEmptyAnswer
 	}
 	return WorkerResult{
-		Session:  connection.sessionID,
+		Session:  sessionID,
 		Text:     answer,
 		Finish:   answerEndTurn,
 		Resolved: observed,
@@ -775,4 +772,10 @@ func (connection *conn) currentModel() Model {
 	connection.mu.Lock()
 	defer connection.mu.Unlock()
 	return connection.model
+}
+
+func (connection *conn) currentSessionID() grant.SessionID {
+	connection.mu.Lock()
+	defer connection.mu.Unlock()
+	return connection.sessionID
 }
