@@ -3751,3 +3751,40 @@
 - El token vive dentro del veredicto guardado y se imprime al guardarlo: el archivo es la unica fuente, y el acuse compara bytes, no estado en memoria.
 - La admision estricta precede a cualquier escritura de autoridad: un capture invalido no deja rastro que haya que limpiar ni consume cupo.
 - La publicacion sin reemplazo es la primitiva: un veredicto es inmutable por nombre, y pisarlo seria perder la evidencia que lo nombraba.
+
+## 0503 · commandcode-client
+
+## What must exist
+- odachi solo le damos soporte a opencode: quiero ahora darle soporte tambien a commandcode como cliente
+- Command Code lee las skills de odachi desde `.commandcode/skills` en el proyecto y `~/.commandcode/skills` en el home, y `odachi pack` lo lista, lo detecta y lo instala como agente propio; `standard` sigue siendo la ubicacion portable que Command Code ya descubre
+- `odachi init` y `odachi setup` escriben para Command Code los tres subagentes nativos `odachi-worker`, `odachi-verify` y `odachi-reviewer` en `.commandcode/agents` y `~/.commandcode/agents` con herramientas declaradas por rol: worker lee, edita y ejecuta; verify lee y ejecuta sin editar; reviewer solo lee y busca, sin shell ni edicion
+- la seleccion de clientes acepta `commandcode`: `odachi init --agents` y `odachi setup --agents` lo aceptan por nombre, `both` sigue significando todos los clientes de la tabla, y `odachi tui` lo ofrece junto con opencode y claude
+- `odachi doctor` detecta Command Code entre los clientes elegidos y compara los tres subagentes generados, nombrando como faltante o viejo el que difiere, sin pedir un archivo primario que Command Code no tiene
+- el modelo del cliente Command Code se lee y escribe en la clave raiz `model` de `~/.commandcode/settings.json`, con `odachi init --model commandcode=<id>`, `odachi setup --model commandcode=<id>` y la pantalla de modelos de la TUI, preservando las demas claves del archivo
+- la ayuda de los verbos, el README y los frames guardados de la TUI nombran a Command Code entre los clientes y sus destinos
+
+## Done when
+- `odachi pack --agents commandcode --dry-run` nombra `.commandcode/skills/<skill>/SKILL.md`, `--scope home` apunta a `~/.commandcode/skills`, y la deteccion toma Command Code cuando `.commandcode` existe sin caer en standard
+- `persona` genera los tres subagentes de Command Code con `name`, `description`, `tools` y el `model` asignado cuando lo hay; worker declara `edit_file`, `write_file` y `shell_command`; verify declara `shell_command` sin `edit_file` ni `write_file`; reviewer declara solo lectura y busqueda; un cliente Command Code no genera espejo primario ni puerta global
+- `odachi init --agents commandcode` escribe `~/.commandcode/agents/odachi-worker.md`, `odachi-verify.md` y `odachi-reviewer.md`, no crea archivos primarios en el proyecto, y un segundo run no cambia bytes; `odachi setup --agents commandcode --dry-run` anuncia exactamente esos destinos
+- `odachi doctor` reporta subagentes de Command Code faltantes o con bytes viejos, y queda limpio con los tres archivos al dia; no exige archivo primario ni puerta global
+- la seleccion acepta opencode, claude, commandcode y both; both resuelve los tres clientes; un valor invalido se rechaza nombrando los cuatro valores aceptados; la pantalla de clientes de la TUI lista commandcode
+- `odachi init --model commandcode=moonshotai/Kimi-K2.6` escribe `"model"` en la raiz de `~/.commandcode/settings.json` conservando otras claves, crea el archivo si falta, y un modelo sin cambio deja el archivo byte a byte identico; `ReadClientModels` devuelve el valor y la TUI edita su fila
+- README, ayuda y frames regenerados nombran Command Code y sus destinos
+- `go test ./...` is green and `odachi check --run "go test ./..."` is green
+- `## Unreleased` names it, minor (0503)
+
+## Not included (first version)
+- un espejo primario o una puerta global para Command Code: Command Code no tiene selector de agente primario y ya lee el bloque del proyecto; vuelve cuando Command Code exponga un mecanismo de agente primario
+- agentes de rol para Command Code: necesitan selector de agente primario; vuelven cuando el rol pueda elegirse ahi
+- deteccion en vivo del catalogo de modelos de Command Code dentro de la TUI: la fila lee y escribe el valor configurado; vuelve cuando el picker necesite catalogos vivos por cliente
+- editar otras claves de configuracion, hooks, MCP o taste de Command Code: solo se toca la clave de modelo; vuelven cuando otra clave sea necesaria
+- una puerta en la memoria de usuario del cliente ni cambios a archivos personales ajenos al proyecto: vuelve cuando el humano pida una puerta global
+
+## Decisions taken
+- Command Code no tiene agente primario seleccionable: su mecanismo nativo son los subagentes personalizados en su carpeta de agentes y el bloque de AGENTS.md del proyecto como memoria; por eso odachi escribe los tres subagentes y no inventa un espejo ni una puerta.
+- Las herramientas de cada subagente son una lista blanca explicita porque Command Code trata un `tools` ausente como sin herramientas: worker recibe lectura, edicion y shell; verify lectura y shell sin edicion; reviewer solo lectura y busqueda.
+- El alcance de skills es proyecto en `.commandcode/skills` y home en `.commandcode/skills` bajo el home; la ubicacion estandar `.agents/skills` sigue siendo el respaldo que Command Code ya descubre.
+- `both` sigue significando todos los clientes de la tabla (ADR 0012): Command Code entra en el default; una seleccion explicita lo filtra.
+- El modelo del cliente vive en la clave raiz `model` de su archivo de ajustes; se edita en sitio preservando cada clave ajena, como el resto de clientes.
+- First usable version: this week.
