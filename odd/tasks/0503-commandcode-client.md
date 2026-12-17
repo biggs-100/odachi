@@ -17,7 +17,7 @@ R1 · "odachi solo le damos soporte a opencode: quiero ahora darle soporte tambi
 - `## Unreleased` names it, minor (0503)
 
 ## Steps
-- [ ] T1 · Command Code en la tabla de agentes: skills en .commandcode/skills, deteccion y pack propios   R1 · S2 · route:inline
+- [x] T1 · Command Code en la tabla de agentes: skills en .commandcode/skills, deteccion y pack propios   R1 · S2 · route:inline · tree:61fb14ef108f8ab68a433ba524cf4f18e5c579ad
 - [ ] T2 · Los tres subagentes de Command Code con herramientas por rol, sin espejo primario ni puerta   R1 · S3 · route:inline
 - [ ] T3 · Seleccion de clientes con Command Code, both sobre los tres y pantalla de clientes de la TUI   R1 · S4 · route:inline
 - [ ] T4 · doctor detecta Command Code y compara sus subagentes sin exigir archivo primario ni puerta   R1 · S5 · route:inline
