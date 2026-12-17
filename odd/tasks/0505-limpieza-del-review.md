@@ -23,7 +23,7 @@ R1 · "el reporte de `odachi init` dice la verdad sobre un cliente sin primario:
 - [x] T4 · Una prueba fija productionDispatchRuntime para opencode, commandcode y el desconocido   R1 · S4 · route:inline · tree:5f1ea5c7d5270c9c28b9065de58c802fdf272576
 - [x] T5 · El adaptador ACP limita la respuesta, quita done, separa Resolved de Observed y usa errors.As   R1 · S5 · route:inline · tree:c5edad64fb6a4e0a6bbea3a0e57739960331cf30
 - [x] T6 · Las pruebas ACP limpian campos muertos, prueban el exit envuelto y crean sesiones en paralelo   R1 · S6 · route:inline · tree:7037432982050617b06fc4978ccde3fc9920d86a
-- [ ] T7 · El changelog registra la limpieza en Unreleased, patch (0505)   R1 · S1 · route:inline
+- [x] T7 · El changelog registra la limpieza en Unreleased, patch (0505)   R1 · S1 · route:inline · tree:b6ebdd75ab3acf3ec45b02a35ab25cab88ab7759
 
 ## History
 L1 · "el reporte de `odachi init` dice la verdad sobre un cliente sin primario: `init --agents commandcode` nombra `~/.commandcode/agents` en el resumen, trae su fila en el payload `personas` con los tres archivos, nunca imprime "(nothing)" ni habla de una puerta que el cliente no tiene, y agrupa por directorio los archivos de agente de cada cliente (opencode suma su puerta y sus tres subagentes en una fila, Claude suma su directorio de subagentes y Command Code tiene la suya)"
