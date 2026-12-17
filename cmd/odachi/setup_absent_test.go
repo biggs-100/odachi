@@ -34,13 +34,14 @@ func TestSetupNamesTheClientsItDidNotFind(t *testing.T) {
 	}
 }
 
-// TestSetupWithBothClientsHasNoOneToMiss: the note is about detection, so when both
-// config folders exist it is not printed at all.
+// TestSetupWithEveryClientHasNoOneToMiss: the note is about detection, so when
+// every client's config folder exists it is not printed at all.
 func TestSetupWithBothClientsHasNoOneToMiss(t *testing.T) {
 	home := t.TempDir()
 	withHome(t, home)
 	writeFile(t, home, ".config/opencode/opencode.json", "{}")
 	writeFile(t, home, ".claude/settings.json", "{}")
+	writeFile(t, home, ".commandcode/settings.json", "{}")
 
 	dir := t.TempDir()
 	initRepo(t, dir)

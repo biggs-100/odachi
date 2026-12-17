@@ -235,6 +235,9 @@ func clientNames() []string {
 	clients := persona.Clients()
 	names := make([]string, 0, len(clients))
 	for _, client := range clients {
+		if !client.HasPrimary {
+			continue
+		}
 		names = append(names, client.Agent)
 	}
 	return names
