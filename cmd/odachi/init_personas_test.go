@@ -60,6 +60,9 @@ func TestInitWritesTheVoiceIntoTheBlock(t *testing.T) {
 	}
 
 	for _, client := range persona.Clients() {
+		if !client.HasPrimary {
+			continue
+		}
 		file, ok := persona.GlobalFilesFor(client.Agent)
 		if !ok {
 			t.Fatalf("persona.GlobalFilesFor(%q) does not exist", client.Agent)

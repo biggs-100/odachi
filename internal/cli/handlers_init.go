@@ -47,8 +47,8 @@ func RunInit(dir string, args []string, stdout, stderr io.Writer) int {
 	)
 	flags.BoolVar(&asJSON, "json", false, "machine output")
 	flags.StringVar(&skillsScope, "skills", "", "where to install the skills: home | project (default: the stored choice, the copy already here, or home)")
-	flags.StringVar(&agents, "agents", "", "which clients receive the home door: opencode | claude | both")
-	flags.Var(&models, "model", "client=model (repeatable): the model opencode or claude reads")
+	flags.StringVar(&agents, "agents", "", "which clients receive the native agents: opencode | claude | commandcode | both")
+	flags.Var(&models, "model", "client=model (repeatable): the model opencode, claude or commandcode reads")
 	flags.Var(&subagentModels, "subagent-model", "name=model (repeatable): the model a generated subagent runs with (worker, verify, reviewer)")
 	// --global was the only way to install the door until 0242 and it is now what
 	// every run does. It stays accepted, and hidden from the help, so a script
@@ -77,7 +77,7 @@ func RunInit(dir string, args []string, stdout, stderr io.Writer) int {
 	}
 	if strings.TrimSpace(agents) != "" {
 		if _, err := persona.NormalizeSelection(agents); err != nil {
-			_, _ = fmt.Fprintf(stderr, "odachi: %s; use opencode, claude or both\n", OneLine(err.Error()))
+			_, _ = fmt.Fprintf(stderr, "odachi: %s; use opencode, claude, commandcode or both\n", OneLine(err.Error()))
 			return start.CodeBlocked
 		}
 	}
@@ -210,8 +210,8 @@ func RunSetup(args []string, stdout, stderr io.Writer) int {
 		asJSON         bool
 		dryRun         bool
 	)
-	flags.StringVar(&agents, "agents", "", "opencode | claude | both (default: the clients installed in the home)")
-	flags.Var(&models, "model", "client=model (repeatable): the model opencode or claude reads")
+	flags.StringVar(&agents, "agents", "", "opencode | claude | commandcode | both (default: the clients installed in the home)")
+	flags.Var(&models, "model", "client=model (repeatable): the model opencode, claude or commandcode reads")
 	flags.Var(&subagentModels, "subagent-model", "name=model (repeatable): the model a generated subagent runs with (worker, verify, reviewer)")
 	flags.BoolVar(&dryRun, "dry-run", false, "report every file this run would write, and write none")
 	flags.BoolVar(&asJSON, "json", false, "machine output")

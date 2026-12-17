@@ -272,22 +272,28 @@ Supported agents:
 | Qwen | `qwen` | `~/.qwen/skills` |
 | Kiro | `kiro` | `~/.kiro/skills` |
 | **OpenCode** | `opencode` | `./.opencode/skills` (in the project) |
+| **Command Code** | `commandcode` | `./.commandcode/skills` (project) and `~/.commandcode/skills` (home) |
 
 Without `--agents` it installs into the agents it detects: those with a config
-folder in your home, and OpenCode if the project has `.opencode/`. It never
-deletes anything, backs up what differs and does not repeat what is already
-identical.
+folder in your home, and OpenCode or Command Code if the project has
+`.opencode/` or `.commandcode/`. It never deletes anything, backs up what differs
+and does not repeat what is already identical.
 
-### Subagents: the worker and the verifier
+### Subagents: the worker, the verifier and the reviewer
 
-`init` also writes two native subagents per client: `odachi-worker` (implements
-one bounded step) and `odachi-verify` (verifies without editing). They are not
-picked with a key: the main agent invokes them when `slices` triggers. The parent
-passes them the task doc, the step, the edit surfaces, the commands and the exact
-skill paths; they return evidence and ≤2k tokens. The parent keeps git, the gate
-and the vision; there is no separate orchestrator. With `--global` the same
-subagents are written in the home, next to the door, so a project that never
-writes `.opencode/` still has them.
+`init` also writes three native subagents per client: `odachi-worker`
+(implements one bounded step), `odachi-verify` (verifies without editing) and
+`odachi-reviewer` (answers the review prompt reading only the frozen candidate).
+They are not picked with a key: the main agent invokes them when `slices`
+triggers. The parent passes them the task doc, the step, the edit surfaces, the
+commands and the exact skill paths; they return evidence and ≤2k tokens. The
+parent keeps git, the gate and the vision; there is no separate orchestrator.
+With `--global` the same subagents are written in the home, next to the door, so
+a project that never writes `.opencode/` still has them. Command Code has no
+primary-agent selector and no door: its three subagents live in
+`~/.commandcode/agents/` (project copies use `.commandcode/agents/`, committed
+with the repository), its tools are an explicit allowlist per role, and the
+project block reaches it through the `AGENTS.md` `init` already writes.
 
 ### Three more ways to say where
 
@@ -333,6 +339,9 @@ installs or refreshes the door of every chosen client in `~/.config/opencode` an
 `~/.agents/skills`, and, for OpenCode, `default_agent` in
 `~/.config/opencode/opencode.json` (or the `.jsonc` you already have), so a new
 session starts as odachi; a default you picked before is named, never replaced.
+For Command Code it writes the three subagents in `~/.commandcode/agents` and
+never a primary agent or a door, and `--model commandcode=<id>` writes the root
+`"model"` of `~/.commandcode/settings.json` without touching its other keys.
 The project keeps no agent file: a copy an older release wrote there is named by
 `init` and by `doctor`, and deleting it stays your call.
 
@@ -344,9 +353,10 @@ which is also what a folder with no history gets: the rules here, the agent and
 the craft where every folder reads them.
 
 `--agents opencode` installs the door only for OpenCode and stores the choice;
-`init`, `start`, `level` and `doctor` respect it, and the files of the client you
-do not choose are not deleted: they simply stop being written. Without a file,
-the default is both.
+`--agents commandcode` installs only Command Code's subagents; `init`, `start`,
+`level` and `doctor` respect it, and the files of the client you do not choose
+are not deleted: they simply stop being written. Without a file, the default is
+still `both`, which means every client in the table.
 
 Adopting odachi in a repository that already lives is the same job as starting
 one: `AGENTS.md`, the `.gitignore` block and the hook in the tree, the craft and

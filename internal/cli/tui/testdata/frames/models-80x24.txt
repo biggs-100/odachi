@@ -3,11 +3,11 @@ odachi 9.9.9 · modelos
   › verificador  (ninguno)
     OpenCode     (ninguno)
     Claude       (ninguno)
+    Command Code (ninguno)
     risk         (la sesión)
     readability  (la sesión)
     reliability  (la sesión)
     resilience   (la sesión)
-    worker       (la sesión)
   ↓ más
   ! no se pudo leer la lista de modelos del host: escribe el id a mano, o compr…
 

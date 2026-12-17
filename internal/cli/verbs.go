@@ -158,14 +158,14 @@ var VerbCatalog = []verb{
 	{
 		Name: "init",
 		Usage: []string{
-			`  odachi init [--skills home|project] [--agents opencode|claude|both] [--model <client>=<model>] [--json]`,
+			`  odachi init [--skills home|project] [--agents opencode|claude|commandcode|both] [--model <client>=<model>] [--json]`,
 		},
 		example: "odachi init",
 	},
 	{
 		Name: "setup",
 		Usage: []string{
-			`  odachi setup [--agents opencode|claude|both] [--model <client>=<model>] [--dry-run] [--json]`,
+			`  odachi setup [--agents opencode|claude|commandcode|both] [--model <client>=<model>] [--dry-run] [--json]`,
 		},
 		example: "odachi setup",
 	},

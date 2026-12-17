@@ -8,13 +8,14 @@ import (
 )
 
 // TestNormalizeSelectionAcceptsTheThreeValues: the flag and the file speak the
-// same three words, and a human writing them by hand may use any case or
+// same words, and a human writing them by hand may use any case or
 // surrounding space.
 func TestNormalizeSelectionAcceptsTheThreeValues(t *testing.T) {
 	cases := map[string]string{
-		"both":        persona.SelectionBoth,
-		"  OPENCODE ": persona.SelectionOpenCode,
-		"Claude":      persona.SelectionClaude,
+		"both":          persona.SelectionBoth,
+		"  OPENCODE ":   persona.SelectionOpenCode,
+		"Claude":        persona.SelectionClaude,
+		" CommandCode ": persona.SelectionCommandCode,
 	}
 
 	for input, want := range cases {
@@ -28,7 +29,7 @@ func TestNormalizeSelectionAcceptsTheThreeValues(t *testing.T) {
 	}
 }
 
-// TestNormalizeSelectionRefusesAGuess: a typo must name the three values
+// TestNormalizeSelectionRefusesAGuess: a typo must name the accepted values
 // instead of silently choosing a client nobody asked for.
 func TestNormalizeSelectionRefusesAGuess(t *testing.T) {
 	for _, input := range []string{"", "opencode,claude", "all", "todos", "open code"} {
@@ -51,6 +52,9 @@ func TestResolveSelectionDefaultsToBoth(t *testing.T) {
 	if len(clients) != len(persona.Clients()) {
 		t.Errorf("clients = %d, want %d", len(clients), len(persona.Clients()))
 	}
+	if len(clients) != 3 {
+		t.Errorf("both resolved %d clients, want the three of the table", len(clients))
+	}
 }
 
 // TestResolveSelectionReturnsOnlyTheChosenClient: the selection filters the same
@@ -58,8 +62,9 @@ func TestResolveSelectionDefaultsToBoth(t *testing.T) {
 // and not the other.
 func TestResolveSelectionReturnsOnlyTheChosenClient(t *testing.T) {
 	cases := map[string]string{
-		persona.SelectionOpenCode: ".opencode/agents",
-		persona.SelectionClaude:   ".claude/output-styles",
+		persona.SelectionOpenCode:    ".opencode/agents",
+		persona.SelectionClaude:      ".claude/output-styles",
+		persona.SelectionCommandCode: ".commandcode/agents",
 	}
 
 	for selection, wantDir := range cases {
@@ -109,7 +114,7 @@ func TestResolveSelectionNamesTheFile(t *testing.T) {
 	if err == nil {
 		t.Fatal("ResolveSelection accepted an unknown client")
 	}
-	for _, want := range []string{"both", "opencode", "claude"} {
+	for _, want := range []string{"both", "opencode", "claude", "commandcode"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error = %q, want %q", err, want)
 		}

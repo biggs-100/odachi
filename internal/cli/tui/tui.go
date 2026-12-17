@@ -219,7 +219,7 @@ const (
 
 // The options each single-choice screen offers, in the order a human reads them.
 var (
-	tuiClients = []string{persona.SelectionBoth, persona.SelectionOpenCode, persona.SelectionClaude}
+	tuiClients = []string{persona.SelectionBoth, persona.SelectionOpenCode, persona.SelectionClaude, persona.SelectionCommandCode}
 	tuiSkills  = []string{persona.SkillsHome, persona.SkillsProject}
 	tuiVoices  = voiceNames()
 	// tuiVoiceScopes is where the voice is written. Machine sets the default in
@@ -459,6 +459,11 @@ var claudeModelAliases = []string{"sonnet", "opus", "haiku"}
 // claudeAliasNote explains a list that is not the host's: these are short names,
 // and the last row of the picker is where the full identifier is written (0338).
 const claudeAliasNote = `son alias de Claude Code: el id completo está en "escribir a mano"`
+
+// commandCodeModelNote explains why a Command Code row has no host catalogue:
+// the probe answers OpenCode's catalogue, and Command Code serves its own /model
+// ids, so the identifier is written by hand.
+const commandCodeModelNote = `Command Code usa sus propios ids de /model: escribe el id a mano`
 
 // tuiModel is the wizard: the detected facts, the choices and where it stands.
 type tuiModel struct {

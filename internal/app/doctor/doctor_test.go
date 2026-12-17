@@ -1234,6 +1234,68 @@ func TestDoctorNamesAGlobalSubagentThatDoesNotMatch(t *testing.T) {
 	}
 }
 
+// TestDoctorNamesMissingCommandCodeSubagents: a Command Code-only selection
+// checks its three home subagents and never asks for a primary agent or a global
+// door the client does not have.
+func TestDoctorNamesMissingCommandCodeSubagents(t *testing.T) {
+	files := configured()
+	for _, file := range persona.GlobalSubagentFilesFor("commandcode") {
+		delete(files.files, atHome(file.Path))
+	}
+
+	result := runSelected(files, cleanLookup(), cleanProfiles(), "/home/ana/bin/odachi",
+		fakeAgentSelection{stored: persona.SelectionCommandCode, project: persona.ProjectAgentsNone})
+
+	got := checkOf(t, result, domaindoctor.CheckVoice)
+	for _, want := range []string{"global subagents are not in", "~/.commandcode/agents", "odachi init --global"} {
+		if !strings.Contains(got.Detail, want) {
+			t.Errorf("the line must say %q: %q", want, got.Detail)
+		}
+	}
+	for _, banned := range []string{"global door", "the door", "odachi.md"} {
+		if strings.Contains(got.Detail, banned) {
+			t.Errorf("a Command Code report mentions %q: %q", banned, got.Detail)
+		}
+	}
+}
+
+// TestDoctorAcceptsCommandCodeSubagentsUpToDate: the three generated subagents in
+// the home are the clean state for Command Code; no primary file is owed.
+func TestDoctorAcceptsCommandCodeSubagentsUpToDate(t *testing.T) {
+	files := configured()
+
+	result := runSelected(files, cleanLookup(), cleanProfiles(), "/home/ana/bin/odachi",
+		fakeAgentSelection{stored: persona.SelectionCommandCode, project: persona.ProjectAgentsNone})
+
+	got := checkOf(t, result, domaindoctor.CheckVoice)
+	for _, want := range []string{"global subagents are up to date in ~/.commandcode/agents", "the subagents in the home are the ones that run"} {
+		if !strings.Contains(got.Detail, want) {
+			t.Errorf("the line must say %q: %q", want, got.Detail)
+		}
+	}
+	if strings.Contains(got.Detail, "global door") {
+		t.Errorf("a Command Code-only report talks about a global door: %q", got.Detail)
+	}
+}
+
+// TestDoctorNamesAStaleCommandCodeSubagent: a home file that does not match the
+// binary is named with its exact path and the command that repairs it.
+func TestDoctorNamesAStaleCommandCodeSubagent(t *testing.T) {
+	files := configured()
+	stale := persona.GlobalSubagentFilesFor("commandcode")[0]
+	files.putHome(stale.Path, "stale\n")
+
+	result := runSelected(files, cleanLookup(), cleanProfiles(), "/home/ana/bin/odachi",
+		fakeAgentSelection{stored: persona.SelectionCommandCode, project: persona.ProjectAgentsNone})
+
+	got := checkOf(t, result, domaindoctor.CheckVoice)
+	for _, want := range []string{"global subagents do not match this binary", "~/" + stale.Path, "odachi init --global"} {
+		if !strings.Contains(got.Detail, want) {
+			t.Errorf("the line must say %q: %q", want, got.Detail)
+		}
+	}
+}
+
 // doctorHomeWithAssignedWorker seeds the home with the files this binary would
 // install for a project that assigned the worker a model: the worker files
 // carry the model line, the other subagents keep their plain bytes (0490).

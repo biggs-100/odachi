@@ -531,6 +531,54 @@ func TestDetectsOpenCodeInTheProject(t *testing.T) {
 	}
 }
 
+// TestDetectsCommandCodeInTheProject: Command Code lives in `.commandcode/`
+// and its skills install into `.commandcode/skills`; detection takes it by its
+// own folder instead of falling back to standard.
+func TestDetectsCommandCodeInTheProject(t *testing.T) {
+	project := projectDir()
+	files := newFakeFiles(map[string]string{
+		filepath.Join(project, ".commandcode", "settings.json"): "{}",
+	})
+
+	result := run(files, fakeHome{dir: home()}, pack.Options{})
+
+	if result.Code != pack.CodeOK {
+		t.Fatalf("code = %d, want 0 (message %q)", result.Code, result.Message)
+	}
+	if len(result.Dests) != 1 || !slices.Equal(result.Dests[0].Names, []string{"commandcode"}) {
+		t.Fatalf("dests = %+v, want only commandcode", result.Dests)
+	}
+	if !slices.Contains(result.Lines, "commandcode · 5 installed · ./.commandcode/skills") {
+		t.Errorf("the detected agent has no summary, lines: %v", result.Lines)
+	}
+	for _, path := range files.writes {
+		if !strings.HasPrefix(path, dest(project, "commandcode")) {
+			t.Errorf("wrote outside the project agent: %s", path)
+		}
+	}
+}
+
+// TestCommandCodeHomeScope: forcing the project agent into the home keeps the
+// same relative folder under the home root.
+func TestCommandCodeHomeScope(t *testing.T) {
+	homeRoot := home()
+	files := newFakeFiles(nil)
+
+	result := run(files, fakeHome{dir: homeRoot}, pack.Options{Agents: "commandcode", Scope: "home"})
+
+	if result.Code != pack.CodeOK {
+		t.Fatalf("code = %d, want 0 (message %q, lines %v)", result.Code, result.Message, result.Lines)
+	}
+	for _, skill := range bundled() {
+		if _, ok := files.content(scopedTarget(t, homeRoot, "commandcode", agent.ScopeHome, skill.Name)); !ok {
+			t.Errorf("commandcode: %s was not installed in the home", skill.Name)
+		}
+	}
+	if !slices.Contains(result.Lines, "commandcode · 5 installed · ~/.commandcode/skills") {
+		t.Errorf("the home summary does not show the home folder, lines: %v", result.Lines)
+	}
+}
+
 // TestOpenCodeBacksUpAModifiedFile: the write rule does not change with the
 // scope either — a file the human edited is saved before it is replaced.
 func TestOpenCodeBacksUpAModifiedFile(t *testing.T) {

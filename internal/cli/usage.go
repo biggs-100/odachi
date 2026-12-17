@@ -153,14 +153,15 @@ init flags:
                   flag the default is the stored choice, then the copy already here, then
                   home: a plain init keeps the choice the store recorded, a project that
                   carries .agents/skills keeps project, and one with neither gets home
-  --agents s      opencode | claude | both (default both): which clients receive the native
-                  agent and the home door; the choice stays in the clone's store
-                  and does not delete the files another client already has
-  --model s       <client>=<model>, repeatable: opencode and claude are the clients.
-                  The value goes where that client reads it -the root "model" of
-                  ~/.config/opencode/opencode.json (or an existing .jsonc) and
-                  ~/.claude/settings.json- which is the file the tui writes too.
-                  A different value is replaced in place; every other byte stays.
+  --agents s      opencode | claude | commandcode | both (default both): which clients
+                  receive the native agents and the home door; the choice stays in the
+                  clone's store and does not delete the files another client already has
+  --model s       <client>=<model>, repeatable: opencode, claude and commandcode are the
+                  clients. The value goes where that client reads it -the root "model" of
+                  ~/.config/opencode/opencode.json (or an existing .jsonc),
+                  ~/.claude/settings.json and ~/.commandcode/settings.json- which is the
+                  file the tui writes too. A different value is replaced in place; every
+                  other byte stays.
   --subagent-model s <name>=<model>, repeatable: the model a generated subagent
                   runs with (worker, verify, reviewer). It is recorded in
                   odd/review.toml's [subagents] and written into that
@@ -196,11 +197,12 @@ setup flags:
                   installer runs it, so the user only installs odachi and talks.
                   After an upgrade it is the one command that refreshes the
                   machine: run it twice and the second run changes nothing.
-  --agents s      opencode | claude | both (default: the clients installed in the home)
-  --model s       <client>=<model>, repeatable: opencode and claude are the clients.
-                  The value goes where that client reads it -the root "model" of
-                  ~/.config/opencode/opencode.json (or an existing .jsonc) and
-                  ~/.claude/settings.json, which is created when missing.
+  --agents s      opencode | claude | commandcode | both (default: the clients installed in the home)
+  --model s       <client>=<model>, repeatable: opencode, claude and commandcode are the
+                  clients. The value goes where that client reads it -the root "model" of
+                  ~/.config/opencode/opencode.json (or an existing .jsonc),
+                  ~/.claude/settings.json and ~/.commandcode/settings.json, which is
+                  created when missing.
   --subagent-model s <name>=<model>, repeatable: the model a generated subagent
                   runs with (worker, verify, reviewer), written into that
                   subagent's home file; setup keeps no project file to record
@@ -227,12 +229,15 @@ an init with or without --global writes it to ~/.config/opencode/agents and
 ~/.claude/output-styles, one per chosen client, with the subagents it invokes
 next to it, and OpenCode gets default_agent
 in ~/.config/opencode/opencode.json (or the .jsonc that already exists) unless a
-default you picked is already there.
+default you picked is already there. Command Code has no primary selector: it
+gets its three subagents in ~/.commandcode/agents and no door, and the project
+block reaches it through the AGENTS.md init already writes.
 
 with --agents opencode nothing is written to .claude, and with --agents claude nothing is
-written to .opencode; the files of a client that is already installed are not deleted. The choice
+written to .opencode; with --agents commandcode nothing is written for either of them.
+The files of a client that is already installed are not deleted. The choice
 is kept in the clone's store and a later init preserves it; without the file, the default
-is still both.
+is still both, which means every client in the table.
 
 with --skills home, all the skills go to ~/.agents/skills and the project gets no copy;
 if it already had .agents/skills from an earlier init, it is not deleted: it is reported.

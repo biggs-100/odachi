@@ -27,6 +27,7 @@ var verified = []struct {
 	{"qwen", ".qwen/skills", agent.ScopeHome},
 	{"kiro", ".kiro/skills", agent.ScopeHome},
 	{"opencode", ".opencode/skills", agent.ScopeProject},
+	{"commandcode", ".commandcode/skills", agent.ScopeProject},
 }
 
 // display is the path a human reads for one row: `~/...` inside the home,
@@ -161,10 +162,10 @@ func TestOnlyOpenCodeIsProjectScoped(t *testing.T) {
 			t.Errorf("%s has an unknown scope %q", a.Name, a.Scope)
 		}
 	}
-	if !slices.Equal(project, []string{"opencode"}) {
-		t.Errorf("project-scoped agents = %v, want [opencode]", project)
+	if !slices.Equal(project, []string{"opencode", "commandcode"}) {
+		t.Errorf("project-scoped agents = %v, want [opencode commandcode]", project)
 	}
-	if len(home) != len(verified)-1 {
+	if len(home) != len(verified)-2 {
 		t.Errorf("home-scoped agents = %v, want the seven verified before this unit", home)
 	}
 }

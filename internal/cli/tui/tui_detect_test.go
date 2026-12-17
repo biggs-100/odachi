@@ -22,6 +22,7 @@ func TestTUIDetectsTheState(t *testing.T) {
 	home := withTempHome(t)
 	writeFile(t, home, filepath.FromSlash(".config/opencode/opencode.json"), `{"model": "opencode-go/x"}`)
 	writeFile(t, home, filepath.FromSlash(".claude/settings.json"), `{"model": "sonnet"}`)
+	writeFile(t, home, filepath.FromSlash(".commandcode/settings.json"), `{"model": "moonshotai/Kimi-K2.6"}`)
 
 	got, err := detectTUIState(dir)
 	if err != nil {
@@ -37,7 +38,7 @@ func TestTUIDetectsTheState(t *testing.T) {
 		VoiceScope:   "project",
 		Review:       review.ModeOn,
 		Models:       map[string]string{"reliability": "opencode-go/deepseek-v4.1-flash"},
-		ClientModels: map[string]string{"opencode": "opencode-go/x", "claude": "sonnet"},
+		ClientModels: map[string]string{"opencode": "opencode-go/x", "claude": "sonnet", "commandcode": "moonshotai/Kimi-K2.6"},
 		Axes:         profile.Axes(profile.Builtin()["senior"]),
 		KeepVerdicts: 10,
 		CheckTimeout: 300,
@@ -126,7 +127,7 @@ func TestTUIFirstScreenNamesTheState(t *testing.T) {
 
 	for _, want := range []string{
 		"odachi 9.9.9", "instalación y configuración",
-		"Proyecto", "sí", "Clientes", "ambos (opencode y claude)", "Skills", "home", "Voz", "novato", "Review", "on",
+		"Proyecto", "sí", "Clientes", "todos (opencode, claude y commandcode)", "Skills", "home", "Voz", "novato", "Review", "on",
 		"q salir",
 	} {
 		if !strings.Contains(view, want) {
@@ -571,6 +572,32 @@ func TestTheModelsSectionReachesTheInstallOperation(t *testing.T) {
 	}
 	if slices.Contains(run.calls, "verify") {
 		t.Errorf("calls = %v, want no verifier write", run.calls)
+	}
+}
+
+// TestTheModelsSectionEditsCommandCode: the Command Code row is reachable in the
+// models section, accepts a hand-written id, and reaches the install operation as
+// --model commandcode=<id>.
+func TestTheModelsSectionEditsCommandCode(t *testing.T) {
+	m := toModels(t, newTUIModel(wizard()))
+	run := &fakeRun{}
+	m.run = run
+
+	m, _ = press(t, m, downKey) // verifier -> opencode
+	m, _ = press(t, m, downKey) // opencode -> claude
+	m, _ = press(t, m, downKey) // claude -> commandcode
+	m, _ = press(t, m, enterKey)
+	m = typeModel(t, m, "moonshotai/Kimi-K2.6")
+	m, _ = press(t, m, enterKey)
+
+	m.step = stepSummary
+	m, _ = press(t, m, enterKey)
+
+	if m.step != stepApply {
+		t.Fatalf("step = %d, want the apply screen", m.step)
+	}
+	if got := run.clientModels["commandcode"]; got != "moonshotai/Kimi-K2.6" {
+		t.Fatalf("install models = %v, want commandcode=moonshotai/Kimi-K2.6", run.clientModels)
 	}
 }
 

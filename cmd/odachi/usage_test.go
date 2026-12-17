@@ -169,8 +169,8 @@ const pinnedUsageBlock = `usage:
   odachi verify [--exec "<command>"] [--model <id>]
   odachi doctor [--json]
   odachi bench [--journeys <names>] [--binary <path>] [--json]
-  odachi init [--skills home|project] [--agents opencode|claude|both] [--model <client>=<model>] [--json]
-  odachi setup [--agents opencode|claude|both] [--model <client>=<model>] [--dry-run] [--json]
+  odachi init [--skills home|project] [--agents opencode|claude|commandcode|both] [--model <client>=<model>] [--json]
+  odachi setup [--agents opencode|claude|commandcode|both] [--model <client>=<model>] [--dry-run] [--json]
   odachi tui
   odachi skills [--check | --write | --resolve <step>]
   odachi skills eval <skill> [--exec "<command>"] [--runs N] [--timeout N] [--move-home] [--recover]

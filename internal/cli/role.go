@@ -116,6 +116,9 @@ func roleContext(dir string) (roleInputs, int, string) {
 	}
 	clients := make([]string, 0, len(resolved))
 	for _, client := range resolved {
+		if !client.HasPrimary {
+			continue
+		}
 		clients = append(clients, client.Agent)
 	}
 

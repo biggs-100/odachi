@@ -126,17 +126,81 @@ func TestSetupIsIdempotent(t *testing.T) {
 	}
 }
 
+// rehearsalFiles is the disk a dry run gets in the CLI: reads reach the inner
+// double and writes do nothing.
+type rehearsalFiles struct{ *fakeFiles }
+
+func (rehearsalFiles) Write(string, []byte) error           { return nil }
+func (f rehearsalFiles) Backup(path string) (string, error) { return path + ".bak-test", nil }
+func (rehearsalFiles) Remove(string) error                  { return nil }
+func (rehearsalFiles) MakeExecutable(string) error          { return nil }
+
+// TestSetupDetectsCommandCodeAndNamesItsDestinations: Command Code is detected
+// when its own config folder is in the home, and the rehearsal names the three
+// subagent files without creating a primary agent or a door.
+func TestSetupDetectsCommandCodeAndNamesItsDestinations(t *testing.T) {
+	home := "hogar"
+	files := newFakeFiles(nil)
+	files.files[homeFile(home, ".commandcode/settings.json")] = []byte("{}")
+
+	got := initapp.RunSetup(initapp.Options{Home: fakeHome{dir: home}, DryRun: true}, rehearsalFiles{files}, &fakeSkills{})
+
+	if got.Code != 0 {
+		t.Fatalf("Code = %d, want 0 (message %q)", got.Code, got.Message)
+	}
+	lines := strings.Join(got.Lines, "\n")
+	for _, want := range []string{"~/.commandcode/agents", "odachi-worker.md", "odachi-verify.md", "odachi-reviewer.md"} {
+		if !strings.Contains(lines, want) {
+			t.Errorf("the rehearsal does not name %q:\n%s", want, lines)
+		}
+	}
+	for _, unwanted := range []string{".opencode/agents", ".claude/output-styles"} {
+		if strings.Contains(lines, unwanted) {
+			t.Errorf("the rehearsal served an unchosen client %q:\n%s", unwanted, lines)
+		}
+	}
+}
+
+// TestSetupCommandCodeDryRunDoesNotWriteAgents: the rehearsal with the flag
+// names the destinations and leaves the home without agent files.
+func TestSetupCommandCodeDryRunDoesNotWriteAgents(t *testing.T) {
+	home := "hogar"
+	files := newFakeFiles(nil)
+
+	got := initapp.RunSetup(initapp.Options{
+		Home:   fakeHome{dir: home},
+		Agents: persona.SelectionCommandCode,
+		DryRun: true,
+	}, rehearsalFiles{files}, &fakeSkills{})
+
+	if got.Code != 0 {
+		t.Fatalf("Code = %d, want 0 (message %q)", got.Code, got.Message)
+	}
+	lines := strings.Join(got.Lines, "\n")
+	for _, want := range []string{"~/.commandcode/agents", "odachi-worker.md", "odachi-verify.md", "odachi-reviewer.md"} {
+		if !strings.Contains(lines, want) {
+			t.Errorf("the rehearsal does not name %q:\n%s", want, lines)
+		}
+	}
+	for _, file := range persona.GlobalSubagentFilesFor("commandcode") {
+		if _, ok := files.files[homeFile(home, file.Path)]; ok {
+			t.Errorf("the dry run wrote %s", file.Path)
+		}
+	}
+}
+
 // TestSetupDoesNotCallAnUnreadableClientAbsent: a home whose client folders cannot
 // be read is a run that does not know, and "not installed here" plus "install
 // OpenCode" is a claim it cannot make. The error is named; the advice is not given.
 func TestSetupDoesNotCallAnUnreadableClientAbsent(t *testing.T) {
 	home := "hogar"
 	files := newFakeFiles(nil)
-	// Both clients are here, and neither folder can be read: zero clients found,
-	// which is exactly the state the old run mistook for an empty machine.
+	// Every client is here, and none of the folders can be read: zero clients
+	// found, which is exactly the state the old run mistook for an empty machine.
 	files.existsErr = map[string]error{
 		homeFile(home, ".claude"):          errors.New("permission denied"),
 		homeFile(home, ".config/opencode"): errors.New("permission denied"),
+		homeFile(home, ".commandcode"):     errors.New("permission denied"),
 	}
 
 	got := initapp.RunSetup(initapp.Options{Home: fakeHome{dir: home}}, files, &fakeSkills{})

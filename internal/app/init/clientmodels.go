@@ -12,10 +12,10 @@ import (
 	"github.com/biggs-100/odachi/internal/domain/review"
 )
 
-// modelClients is the two clients a model can be written for, in the order the
+// modelClients is the clients a model can be written for, in the order the
 // report names them. A model is not the --agents selection: the flag names one
 // client per occurrence, and that is the file the value goes to.
-var modelClients = []string{"opencode", "claude"}
+var modelClients = []string{"opencode", "claude", "commandcode"}
 
 // ParseModels turns the repeated `--model <client>=<model>` values into the map
 // a run writes. Every refusal names the form the human has to type, because the
@@ -28,7 +28,7 @@ func ParseModels(values []string) (map[string]string, error) {
 	for _, value := range values {
 		client, model, found := strings.Cut(value, "=")
 		if !found {
-			return nil, fmt.Errorf("--model takes client=model, and %q has no =; the clients are opencode and claude", value)
+			return nil, fmt.Errorf("--model takes client=model, and %q has no =; the clients are opencode, claude and commandcode", value)
 		}
 		raw[client] = model
 	}
@@ -36,9 +36,9 @@ func ParseModels(values []string) (map[string]string, error) {
 }
 
 // NormalizeModels checks the map a run was handed, whether it came from the flag
-// or from a caller. An unknown client is refused naming the two; an empty value
-// and a value that is not an identifier are refused because the value ends up in
-// a file a client parses.
+// or from a caller. An unknown client is refused naming the clients; an empty
+// value and a value that is not an identifier are refused because the value ends
+// up in a file a client parses.
 func NormalizeModels(models map[string]string) (map[string]string, error) {
 	if len(models) == 0 {
 		return nil, nil
@@ -46,8 +46,8 @@ func NormalizeModels(models map[string]string) (map[string]string, error) {
 	out := make(map[string]string, len(models))
 	for client, model := range models {
 		name := strings.ToLower(strings.TrimSpace(client))
-		if name != "opencode" && name != "claude" {
-			return nil, fmt.Errorf("%q is not a client: --model writes opencode or claude", client)
+		if name != "opencode" && name != "claude" && name != "commandcode" {
+			return nil, fmt.Errorf("%q is not a client: --model writes opencode, claude or commandcode", client)
 		}
 		if _, twice := out[name]; twice {
 			return nil, fmt.Errorf("the client %q appears twice: write it once", name)
@@ -113,6 +113,8 @@ func (r *runner) installClientModels(models map[string]string) {
 			r.installOpenCodeModel(home, model)
 		case "claude":
 			r.installClaudeModel(home, model)
+		case "commandcode":
+			r.installCommandCodeModel(home, model)
 		}
 	}
 }
@@ -149,7 +151,19 @@ func (r *runner) installOpenCodeModel(home, model string) {
 // a trailing newline; there is no human layout to keep in a file nobody wrote.
 func (r *runner) installClaudeModel(home, model string) {
 	target, display := claudeSettingsPath(home)
+	r.installRootModel(target, display, model)
+}
 
+// installCommandCodeModel edits the root model of Command Code's settings file,
+// the same shape Claude Code uses: a missing file is one line and a trailing
+// newline, and an existing one keeps every other key and comment.
+func (r *runner) installCommandCodeModel(home, model string) {
+	target, display := commandCodeSettingsPath(home)
+	r.installRootModel(target, display, model)
+}
+
+// installRootModel writes the root "model" member of one client's settings file.
+func (r *runner) installRootModel(target, display, model string) {
 	exists, err := r.files.Exists(target)
 	if err != nil {
 		r.pendModel(display, model, "could not check it: "+err.Error())
@@ -211,6 +225,13 @@ func claudeSettingsPath(home string) (target, display string) {
 	return filepath.Join(home, filepath.FromSlash(rel)), "~/" + rel
 }
 
+// commandCodeSettingsPath is the file Command Code reads its settings from, and
+// the label a human sees. One path for the writer and the reader (0337).
+func commandCodeSettingsPath(home string) (target, display string) {
+	rel := ".commandcode/settings.json"
+	return filepath.Join(home, filepath.FromSlash(rel)), "~/" + rel
+}
+
 // ReadClientModels answers the model each client reads from its own file today,
 // which is what the models section shows before anything is written. It is a
 // read: no file is created and nothing is changed. A client whose config or key
@@ -249,6 +270,18 @@ func ReadClientModels(home string, files Files) (map[string]string, map[string]s
 			unreadable["claude"] = err.Error()
 		} else if found {
 			out["claude"] = model
+		}
+	}
+
+	target, display = commandCodeSettingsPath(home)
+	exists, err = files.Exists(target)
+	if err != nil {
+		unreadable["commandcode"] = "no se pudo comprobar " + display + ": " + err.Error()
+	} else if exists {
+		if model, found, err := readModel(files, target, display); err != nil {
+			unreadable["commandcode"] = err.Error()
+		} else if found {
+			out["commandcode"] = model
 		}
 	}
 

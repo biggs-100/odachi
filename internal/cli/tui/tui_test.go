@@ -208,14 +208,14 @@ func TestTUIMachinePathSkipsTheSkillsScreen(t *testing.T) {
 	}
 }
 
-// TestTUIClientScreenOffersTheThreeChoices: both, opencode and claude are the
-// values the store knows, and the cursor picks one.
+// TestTUIClientScreenOffersEveryChoice: both, opencode, claude and commandcode
+// are the values the store knows, and the cursor picks one.
 func TestTUIClientScreenOffersTheThreeChoices(t *testing.T) {
 	m := newTUIModel(wizard())
 	m, _ = press(t, m, enterKey) // state -> clients
 
 	view := m.View()
-	for _, want := range []string{"ambos (opencode y claude)", "opencode", "claude"} {
+	for _, want := range []string{"todos (opencode, claude y commandcode)", "opencode", "claude", "commandcode"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("the client screen does not offer %q:\n%s", want, view)
 		}

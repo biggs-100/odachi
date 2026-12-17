@@ -37,7 +37,7 @@ func RunSetup(opts Options, files Files, skills Skills) Result {
 	models, err := NormalizeModels(opts.Models)
 	if err != nil {
 		return blocked("the model flag is not valid: " + oneLine(err.Error()) +
-			"; run odachi setup --model opencode=<id> or --model claude=<id>")
+			"; run odachi setup --model opencode=<id>, --model claude=<id> or --model commandcode=<id>")
 	}
 	subagentModels, err := review.NormalizeSubagentModels(opts.SubagentModels)
 	if err != nil {
