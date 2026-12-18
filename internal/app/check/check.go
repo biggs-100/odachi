@@ -25,6 +25,7 @@ import (
 
 	"github.com/biggs-100/odachi/internal/app/check/changecontext"
 	"github.com/biggs-100/odachi/internal/app/clean"
+	"github.com/biggs-100/odachi/internal/app/lock"
 	reviewapp "github.com/biggs-100/odachi/internal/app/review"
 	"github.com/biggs-100/odachi/internal/app/tasks"
 	"github.com/biggs-100/odachi/internal/domain/brief"
@@ -222,6 +223,10 @@ type Options struct {
 	// verb that owns the policy answers, and nil means the caller wired none: the
 	// close then says nothing about the store.
 	Growth Growth
+	// Lock keeps two `check --run` invocations from writing the same proof at
+	// once. It is optional so direct callers without a store keep working; the
+	// CLI wires the clone's store lock.
+	Lock lock.Lock
 }
 
 // Files is the disk port: enough to read the project and write what a run mints.
@@ -382,6 +387,28 @@ func Run(opts Options, files Files, git Git, shell Shell) Result {
 	}
 
 	if opts.Run != "" {
+		if opts.Lock != nil && opts.Store != "" {
+			lockPath := filepath.Join(opts.Store, lock.File)
+			held, stale, err := opts.Lock.Acquire(lockPath, "check")
+			if err != nil {
+				return blocked(fmt.Sprintf("could not take the proof lock in %s: %s; check the permissions of the store and run odachi check --run %q again",
+					lockPath, oneLine(err.Error()), opts.Run))
+			}
+			if !held {
+				next := runCommand(opts.Run)
+				return Result{
+					Code:    int(gate.NeedsWork),
+					Reason:  gate.ReasonProofMissing,
+					Message: stale + "; another check --run holds the proof lock, so this run did not start and wrote nothing; wait for it to finish and run " + next + " again",
+					Next:    next,
+					Lines: []string{
+						stale + "; another check --run holds the proof lock, so this run did not start and wrote nothing",
+						"next: wait for it to finish, then run " + next,
+					},
+				}
+			}
+			defer func() { _ = opts.Lock.Release() }()
+		}
 		if problem := r.ensureProofDir(); problem != nil {
 			return *problem
 		}
@@ -1359,8 +1386,23 @@ func (r *runner) runProof(proofPath string) (ranProof, *Result) {
 			r.proofRel, oneLine(err.Error()), r.opts.Run))
 		return ranProof{}, &problem
 	}
+	// A green proof is the answer for this tree: an older undo verdict for the
+	// same bytes must not keep speaking after it landed. The undo row will take
+	// the question again when it is owed; a check that does not run it prints no
+	// stale "could not be judged".
+	r.retireUndone(proofPath)
 	r.proofEmpty = strings.TrimSpace(output) == ""
 	return ranProof{output: output}, nil
+}
+
+// retireUndone removes the undo evidence of an earlier run for this exact tree.
+// Evidence about another tree is kept: a documents-only delta may still reuse it.
+func (r *runner) retireUndone(proofPath string) {
+	path := strings.TrimSuffix(proofPath, ".txt") + ".undone.txt"
+	stored, ok := r.undoEvidence(path)
+	if ok && strings.TrimSpace(stored.Tree) == r.tree {
+		_ = r.files.Remove(path)
+	}
 }
 
 // proofTreeUnchanged is the one pre/post comparison for a successful proof run.

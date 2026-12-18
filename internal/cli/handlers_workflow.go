@@ -537,6 +537,7 @@ func RunCheck(dir string, args []string, stdout, stderr io.Writer) int {
 
 	opts.Dir = dir
 	opts.Store = StoreRoot(dir)
+	opts.Lock = &Lock{}
 	opts.JSON = asJSON
 	// A close names the store's growth, and the verb that owns the policy answers
 	// it: the retention is read once, and only the closing tree asks.
