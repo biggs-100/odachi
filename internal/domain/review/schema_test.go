@@ -60,12 +60,12 @@ var snapshotDigest = strings.Repeat("a", 64)
 
 // TestAVerdictWrittenTodaySealsTheSnapshotAndSchema15: the sealed verdict
 // carries the digest the tool measured over the frozen candidate, and the
-// schema that names the new fields moved to 15 in the same write. Without the
-// bump an older binary would call the ack an unknown field in a file that is
-// not broken.
-func TestAVerdictWrittenTodaySealsTheSnapshotAndSchema15(t *testing.T) {
-	if schema.Current != 15 {
-		t.Fatalf("schema.Current = %d, want 15: the verdict gained the acknowledgement", schema.Current)
+// schema that names the new fields moved to 16 in the same write. Without the
+// bump an older binary would call the provenance field an unknown field in a
+// file that is not broken.
+func TestAVerdictWrittenTodaySealsTheSnapshotAndSchema16(t *testing.T) {
+	if schema.Current != 16 {
+		t.Fatalf("schema.Current = %d, want 16: the verdict gained model provenance", schema.Current)
 	}
 
 	sealed, err := review.Seal(review.Verdict{Reviewer: "humano", Snapshot: snapshotDigest}, tree, "HEAD", now)

@@ -56,6 +56,25 @@ func TestCheckRunFinishesWhenStderrIsNotDrained(t *testing.T) {
 	}
 }
 
+// TestCheckRunWiresProgressToStderr: the CLI wires the progress writer to
+// stderr even when stderr is a buffer, so the start line is captured. The
+// ordering against the command output is pinned by
+// TestProofRunEmitsStartAndHeartbeat in app/check.
+func TestCheckRunWiresProgressToStderr(t *testing.T) {
+	dir := t.TempDir()
+	initRepo(t, dir)
+	seedProject(t, dir)
+	var out, errOut bytes.Buffer
+
+	code := runIn(dir, []string{"check", "--run", "echo hola"}, strings.NewReader(""), &out, &errOut)
+	if code != 0 {
+		t.Fatalf("code = %d, want 0 (stdout: %q, stderr: %q)", code, out.String(), errOut.String())
+	}
+	if !strings.Contains(errOut.String(), `proof: running "echo hola"`) {
+		t.Errorf("stderr = %q, want the visible progress line", errOut.String())
+	}
+}
+
 // TestTheGateStreamsOnlyToATerminal is the decision itself: a buffer, a discard
 // writer and a regular file lose nothing, because the proof is what keeps the
 // bytes; only a character device receives the live copy.

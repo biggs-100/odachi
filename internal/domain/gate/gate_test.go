@@ -244,7 +244,7 @@ func buildEvaluationCases() []evaluationCase {
 			code:    gate.NeedsWork,
 			reason:  gate.ReasonProofMissing,
 			message: "the proof for this change is missing",
-			next:    "odachi check --proof <file>",
+			next:    `odachi check --run "<command>"`,
 		},
 		{
 			name:    "proof stale",
@@ -253,7 +253,7 @@ func buildEvaluationCases() []evaluationCase {
 			code:    gate.NeedsWork,
 			reason:  gate.ReasonProofStale,
 			message: "the proof is from another state of the code",
-			next:    "odachi check --proof <file>",
+			next:    `odachi check --run "<command>"`,
 		},
 		{
 			name:    "proof failed",

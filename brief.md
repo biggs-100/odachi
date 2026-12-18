@@ -3863,3 +3863,33 @@
 - En ACP, `Resolved` es el modelo que `session/new` reporto y `Observed` es el estado vigente que la sesion confirma; son dos hechos distintos cuando `set_model` los separa.
 - El tope de respuesta usa el mismo valor de familia que OpenCode y falla cerrado para no dejar crecer memoria por un stream atascado.
 - First usable version: this week.
+
+## 0507 · review-y-proof-sin-ruido
+
+## What must exist
+- `odachi review --model <id> ...` usa ese modelo para cada lente en `--exec` vía `{model}` y el veredicto guardado y `odachi review --show` nombran el modelo que realmente se ejecutó y la capa que lo decidió (`from the flag`), nunca otro configurado; cada veredicto registra un modelo por lente y la fuente que lo resolvió
+- `odachi review --show` muestra primero y solo en el resumen del veredicto los hallazgos causales del árbol actual; los descartados, refutados y heredados aparecen en una sección aparte rotulada (u omitida si no hay) para que un veredicto aprobado se lea limpio sin `CRITICAL` viejos, sin perder la posibilidad de inspeccionar cada fila
+- un proof verde supera cualquier `.undone` viejo del mismo árbol: `odachi check` en ese árbol deja de imprimir un viejo `undo: could not be judged: the copy did not build` o un fallo anterior, y cada proof es la salida de una sola corrida; dos `odachi check --run` concurrentes sobre el mismo árbol se serializan o el segundo se rechaza con un mensaje claro sin escribir proof parcial ni `.undone`
+- `odachi check --run` muestra progreso mientras el comando corre (salida en vivo o latido con tiempo transcurrido) en vez de quedarse mudo durante toda la suite; ante timeout o cancelación termina todo el árbol de procesos hijos, registra el motivo de timeout en `.undone`, no deja procesos huérfanos y el comando siguiente nombra el `--timeout` exacto más alto que hay que usar
+- la documentación del orden de cierre y los mensajes coinciden: `plan --done` registra el árbol del paso (con `--commit <sha>` cuando el worktree está sucio, nombrando esa opción), y el task doc se commitea después de `check --run`, la aprobación de `review` y `review --ack`; el hook y los rechazos de `plan --done` nombran el paso que falta y su siguiente comando en vez de pedir el orden invertido
+
+## Done when
+- una corrida de `review --exec` con `--model <id>` guarda ese id bajo cada lente en `models` del veredicto y `review --show` etiqueta su fuente como el flag; sin `--model` el modelo de cada lente resuelto por configuración sigue siendo el estampado; pruebas cubren ambos casos
+- `review --show` sobre un veredicto aprobado con filas `CRITICAL` heredadas o descartadas no muestra ninguna en el resumen actual y las imprime bajo un encabezado separado explícito; un veredicto sin filas heredadas no muestra un encabezado vacío
+- después de que un `check --run` fallido deja `.undone`, una corrida verde posterior del mismo árbol deja `check` en verde sin ninguna queja `undo:`; un segundo `check --run` concurrente espera al primero o sale con un rechazo claro, y ambos caminos dejan un solo archivo de proof por árbol
+- un `check --run` largo emite al menos una línea de progreso visible antes de terminar, y cortarlo por timeout o cancelación no deja descendientes reteniendo el worktree ni el lock; el `.undone` nombra timeout y el siguiente comando sugiere un `--timeout` mayor
+- la guía de drive/AGENTS y los mensajes del hook y `plan --done` enuncian la secuencia plan --done → check --run → review → review --ack → commit del task doc; pruebas fijan el mensaje de `plan --done` con worktree sucio nombrando `--commit` y el rechazo del hook nombrando el proof, veredicto o ack que falta
+- `go test ./...` is green and `odachi check --run "go test ./..."` is green
+- `## Unreleased` names it, minor (0507)
+
+## Not included (first version)
+- cambiar el modelo global de review o agregar un fallback automático de modelos: es una decisión de configuración del humano - back when el humano nombre un modelo o regla de fallback
+- un cierre liviano para cambios solo de tests ni cambiar el tope de 400 líneas por feature: son decisiones de flujo separadas - back when una medición o una decisión humana lo pidan
+- verbos o flags nuevos más allá de las opciones existentes de `review --model`, `check --run` y `plan --done` - back when un comportamiento necesario no se alcance con ellos
+- push, pull request, merge, tag o release: la entrega sigue siendo decisión humana - back when el humano la autorice
+
+## Decisions taken
+- El veredicto describe el comando que corrió: si `--model` reemplaza `{model}`, ese es el modelo que el sello y `--show` deben nombrar; la capa configurada queda visible como contexto, no como autoridad.
+- El proof verde es la única verdad de un árbol: una corrida fallida anterior no puede seguir ensuciando `check` ni competir con la siguiente.
+- La guía de cierre se corrige en el vocabulario del gate, no relajando el gate: el hook sigue exigiendo proof y ack antes del commit del task doc.
+- First usable version: this week.

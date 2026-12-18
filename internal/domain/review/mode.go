@@ -295,6 +295,27 @@ func NormalizeLensModels(raw map[string]string) (map[string]string, error) {
 	return out, nil
 }
 
+// NormalizeModelSources checks the per-lens provenance table and lowercases its
+// keys. A lens that does not exist and a layer that cannot decide a model are
+// refused, because a source nobody can map would make --show print a lie.
+func NormalizeModelSources(raw map[string]Source) (map[string]Source, error) {
+	if len(raw) == 0 {
+		return nil, nil
+	}
+	out := make(map[string]Source, len(raw))
+	for lens, source := range raw {
+		name := strings.ToLower(strings.TrimSpace(lens))
+		if !IsLens(name) {
+			return nil, fmt.Errorf("the model source names %q, which is not a lens: the lenses are %s", lens, strings.Join(AllLenses(), ", "))
+		}
+		if !source.Valid() {
+			return nil, fmt.Errorf("the model source for %s is %q, which is not a layer that decides a model", lens, source)
+		}
+		out[name] = source
+	}
+	return out, nil
+}
+
 // SessionModelLabel is what a forecast line says when no model is declared:
 // no flag, no line in this file, and a session that cannot name its own. The
 // words are the honest answer -the model the session runs with, unnamed- and
@@ -365,14 +386,49 @@ func NormalizeCloneMode(value string) string {
 // the machine may supply the switch while the project still supplies a lens.
 type Source string
 
-// The layers, highest first: the clone's off, the machine's global file, the
-// project's file, and the defaults odachi ships when nobody decided.
+// The config layers, highest first: the clone's off, the machine's global file,
+// the project's file, and the defaults odachi ships when nobody decided. The
+// model-provenance values sit beside them: flag is the highest layer for one
+// run, session is the host's answer when no file declared a lens model, and
+// answer is a model the reviewer's own answer declared.
 const (
 	SourceClone   Source = "clone"
 	SourceGlobal  Source = "global"
 	SourceProject Source = "project"
 	SourceDefault Source = "default"
+	SourceFlag    Source = "flag"
+	SourceSession Source = "session"
+	SourceAnswer  Source = "answer"
 )
+
+// Valid reports whether the source names a layer that can decide a model.
+func (s Source) Valid() bool {
+	switch s {
+	case SourceClone, SourceGlobal, SourceProject, SourceDefault, SourceFlag, SourceSession, SourceAnswer:
+		return true
+	}
+	return false
+}
+
+// ModelSourceLabel is the human phrase for the layer a lens model came from.
+func ModelSourceLabel(s Source) string {
+	switch s {
+	case SourceFlag:
+		return "the flag"
+	case SourceGlobal:
+		return "the global file"
+	case SourceProject:
+		return "odd/review.toml"
+	case SourceClone:
+		return "this clone"
+	case SourceSession:
+		return "the session model"
+	case SourceAnswer:
+		return "the reviewer's answer"
+	default:
+		return "the default"
+	}
+}
 
 // PartialConfig is one layer as it was declared: only the keys the file
 // actually wrote, so an absent key can fall through to the next layer instead

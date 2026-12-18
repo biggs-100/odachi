@@ -537,6 +537,7 @@ func RunCheck(dir string, args []string, stdout, stderr io.Writer) int {
 
 	opts.Dir = dir
 	opts.Store = StoreRoot(dir)
+	opts.Lock = &Lock{}
 	opts.JSON = asJSON
 	// A close names the store's growth, and the verb that owns the policy answers
 	// it: the retention is read once, and only the closing tree asks.
@@ -550,6 +551,7 @@ func RunCheck(dir string, args []string, stdout, stderr io.Writer) int {
 		// that stream: a pipe nobody drains blocks the command writing to it, and
 		// the proof keeps every byte either way.
 		opts.Out = StreamTarget(stderr)
+		opts.Progress = progressTarget(stderr)
 	}
 	// The profile is read here, at the boundary that prints, and nowhere inside
 	// the gate: a voice cannot change a reason, a code or a proof (0355).

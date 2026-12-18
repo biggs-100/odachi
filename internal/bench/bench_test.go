@@ -98,8 +98,8 @@ func TestCommandFindsTheContinuation(t *testing.T) {
 	}{
 		{
 			name:    "the gate prints its next line",
-			message: "odachi: this change has no proof\nnext: odachi check --proof <file>\n",
-			want:    []string{"odachi", "check", "--proof", "<file>"},
+			message: "odachi: this change has no proof\nnext: odachi check --run \"<command>\"\n",
+			want:    []string{"odachi", "check", "--run", "<command>"},
 		},
 		{
 			name:    "a sentence, not a line",

@@ -25,6 +25,7 @@ import (
 
 	"github.com/biggs-100/odachi/internal/app/check/changecontext"
 	"github.com/biggs-100/odachi/internal/app/clean"
+	"github.com/biggs-100/odachi/internal/app/lock"
 	reviewapp "github.com/biggs-100/odachi/internal/app/review"
 	"github.com/biggs-100/odachi/internal/app/tasks"
 	"github.com/biggs-100/odachi/internal/domain/brief"
@@ -180,6 +181,11 @@ type Options struct {
 	// human watching a lock sees the work instead of silence. Nil is quiet: the
 	// proof still carries the bytes when the run ends.
 	Out io.Writer
+	// Progress receives a start line and a heartbeat while --run is working, so
+	// a silent suite does not look hung. Nil is quiet; the CLI wires the stderr
+	// target. Heartbeat is how long between beats; zero means 15s.
+	Progress  io.Writer
+	Heartbeat time.Duration
 	// Model is the model of the session that runs --run, as the host reports it.
 	// It travels into the proof so a verdict by the same model is named as a second
 	// reading, not a second opinion, without stopping the close. Empty means there
@@ -222,6 +228,10 @@ type Options struct {
 	// verb that owns the policy answers, and nil means the caller wired none: the
 	// close then says nothing about the store.
 	Growth Growth
+	// Lock keeps two `check --run` invocations from writing the same proof at
+	// once. It is optional so direct callers without a store keep working; the
+	// CLI wires the clone's store lock.
+	Lock lock.Lock
 }
 
 // Files is the disk port: enough to read the project and write what a run mints.
@@ -361,7 +371,7 @@ type Result struct {
 }
 
 // Run performs one `odachi check`.
-func Run(opts Options, files Files, git Git, shell Shell) Result {
+func Run(opts Options, files Files, git Git, shell Shell) (result Result) {
 	if opts.Dir == "" {
 		opts.Dir = "."
 	}
@@ -381,6 +391,31 @@ func Run(opts Options, files Files, git Git, shell Shell) Result {
 		return blocked("--message and --run do not go together: the message judges a commit that does not exist yet, and its proof is owed after it; drop one of the two")
 	}
 
+	lockNotice := ""
+	if opts.Run != "" && opts.Store != "" {
+		held := lock.Take(opts.Lock, opts.Store, "check")
+		if held.Refusal != "" {
+			next := runCommand(opts.Run)
+			message := held.Refusal + "; the proof run did not start and wrote nothing; if another check --run holds the lock, wait for it to finish, then run " + next + " again"
+			return Result{
+				Code:    int(gate.NeedsWork),
+				Reason:  gate.ReasonProofMissing,
+				Message: message,
+				Next:    next,
+				Lines: []string{
+					held.Refusal + "; the proof run did not start and wrote nothing",
+					"next: wait for it to finish, then run " + next,
+				},
+			}
+		}
+		lockNotice = held.Notice
+		defer func() { _ = held.Release() }()
+	}
+	defer func() {
+		if lockNotice != "" {
+			result = withCheckLockNotice(result, lockNotice)
+		}
+	}()
 	if opts.Run != "" {
 		if problem := r.ensureProofDir(); problem != nil {
 			return *problem
@@ -1316,6 +1351,8 @@ type ranProof struct {
 // the command succeeded: a failed command is not evidence. The exit code of the
 // command never becomes the exit code of `check`.
 func (r *runner) runProof(proofPath string) (ranProof, *Result) {
+	stopProgress := r.startProofProgress()
+	defer stopProgress()
 	stdout, stderr, exitCode, timedOut, err := r.shell.RunStream(r.opts.Dir, r.opts.Run, r.opts.TimeoutSeconds, r.opts.Out)
 	// The proof is what the command said, both streams: a failing test writes
 	// its verdict to stdout and its build errors to stderr, and hiding either
@@ -1359,8 +1396,23 @@ func (r *runner) runProof(proofPath string) (ranProof, *Result) {
 			r.proofRel, oneLine(err.Error()), r.opts.Run))
 		return ranProof{}, &problem
 	}
+	// A green proof is the answer for this tree: an older undo verdict for the
+	// same bytes must not keep speaking after it landed. The undo row will take
+	// the question again when it is owed; a check that does not run it prints no
+	// stale "could not be judged".
+	r.retireUndone(proofPath)
 	r.proofEmpty = strings.TrimSpace(output) == ""
 	return ranProof{output: output}, nil
+}
+
+// retireUndone removes the undo evidence of an earlier run for this exact tree.
+// Evidence about another tree is kept: a documents-only delta may still reuse it.
+func (r *runner) retireUndone(proofPath string) {
+	path := strings.TrimSuffix(proofPath, ".txt") + ".undone.txt"
+	stored, ok := r.undoEvidence(path)
+	if ok && strings.TrimSpace(stored.Tree) == r.tree {
+		_ = r.files.Remove(path)
+	}
 }
 
 // proofTreeUnchanged is the one pre/post comparison for a successful proof run.
@@ -1401,6 +1453,42 @@ func (r *runner) proofTreeUnchanged() *Result {
 		changed, work.tree, after, r.opts.Run))
 }
 
+// startProofProgress writes one visible line before the command starts and a
+// heartbeat while it is silent. The stop function waits for the ticker goroutine
+// so no progress line can land after the proof result is reported.
+func (r *runner) startProofProgress() func() {
+	w := r.opts.Progress
+	if w == nil {
+		return func() {}
+	}
+	_, _ = io.WriteString(w, fmt.Sprintf("proof: running %q (timeout %ds)\n", r.opts.Run, r.opts.TimeoutSeconds))
+	every := r.opts.Heartbeat
+	if every <= 0 {
+		every = 15 * time.Second
+	}
+	started := time.Now()
+	stop := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		ticker := time.NewTicker(every)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ticker.C:
+				_, _ = io.WriteString(w, fmt.Sprintf("proof: still running after %s: %s\n",
+					time.Since(started).Round(time.Second), r.opts.Run))
+			case <-stop:
+				return
+			}
+		}
+	}()
+	return func() {
+		close(stop)
+		<-done
+	}
+}
+
 // keepFailed writes the whole output of a run that did not pass, next to where
 // the green proof would live, so a red gate can be diagnosed after its one-line
 // message. It is best effort: the run already failed, and a write problem must
@@ -1411,6 +1499,19 @@ func (r *runner) keepFailed(proofPath, output string, exitCode int, timedOut boo
 	path := failedFile(proofPath)
 	if err := r.files.Write(path, []byte(proof.RenderFailed(recorded, exitCode, timedOut))); err != nil {
 		return
+	}
+	if timedOut {
+		// The undo row reads the timeout of this tree from the same sidecar a
+		// later green proof retires. A timeout never replaces an undo verdict
+		// that already exists: a blocked `missed` row must survive a cut run.
+		pathUndone := strings.TrimSuffix(proofPath, ".txt") + ".undone.txt"
+		if _, exists := r.undoEvidence(pathUndone); !exists {
+			evidence := undone.Evidence{
+				Tree: r.tree, Command: r.opts.Run, Verdict: undone.Unknown,
+				Note: fmt.Sprintf("the proof timed out after %ds", r.opts.TimeoutSeconds), Output: output,
+			}
+			_ = r.files.Write(pathUndone, []byte(undone.Render(evidence)))
+		}
 	}
 	rel, err := filepath.Rel(r.opts.Dir, path)
 	if err != nil {
@@ -3890,8 +3991,20 @@ func runCommand(command string) string {
 	return `odachi check --run "` + strings.ReplaceAll(command, `"`, `\"`) + `"`
 }
 
+// withCheckLockNotice puts the lock's announcement in front of the run's own
+// answer, the same way every other store-writing verb reports a stale takeover.
+func withCheckLockNotice(result Result, notice string) Result {
+	result.Lines = append([]string{notice}, result.Lines...)
+	if result.Message == "" {
+		result.Message = notice
+		return result
+	}
+	result.Message = notice + " " + result.Message
+	return result
+}
+
 // proofHint is the domain's continuation for a proof that is missing or stale.
-const proofHint = "odachi check --proof <file>"
+const proofHint = `odachi check --run "<command>"`
 
 // ProofNext is the continuation a report prints when a proof does not stand.
 // The command to run again comes from this invocation's --run, or from the proof

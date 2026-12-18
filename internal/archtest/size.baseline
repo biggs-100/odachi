@@ -3,8 +3,8 @@
 cmd/odachi/review_test.go 937
 internal/adapters/designserver/server.go 1116
 internal/adapters/fsx/record_test.go 821
-internal/app/check/check_test.go 2069
-internal/app/check/check.go 4397
+internal/app/check/check_test.go 2073
+internal/app/check/check.go 4510
 internal/app/check/review_test.go 2371
 internal/app/check/verify_test.go 865
 internal/app/clean/clean.go 968
@@ -15,11 +15,11 @@ internal/app/init/init_test.go 870
 internal/app/init/init.go 1046
 internal/app/lease/recover_test.go 1625
 internal/app/pack/pack_test.go 1247
-internal/app/plan/plan_test.go 1050
+internal/app/plan/plan_test.go 1055
 internal/app/review/checks_test.go 1355
 internal/app/review/managed_test.go 947
 internal/app/review/review_test.go 4296
-internal/app/review/review.go 6752
+internal/app/review/review.go 6885
 internal/app/review/vision_test.go 849
 internal/app/skilleval/eval_test.go 1274
 internal/app/start/start_test.go 1714
@@ -27,6 +27,7 @@ internal/app/verify/managed_test.go 906
 internal/cli/files.go 805
 internal/domain/gate/gate_test.go 827
 internal/domain/review/refute_test.go 837
+internal/domain/review/review.go 820
 internal/domain/review/refute.go 1511
 internal/domain/review/review_test.go 919
 internal/domain/run/run_test.go 1892

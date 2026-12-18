@@ -143,6 +143,10 @@ type Options struct {
 	// A lens with no entry is left to the reviewer command, which is what the
 	// file meant before the table existed.
 	LensModels map[string]string
+	// LensModelSources is the layer each LensModels entry came from, resolved
+	// by the CLI from the global file and the project fallback. Empty means the
+	// project file, which is what a direct caller's table used to mean.
+	LensModelSources map[string]domain.Source
 	// MaxPromptKB is the largest prompt this project pays a reviewer for, read
 	// from `odd/review.toml`. Zero means no limit: a project that never wrote the
 	// key reviews as it always did.
@@ -991,6 +995,14 @@ func mergeVerdicts(existing, incoming domain.Verdict) domain.Verdict {
 		models[lens] = model
 	}
 
+	sources := make(map[string]domain.Source, len(existing.ModelSources)+len(incoming.ModelSources))
+	for lens, source := range existing.ModelSources {
+		sources[lens] = source
+	}
+	for lens, source := range incoming.ModelSources {
+		sources[lens] = source
+	}
+
 	// A verdict written before the per-lens map carries one model for every lens
 	// it covers. When the halves disagree, that attribution has to survive for the
 	// old lenses or the identity gate loses what it is asked to check.
@@ -1006,6 +1018,10 @@ func mergeVerdicts(existing, incoming domain.Verdict) domain.Verdict {
 		models = nil
 	}
 	merged.Models = models
+	if len(sources) == 0 {
+		sources = nil
+	}
+	merged.ModelSources = sources
 
 	// The single-model field only survives when both halves agree on it.
 	if existing.Model == "" || incoming.Model == "" || existing.Model != incoming.Model {
@@ -1900,8 +1916,14 @@ func (r *runner) exec() (result Result) {
 				if parsed.Models == nil {
 					parsed.Models = map[string]string{}
 				}
+				if parsed.ModelSources == nil {
+					parsed.ModelSources = map[string]domain.Source{}
+				}
 				for _, lens := range group.lenses {
 					parsed.Models[lens] = parsed.Model
+					if source := r.modelSourceFor(lens, parsed.Model); source != "" {
+						parsed.ModelSources[lens] = source
+					}
 				}
 			}
 
@@ -2756,7 +2778,10 @@ func (r *runner) show() Result {
 	}
 	lines = append(lines, r.lensCoverage(work, parsed)...)
 	if assessed {
-		lines = append(lines, r.modelPlan(required)...)
+		lines = append(lines, r.judgedModelLines(parsed)...)
+		if missing := parsed.Missing(required); len(missing) > 0 {
+			lines = append(lines, r.modelPlan(missing)...)
+		}
 	}
 	// A complete verdict also names the command that pays another draw, next
 	// to the lens and model lines: --show is where a human decides whether
@@ -2922,14 +2947,25 @@ func (r *runner) judgeLine(lenses []string, model string) string {
 }
 
 // modelSource is where modelFor found the model, in the same order modelFor asks:
-// the flag for one run, the project's file per lens, then the session. Empty
-// means the reviewer command was left to decide, and the tool never names it.
+// the flag for one run, the resolved lens table, then the session. Empty means
+// the reviewer command was left to decide, and the tool never names it.
 func (r *runner) modelSource(lenses []string) string {
 	if strings.TrimSpace(r.opts.Model) != "" {
 		return "--model"
 	}
 	for _, lens := range lenses {
-		if strings.TrimSpace(r.opts.LensModels[strings.ToLower(strings.TrimSpace(lens))]) != "" {
+		name := strings.ToLower(strings.TrimSpace(lens))
+		if strings.TrimSpace(r.opts.LensModels[name]) == "" {
+			continue
+		}
+		switch r.opts.LensModelSources[name] {
+		case domain.SourceGlobal:
+			return "the global file"
+		case domain.SourceClone:
+			return "this clone"
+		case domain.SourceDefault:
+			return "the default"
+		default:
 			return domain.ModePath
 		}
 	}
@@ -2937,6 +2973,72 @@ func (r *runner) modelSource(lenses []string) string {
 		return "the session"
 	}
 	return ""
+}
+
+// modelSourceFor resolves the layer that decided one lens's model, for the
+// verdict's provenance: the flag wins, then the lens table with the layer the
+// CLI resolved, then the session the command asked for. Empty means no model
+// was named, so there is nothing to attribute.
+func (r *runner) modelSourceFor(lens, model string) domain.Source {
+	if strings.TrimSpace(r.opts.Model) != "" {
+		return domain.SourceFlag
+	}
+	name := strings.ToLower(strings.TrimSpace(lens))
+	if strings.TrimSpace(r.opts.LensModels[name]) != "" {
+		if source := r.opts.LensModelSources[name]; source != "" {
+			return source
+		}
+		return domain.SourceProject
+	}
+	if strings.TrimSpace(model) != "" && strings.Contains(r.opts.Exec, modelToken) {
+		return domain.SourceSession
+	}
+	return ""
+}
+
+// judgedModelLines names, for each lens the verdict covers, the model that
+// actually judged it and the layer that supplied that model. A stored verdict
+// written before the provenance field names the model alone.
+func (r *runner) judgedModelLines(verdict domain.Verdict) []string {
+	if len(verdict.Models) == 0 {
+		return nil
+	}
+	order := make([]string, 0, len(verdict.Models))
+	seen := make(map[string]bool, len(verdict.Models))
+	for _, lens := range verdict.Lenses {
+		name := strings.ToLower(strings.TrimSpace(lens))
+		if _, ok := verdict.Models[name]; ok && !seen[name] {
+			seen[name] = true
+			order = append(order, name)
+		}
+	}
+	remaining := make([]string, 0, len(verdict.Models))
+	for lens := range verdict.Models {
+		if !seen[strings.ToLower(strings.TrimSpace(lens))] {
+			remaining = append(remaining, lens)
+		}
+	}
+	sort.Strings(remaining)
+	for _, lens := range remaining {
+		name := strings.ToLower(strings.TrimSpace(lens))
+		if !seen[name] {
+			seen[name] = true
+			order = append(order, name)
+		}
+	}
+	lines := make([]string, 0, len(order))
+	for _, lens := range order {
+		model := strings.TrimSpace(verdict.Models[lens])
+		if model == "" {
+			continue
+		}
+		line := "judged " + lens + ": " + model
+		if source := verdict.ModelSources[lens]; source != "" {
+			line += " (from " + domain.ModelSourceLabel(source) + ")"
+		}
+		lines = append(lines, line)
+	}
+	return lines
 }
 
 // modelPlan is one line per required lens: which model will judge it. It is the
@@ -3739,8 +3841,16 @@ func (r *runner) stampAttachModel(verdict domain.Verdict) (domain.Verdict, *Resu
 	if stamped.Models == nil {
 		stamped.Models = make(map[string]string, len(omitted))
 	}
+	if stamped.ModelSources == nil {
+		stamped.ModelSources = make(map[string]domain.Source, len(omitted))
+	}
+	source := domain.SourceSession
+	if strings.TrimSpace(r.opts.Model) != "" {
+		source = domain.SourceFlag
+	}
 	for _, lens := range omitted {
 		stamped.Models[lens] = checked
+		stamped.ModelSources[lens] = source
 	}
 	return stamped, nil
 }
@@ -3760,9 +3870,13 @@ func stampModels(verdict domain.Verdict) domain.Verdict {
 	if stamped.Models == nil {
 		stamped.Models = make(map[string]string, len(stamped.Lenses))
 	}
+	if stamped.ModelSources == nil {
+		stamped.ModelSources = make(map[string]domain.Source, len(stamped.Lenses))
+	}
 	for _, lens := range stamped.Lenses {
 		if strings.TrimSpace(stamped.Models[lens]) == "" {
 			stamped.Models[lens] = model
+			stamped.ModelSources[lens] = domain.SourceAnswer
 		}
 	}
 	return stamped
@@ -6181,8 +6295,27 @@ func shown(summary, rel string, verdict domain.Verdict) []string {
 		return append(lines, "no findings: "+domain.NoFindings)
 	}
 
+	// The summary keeps the rows that still stand and still belong to this
+	// candidate. Dismissed, refuted and prior rows remain inspectable beside it,
+	// under a heading of their own, so an approval does not read as if the old
+	// history were a current blocker.
+	active := make([]domain.Finding, 0, len(verdict.Findings))
+	inactive := make([]domain.Finding, 0, len(verdict.Findings))
 	for _, finding := range verdict.Findings {
+		if finding.Causal && !domain.IsDismissed(finding) {
+			active = append(active, finding)
+		} else {
+			inactive = append(inactive, finding)
+		}
+	}
+	for _, finding := range active {
 		lines = append(lines, "- "+findingLine(finding))
+	}
+	if len(inactive) > 0 {
+		lines = append(lines, "inactive findings (dismissed, refuted or prior):")
+		for _, finding := range inactive {
+			lines = append(lines, "- "+findingLine(finding))
+		}
 	}
 	return lines
 }

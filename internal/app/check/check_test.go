@@ -589,6 +589,7 @@ type fakeShell struct {
 	exitCode int
 	timedOut bool
 	err      error
+	delay    time.Duration
 
 	// runs, when set, answers the calls in order and then falls back to the
 	// fields above. The undo row and the proof are two runs of one command, and a
@@ -624,6 +625,9 @@ func (s *fakeShell) RunStream(dir, command string, timeoutSeconds int, w io.Writ
 	s.command = command
 	s.timeout = timeoutSeconds
 	s.streamed = w != nil
+	if s.delay > 0 {
+		time.Sleep(s.delay)
+	}
 
 	output, stderr, code, timedOut, err := s.output, s.stderr, s.exitCode, s.timedOut, s.err
 	if len(s.runs) > 0 {
@@ -995,7 +999,7 @@ deps  = ["stripe"]
 			code:    int(gate.NeedsWork),
 			reason:  gate.ReasonProofMissing,
 			message: "the proof for this change is missing",
-			next:    "odachi check --proof <file>",
+			next:    `odachi check --run "<command>"`,
 		},
 		{
 			name:    "stale proof",
@@ -1835,7 +1839,7 @@ func TestCommitMessageReadsExplicitRealProofOutsideTheStagedTree(t *testing.T) {
 // carrying a proof- the old hint stays byte for byte, and any other next command
 // is never rewritten.
 func TestProofNextNamesTheRunWhenTheRunnerRan(t *testing.T) {
-	const proofHint = "odachi check --proof <file>"
+	const proofHint = `odachi check --run "<command>"`
 	const run = "go test ./..."
 
 	if got, want := check.ProofNext(run, "", proofHint), `odachi check --run "go test ./..."`; got != want {
@@ -1855,7 +1859,7 @@ func TestProofNextNamesTheRunWhenTheRunnerRan(t *testing.T) {
 // regenerates a stale proof. Naming --proof there sends the human back to the
 // file that no longer stands (0344).
 func TestProofNextNamesTheRecordedCommandForTheHook(t *testing.T) {
-	const proofHint = "odachi check --proof <file>"
+	const proofHint = `odachi check --run "<command>"`
 	const recorded = "go test ./..."
 
 	if got, want := check.ProofNext("", recorded, proofHint), `odachi check --run "go test ./..."`; got != want {

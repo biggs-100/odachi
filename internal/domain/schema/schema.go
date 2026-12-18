@@ -44,7 +44,9 @@ const (
 	// 15: an approved verdict carries the acknowledgement that makes it final,
 	// so a binary older than the verb refuses it by number instead of reading
 	// the token as an unknown field.
-	Current = 15
+	// 16: the verdict records the source that decided each lens model, so
+	// --show can name who supplied the model that actually judged.
+	Current = 16
 )
 
 // Read answers which schema a file with this value was written with. A value this

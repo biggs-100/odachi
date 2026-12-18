@@ -431,7 +431,7 @@ func markDone(current tasks.Document, files Files, opts Options) Result {
 				// from there the proof, the message lane and the hook refuse each
 				// other: no commit declares the risk, the message lane will not run a
 				// command, and the hook demands the proof the other two owe (0381).
-				return blocked(fmt.Sprintf("step %s did not close: the worktree is not a commit, so there is no tree to record; commit the work and run odachi plan --done %s again, or pass --commit <sha>", id, id))
+				return blocked(fmt.Sprintf("step %s did not close: the worktree is not a commit, so there is no tree to record; commit the code first (the staged task doc is committed after proof and review), or pass odachi plan --done %s --commit <sha>", id, id))
 			}
 		}
 	}
@@ -530,6 +530,7 @@ func closeGuidance(current tasks.Document, id string, opts Options) string {
 			"; stage it by hand, then run one proof · " + nextProof
 	}
 	return " · the task doc is staged, so one proof run on this tree suffices · " + nextProof +
+		" · then odachi review --show, odachi review --exec \"<command>\" and odachi review --ack <token> when review mode is on" +
 		fmt.Sprintf(" · then commit the staged task doc as docs(%04d): record %s done", current.Number, id)
 }
 
