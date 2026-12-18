@@ -173,6 +173,7 @@ func RunReview(dir string, args []string, stdout, stderr io.Writer) int {
 	}
 	config := resolved.Config
 	opts.LensModels = config.Lenses
+	opts.LensModelSources = resolved.Sources.Lenses
 	opts.MaxPromptKB = config.MaxPromptKB
 	opts.KeepPrompts = config.KeepPrompts
 	opts.Checks = config.Checks

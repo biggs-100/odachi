@@ -8,6 +8,94 @@ import (
 	"github.com/biggs-100/odachi/internal/domain/review"
 )
 
+// TestReviewExecRecordsTheModelAndItsLayerPerLens: the verdict stores the
+// model that actually ran and the layer that supplied it; a later --show reads
+// that stored identity instead of printing the configured next-run model.
+func TestReviewExecRecordsTheModelAndItsLayerPerLens(t *testing.T) {
+	p := newProject()
+	p.host.model = "host/default"
+	p.shell.output = `{"findings":[],"inspection":{"status":"completed","paths":["a.go"]}}`
+
+	result := p.run(reviewapp.Options{
+		Exec:             "revisor --model {model}",
+		Lens:             "reliability,risk",
+		Model:            "flag/model",
+		Because:          "the test pins the flag provenance",
+		LensModels:       map[string]string{"risk": "sharp/model"},
+		LensModelSources: map[string]review.Source{},
+	})
+	if result.Code != reviewapp.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+	stored, err := review.Parse(p.files.files[storePath(currentTree)])
+	if err != nil {
+		t.Fatalf("stored verdict: %v", err)
+	}
+	for _, lens := range []string{review.Reliability, review.Risk} {
+		if got := stored.Models[lens]; got != "flag/model" {
+			t.Errorf("Models[%s] = %q, want the flag model", lens, got)
+		}
+		if got := stored.ModelSources[lens]; got != review.SourceFlag {
+			t.Errorf("ModelSources[%s] = %q, want %q", lens, got, review.SourceFlag)
+		}
+	}
+
+	shown := p.run(reviewapp.Options{Show: true, LensModels: map[string]string{"risk": "sharp/model"}})
+	lines := strings.Join(shown.Lines, "\n")
+	for _, want := range []string{
+		"judged reliability: flag/model (from the flag)",
+		"judged risk: flag/model (from the flag)",
+	} {
+		if !strings.Contains(lines, want) {
+			t.Errorf("--show does not print %q:\n%s", want, lines)
+		}
+	}
+	if strings.Contains(lines, "model risk: sharp/model") {
+		t.Errorf("--show printed a configured model that did not judge the verdict:\n%s", lines)
+	}
+}
+
+// TestReviewExecWithoutFlagRecordsTheConfiguredLayer: without --model, each
+// lens keeps the configured model and the resolved layer (global file or
+// session) is stored with it and shown by --show.
+func TestReviewExecWithoutFlagRecordsTheConfiguredLayer(t *testing.T) {
+	p := newProject()
+	p.host.model = "host/default"
+	p.shell.output = `{"findings":[],"inspection":{"status":"completed","paths":["a.go"]}}`
+
+	result := p.run(reviewapp.Options{
+		Exec:             "revisor --model {model}",
+		Lens:             "reliability,risk",
+		Because:          "the test pins configured provenance",
+		LensModels:       map[string]string{"risk": "sharp/model"},
+		LensModelSources: map[string]review.Source{"risk": review.SourceGlobal},
+	})
+	if result.Code != reviewapp.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+	stored, err := review.Parse(p.files.files[storePath(currentTree)])
+	if err != nil {
+		t.Fatalf("stored verdict: %v", err)
+	}
+	if stored.Models[review.Risk] != "sharp/model" || stored.ModelSources[review.Risk] != review.SourceGlobal {
+		t.Errorf("risk = %q from %q, want sharp/model from global", stored.Models[review.Risk], stored.ModelSources[review.Risk])
+	}
+	if stored.Models[review.Reliability] != "host/default" || stored.ModelSources[review.Reliability] != review.SourceSession {
+		t.Errorf("reliability = %q from %q, want host/default from session", stored.Models[review.Reliability], stored.ModelSources[review.Reliability])
+	}
+
+	shown := p.run(reviewapp.Options{Show: true, LensModels: map[string]string{"risk": "sharp/model"}})
+	lines := strings.Join(shown.Lines, "\n")
+	for _, want := range []string{
+		"judged risk: sharp/model (from the global file)",
+		"judged reliability: host/default (from the session model)",
+	} {
+		if !strings.Contains(lines, want) {
+			t.Errorf("--show does not print %q:\n%s", want, lines)
+		}
+	}
+}
+
 // TestAFailedReviewerNamesTheModelAndItsSource is the defect of the day: a
 // provider retired a model, and the run said only that the command exited. An
 // offline tool cannot know what a provider serves; what it can do is name the

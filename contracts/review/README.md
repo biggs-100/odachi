@@ -4,12 +4,13 @@ The published shape of the two JSON files a review writes into the clone
 store: the **verdict** (`.git/odachi/reviews/<tree>.json`) and its
 **refutation** (`.git/odachi/reviews/<tree>.refuted.json`).
 
-- `v15/verdict.schema.json` and `v15/refutation.schema.json` — JSON Schema
+- `v16/verdict.schema.json` and `v16/refutation.schema.json` — JSON Schema
   (draft 2020-12) for the shapes writers emit today.
-- `v15/fixtures/` — files the suite decodes through the real strict parsers:
+- `v16/fixtures/` — files the suite decodes through the real strict parsers:
   the valid shapes, a schema from the future, and unknown fields. The valid
   verdict fixture carries the acknowledgement a stored approval is sealed
-  with, so the new property is decoded and not only described.
+  with and the per-lens model source, so both new properties are decoded and
+  not only described.
 
 The directory is named for `schema.Current` in `internal/domain/schema` —
 one counter serving every file odachi writes and reads, so a binary older

@@ -166,6 +166,10 @@ type Verdict struct {
 	// one reviewer per model group, and the verdict says who judged what. A lens
 	// with no entry was left to the reviewer command.
 	Models map[string]string `json:"models,omitempty"`
+	// ModelSources is the layer that supplied each entry in Models: the flag,
+	// the global file, the project file, the session or the reviewer's answer.
+	// It is absent on verdicts written before the field existed.
+	ModelSources map[string]Source `json:"model_sources,omitempty"`
 	// At is the instant the tool sealed this file: the clock of the clone that
 	// wrote it, never the reviewer's word. A verdict stored before 0286 carries
 	// the reviewer's own time here, and nothing can tell the two apart; the field
@@ -454,6 +458,17 @@ func (v Verdict) Validate() error {
 		}
 	}
 
+	for lens, source := range v.ModelSources {
+		if !IsLens(strings.ToLower(strings.TrimSpace(lens))) {
+			return fmt.Errorf("the verdict records a model source for %q, which is not a lens; the lenses are %s",
+				lens, strings.Join(order, ", "))
+		}
+		if !source.Valid() {
+			return fmt.Errorf("the verdict says the model source for %s is %q; a source is one of the layers that decide a model",
+				lens, source)
+		}
+	}
+
 	// The count is per lens and the tool stamps it: a key the vocabulary does not
 	// know is a word nobody can read, and a count below one is a lens that no
 	// answer paid for, which is a verdict about nothing.
@@ -586,6 +601,11 @@ func Seal(v Verdict, tree, base string, now time.Time) (Verdict, error) {
 		return Verdict{}, err
 	}
 	sealed.Models = models
+	sources, err := NormalizeModelSources(v.ModelSources)
+	if err != nil {
+		return Verdict{}, err
+	}
+	sealed.ModelSources = sources
 	sealed.At = stamp(now)
 	sealed.DeclaredAt = declared(v.At, now)
 	// A draft that already carries a claim is one this tool sealed before: the

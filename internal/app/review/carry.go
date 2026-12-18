@@ -164,6 +164,12 @@ func (r *runner) carrySince(cand candidate) Result {
 			carried.Models[lens] = model
 		}
 	}
+	if predecessor.ModelSources != nil {
+		carried.ModelSources = make(map[string]domain.Source, len(predecessor.ModelSources))
+		for lens, source := range predecessor.ModelSources {
+			carried.ModelSources[lens] = source
+		}
+	}
 	if predecessor.Inspection != nil {
 		inspection := *predecessor.Inspection
 		inspection.Paths = append([]string{}, predecessor.Inspection.Paths...)
