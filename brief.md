@@ -3893,3 +3893,39 @@
 - El proof verde es la única verdad de un árbol: una corrida fallida anterior no puede seguir ensuciando `check` ni competir con la siguiente.
 - La guía de cierre se corrige en el vocabulario del gate, no relajando el gate: el hook sigue exigiendo proof y ack antes del commit del task doc.
 - First usable version: this week.
+
+## 0508 · skills-eval-y-cierre-fiable
+
+## What must exist
+- `odachi skills eval <skill>` dentro de este repositorio mide los archivos del skill del worktree actual, con la misma identidad que calcula `odachi check`, y no la copia embebida del binario; cuando el binario no coincide con el árbol lo dice con las dos identidades en vez de contestar "measured already" por el texto viejo; fuera del repositorio el comportamiento embebido anterior sigue igual
+- un cambio documental en un skill medido puede cerrar con un waiver explícito registrado en el task doc con su razón o pagando el examen; el rechazo por examen impago nombra brazos, draws y el costo antes de correr nada, y el default no obliga a descubrir a mano que hay que usar `--runs 1`
+- `odachi review --show` muestra antes de pagar el tamaño del prompt y cuántos paths incluye; un prompt por encima del límite configurado se rechaza o avisa con el número y la forma de partirlo; una respuesta con `inspection` incompleta nombra todos los paths faltantes y un reintento completa solo los lentes faltantes sin perder los lentes ya aprobados
+- un veredicto parcial no es un veredicto final: `odachi review --show` no ofrece `ack` ni token para él, `odachi review --ack` lo rechaza, y el `next` de lentes faltantes nombra todos los lentes pendientes en un solo comando `--lens a,b`
+- el proof en Windows no muere por el timeout implícito de 10m de `go test`: el repo y la documentación usan un presupuesto explícito suficiente, el fallo de timeout distingue el corte del proof del timeout del paquete Go y sugiere el flag exacto; la fila `undo` no duplica una suite completa verde cuando el código revertido no lo exige, y la limpieza de candidatos congelados no deja avisos `unlinkat ... being used by another process`
+- cuando el review encuentra un hallazgo después de que todos los pasos están cerrados, existe un camino registrado para corregir el código con su propio proof y review y su propio commit, sin mezclarlo con el commit de cierre `docs(Tn)` y sin que el tope de 400 líneas impida la corrección
+- el hook commit-msg usa el binario actual del árbol cuando se indica con `ODACHI_BIN` (o el mecanismo equivalente documentado), y un veredicto de schema más nuevo que el binario instalado explica cómo usar el binario de la rama en vez de obligar a prepender PATH a mano
+
+## Done when
+- en un repo con `skills/<slug>` modificado en el worktree, `odachi skills eval <slug>` calcula la misma identidad que `odachi check` y nunca responde "measured already" por la identidad del binario; fuera de un repo sigue midiendo la copia embebida; una prueba fija la identidad del árbol
+- un cambio solo documental de un skill medido puede cerrar con el waiver registrado en el task doc y su razón, o con el examen pagado; el rechazo sin waiver lista los brazos (`with`, `without`), los draws y el costo antes de ejecutar, y un test fija el mensaje
+- `review --show` imprime tamaño del prompt y cantidad de paths antes de pagar; sobre el límite configurado el mensaje trae el tamaño y cómo partirlo; una `inspection` incompleta enumera todos los paths faltantes y el reintento de lentes faltantes conserva los ya aprobados
+- después de aprobar 3 de 4 lentes, `review --show` no muestra `ack: pending`, `review --ack` rechaza con el motivo, y el comando siguiente incluye `--lens` con todos los lentes faltantes separados por coma
+- el proof del repo y CI usan un timeout de Go explícito que aguanta la suite de Windows; un timeout de paquete Go produce un mensaje distinto del timeout del proof con el flag sugerido; la fila undo de un proof verde no vuelve a correr una suite completa cuando no cambió el código revertido, y no aparece el aviso de `unlinkat` al limpiar el candidato congelado
+- una corrección de review posterior a todos los pasos cerrados tiene su propio commit de código, su proof y su review, y el commit `docs(Tn)` sigue separado; el tope de 400 líneas no bloquea esa corrección
+- una prueba del hook con `ODACHI_BIN` fija que usa el binario indicado; con un veredicto de schema mayor que el binario instalado el mensaje nombra el binario actual de la rama
+- `go test ./...` is green and `odachi check --run "go test ./..."` is green
+- `## Unreleased` names it, minor (0508)
+
+## Not included (first version)
+- elegir un modelo de review por defecto, agregar fallback automático de modelos o cambiar `~/.odachi/review.toml` por decisión propia: es presupuesto del humano - back when el humano nombre modelo o regla
+- editar respuestas del reviewer o aceptar una `inspection` incompleta para pasar el gate: el gate sigue estricto - back when el contrato de admisión cambie
+- hacer que los exámenes de skills se ejecuten en CI o en cada prueba: siguen siendo mediciones pagas fuera de la suite - back when exista presupuesto y secretos separados
+- push, pull request, merge, tag o release: la entrega sigue siendo decisión humana - back when el humano la autorice
+
+## Decisions taken
+- `skills eval` en un repo mide el árbol: el cierre ya mide el árbol, y dos identidades distintas para las mismas bytes son la fuente del falso "measured already".
+- Un examen caro no se paga por un cambio documental sin decisión: el waiver queda registrado con razón en el task doc, como el waiver de undo.
+- El review parcial no es un veredicto final: no tiene `ack` y su continuación pide todos los lentes faltantes de una vez.
+- La corrección de review tiene su propio commit, proof y review; mezclarla con `docs(Tn)` rompe la regla de un commit por paso.
+- El hook acepta el binario del árbol por una variable explícita, sin cambiar el PATH de la máquina.
+- First usable version: this week.

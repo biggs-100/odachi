@@ -63,7 +63,7 @@ func Read(written int) (int, error) {
 	case written < First:
 		return 0, fmt.Errorf("schema %d is not a version odachi writes; remove the line or write schema %d", written, First)
 	case written > Current:
-		return 0, fmt.Errorf("this file was written by a newer odachi (schema %d); this binary reads schema %d - upgrade odachi, or use the binary that wrote it", written, Current)
+		return 0, fmt.Errorf("this file was written by a newer odachi (schema %d); this binary reads schema %d - upgrade odachi, or use the current branch binary (build it from this tree, and run the commit-msg hook with ODACHI_BIN=<binary>)", written, Current)
 	}
 	return written, nil
 }

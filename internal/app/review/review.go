@@ -688,6 +688,39 @@ func (r *runner) sizeNote(text string) []string {
 	return []string{fmt.Sprintf("the prompt is %d KB and odd/review.toml allows %d KB: a reviewer that stalls at this size does not answer", size, limit)}
 }
 
+// promptPreviewLine is what --show owes before the human pays: the prompt size
+// and how many changed paths it carries. It reads the store without running the
+// declared checks, so its size is at least what the paid prompt will be.
+func (r *runner) promptPreviewLine(work *worktree, selected []string) string {
+	if len(selected) == 0 || len(work.paths) == 0 {
+		return ""
+	}
+	brief, problem := r.vision(work.base)
+	if problem != nil {
+		return ""
+	}
+	bodies, problem := r.lensBodies(selected)
+	if problem != nil {
+		return ""
+	}
+	cand := candidate{brief: brief, base: work.base, tree: work.tree, paths: work.paths, diff: work.diff}
+	required := r.evidenceLenses(cand.base, cand.paths, cand.diff)
+	var scope *domain.Scope
+	if added := domain.Raised(required, selected); len(added) > 0 {
+		scope = &domain.Scope{Required: required, Added: added, Asked: strings.TrimSpace(r.opts.Lens), Because: strings.TrimSpace(r.opts.Because)}
+	}
+	input := domain.PromptInput{
+		Brief: cand.brief, Tree: cand.tree, Base: cand.base, Paths: cand.paths, Diff: cand.diff,
+		Lenses: bodies, Floor: domain.FloorFor(cand.paths, cand.diff), Scope: scope, FrozenTree: r.frozen,
+	}
+	size := (len(domain.Prompt(input)) + 1023) / 1024
+	line := fmt.Sprintf("prompt: %d KB across %d changed path(s) for %s", size, len(cand.paths), strings.Join(selected, ", "))
+	if r.opts.MaxPromptKB > 0 && size > r.opts.MaxPromptKB {
+		line += fmt.Sprintf("; over the %d KB limit: split the review with --since <tree> or --lens <lens>, or raise max_prompt_kb", r.opts.MaxPromptKB)
+	}
+	return line
+}
+
 // promptText is the prompt for one candidate, plus the tree it names and the
 // lenses it asks for.
 //
@@ -2373,10 +2406,10 @@ func dueDraws(todo []string, owed map[string]int, n int) []string {
 // splitRefusal is the refusal a split cannot answer: the size, the limit, the file
 // that cannot fit, and the two ways out.
 func splitRefusal(err error) Result {
-	message := oneLine(err.Error())
+	message := oneLine(err.Error()) + "; split it: review a smaller candidate with --since <tree> or a tighter --base, review one lens at a time with --lens <lens>, or raise max_prompt_kb"
 	return Result{Code: CodeBlocked, Message: message, Lines: []string{
 		message,
-		"next: raise max_prompt_kb in odd/review.toml, or review a smaller candidate",
+		"next: raise max_prompt_kb in odd/review.toml, review one lens at a time with --lens, or review a smaller candidate with --since <tree>",
 		"why: a reviewer that stalls at a size does not answer late, it does not answer at all",
 	}}
 }
@@ -2751,6 +2784,9 @@ func (r *runner) show() Result {
 		required := r.requiredLenses(work)
 		result := r.missing(tree, required, domain.Reason(work.paths, work.diff))
 		result.Lines = append(result.Lines, r.modelPlan(required)...)
+		if line := r.promptPreviewLine(work, required); line != "" {
+			result.Lines = append(result.Lines, line)
+		}
 		return r.withDoor(tree, result)
 	}
 
@@ -2770,8 +2806,9 @@ func (r *runner) show() Result {
 	}
 
 	summary := summaryLine(tree, parsed, required)
+	missing := parsed.Missing(required)
 	lines := shown(summary, r.storeLabel(rel), parsed)
-	if parsed.Pending() {
+	if parsed.Pending() && len(missing) == 0 {
 		// A pending verdict is stored and not authority: --show is where the
 		// human reads the token, so it prints the exact command that seals it.
 		lines = append(lines, "ack: pending - seal it with "+parsed.AckCommand())
@@ -2779,14 +2816,19 @@ func (r *runner) show() Result {
 	lines = append(lines, r.lensCoverage(work, parsed)...)
 	if assessed {
 		lines = append(lines, r.judgedModelLines(parsed)...)
-		if missing := parsed.Missing(required); len(missing) > 0 {
+		if len(missing) > 0 {
 			lines = append(lines, r.modelPlan(missing)...)
+			if line := r.promptPreviewLine(work, missing); line != "" {
+				lines = append(lines, line)
+			}
+		} else if line := r.promptPreviewLine(work, required); line != "" {
+			lines = append(lines, line)
 		}
 	}
 	// A complete verdict also names the command that pays another draw, next
 	// to the lens and model lines: --show is where a human decides whether
 	// to pay again, and the amount is one more than the smallest count held.
-	if assessed && len(required) > 0 && len(parsed.Missing(required)) == 0 {
+	if assessed && len(required) > 0 && len(missing) == 0 {
 		held := leastPaid(parsed, required)
 		switch {
 		case held >= 0 && held < MaxRuns:
@@ -2820,12 +2862,16 @@ func (r *runner) show() Result {
 		lines = append(lines, line)
 	}
 
+	ackToken := parsed.AckToken()
+	if len(missing) > 0 {
+		ackToken = ""
+	}
 	result := Result{
 		Code:    CodeOK,
 		Message: summary,
 		Lines:   lines,
 		Verdict: &parsed,
-		Ack:     parsed.AckToken(),
+		Ack:     ackToken,
 		Lenses:  parsed.Lenses,
 		Files:   []string{rel},
 	}
@@ -2884,6 +2930,16 @@ func (r *runner) acknowledge() Result {
 		if err != nil {
 			return blocked(fmt.Sprintf("the review of this tree cannot be read (%s): %s; write it again with odachi review --attach <file>",
 				rel, oneLine(err.Error())))
+		}
+		if stored.Ack != nil {
+			work, problem := r.worktree()
+			if problem != nil {
+				return *problem
+			}
+			if missing := stored.Missing(r.requiredLenses(work)); len(missing) > 0 {
+				return blocked("the review of this tree is partial (missing lenses: " + strings.Join(missing, ", ") +
+					"): a partial review has nothing to acknowledge; run odachi review --lens " + strings.Join(missing, ",") + " first")
+			}
 		}
 
 		sealed, replayed, err = domain.Acknowledge(stored, r.opts.Ack, r.opts.Now)
@@ -3566,7 +3622,21 @@ func (r *runner) storeIn(parsed domain.Verdict, work *worktree, base string, jud
 	// included - and a merge can never prove a stored seal describes the bytes
 	// it writes. A changes_requested carries none. A legacy file still READS as
 	// final (absence is final); rewriting it is what asks for a token.
-	sealed = domain.SealAck(sealed)
+	// A partial verdict is not an approval yet: only the verdict that covers every
+	// lens this tree requires is born pending with a token to acknowledge.
+	partial := false
+	if sealed.Verdict == domain.Approved {
+		full := r.work
+		if full == nil {
+			full = work
+		}
+		partial = len(sealed.Missing(r.requiredLenses(full))) > 0
+	}
+	if partial {
+		sealed.Ack = nil
+	} else {
+		sealed = domain.SealAck(sealed)
+	}
 
 	// A verdict that already stood is merged and rewritten under the store lock;
 	// a verdict that did not exist is published, never replaced. The second
@@ -6770,7 +6840,7 @@ func (r *runner) payingNext(missing []string, held int) string {
 		if r.opts.Runs > 1 {
 			line += " --runs " + strconv.Itoa(r.opts.Runs)
 		}
-		line += " --lens " + missing[0]
+		line += " --lens " + strings.Join(missing, ",")
 	case held >= 0 && held < MaxRuns:
 		line += " --runs " + strconv.Itoa(held+1)
 	default:

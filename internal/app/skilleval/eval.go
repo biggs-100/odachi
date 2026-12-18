@@ -132,7 +132,8 @@ func Run(opts Options, files Files, shell Shell, home Home) (result Result) {
 			"the exam for " + opts.Exam.Skill + " asks for this, twice -once with the skill and once without it:",
 			"",
 			opts.Exam.Task,
-			"next: odachi skills eval " + opts.Exam.Skill + " --exec \"<the command that runs your agent>\" --runs 3",
+			"the run uses two arms (with, without); each draw per arm is one paid run, so --runs 1 costs 2 and the default --runs 3 costs 6",
+			"next: odachi skills eval " + opts.Exam.Skill + " --exec \"<the command that runs your agent>\" --runs 1",
 		})
 	}
 

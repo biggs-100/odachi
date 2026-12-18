@@ -60,6 +60,13 @@ type Options struct {
 	// Feature is the number of the task document to write to. Zero means the
 	// highest, which is the feature the human is working on now.
 	Feature int
+	// WaiveExam records the human's decision that a documentation-only skill
+	// change closes without paying a new exam; WaiveExamReason is required.
+	WaiveExam       bool
+	WaiveExamReason string
+	// Correction opens a step that answers a review finding after the planned
+	// steps closed. It bypasses the 400-line cap and does not reopen old steps.
+	Correction bool
 }
 
 // Git answers the questions both forms ask. Closing a step needs the two trees to
@@ -145,8 +152,9 @@ type Result struct {
 
 // The two forms of the command, once the flags are validated.
 const (
-	formAdd  = "add"
-	formDone = "done"
+	formAdd   = "add"
+	formDone  = "done"
+	formWaive = "waive"
 )
 
 // usage is the one-line reminder of the two shapes, repeated in errors because
@@ -169,6 +177,9 @@ func Run(opts Options, files Files) Result {
 		return blocked(oneLine(err.Error()))
 	}
 
+	if form == formWaive {
+		return waiveExam(current, files, opts)
+	}
 	if form == formDone {
 		return markDone(current, files, opts)
 	}
@@ -184,6 +195,23 @@ func validate(opts Options) (string, string) {
 	commit := strings.TrimSpace(opts.Commit)
 	route := strings.TrimSpace(opts.Route)
 	agent := strings.TrimSpace(opts.Agent)
+	waiveReason := strings.TrimSpace(opts.WaiveExamReason)
+
+	if opts.WaiveExam {
+		if waiveReason == "" {
+			return "", `--waive-exam needs --because "<why>": a waiver nobody can read is a silence with a flag`
+		}
+		if text != "" || done != "" || requirement != "" || commit != "" || route != "" || agent != "" || len(opts.Skills) > 0 || len(opts.Specs) > 0 || opts.Correction {
+			return "", `--waive-exam records only the exam waiver: give no step flags`
+		}
+		return formWaive, ""
+	}
+	if opts.Correction && (done != "" || text == "") {
+		return "", `--correction opens a new correction step: write odachi plan "<fix>" --req R<n> --correction`
+	}
+	if waiveReason != "" {
+		return "", `--because only goes with --waive-exam in this verb: run odachi plan --waive-exam --because "<why>"`
+	}
 
 	switch {
 	case done == "" && commit != "":
@@ -202,6 +230,24 @@ func validate(opts Options) (string, string) {
 		return "", `missing the step: write odachi plan "<text>" to add one or odachi plan --done T2 to mark one done`
 	}
 	return formAdd, ""
+}
+
+// waiveExam records the human's waiver so check stops demanding a new exam for
+// a documentation-only skill change. The reason is part of the record.
+func waiveExam(current tasks.Document, files Files, opts Options) Result {
+	grown := current.Doc
+	grown.ExamWaived = true
+	grown.ExamWaiverReason = strings.TrimSpace(opts.WaiveExamReason)
+	topic := stampMirror(current, &grown)
+	if err := tasks.SaveWithBackup(files, current, grown); err != nil {
+		return blocked(err.Error())
+	}
+	return Result{
+		Code:    CodeOK,
+		Message: "exam waived for " + current.Rel + ": " + grown.ExamWaiverReason + " · mirror to " + topic,
+		Task:    current.Rel,
+		Files:   []string{current.Rel},
+	}
 }
 
 // add appends the next step. The number and the link are decided by the domain,
@@ -237,8 +283,13 @@ func add(current tasks.Document, files Files, opts Options) Result {
 
 	// The feature is weighed before the step exists. The close measures the same
 	// candidate once the work is paid; this is the one moment the number can stop
-	// more of it from arriving (0334).
+	// more of it from arriving (0334). A correction step answers a review finding
+	// after the plan closed and is paid work, so it does not pay that cap twice.
 	refusal, note := sliceVerdict(weighed, opts)
+	if opts.Correction {
+		refusal = ""
+		note = "correction step: it bypasses the 400-line cap and does not reopen earlier steps"
+	}
 	if refusal != "" {
 		return blocked(refusal)
 	}
@@ -531,6 +582,7 @@ func closeGuidance(current tasks.Document, id string, opts Options) string {
 	}
 	return " · the task doc is staged, so one proof run on this tree suffices · " + nextProof +
 		" · then odachi review --show, odachi review --exec \"<command>\" and odachi review --ack <token> when review mode is on" +
+		" · if review finds a finding after all steps closed: odachi plan \"<fix>\" --req <req> --correction, commit the code as fix(NNNN) with its own proof and review, and keep this docs commit separate" +
 		fmt.Sprintf(" · then commit the staged task doc as docs(%04d): record %s done", current.Number, id)
 }
 

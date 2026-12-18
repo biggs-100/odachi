@@ -84,6 +84,11 @@ type TaskDoc struct {
 	// without a reason is no waiver: the reason is what a reviewer reads.
 	UndoWaived       bool
 	UndoWaiverReason string
+	// ExamWaived is the human's decision that this feature lands without paying
+	// a new skill exam after a documentation-only change. It carries its reason
+	// in the same preamble, like the undo waiver.
+	ExamWaived       bool
+	ExamWaiverReason string
 	// Light says the feature was opened as one line: a quoted requirement and one
 	// step with the same words, no brief. The artifact carries the shape, so no
 	// command line has to remember it (0166).
@@ -118,6 +123,10 @@ const (
 	// the row that reverts the change. The line carries its reason: a waiver
 	// nobody can read is a silence with a flag (0052).
 	undoWaivedPrefix = "Undo: waived - "
+
+	// examWaivedPrefix is the human's decision to close a documentation-only
+	// skill change without paying a new exam. Reason is part of the decision.
+	examWaivedPrefix = "Exam: waived - "
 
 	// lightLine says the feature was opened as one line: a quoted requirement and
 	// one step with the same words, no brief. It is a decision the artifact
@@ -252,6 +261,15 @@ func Parse(md string) TaskDoc {
 			}
 		}
 
+		if preamble && strings.HasPrefix(line, examWaivedPrefix) {
+			reason := strings.TrimSpace(strings.TrimPrefix(line, examWaivedPrefix))
+			if reason != "" {
+				d.ExamWaived = true
+				d.ExamWaiverReason = reason
+				continue
+			}
+		}
+
 		// The lane is a decision of the same kind, in the same place: a line in the
 		// history that says "Light: yes" is prose, not a shape the gate must obey.
 		if preamble && line == lightLine {
@@ -370,6 +388,9 @@ func (d TaskDoc) Render() string {
 	}
 	if d.UndoWaived {
 		b.WriteString(undoWaivedPrefix + d.UndoWaiverReason + "\n")
+	}
+	if d.ExamWaived {
+		b.WriteString(examWaivedPrefix + d.ExamWaiverReason + "\n")
 	}
 	if d.Light {
 		b.WriteString(lightLine + "\n")
