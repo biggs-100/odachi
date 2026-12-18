@@ -18,7 +18,7 @@ R1 · "`odachi review` and `odachi verify` materialize the frozen candidate from
 - [x] T2 · Scratch de verify/checks con dependencias enlazadas, sensibles excluidas y receipt   R1 · S2 · route:inline · tree:4bf9cfb36868f574aa9e9f757edbe6b4a55f7eac
 - [x] T3 · Review, verify y checks usan el materializador y prompts de dependencias enlazadas   R1 · S3 · route:inline · tree:4bf9cfb36868f574aa9e9f757edbe6b4a55f7eac
 - [x] T4 · Limpieza segura rechaza symlink/ajena/escape y el sweep barre solo restos muertos   R1 · S3 · route:inline · tree:70cf306a041c3860f2842fc4011c8d8a07aa2cef
-- [ ] T5 · Pruebas fijan staged/untracked/symlink/edit en vivo, deps, sensibles, receipt y limpieza   R1 · S1,S2,S3 · route:inline
+- [x] T5 · Pruebas fijan staged/untracked/symlink/edit en vivo, deps, sensibles, receipt y limpieza   R1 · S1,S2,S3 · route:inline · tree:4bf9cfb36868f574aa9e9f757edbe6b4a55f7eac
 - [ ] T6 · Docs y drive explican vista congelada, scratch con deps y receipt   R1 · S1,S2,S3 · route:inline
 - [ ] T7 · Changelog registra vista congelada y scratch con deps como minor (0509)   R1 · S2 · route:inline
 
