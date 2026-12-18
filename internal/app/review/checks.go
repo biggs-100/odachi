@@ -292,7 +292,7 @@ func (r *runner) dirForChecks() (string, string, string) {
 		return "", "", "could not freeze the candidate for the declared checks: the candidate tree is missing"
 	}
 
-	run, frozen, err := r.git.ArchiveRun(r.opts.Dir, tree)
+	run, frozen, err := r.git.ArchiveScratch(r.opts.Dir, tree)
 	if err != nil {
 		return "", "", "could not freeze the candidate for the declared checks: " + oneLine(err.Error())
 	}

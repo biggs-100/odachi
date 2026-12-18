@@ -2,6 +2,7 @@ package gitx
 
 import (
 	"archive/tar"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -35,33 +36,11 @@ func Archive(root, tree string) (string, error) {
 	return dir, nil
 }
 
-// candidateRunPrefix names the directory ArchiveRun gives one run: the root
-// that holds the candidate and the rule beside it. A cleanup that fails
-// leaves exactly this name in the temp folder, which is how a later run
-// recognizes the leftover as its own to sweep.
+// candidateRunPrefix names the directory ArchiveRun and ArchiveScratch give
+// one run: the root that holds the candidate and the rule beside it. A cleanup
+// that fails leaves exactly this name in the temp folder, which is how a later
+// run recognizes the leftover as its own to sweep.
 const candidateRunPrefix = "odachi-review-"
-
-// ArchiveRun makes the directory a reviewer runs in: a root this run owns, with
-// the candidate exported inside it. The root is the parent of the bytes a model
-// reads, so it is where the rule that confines the model lives, and removing the
-// root removes both.
-func ArchiveRun(root, tree string) (run, candidate string, err error) {
-	run, err = os.MkdirTemp("", candidateRunPrefix)
-	if err != nil {
-		return "", "", err
-	}
-	// The heartbeat is this run's liveness, refreshed while it judges so a
-	// later sweep can tell a live candidate from a leftover however long
-	// the run takes. Sweeping stays with the verbs, which name what they
-	// removed; freezing sweeps nothing.
-	startHeartbeat(run)
-	candidate = filepath.Join(run, "candidate")
-	if err := ArchiveInto(root, tree, candidate); err != nil {
-		_ = Discard(run)
-		return "", "", err
-	}
-	return run, candidate, nil
-}
 
 // heartbeatFileName is the file inside a run root whose time answers whether
 // the run still lives. Nothing about a candidate changes while its reviewer
@@ -294,6 +273,24 @@ func Discard(dir string) error {
 	if dir == "" {
 		return nil
 	}
+	owned := isOwnedRun(dir)
+	info, statErr := os.Lstat(dir)
+	if statErr == nil {
+		if info.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("view: refusing to remove %s: it is a symlink", dir)
+		}
+		if !info.IsDir() {
+			return fmt.Errorf("view: refusing to remove %s: it is not a directory", dir)
+		}
+		if !owned {
+			return fmt.Errorf("view: refusing to remove %s: odachi does not own it", dir)
+		}
+		if err := prepareRemoval(dir); err != nil {
+			return err
+		}
+	} else if !os.IsNotExist(statErr) {
+		return statErr
+	}
 	stopHeartbeat(dir)
 	var err error
 	delay := discardDelay
@@ -310,6 +307,85 @@ func Discard(dir string) error {
 		}
 	}
 	return err
+}
+
+func isOwnedRun(dir string) bool {
+	base := filepath.Base(filepath.Clean(dir))
+	if strings.HasPrefix(base, candidateRunPrefix) || strings.HasPrefix(base, "odachi-undo-") {
+		return true
+	}
+	_, ok := heartbeatRegistry.Load(dir)
+	return ok
+}
+
+// prepareRemoval clears the attributes and links a read-only view owns before
+// the removal loop runs. It never follows a symlink or junction: this run's
+// dependency links are unlinked first, and every other link is removed as a
+// link, never as its target.
+func prepareRemoval(dir string) error {
+	links, err := scratchLinks(dir)
+	if err != nil {
+		return err
+	}
+	candidate := filepath.Join(dir, "candidate")
+	for _, link := range links {
+		rel := filepath.FromSlash(link.Path)
+		if rel == "" || filepath.IsAbs(rel) || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || rel == ".." {
+			return fmt.Errorf("%w: receipt link %q escapes %s", ErrViewUnsafePath, link.Path, dir)
+		}
+		path := filepath.Join(candidate, rel)
+		if info, err := os.Lstat(path); err == nil && info.Mode()&os.ModeSymlink != 0 {
+			_ = os.Remove(path)
+		} else if err == nil {
+			// A junction on Windows can surface as a directory entry; removing
+			// the link itself still never touches its target.
+			_ = os.Remove(path)
+		}
+	}
+	dirs := []string{}
+	err = filepath.WalkDir(dir, func(path string, item os.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return nil
+		}
+		if path == dir {
+			return nil
+		}
+		if item.Type()&os.ModeSymlink != 0 {
+			_ = os.Remove(path)
+			return nil
+		}
+		if item.IsDir() {
+			dirs = append(dirs, path)
+			return nil
+		}
+		_ = os.Chmod(path, 0o666)
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	for i := len(dirs) - 1; i >= 0; i-- {
+		_ = os.Chmod(dirs[i], 0o755)
+	}
+	return nil
+}
+
+// scratchLinks reads a scratch receipt when the run carries one. A missing
+// receipt is ordinary for a reviewer view.
+func scratchLinks(run string) ([]DependencyLink, error) {
+	path := filepath.Join(run, ScratchReceiptFile)
+	data, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var receipt ScratchReceipt
+	if err := json.Unmarshal(data, &receipt); err != nil {
+		return nil, fmt.Errorf("view: scratch receipt cannot be read: %w", err)
+	}
+	return receipt.Linked, nil
 }
 
 // staleCandidateAge is how long a heartbeat-less run root may sit in the
@@ -344,6 +420,9 @@ func sweepStaleCandidates(dir string, now time.Time) []string {
 	}
 	var removed []string
 	for _, entry := range entries {
+		if entry.Type()&os.ModeSymlink != 0 {
+			continue
+		}
 		if !strings.HasPrefix(entry.Name(), candidateRunPrefix) {
 			continue
 		}
@@ -353,6 +432,9 @@ func sweepStaleCandidates(dir string, now time.Time) []string {
 		}
 		path := filepath.Join(dir, entry.Name())
 		if !candidateStale(path, info.ModTime(), now) {
+			continue
+		}
+		if err := prepareRemoval(path); err != nil {
 			continue
 		}
 		if err := removeAll(path); err != nil {

@@ -33,8 +33,8 @@ func TestThePromptNamesTheFrozenCandidate(t *testing.T) {
 	// not read as a lost sentence.
 	flat := strings.Join(strings.Fields(prompt), " ")
 	for _, want := range []string{
-		"carries no installed dependencies",
-		"do not expect a compiler or package manager to run inside it",
+		"read-only dependency links",
+		"never install into them",
 		"names that absence instead of measuring the live tree",
 	} {
 		if !strings.Contains(flat, want) {

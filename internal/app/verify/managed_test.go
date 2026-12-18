@@ -58,6 +58,10 @@ func (fake *fakeManagedFreezer) ArchiveRun(_, tree string) (string, string, erro
 	return fake.run, fake.candidate, nil
 }
 
+func (fake *fakeManagedFreezer) ArchiveScratch(root, tree string) (string, string, error) {
+	return fake.ArchiveRun(root, tree)
+}
+
 func (fake *fakeManagedFreezer) Discard(dir string) error {
 	fake.log.add("discard")
 	fake.discarded = append(fake.discarded, dir)

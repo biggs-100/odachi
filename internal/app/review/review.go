@@ -298,10 +298,13 @@ type Git interface {
 	// before Candidate, so review cannot snapshot a different range than check.
 	MergeBase(root, ref string) (string, error)
 	OnDefaultBranch(root, base string) (branch string, on bool, err error)
-	// ArchiveRun exports one tree into a directory the reviewer may read, and
-	// answers the root of the run with the candidate inside it: the root is where
-	// the rule that confines the reviewer is written, and Discard removes it.
+	// ArchiveRun exports one tree into an immutable directory the reviewer may
+	// read, and answers the root of the run with the candidate inside it: the
+	// root is where the rule that confines the reviewer is written, and
+	// Discard removes it. ArchiveScratch is the verifier/declared-check variant
+	// with linked dependencies and a receipt.
 	ArchiveRun(root, tree string) (run, candidate string, err error)
+	ArchiveScratch(root, tree string) (run, candidate string, err error)
 	Discard(dir string) error
 	// SweepStaleCandidates removes the frozen-candidate directories earlier
 	// runs left in the temp folder and answers the paths it removed, so the

@@ -62,6 +62,7 @@ type Files interface {
 type Git interface {
 	TreeHash(root string) (string, error)
 	ArchiveRun(root, tree string) (run, candidate string, err error)
+	ArchiveScratch(root, tree string) (run, candidate string, err error)
 	Discard(dir string) error
 	// SweepStaleCandidates removes the frozen-candidate directories earlier
 	// runs left in the temp folder and answers the paths it removed, so the
@@ -211,7 +212,7 @@ func Run(opts Options, files Files, git Git, shell Shell) (result Result) {
 			result.Lines = append(result.Lines, line)
 		}
 	}()
-	run, frozen, err := git.ArchiveRun(opts.Dir, tree)
+	run, frozen, err := git.ArchiveScratch(opts.Dir, tree)
 	if err != nil {
 		return blocked("could not freeze the candidate for the verifier: " + oneLine(err.Error()) +
 			"; the verifier was not started: run odachi verify again")
@@ -430,12 +431,12 @@ func prompt(opts Options, tree, frozen string) string {
 	if dir := strings.TrimSpace(frozen); dir != "" {
 		b.WriteString("## The frozen candidate\n\n")
 		b.WriteString("Read only this directory: " + dir + "\n")
-		b.WriteString("It is a read-only copy of this exact tree, including files the candidate did not\n")
+		b.WriteString("It is a read-only view materialized from Git objects, including files the candidate did not\n")
 		b.WriteString("touch: callers, tests and configuration. Read it to check a claim before you\n")
 		b.WriteString("make it. Do not read the live worktree, git history, or any other path.\n")
-		b.WriteString("It carries no installed dependencies: do not expect a compiler or package\n")
-		b.WriteString("manager to run inside it. A probe that needs one is unverified: name that\n")
-		b.WriteString("absence instead of measuring the live tree.\n\n")
+		b.WriteString("Installed dependency directories are linked read-only into this scratch when present;\n")
+		b.WriteString("never install into or write to them. A probe that needs a missing compiler, package\n")
+		b.WriteString("manager or dependency is unverified: name the exact command and that absence instead of measuring the live tree.\n\n")
 		b.WriteString("Read the frozen candidate and derive the probes that would catch the requirement unmet: the command that exposes it, the file that contradicts it, the edge the code claims to handle. Run the ones you can, read the rest, and do not edit, commit or delegate.\n\n")
 	} else {
 		b.WriteString("Read the worktree and derive the probes that would catch the requirement unmet: the command that exposes it, the file that contradicts it, the edge the code claims to handle. Run the ones you can, read the rest, and do not edit, commit or delegate.\n\n")
