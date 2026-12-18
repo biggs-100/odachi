@@ -386,8 +386,11 @@ func NormalizeCloneMode(value string) string {
 // the machine may supply the switch while the project still supplies a lens.
 type Source string
 
-// The layers, highest first: the clone's off, the machine's global file, the
-// project's file, and the defaults odachi ships when nobody decided.
+// The config layers, highest first: the clone's off, the machine's global file,
+// the project's file, and the defaults odachi ships when nobody decided. The
+// model-provenance values sit beside them: flag is the highest layer for one
+// run, session is the host's answer when no file declared a lens model, and
+// answer is a model the reviewer's own answer declared.
 const (
 	SourceClone   Source = "clone"
 	SourceGlobal  Source = "global"

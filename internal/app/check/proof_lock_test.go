@@ -89,8 +89,8 @@ func TestProofRunIsRefusedWhileAnotherHoldsTheLock(t *testing.T) {
 	if got.Code == int(gate.Ready) {
 		t.Fatalf("a run without the lock answered ready: %s", got.Message)
 	}
-	if !strings.Contains(got.Message, "another check --run holds the proof lock") ||
-		!strings.Contains(got.Message, "wrote nothing") || !strings.Contains(got.Message, "check, pid 42") {
+	if !strings.Contains(got.Message, "the proof run did not start and wrote nothing") ||
+		!strings.Contains(got.Message, "check, pid 42") {
 		t.Errorf("refusal = %q, want the holder and the no-write promise", got.Message)
 	}
 	if _, ok := files.files[proof]; ok {
@@ -101,5 +101,23 @@ func TestProofRunIsRefusedWhileAnotherHoldsTheLock(t *testing.T) {
 	}
 	if lock.releases != 0 {
 		t.Errorf("released %d times, want 0", lock.releases)
+	}
+}
+
+// TestProofRunReportsAStaleLockTakeover: lock.Take's notice reaches the answer
+// when an abandoned lock is taken over, instead of disappearing.
+func TestProofRunReportsAStaleLockTakeover(t *testing.T) {
+	const notice = "there was an old lock from check, 31m12s ago; I took it"
+	files := newFakeFiles(readyFiles())
+	delete(files.files, filepath.Join(dir, "proof", "0007-turnos.txt"))
+	lock := &proofFakeLock{held: true, line: notice}
+
+	got := check.Run(check.Options{Dir: dir, Store: store, Run: "go test ./...", Base: "HEAD", TimeoutSeconds: 60, Lock: lock},
+		files, &fakeGit{tree: currentTree}, &fakeShell{output: "ok\n"})
+	if got.Code != int(gate.Ready) {
+		t.Fatalf("Code = %d, want Ready (%s)", got.Code, got.Message)
+	}
+	if !strings.Contains(got.Message, notice) || len(got.Lines) == 0 || got.Lines[0] != notice {
+		t.Errorf("message/lines did not report the takeover: %q / %v", got.Message, got.Lines)
 	}
 }

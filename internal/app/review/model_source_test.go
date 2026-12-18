@@ -117,6 +117,14 @@ func TestAFailedReviewerNamesTheModelAndItsSource(t *testing.T) {
 			opts: reviewapp.Options{LensModels: map[string]string{"risk": "opencode-go/retired-model", "reliability": "opencode-go/retired-model"}},
 		},
 		{
+			name: "the global file",
+			want: "from the global file",
+			opts: reviewapp.Options{
+				LensModels:       map[string]string{"risk": "opencode-go/retired-model", "reliability": "opencode-go/retired-model"},
+				LensModelSources: map[string]review.Source{"risk": review.SourceGlobal, "reliability": review.SourceGlobal},
+			},
+		},
+		{
 			name: "the flag",
 			want: "from --model",
 			opts: reviewapp.Options{Model: "opencode-go/retired-model"},

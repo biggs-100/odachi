@@ -63,7 +63,7 @@ var snapshotDigest = strings.Repeat("a", 64)
 // schema that names the new fields moved to 16 in the same write. Without the
 // bump an older binary would call the provenance field an unknown field in a
 // file that is not broken.
-func TestAVerdictWrittenTodaySealsTheSnapshotAndSchema15(t *testing.T) {
+func TestAVerdictWrittenTodaySealsTheSnapshotAndSchema16(t *testing.T) {
 	if schema.Current != 16 {
 		t.Fatalf("schema.Current = %d, want 16: the verdict gained model provenance", schema.Current)
 	}

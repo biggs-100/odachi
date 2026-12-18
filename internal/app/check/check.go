@@ -371,7 +371,7 @@ type Result struct {
 }
 
 // Run performs one `odachi check`.
-func Run(opts Options, files Files, git Git, shell Shell) Result {
+func Run(opts Options, files Files, git Git, shell Shell) (result Result) {
 	if opts.Dir == "" {
 		opts.Dir = "."
 	}
@@ -391,29 +391,32 @@ func Run(opts Options, files Files, git Git, shell Shell) Result {
 		return blocked("--message and --run do not go together: the message judges a commit that does not exist yet, and its proof is owed after it; drop one of the two")
 	}
 
-	if opts.Run != "" {
-		if opts.Lock != nil && opts.Store != "" {
-			lockPath := filepath.Join(opts.Store, lock.File)
-			held, stale, err := opts.Lock.Acquire(lockPath, "check")
-			if err != nil {
-				return blocked(fmt.Sprintf("could not take the proof lock in %s: %s; check the permissions of the store and run odachi check --run %q again",
-					lockPath, oneLine(err.Error()), opts.Run))
+	lockNotice := ""
+	if opts.Run != "" && opts.Store != "" {
+		held := lock.Take(opts.Lock, opts.Store, "check")
+		if held.Refusal != "" {
+			next := runCommand(opts.Run)
+			message := held.Refusal + "; the proof run did not start and wrote nothing; if another check --run holds the lock, wait for it to finish, then run " + next + " again"
+			return Result{
+				Code:    int(gate.NeedsWork),
+				Reason:  gate.ReasonProofMissing,
+				Message: message,
+				Next:    next,
+				Lines: []string{
+					held.Refusal + "; the proof run did not start and wrote nothing",
+					"next: wait for it to finish, then run " + next,
+				},
 			}
-			if !held {
-				next := runCommand(opts.Run)
-				return Result{
-					Code:    int(gate.NeedsWork),
-					Reason:  gate.ReasonProofMissing,
-					Message: stale + "; another check --run holds the proof lock, so this run did not start and wrote nothing; wait for it to finish and run " + next + " again",
-					Next:    next,
-					Lines: []string{
-						stale + "; another check --run holds the proof lock, so this run did not start and wrote nothing",
-						"next: wait for it to finish, then run " + next,
-					},
-				}
-			}
-			defer func() { _ = opts.Lock.Release() }()
 		}
+		lockNotice = held.Notice
+		defer func() { _ = held.Release() }()
+	}
+	defer func() {
+		if lockNotice != "" {
+			result = withCheckLockNotice(result, lockNotice)
+		}
+	}()
+	if opts.Run != "" {
 		if problem := r.ensureProofDir(); problem != nil {
 			return *problem
 		}
@@ -1499,13 +1502,16 @@ func (r *runner) keepFailed(proofPath, output string, exitCode int, timedOut boo
 	}
 	if timedOut {
 		// The undo row reads the timeout of this tree from the same sidecar a
-		// later green proof retires, so a cut run names why it stopped instead
-		// of looking like an undo question nobody could judge.
-		evidence := undone.Evidence{
-			Tree: r.tree, Command: r.opts.Run, Verdict: undone.Unknown,
-			Note: fmt.Sprintf("the proof timed out after %ds", r.opts.TimeoutSeconds), Output: output,
+		// later green proof retires. A timeout never replaces an undo verdict
+		// that already exists: a blocked `missed` row must survive a cut run.
+		pathUndone := strings.TrimSuffix(proofPath, ".txt") + ".undone.txt"
+		if _, exists := r.undoEvidence(pathUndone); !exists {
+			evidence := undone.Evidence{
+				Tree: r.tree, Command: r.opts.Run, Verdict: undone.Unknown,
+				Note: fmt.Sprintf("the proof timed out after %ds", r.opts.TimeoutSeconds), Output: output,
+			}
+			_ = r.files.Write(pathUndone, []byte(undone.Render(evidence)))
 		}
-		_ = r.files.Write(strings.TrimSuffix(proofPath, ".txt")+".undone.txt", []byte(undone.Render(evidence)))
 	}
 	rel, err := filepath.Rel(r.opts.Dir, path)
 	if err != nil {
@@ -3983,6 +3989,18 @@ func baseProblem(base string, err error) string {
 // runCommand is the continuation that reruns the exact command.
 func runCommand(command string) string {
 	return `odachi check --run "` + strings.ReplaceAll(command, `"`, `\"`) + `"`
+}
+
+// withCheckLockNotice puts the lock's announcement in front of the run's own
+// answer, the same way every other store-writing verb reports a stale takeover.
+func withCheckLockNotice(result Result, notice string) Result {
+	result.Lines = append([]string{notice}, result.Lines...)
+	if result.Message == "" {
+		result.Message = notice
+		return result
+	}
+	result.Message = notice + " " + result.Message
+	return result
 }
 
 // proofHint is the domain's continuation for a proof that is missing or stale.

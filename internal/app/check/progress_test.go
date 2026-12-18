@@ -44,6 +44,7 @@ func TestProofRunEmitsStartAndHeartbeat(t *testing.T) {
 func TestTimedOutRunWritesTimeoutInUndoneAndReleasesLock(t *testing.T) {
 	files := newFakeFiles(readyFiles())
 	delete(files.files, filepath.Join(dir, "proof", "0007-turnos.txt"))
+	delete(files.files, filepath.Join(dir, "proof", "0007-turnos.undone.txt"))
 	lock := &proofFakeLock{held: true}
 
 	got := check.Run(check.Options{
@@ -72,5 +73,26 @@ func TestTimedOutRunWritesTimeoutInUndoneAndReleasesLock(t *testing.T) {
 	}
 	if lock.releases != 1 {
 		t.Errorf("lock released %d times, want 1 after the timeout", lock.releases)
+	}
+}
+
+// TestTimeoutKeepsABlockingUndoVerdict: a later timed-out proof does not
+// replace the undo row that blocks the close, even when the green proof still
+// stands from the earlier run.
+func TestTimeoutKeepsABlockingUndoVerdict(t *testing.T) {
+	files := newFakeFiles(readyFiles())
+	files.files[filepath.Join(dir, "proof", "0007-turnos.undone.txt")] = []byte(undone.Render(undone.Evidence{
+		Tree: currentTree, Command: "go test ./...", Verdict: undone.Missed,
+	}))
+
+	check.Run(check.Options{Dir: dir, Store: store, Run: "sleep 60", Base: "HEAD", TimeoutSeconds: 7},
+		files, &fakeGit{tree: currentTree}, &fakeShell{timedOut: true, exitCode: -1})
+
+	evidence, err := undone.Parse(string(files.files[filepath.Join(dir, "proof", "0007-turnos.undone.txt")]))
+	if err != nil {
+		t.Fatalf("undo evidence: %v", err)
+	}
+	if evidence.Verdict != undone.Missed {
+		t.Errorf("undo verdict = %q, want the blocking missed row preserved", evidence.Verdict)
 	}
 }

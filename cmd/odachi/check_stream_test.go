@@ -56,10 +56,11 @@ func TestCheckRunFinishesWhenStderrIsNotDrained(t *testing.T) {
 	}
 }
 
-// TestCheckRunAnnouncesProgressBeforeFinishing: even when stderr is a buffer
-// and the command is short, a proof run writes its start line before the gate
-// reports, so a silent suite has a visible sign that it began.
-func TestCheckRunAnnouncesProgressBeforeFinishing(t *testing.T) {
+// TestCheckRunWiresProgressToStderr: the CLI wires the progress writer to
+// stderr even when stderr is a buffer, so the start line is captured. The
+// ordering against the command output is pinned by
+// TestProofRunEmitsStartAndHeartbeat in app/check.
+func TestCheckRunWiresProgressToStderr(t *testing.T) {
 	dir := t.TempDir()
 	initRepo(t, dir)
 	seedProject(t, dir)

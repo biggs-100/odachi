@@ -2947,14 +2947,25 @@ func (r *runner) judgeLine(lenses []string, model string) string {
 }
 
 // modelSource is where modelFor found the model, in the same order modelFor asks:
-// the flag for one run, the project's file per lens, then the session. Empty
-// means the reviewer command was left to decide, and the tool never names it.
+// the flag for one run, the resolved lens table, then the session. Empty means
+// the reviewer command was left to decide, and the tool never names it.
 func (r *runner) modelSource(lenses []string) string {
 	if strings.TrimSpace(r.opts.Model) != "" {
 		return "--model"
 	}
 	for _, lens := range lenses {
-		if strings.TrimSpace(r.opts.LensModels[strings.ToLower(strings.TrimSpace(lens))]) != "" {
+		name := strings.ToLower(strings.TrimSpace(lens))
+		if strings.TrimSpace(r.opts.LensModels[name]) == "" {
+			continue
+		}
+		switch r.opts.LensModelSources[name] {
+		case domain.SourceGlobal:
+			return "the global file"
+		case domain.SourceClone:
+			return "this clone"
+		case domain.SourceDefault:
+			return "the default"
+		default:
 			return domain.ModePath
 		}
 	}
