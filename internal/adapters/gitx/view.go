@@ -61,9 +61,10 @@ const (
 	ViewManifestFile   = ".odachi-view.json"
 	ScratchReceiptFile = ".odachi-scratch.json"
 	viewSchema         = 1
-	// ViewFileLimit bounds one frozen view: a tree larger than this is refused
-	// rather than an unbounded materialization.
+	// ViewFileLimit and ViewByteLimit bound one frozen view so a large tree is
+	// refused instead of exhausting memory while being materialized.
 	ViewFileLimit = 20000
+	ViewByteLimit = 128 << 20
 )
 
 type treeEntry struct {
@@ -71,6 +72,7 @@ type treeEntry struct {
 	kind string
 	oid  string
 	path string
+	size int64
 }
 
 // ArchiveRun is the reviewer's frozen candidate: the exact tree materialized
@@ -114,6 +116,14 @@ func materializeView(root, tree string, scratch bool) (run, candidate string, er
 	if len(entries) > ViewFileLimit {
 		cleanup()
 		return "", "", fmt.Errorf("%w: the tree has %d paths, over the %d view limit", ErrViewUnsupported, len(entries), ViewFileLimit)
+	}
+	var totalBytes int64
+	for _, entry := range entries {
+		totalBytes += entry.size
+	}
+	if totalBytes > ViewByteLimit {
+		cleanup()
+		return "", "", fmt.Errorf("%w: the tree holds %d bytes, over the %d-byte view limit", ErrViewUnsupported, totalBytes, ViewByteLimit)
 	}
 	if err := validateTreeEntries(entries); err != nil {
 		cleanup()
@@ -197,7 +207,7 @@ func materializeView(root, tree string, scratch bool) (run, candidate string, er
 // readTreeEntries lists every leaf in one tree, in Git's path order, without
 // touching an index or a worktree.
 func readTreeEntries(root, tree string) ([]treeEntry, error) {
-	out, err := run(root, "ls-tree", "-r", "-z", tree)
+	out, err := run(root, "ls-tree", "-r", "-z", "-l", tree)
 	if err != nil {
 		return nil, err
 	}
@@ -212,10 +222,16 @@ func readTreeEntries(root, tree string) ([]treeEntry, error) {
 			return nil, fmt.Errorf("view: malformed tree entry %q", record)
 		}
 		fields := strings.Fields(meta)
-		if len(fields) != 3 {
+		if len(fields) != 4 && len(fields) != 3 {
 			return nil, fmt.Errorf("view: malformed tree entry %q", record)
 		}
-		entries = append(entries, treeEntry{mode: fields[0], kind: fields[1], oid: fields[2], path: path})
+		var size int64
+		if len(fields) == 4 && fields[3] != "-" {
+			if _, err := fmt.Sscanf(fields[3], "%d", &size); err != nil {
+				return nil, fmt.Errorf("view: malformed tree entry size %q", record)
+			}
+		}
+		entries = append(entries, treeEntry{mode: fields[0], kind: fields[1], oid: fields[2], path: path, size: size})
 	}
 	return entries, nil
 }
@@ -387,7 +403,23 @@ func writeJSON(path string, value any) error {
 		return err
 	}
 	data = append(data, '\n')
-	return os.WriteFile(path, data, 0o644)
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".odachi-json-*")
+	if err != nil {
+		return err
+	}
+	name := tmp.Name()
+	defer func() { _ = os.Remove(name) }()
+	if _, err := tmp.Write(data); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Chmod(name, 0o644); err != nil {
+		return err
+	}
+	return os.Rename(name, path)
 }
 
 func sensitivePath(path string) bool {

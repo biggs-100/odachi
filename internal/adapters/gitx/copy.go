@@ -326,10 +326,11 @@ func isOwnedRun(dir string) bool {
 // dependency links are unlinked first, and every other link is removed as a
 // link, never as its target.
 func prepareRemoval(dir string) error {
-	links, err := scratchLinks(dir)
-	if err != nil {
-		return err
-	}
+	// A malformed or missing receipt must not make an owned view impossible to
+	// remove: the walk below still unlinks symlinks and clears read-only bits,
+	// and never descends into a writable directory that could be a dependency
+	// link with an unreadable receipt.
+	links, _ := scratchLinks(dir)
 	candidate := filepath.Join(dir, "candidate")
 	for _, link := range links {
 		rel := filepath.FromSlash(link.Path)
@@ -346,8 +347,8 @@ func prepareRemoval(dir string) error {
 		}
 	}
 	dirs := []string{}
-	err = filepath.WalkDir(dir, func(path string, item os.DirEntry, walkErr error) error {
-		if walkErr != nil {
+	walkErr := filepath.WalkDir(dir, func(path string, item os.DirEntry, pathErr error) error {
+		if pathErr != nil {
 			return nil
 		}
 		if path == dir {
@@ -358,14 +359,22 @@ func prepareRemoval(dir string) error {
 			return nil
 		}
 		if item.IsDir() {
+			info, infoErr := item.Info()
+			if infoErr == nil && info.Mode().Perm()&0o222 != 0 {
+				// A dependency link whose receipt could not be read can surface
+				// as a writable directory. Unlink it and never descend into the
+				// workspace target.
+				_ = os.Remove(path)
+				return filepath.SkipDir
+			}
 			dirs = append(dirs, path)
 			return nil
 		}
 		_ = os.Chmod(path, 0o666)
 		return nil
 	})
-	if err != nil {
-		return err
+	if walkErr != nil {
+		return walkErr
 	}
 	for i := len(dirs) - 1; i >= 0; i-- {
 		_ = os.Chmod(dirs[i], 0o755)

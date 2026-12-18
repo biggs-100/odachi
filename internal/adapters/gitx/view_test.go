@@ -208,6 +208,39 @@ func TestViewMaterializesSafeSymlinkOrRefusesHostCapability(t *testing.T) {
 	}
 }
 
+func TestCleanupToleratesACorruptScratchReceipt(t *testing.T) {
+	root, base := newRepo(t)
+	write(t, filepath.Join(root, "package.json"), `{"name":"demo"}`)
+	if err := os.MkdirAll(filepath.Join(root, "node_modules", "pkg"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(root, "node_modules", "pkg", "index.js"), "module.exports = 1\n")
+	if err := os.WriteFile(filepath.Join(root, ".gitignore"), []byte("node_modules/\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	git(t, root, "add", "-A")
+	tree, _, _, err := gitx.Candidate(root, base)
+	if err != nil {
+		t.Fatalf("Candidate: %v", err)
+	}
+	run, _, err := gitx.ArchiveScratch(root, tree)
+	if err != nil {
+		t.Fatalf("ArchiveScratch: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(run, gitx.ScratchReceiptFile), []byte("{not json"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := gitx.Discard(run); err != nil {
+		t.Fatalf("Discard with corrupt receipt = %v, want cleanup to recover", err)
+	}
+	if _, err := os.Stat(run); !os.IsNotExist(err) {
+		t.Fatalf("run survived corrupt-receipt cleanup: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "node_modules", "pkg", "index.js")); err != nil {
+		t.Fatalf("corrupt-receipt cleanup touched the workspace dependency: %v", err)
+	}
+}
+
 func TestDiscardRefusesForeignRoot(t *testing.T) {
 	t.Parallel()
 	foreign := t.TempDir()
