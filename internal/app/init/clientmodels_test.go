@@ -8,21 +8,26 @@ import (
 	initapp "github.com/biggs-100/odachi/internal/app/init"
 )
 
-// dryFiles is the rehearsal's disk: reads are real and every write is dropped,
-// the way the CLI's setupFiles answers. Backup reports the copy it would take
-// without touching anything, so a test can assert both the plan and the bytes.
+// dryFiles is the rehearsal's disk: reads are real, every write attempt is
+// recorded and dropped, the way the CLI's SetupFiles answers. Backup reports the
+// copy it would take without touching anything, so a test can assert both the
+// plan and the bytes, and that the rehearsal reached the writer it said it did.
 type dryFiles struct {
-	real *fakeFiles
+	real      *fakeFiles
+	attempted []string
 }
 
-func (f dryFiles) Exists(path string) (bool, error) { return f.real.Exists(path) }
-func (f dryFiles) Read(path string) ([]byte, error) { return f.real.Read(path) }
-func (f dryFiles) Write(string, []byte) error       { return nil }
-func (f dryFiles) Backup(path string) (string, error) {
+func (f *dryFiles) Exists(path string) (bool, error) { return f.real.Exists(path) }
+func (f *dryFiles) Read(path string) ([]byte, error) { return f.real.Read(path) }
+func (f *dryFiles) Write(path string, _ []byte) error {
+	f.attempted = append(f.attempted, path)
+	return nil
+}
+func (f *dryFiles) Backup(path string) (string, error) {
 	return path + ".bak-test", nil
 }
-func (f dryFiles) Remove(string) error         { return nil }
-func (f dryFiles) MakeExecutable(string) error { return nil }
+func (f *dryFiles) Remove(string) error         { return nil }
+func (f *dryFiles) MakeExecutable(string) error { return nil }
 
 const (
 	opencodeConfig      = ".config/opencode/opencode.json"
@@ -170,7 +175,7 @@ func TestAModelRerunTouchesNothing(t *testing.T) {
 func TestADryRunNamesTheModelItWouldWriteAndWritesNothing(t *testing.T) {
 	home := "hogar"
 	real := newFakeFiles(map[string]string{})
-	dry := dryFiles{real: real}
+	dry := &dryFiles{real: real}
 
 	got := initapp.RunSetup(initapp.Options{
 		Home:   fakeHome{dir: home},

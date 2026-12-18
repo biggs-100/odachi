@@ -1338,29 +1338,23 @@ func (r *runner) globalPersonaNote(clients []persona.Client) string {
 	// The door is global and the agents it invokes are too, so they are compared
 	// by the same command and named by the same line. A client without a door
 	// (Command Code) has only its subagents, which still carry this part.
-	if extra := r.globalSubagentsNote(clients); extra != "" {
-		if result == "" {
-			result = extra
-		} else {
-			result += "; " + extra
-		}
-	}
-
-	if extra := r.opencodeDefaultNote(clients); extra != "" {
-		if result == "" {
-			result = extra
-		} else {
-			result += "; " + extra
-		}
-	}
-	if extra := r.designPluginNote(clients); extra != "" {
-		if result == "" {
-			result = extra
-		} else {
-			result += "; " + extra
-		}
-	}
+	result = joinNote(result, r.globalSubagentsNote(clients))
+	result = joinNote(result, r.opencodeDefaultNote(clients))
+	result = joinNote(result, r.designPluginNote(clients))
 	return result
+}
+
+// joinNote appends one note sentence to a growing detail line, keeping the
+// separator rule in one place.
+func joinNote(result, extra string) string {
+	switch {
+	case extra == "":
+		return result
+	case result == "":
+		return extra
+	default:
+		return result + "; " + extra
+	}
 }
 
 // designPluginNote audits the third home copy the binary installs: the OpenCode

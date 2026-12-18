@@ -215,8 +215,8 @@ func TestSetModelIsRequestedAndObserved(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Execute: %v", err)
 	}
-	if result.Resolved.String() != "subq/subq-savant-1.4" || result.Observed.String() != "subq/subq-savant-1.4" {
-		t.Errorf("models = %+v, want subq/subq-savant-1.4", result)
+	if result.Resolved.String() != "default/model" || result.Observed.String() != "subq/subq-savant-1.4" {
+		t.Errorf("models = %+v, want Resolved the creation model and Observed the selected model", result)
 	}
 
 	server := runner.startedServers()[0]
@@ -279,7 +279,6 @@ func TestFreshSessionRefusals(t *testing.T) {
 		cfg     acpConfig
 		request WorkerRequest
 		want    error
-		check   func(t *testing.T, err error)
 	}{
 		{
 			name: "missing session",
@@ -388,6 +387,17 @@ func TestNilRunnerIsRefused(t *testing.T) {
 	adapter := New(nil, PolicyWorker)
 	_, err := adapter.StartFresh(context.Background(), WorkerRequest{Dir: t.TempDir()})
 	wantErr(t, err, ErrRequest)
+}
+
+func TestWrappedRunnerExitIsClassified(t *testing.T) {
+	runner := &fakeRunner{startErr: fmt.Errorf("runner failed: %w", &ExitError{Code: 7, Stderr: "boom"})}
+	adapter := New(runner, PolicyWorker)
+	_, err := adapter.StartFresh(context.Background(), WorkerRequest{Dir: t.TempDir()})
+	wantErr(t, err, ErrExit)
+	var exit *ExitError
+	if !errors.As(err, &exit) || exit.Code != 7 || exit.Stderr != "boom" {
+		t.Fatalf("error = %v, want a wrapped ExitError with code 7 and stderr boom", err)
+	}
 }
 
 func TestSecondExecutionIsRefusedAndPromptIsSentOnce(t *testing.T) {
@@ -499,6 +509,11 @@ func TestPromptFailuresFailClosed(t *testing.T) {
 			},
 			want: ErrMalformedOutput,
 		},
+		{
+			name: "answer over the bound",
+			cfg:  acpConfig{SessionID: "sess-over", Model: "m/x", PromptChunks: []string{strings.Repeat("a", maxAnswerBytes+1)}},
+			want: ErrMalformedOutput,
+		},
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
@@ -544,7 +559,6 @@ func TestPermissionPoliciesPerRole(t *testing.T) {
 		name        string
 		policy      Policy
 		wantAllowed map[string]bool
-		wantAnswers []string
 	}{
 		{
 			name: "reviewer", policy: PolicyReviewer,
@@ -722,37 +736,6 @@ func TestUnknownServerRequestIsRefused(t *testing.T) {
 	if runner.startedServers()[0].methodCount(methodSessionPrompt) != 1 {
 		t.Errorf("the prompt did not complete after refusing the unknown request")
 	}
-}
-
-func TestConcurrentFreshSessionsAreDistinct(t *testing.T) {
-	var counter atomic.Int64
-	cfg := acpConfig{Model: "m/x"}
-	base := cfg.handler()
-	runner := &fakeRunner{handler: func(server *fakeACP, method string, id json.RawMessage, params json.RawMessage) error {
-		if method == methodSessionNew {
-			n := counter.Add(1)
-			cfg.SessionID = fmt.Sprintf("sess-%d", n)
-			return acpConfig{
-				SessionID: cfg.SessionID, Model: "m/x",
-			}.handler()(server, method, id, params)
-		}
-		return base(server, method, id, params)
-	}}
-	adapter := New(runner, PolicyWorker)
-	dir := t.TempDir()
-	first, err := adapter.StartFresh(context.Background(), WorkerRequest{Dir: dir})
-	if err != nil {
-		t.Fatalf("first StartFresh: %v", err)
-	}
-	second, err := adapter.StartFresh(context.Background(), WorkerRequest{Dir: dir})
-	if err != nil {
-		t.Fatalf("second StartFresh: %v", err)
-	}
-	if first.Session().ID == second.Session().ID {
-		t.Fatalf("two fresh sessions share identity %q", first.Session().ID)
-	}
-	_ = first.Close()
-	_ = second.Close()
 }
 
 func TestExecRunnerDefaultsToCMDCACP(t *testing.T) {

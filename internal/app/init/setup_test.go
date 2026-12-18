@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -126,15 +127,6 @@ func TestSetupIsIdempotent(t *testing.T) {
 	}
 }
 
-// rehearsalFiles is the disk a dry run gets in the CLI: reads reach the inner
-// double and writes do nothing.
-type rehearsalFiles struct{ *fakeFiles }
-
-func (rehearsalFiles) Write(string, []byte) error           { return nil }
-func (f rehearsalFiles) Backup(path string) (string, error) { return path + ".bak-test", nil }
-func (rehearsalFiles) Remove(string) error                  { return nil }
-func (rehearsalFiles) MakeExecutable(string) error          { return nil }
-
 // TestSetupDetectsCommandCodeAndNamesItsDestinations: Command Code is detected
 // when its own config folder is in the home, and the rehearsal names the three
 // subagent files without creating a primary agent or a door.
@@ -142,8 +134,9 @@ func TestSetupDetectsCommandCodeAndNamesItsDestinations(t *testing.T) {
 	home := "hogar"
 	files := newFakeFiles(nil)
 	files.files[homeFile(home, ".commandcode/settings.json")] = []byte("{}")
+	dry := &dryFiles{real: files}
 
-	got := initapp.RunSetup(initapp.Options{Home: fakeHome{dir: home}, DryRun: true}, rehearsalFiles{files}, &fakeSkills{})
+	got := initapp.RunSetup(initapp.Options{Home: fakeHome{dir: home}, DryRun: true}, dry, &fakeSkills{})
 
 	if got.Code != 0 {
 		t.Fatalf("Code = %d, want 0 (message %q)", got.Code, got.Message)
@@ -159,31 +152,46 @@ func TestSetupDetectsCommandCodeAndNamesItsDestinations(t *testing.T) {
 			t.Errorf("the rehearsal served an unchosen client %q:\n%s", unwanted, lines)
 		}
 	}
+	for _, file := range persona.GlobalSubagentFilesFor("commandcode") {
+		abs := homeFile(home, file.Path)
+		if !slices.Contains(dry.attempted, abs) {
+			t.Errorf("the rehearsal never reached the writer for %s: attempts = %v", file.Path, dry.attempted)
+		}
+		if _, ok := files.files[abs]; ok {
+			t.Errorf("the dry run wrote %s", file.Path)
+		}
+	}
 }
 
 // TestSetupCommandCodeDryRunDoesNotWriteAgents: the rehearsal with the flag
-// names the destinations and leaves the home without agent files.
+// names the destinations, reaches the writer for each of them, and leaves the
+// home without agent files.
 func TestSetupCommandCodeDryRunDoesNotWriteAgents(t *testing.T) {
 	home := "hogar"
 	files := newFakeFiles(nil)
+	dry := &dryFiles{real: files}
 
 	got := initapp.RunSetup(initapp.Options{
 		Home:   fakeHome{dir: home},
 		Agents: persona.SelectionCommandCode,
 		DryRun: true,
-	}, rehearsalFiles{files}, &fakeSkills{})
+	}, dry, &fakeSkills{})
 
 	if got.Code != 0 {
 		t.Fatalf("Code = %d, want 0 (message %q)", got.Code, got.Message)
 	}
 	lines := strings.Join(got.Lines, "\n")
-	for _, want := range []string{"~/.commandcode/agents", "odachi-worker.md", "odachi-verify.md", "odachi-reviewer.md"} {
+	for _, want := range []string{"would write", "~/.commandcode/agents", "odachi-worker.md", "odachi-verify.md", "odachi-reviewer.md"} {
 		if !strings.Contains(lines, want) {
 			t.Errorf("the rehearsal does not name %q:\n%s", want, lines)
 		}
 	}
 	for _, file := range persona.GlobalSubagentFilesFor("commandcode") {
-		if _, ok := files.files[homeFile(home, file.Path)]; ok {
+		abs := homeFile(home, file.Path)
+		if !slices.Contains(dry.attempted, abs) {
+			t.Errorf("the rehearsal never reached the writer for %s: attempts = %v", file.Path, dry.attempted)
+		}
+		if _, ok := files.files[abs]; ok {
 			t.Errorf("the dry run wrote %s", file.Path)
 		}
 	}

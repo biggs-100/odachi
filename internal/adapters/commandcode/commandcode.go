@@ -8,6 +8,7 @@ package commandcode
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -245,18 +246,10 @@ func classifyStartError(ctx context.Context, err error) error {
 	if err == nil {
 		return nil
 	}
-	if isExitError(err, &exit) {
+	if errors.As(err, &exit) {
 		return fmt.Errorf("%w: %w", ErrExit, exit)
 	}
 	return fmt.Errorf("%w: %w", ErrRequest, err)
-}
-
-func isExitError(err error, target **ExitError) bool {
-	exit, ok := err.(*ExitError)
-	if ok {
-		*target = exit
-	}
-	return ok
 }
 
 func (adapter *Adapter) record(id grant.SessionID) error {

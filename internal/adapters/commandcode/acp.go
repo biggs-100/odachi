@@ -46,6 +46,9 @@ const (
 	maxLineBytes = 16 << 20
 	// maxPromptBytes bounds the prompt text before it is encoded and spent.
 	maxPromptBytes = 4 << 20
+	// maxAnswerBytes bounds the answer a model may stream back, the same bound
+	// the OpenCode adapter applies to one assistant message.
+	maxAnswerBytes = 4 << 20
 	// maxSessionLength mirrors the grant domain's session bound.
 	maxSessionLength = 256
 
@@ -246,15 +249,14 @@ type conn struct {
 
 	writeMu sync.Mutex
 
-	mu      sync.Mutex
-	nextID  int64
-	pending map[int64]chan reply
-	fatal   error
-	failed  bool
-	done    chan struct{}
-
+	mu        sync.Mutex
+	nextID    int64
+	pending   map[int64]chan reply
+	fatal     error
+	failed    bool
 	closed    sync.Once
 	sessionID grant.SessionID
+	resolved  Model
 	model     Model
 
 	promptActive bool
@@ -266,7 +268,6 @@ func newConn(proc Process, policy Policy) *conn {
 		proc:    proc,
 		policy:  policy,
 		pending: make(map[int64]chan reply),
-		done:    make(chan struct{}),
 	}
 	go connection.readLoop()
 	return connection
@@ -327,7 +328,6 @@ func (connection *conn) fail(err error) {
 	fatal := connection.fatal
 	pending := connection.pending
 	connection.pending = make(map[int64]chan reply)
-	close(connection.done)
 	connection.mu.Unlock()
 
 	for _, waiter := range pending {
@@ -592,6 +592,10 @@ func (connection *conn) handleNotification(method string, params json.RawMessage
 		}
 		connection.mu.Lock()
 		if connection.promptActive {
+			if connection.promptText.Len()+len(*update.Update.Content.Text) > maxAnswerBytes {
+				connection.mu.Unlock()
+				return fmt.Errorf("%w: the answer is over %d bytes", ErrMalformedOutput, maxAnswerBytes)
+			}
 			connection.promptText.WriteString(*update.Update.Content.Text)
 		}
 		connection.mu.Unlock()
@@ -671,6 +675,7 @@ func (connection *conn) newSession(ctx context.Context, dir string) (grant.Sessi
 	}
 	connection.mu.Lock()
 	connection.sessionID = id
+	connection.resolved = model
 	connection.model = model
 	connection.mu.Unlock()
 	return id, model, nil
@@ -724,6 +729,7 @@ func (connection *conn) prompt(ctx context.Context, text string) (WorkerResult, 
 
 	connection.mu.Lock()
 	answer := connection.promptText.String()
+	resolved := connection.resolved
 	observed := connection.model
 	connection.mu.Unlock()
 	if strings.TrimSpace(answer) == "" {
@@ -733,7 +739,7 @@ func (connection *conn) prompt(ctx context.Context, text string) (WorkerResult, 
 		Session:  sessionID,
 		Text:     answer,
 		Finish:   answerEndTurn,
-		Resolved: observed,
+		Resolved: resolved,
 		Observed: observed,
 	}, nil
 }
