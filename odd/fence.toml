@@ -22,3 +22,8 @@ deps  = []
 not   = "el contenido de los lentes en internal/assets/review/*.md no se toca"
 paths = ["internal/assets/review/*.md"]
 deps  = []
+
+[[rule]]
+not   = "elegir un modelo de review por defecto, agregar fallback automático de modelos o cambiar `~/.odachi/review.toml` por decisión propia: es presupuesto del humano - back when el humano nombre modelo o regla"
+paths = ["~/.odachi/review.toml"]
+deps  = []
