@@ -18,7 +18,7 @@ R1 · "`odachi skills eval <skill>` dentro de este repositorio mide los archivos
 
 ## Steps
 - [x] T1 · skills eval mide los archivos del skill del worktree, no los embebidos del binario   R1 · S1 · route:inline · tree:f31451b51a62f7475dc8bf46f53bf1580a29dfae
-- [ ] T2 · El examen de skill acepta waiver registrado y el rechazo nombra brazos, draws y costo   R1 · S2 · route:inline
+- [x] T2 · El examen de skill acepta waiver registrado y el rechazo nombra brazos, draws y costo   R1 · S2 · route:inline · tree:812e23108fee136ecfcc07ad8477dfbcbf174c39
 - [ ] T3 · review --show muestra tamano y paths del prompt y detalla la inspeccion incompleta   R1 · S3 · route:inline
 - [ ] T4 · Un veredicto parcial no ofrece ack, ack lo rechaza y el next lista todos los lentes faltantes   R1 · S4 · route:inline
 - [ ] T5 · El proof usa timeout explicito, distingue timeout de paquete y el undo liviano limpia candidatos   R1 · S5 · route:inline
