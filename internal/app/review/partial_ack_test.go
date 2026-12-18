@@ -1,6 +1,7 @@
 package review_test
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -43,6 +44,32 @@ func TestPartialVerdictHasNoAckAndNamesEveryMissingLens(t *testing.T) {
 		if !strings.Contains(acked.Message, want) {
 			t.Errorf("ack refusal = %q, want %q", acked.Message, want)
 		}
+	}
+}
+
+func TestPartialAckFailsClosedWhenTheWorktreeCannotBeRead(t *testing.T) {
+	p := newProject()
+	sealed, err := domainreview.Seal(domainreview.Verdict{
+		Reviewer: "agent",
+		Lenses:   nil,
+		Ack:      &domainreview.Acknowledgement{Token: "deadbeef"},
+	}, currentTree, "HEAD", now)
+	if err != nil {
+		t.Fatalf("Seal: %v", err)
+	}
+	p.files.files[storePath(currentTree)] = domainreview.Render(sealed)
+	p.git.candidateErr = errors.New("candidate unavailable")
+
+	acked := p.run(review.Options{Ack: "deadbeef"})
+	if acked.Code == review.CodeOK {
+		t.Fatalf("ack succeeded without reading the worktree: %s", acked.Message)
+	}
+	if !strings.Contains(acked.Message, "could not read") {
+		t.Errorf("refusal = %q, want the worktree read failure", acked.Message)
+	}
+	stored, _ := domainreview.Parse(p.files.files[storePath(currentTree)])
+	if stored.Ack == nil || stored.Ack.At != "" {
+		t.Errorf("ack mutated the stored partial verdict: %+v", stored.Ack)
 	}
 }
 

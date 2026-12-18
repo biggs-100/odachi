@@ -2932,11 +2932,13 @@ func (r *runner) acknowledge() Result {
 				rel, oneLine(err.Error())))
 		}
 		if stored.Ack != nil {
-			if work, problem := r.worktree(); problem == nil {
-				if missing := stored.Missing(r.requiredLenses(work)); len(missing) > 0 {
-					return blocked("the review of this tree is partial (missing lenses: " + strings.Join(missing, ", ") +
-						"): a partial review has nothing to acknowledge; run odachi review --lens " + strings.Join(missing, ",") + " first")
-				}
+			work, problem := r.worktree()
+			if problem != nil {
+				return *problem
+			}
+			if missing := stored.Missing(r.requiredLenses(work)); len(missing) > 0 {
+				return blocked("the review of this tree is partial (missing lenses: " + strings.Join(missing, ", ") +
+					"): a partial review has nothing to acknowledge; run odachi review --lens " + strings.Join(missing, ",") + " first")
 			}
 		}
 
