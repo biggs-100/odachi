@@ -310,15 +310,31 @@ func IsOurHook(hook string) bool {
 // generator writes. Empty means the hook names no binary at all, and the caller
 // falls back to `odachi` from the PATH.
 func HookExe(hook string) string {
-	const prefix = "ODACHI="
-
 	for _, raw := range strings.Split(strings.ReplaceAll(hook, "\r\n", "\n"), "\n") {
 		line := strings.TrimSpace(raw)
-		if !strings.HasPrefix(line, prefix) {
+		if strings.HasPrefix(line, `ODACHI="`) && strings.Contains(line, "ODACHI_BIN") {
+			// The ODACHI_BIN override is empty by default; the static ODACHI
+			// assignment below is the binary the hook was installed to run.
 			continue
 		}
-		value := strings.TrimSpace(strings.TrimPrefix(line, prefix))
+		value := ""
+		switch {
+		case strings.HasPrefix(line, "ODACHI="):
+			value = strings.TrimSpace(strings.TrimPrefix(line, "ODACHI="))
+		case strings.Contains(line, " then ODACHI="):
+			rest := line[strings.Index(line, "ODACHI="):]
+			rest = strings.TrimPrefix(rest, "ODACHI=")
+			if cut := strings.Index(rest, ";"); cut >= 0 {
+				rest = rest[:cut]
+			}
+			value = strings.TrimSpace(rest)
+		default:
+			continue
+		}
 		value = strings.Trim(value, `'"`)
+		if strings.Contains(value, "ODACHI_BIN") {
+			continue
+		}
 		return strings.TrimSpace(value)
 	}
 	return ""

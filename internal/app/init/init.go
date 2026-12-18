@@ -780,6 +780,10 @@ func ownGate(content string) bool {
 		case line == hookMarker, line == hookMarkerOld, line == hookMarkerES:
 		case strings.HasPrefix(line, "ODACHI="):
 		case line == `[ -x "$ODACHI" ] || ODACHI=odachi`:
+		case line == `ODACHI="${ODACHI_BIN:-}"`:
+		case strings.HasPrefix(line, `if [ -z "$ODACHI" ]; then ODACHI='`):
+		case line == `if ! command -v "$ODACHI" >/dev/null 2>&1; then ODACHI=odachi; fi`:
+		case strings.HasPrefix(line, "# ODACHI_BIN selects"):
 		case strings.HasPrefix(line, "FEATURE="), strings.HasPrefix(line, "FEATURE_ARG="):
 		// The guard line changed after the branch-parity fix; every shape stays
 		// odachi's, because a hook written by an older release is retired here and
