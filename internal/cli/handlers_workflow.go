@@ -206,6 +206,8 @@ func RunPlan(dir string, args []string, stdout, stderr io.Writer) int {
 	flags.Var((*StringList)(&opts.Skills), "skill", "skill a delegated step owes (repeatable)")
 	flags.StringVar(&opts.Done, "done", "", "T<n> of the step that is marked done")
 	flags.StringVar(&opts.Commit, "commit", "", "commit that closed the step (goes with --done)")
+	flags.BoolVar(&opts.WaiveExam, "waive-exam", false, "record that a documentation-only skill change closes without a new exam: --because is its reason")
+	flags.StringVar(&opts.WaiveExamReason, "because", "", "the reason an exam waiver carries")
 	flags.StringVar(&featureFlag, "feature", "", "the feature number to write to, padded or not (default: the highest)")
 	flags.BoolVar(&asJSON, "json", false, "machine output")
 

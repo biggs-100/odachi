@@ -4278,6 +4278,9 @@ func (r *runner) examDemand(feature *tasks.Document) ([]string, string, *Result)
 	if len(changed.Text) == 0 && len(changed.Exam) == 0 {
 		return nil, "", nil
 	}
+	if feature.Doc.ExamWaived {
+		return nil, "waived by the human: " + feature.Doc.ExamWaiverReason, nil
+	}
 
 	recorded := make(map[string]bool, len(changed.Text)+len(changed.Exam))
 	for _, name := range append(append([]string{}, changed.Text...), changed.Exam...) {

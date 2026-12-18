@@ -60,6 +60,10 @@ type Options struct {
 	// Feature is the number of the task document to write to. Zero means the
 	// highest, which is the feature the human is working on now.
 	Feature int
+	// WaiveExam records the human's decision that a documentation-only skill
+	// change closes without paying a new exam; WaiveExamReason is required.
+	WaiveExam       bool
+	WaiveExamReason string
 }
 
 // Git answers the questions both forms ask. Closing a step needs the two trees to
@@ -145,8 +149,9 @@ type Result struct {
 
 // The two forms of the command, once the flags are validated.
 const (
-	formAdd  = "add"
-	formDone = "done"
+	formAdd   = "add"
+	formDone  = "done"
+	formWaive = "waive"
 )
 
 // usage is the one-line reminder of the two shapes, repeated in errors because
@@ -169,6 +174,9 @@ func Run(opts Options, files Files) Result {
 		return blocked(oneLine(err.Error()))
 	}
 
+	if form == formWaive {
+		return waiveExam(current, files, opts)
+	}
 	if form == formDone {
 		return markDone(current, files, opts)
 	}
@@ -184,6 +192,20 @@ func validate(opts Options) (string, string) {
 	commit := strings.TrimSpace(opts.Commit)
 	route := strings.TrimSpace(opts.Route)
 	agent := strings.TrimSpace(opts.Agent)
+	waiveReason := strings.TrimSpace(opts.WaiveExamReason)
+
+	if opts.WaiveExam {
+		if waiveReason == "" {
+			return "", `--waive-exam needs --because "<why>": a waiver nobody can read is a silence with a flag`
+		}
+		if text != "" || done != "" || requirement != "" || commit != "" || route != "" || agent != "" || len(opts.Skills) > 0 || len(opts.Specs) > 0 {
+			return "", `--waive-exam records only the exam waiver: give no step flags`
+		}
+		return formWaive, ""
+	}
+	if waiveReason != "" {
+		return "", `--because only goes with --waive-exam in this verb: run odachi plan --waive-exam --because "<why>"`
+	}
 
 	switch {
 	case done == "" && commit != "":
@@ -202,6 +224,24 @@ func validate(opts Options) (string, string) {
 		return "", `missing the step: write odachi plan "<text>" to add one or odachi plan --done T2 to mark one done`
 	}
 	return formAdd, ""
+}
+
+// waiveExam records the human's waiver so check stops demanding a new exam for
+// a documentation-only skill change. The reason is part of the record.
+func waiveExam(current tasks.Document, files Files, opts Options) Result {
+	grown := current.Doc
+	grown.ExamWaived = true
+	grown.ExamWaiverReason = strings.TrimSpace(opts.WaiveExamReason)
+	topic := stampMirror(current, &grown)
+	if err := tasks.SaveWithBackup(files, current, grown); err != nil {
+		return blocked(err.Error())
+	}
+	return Result{
+		Code:    CodeOK,
+		Message: "exam waived for " + current.Rel + ": " + grown.ExamWaiverReason + " · mirror to " + topic,
+		Task:    current.Rel,
+		Files:   []string{current.Rel},
+	}
 }
 
 // add appends the next step. The number and the link are decided by the domain,

@@ -235,7 +235,7 @@ func buildEvaluationCases() []evaluationCase {
 			state:   examUnpaid,
 			code:    gate.NeedsWork,
 			reason:  gate.ReasonExamUnpaid,
-			message: "the close changes drive and the exam has no record for the identity this tree gives it",
+			message: "the close changes drive and the exam has no record for the identity this tree gives it; the exam runs both arms (with, without) x 3 draws = 6 paid runs by default, or pass --runs 1 for 2 (one per arm); for a documentation-only change record the waiver with odachi plan --waive-exam --because \"<why>\"",
 			next:    `odachi skills eval drive --exec "<command>" --model <id>`,
 		}, {
 			name:    "proof missing",

@@ -343,7 +343,7 @@ func evaluate(s State) Result {
 	case len(s.ExamUnpaid) > 0:
 		return Result{Code: NeedsWork, Reason: ReasonExamUnpaid,
 			Message: "the close changes " + strings.Join(s.ExamUnpaid, ", ") +
-				" and the exam has no record for the identity this tree gives it",
+				" and the exam has no record for the identity this tree gives it; the exam runs both arms (with, without) x 3 draws = 6 paid runs by default, or pass --runs 1 for 2 (one per arm); for a documentation-only change record the waiver with odachi plan --waive-exam --because \"<why>\"",
 			Next: examNext(s.ExamUnpaid[0])}
 	// A close that owes a verifier measures its candidate first: a verifier spent
 	// on a tree nobody can finish is a verdict that cannot land, and the rest of
