@@ -2806,8 +2806,9 @@ func (r *runner) show() Result {
 	}
 
 	summary := summaryLine(tree, parsed, required)
+	missing := parsed.Missing(required)
 	lines := shown(summary, r.storeLabel(rel), parsed)
-	if parsed.Pending() {
+	if parsed.Pending() && len(missing) == 0 {
 		// A pending verdict is stored and not authority: --show is where the
 		// human reads the token, so it prints the exact command that seals it.
 		lines = append(lines, "ack: pending - seal it with "+parsed.AckCommand())
@@ -2815,7 +2816,7 @@ func (r *runner) show() Result {
 	lines = append(lines, r.lensCoverage(work, parsed)...)
 	if assessed {
 		lines = append(lines, r.judgedModelLines(parsed)...)
-		if missing := parsed.Missing(required); len(missing) > 0 {
+		if len(missing) > 0 {
 			lines = append(lines, r.modelPlan(missing)...)
 			if line := r.promptPreviewLine(work, missing); line != "" {
 				lines = append(lines, line)
@@ -2827,7 +2828,7 @@ func (r *runner) show() Result {
 	// A complete verdict also names the command that pays another draw, next
 	// to the lens and model lines: --show is where a human decides whether
 	// to pay again, and the amount is one more than the smallest count held.
-	if assessed && len(required) > 0 && len(parsed.Missing(required)) == 0 {
+	if assessed && len(required) > 0 && len(missing) == 0 {
 		held := leastPaid(parsed, required)
 		switch {
 		case held >= 0 && held < MaxRuns:
@@ -2861,12 +2862,16 @@ func (r *runner) show() Result {
 		lines = append(lines, line)
 	}
 
+	ackToken := parsed.AckToken()
+	if len(missing) > 0 {
+		ackToken = ""
+	}
 	result := Result{
 		Code:    CodeOK,
 		Message: summary,
 		Lines:   lines,
 		Verdict: &parsed,
-		Ack:     parsed.AckToken(),
+		Ack:     ackToken,
 		Lenses:  parsed.Lenses,
 		Files:   []string{rel},
 	}
@@ -2925,6 +2930,14 @@ func (r *runner) acknowledge() Result {
 		if err != nil {
 			return blocked(fmt.Sprintf("the review of this tree cannot be read (%s): %s; write it again with odachi review --attach <file>",
 				rel, oneLine(err.Error())))
+		}
+		if stored.Ack != nil {
+			if work, problem := r.worktree(); problem == nil {
+				if missing := stored.Missing(r.requiredLenses(work)); len(missing) > 0 {
+					return blocked("the review of this tree is partial (missing lenses: " + strings.Join(missing, ", ") +
+						"): a partial review has nothing to acknowledge; run odachi review --lens " + strings.Join(missing, ",") + " first")
+				}
+			}
 		}
 
 		sealed, replayed, err = domain.Acknowledge(stored, r.opts.Ack, r.opts.Now)
@@ -3607,7 +3620,21 @@ func (r *runner) storeIn(parsed domain.Verdict, work *worktree, base string, jud
 	// included - and a merge can never prove a stored seal describes the bytes
 	// it writes. A changes_requested carries none. A legacy file still READS as
 	// final (absence is final); rewriting it is what asks for a token.
-	sealed = domain.SealAck(sealed)
+	// A partial verdict is not an approval yet: only the verdict that covers every
+	// lens this tree requires is born pending with a token to acknowledge.
+	partial := false
+	if sealed.Verdict == domain.Approved {
+		full := r.work
+		if full == nil {
+			full = work
+		}
+		partial = len(sealed.Missing(r.requiredLenses(full))) > 0
+	}
+	if partial {
+		sealed.Ack = nil
+	} else {
+		sealed = domain.SealAck(sealed)
+	}
 
 	// A verdict that already stood is merged and rewritten under the store lock;
 	// a verdict that did not exist is published, never replaced. The second
@@ -6811,7 +6838,7 @@ func (r *runner) payingNext(missing []string, held int) string {
 		if r.opts.Runs > 1 {
 			line += " --runs " + strconv.Itoa(r.opts.Runs)
 		}
-		line += " --lens " + missing[0]
+		line += " --lens " + strings.Join(missing, ",")
 	case held >= 0 && held < MaxRuns:
 		line += " --runs " + strconv.Itoa(held+1)
 	default:

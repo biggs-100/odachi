@@ -82,7 +82,7 @@ func TestAlreadyStoredWithAMissingLensNextNamesThatLens(t *testing.T) {
 	if got.Code != review.CodeBlocked {
 		t.Fatalf("code = %d, want blocked for a verdict over an answered lens (%s)", got.Code, got.Message)
 	}
-	want := `next: odachi review --lens risk --exec "<your reviewer command>"`
+	want := `next: odachi review --lens risk,readability,resilience --exec "<your reviewer command>"`
 	if !slices.Contains(got.Lines, want) {
 		t.Errorf("lines %v do not carry %q", got.Lines, want)
 	}
@@ -154,7 +154,7 @@ func TestAlreadyStoredNextCarriesBaseRunsAndTimeoutInTheLensBranch(t *testing.T)
 	if got.Code != review.CodeBlocked {
 		t.Fatalf("code = %d, want blocked for a verdict over an answered lens (%s)", got.Code, got.Message)
 	}
-	want := `next: odachi review --base abc1234 --lens risk --timeout 42 --exec "<your reviewer command>"`
+	want := `next: odachi review --base abc1234 --lens risk,readability,resilience --timeout 42 --exec "<your reviewer command>"`
 	if !slices.Contains(got.Lines, want) {
 		t.Errorf("lines %v do not carry %q", got.Lines, want)
 	}
