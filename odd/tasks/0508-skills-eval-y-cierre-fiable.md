@@ -17,6 +17,14 @@ R1 · "`odachi skills eval <skill>` dentro de este repositorio mide los archivos
 - `## Unreleased` names it, minor (0508)
 
 ## Steps
+- [ ] T1 · skills eval mide los archivos del skill del worktree, no los embebidos del binario   R1 · S1 · route:inline
+- [ ] T2 · El examen de skill acepta waiver registrado y el rechazo nombra brazos, draws y costo   R1 · S2 · route:inline
+- [ ] T3 · review --show muestra tamano y paths del prompt y detalla la inspeccion incompleta   R1 · S3 · route:inline
+- [ ] T4 · Un veredicto parcial no ofrece ack, ack lo rechaza y el next lista todos los lentes faltantes   R1 · S4 · route:inline
+- [ ] T5 · El proof usa timeout explicito, distingue timeout de paquete y el undo liviano limpia candidatos   R1 · S5 · route:inline
+- [ ] T6 · La correccion de review tras cerrar pasos tiene commit, proof y review propios sin mezclar docs   R1 · S6 · route:inline
+- [ ] T7 · El hook usa ODACHI_BIN y explica el binario del arbol ante un schema mas nuevo   R1 · S7 · route:inline
+- [ ] T8 · El changelog registra skills-eval y cierre fiable como minor (0508)   R1 · S1 · route:inline
 
 ## History
 L1 · "`odachi skills eval <skill>` dentro de este repositorio mide los archivos del skill del worktree actual, con la misma identidad que calcula `odachi check`, y no la copia embebida del binario; cuando el binario no coincide con el árbol lo dice con las dos identidades en vez de contestar "measured already" por el texto viejo; fuera del repositorio el comportamiento embebido anterior sigue igual"
