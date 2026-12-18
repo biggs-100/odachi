@@ -17,7 +17,7 @@ R1 · "`odachi skills eval <skill>` dentro de este repositorio mide los archivos
 - `## Unreleased` names it, minor (0508)
 
 ## Steps
-- [ ] T1 · skills eval mide los archivos del skill del worktree, no los embebidos del binario   R1 · S1 · route:inline
+- [x] T1 · skills eval mide los archivos del skill del worktree, no los embebidos del binario   R1 · S1 · route:inline · tree:f31451b51a62f7475dc8bf46f53bf1580a29dfae
 - [ ] T2 · El examen de skill acepta waiver registrado y el rechazo nombra brazos, draws y costo   R1 · S2 · route:inline
 - [ ] T3 · review --show muestra tamano y paths del prompt y detalla la inspeccion incompleta   R1 · S3 · route:inline
 - [ ] T4 · Un veredicto parcial no ofrece ack, ack lo rechaza y el next lista todos los lentes faltantes   R1 · S4 · route:inline
