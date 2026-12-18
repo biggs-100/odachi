@@ -20,7 +20,8 @@ R1 · "`odachi review` and `odachi verify` materialize the frozen candidate from
 - [x] T4 · Limpieza segura rechaza symlink/ajena/escape y el sweep barre solo restos muertos   R1 · S3 · route:inline · tree:70cf306a041c3860f2842fc4011c8d8a07aa2cef
 - [x] T5 · Pruebas fijan staged/untracked/symlink/edit en vivo, deps, sensibles, receipt y limpieza   R1 · S1,S2,S3 · route:inline · tree:4bf9cfb36868f574aa9e9f757edbe6b4a55f7eac
 - [x] T6 · Docs y drive explican vista congelada, scratch con deps y receipt   R1 · S1,S2,S3 · route:inline · tree:1025a0c7ed266eaa71745f0a444d078548c742bb
-- [ ] T7 · Changelog registra vista congelada y scratch con deps como minor (0509)   R1 · S2 · route:inline
+- [x] T7 · Changelog registra vista congelada y scratch con deps como minor (0509)   R1 · S2 · route:inline · tree:16b8dc5b1c2fa28f4f1c40e5a67b463e84d362d4
+- [ ] T8 · acotar bytes de vista y tolerar receipt corrupto en limpieza   R1
 
 ## History
 L1 · "`odachi review` and `odachi verify` materialize the frozen candidate from Git objects as an immutable, read-only view (shared object clone/alternates, base and candidate trees, ordered changed-path manifest, tracked symlinks materialized, no source worktree registration, no filters or LFS smudge), instead of a mutable full copy confined only by prompt text; if read-only privacy or symlink materialization cannot be guaranteed, the run refuses with a typed reason before paying a reviewer or verifier"
