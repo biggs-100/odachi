@@ -7,7 +7,7 @@ tomorrow. Every `## vX.Y.Z` heading here names a tag: a version with no tag is
 not a release (`docs/releases.md`). `## Unreleased` is the worklog, and it is
 not a version.
 
-## Unreleased
+## v0.80.0 - 2026-12-17
 
 - **Command Code is a first-class client.** `odachi pack` knows its skills folders (`.commandcode/skills` in the project and `~/.commandcode/skills` in the home) and detects it without falling back to `standard`; `init` and `setup` write its three native subagents `odachi-worker`, `odachi-verify` and `odachi-reviewer` into `.commandcode/agents` and `~/.commandcode/agents` with an explicit tool allowlist per role (worker reads, edits and runs; verify reads and runs without editing; reviewer only reads and searches) and never invent a primary mirror or a global door, because Command Code has no primary-agent selector and reads the project's `AGENTS.md` block; `odachi init --agents`, `setup --agents`, the TUI client screen and selection vocabulary accept `commandcode`, with `both` still meaning every client in the table; `doctor` compares its subagents without asking for a door; and `--model commandcode=<id>` reads and writes the root `"model"` of `~/.commandcode/settings.json` from init, setup and the TUI, preserving every other key. Minor (0503).
 
