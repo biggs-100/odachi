@@ -14,6 +14,13 @@ R1 · "`odachi review` and `odachi verify` materialize the frozen candidate from
 - `## Unreleased` names it, minor (0509)
 
 ## Steps
+- [ ] T1 · Vista congelada inmutable desde objetos Git con manifest y symlinks   R1 · S1 · route:inline
+- [ ] T2 · Scratch de verify/checks con dependencias enlazadas, sensibles excluidas y receipt   R1 · S2 · route:inline
+- [ ] T3 · Review, verify y checks usan el materializador y prompts de dependencias enlazadas   R1 · S3 · route:inline
+- [ ] T4 · Limpieza segura rechaza symlink/ajena/escape y el sweep barre solo restos muertos   R1 · S3 · route:inline
+- [ ] T5 · Pruebas fijan staged/untracked/symlink/edit en vivo, deps, sensibles, receipt y limpieza   R1 · S1,S2,S3 · route:inline
+- [ ] T6 · Docs y drive explican vista congelada, scratch con deps y receipt   R1 · S1,S2,S3 · route:inline
+- [ ] T7 · Changelog registra vista congelada y scratch con deps como minor (0509)   R1 · S2 · route:inline
 
 ## History
 L1 · "`odachi review` and `odachi verify` materialize the frozen candidate from Git objects as an immutable, read-only view (shared object clone/alternates, base and candidate trees, ordered changed-path manifest, tracked symlinks materialized, no source worktree registration, no filters or LFS smudge), instead of a mutable full copy confined only by prompt text; if read-only privacy or symlink materialization cannot be guaranteed, the run refuses with a typed reason before paying a reviewer or verifier"
