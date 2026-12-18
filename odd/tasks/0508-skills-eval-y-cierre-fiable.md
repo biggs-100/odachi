@@ -25,7 +25,8 @@ R1 · "`odachi skills eval <skill>` dentro de este repositorio mide los archivos
 - [x] T6 · La correccion de review tras cerrar pasos tiene commit, proof y review propios sin mezclar docs   R1 · S6 · route:inline · tree:13a1f5d0105d1d89dfb4a31cf1fbf97db4913c7b
 - [x] T7 · El hook usa ODACHI_BIN y explica el binario del arbol ante un schema mas nuevo   R1 · S7 · route:inline · tree:2732252b62ea1c30451ffd6f75b5d7b6e3cfc4f9
 - [x] T8 · El changelog registra skills-eval y cierre fiable como minor (0508)   R1 · S1 · route:inline · tree:b1cdbc99023090a82328e37e5e2f8a96449dd48c
-- [ ] T9 · aprender el hook con ODACHI_BIN en doctor e init   R1
+- [x] T9 · aprender el hook con ODACHI_BIN en doctor e init   R1 · tree:6444efb62645c3f884d88e512274ad7eacab0869
+- [ ] T10 · actualizar el pin de tamano de init.go   R1
 
 ## History
 L1 · "`odachi skills eval <skill>` dentro de este repositorio mide los archivos del skill del worktree actual, con la misma identidad que calcula `odachi check`, y no la copia embebida del binario; cuando el binario no coincide con el árbol lo dice con las dos identidades en vez de contestar "measured already" por el texto viejo; fuera del repositorio el comportamiento embebido anterior sigue igual"
