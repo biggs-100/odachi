@@ -549,6 +549,10 @@ func (g *fakeGit) ArchiveRun(root, tree string) (string, string, error) {
 	return g.run, candidate, nil
 }
 
+func (g *fakeGit) ArchiveScratch(root, tree string) (string, string, error) {
+	return g.ArchiveRun(root, tree)
+}
+
 func (g *fakeGit) Discard(dir string) error {
 	g.discarded = append(g.discarded, dir)
 	return g.discardErr
@@ -3952,6 +3956,9 @@ func (g *flakyGit) OnDefaultBranch(root, base string) (string, bool, error) {
 
 func (g *flakyGit) ArchiveRun(root, tree string) (string, string, error) {
 	return g.inner.ArchiveRun(root, tree)
+}
+func (g *flakyGit) ArchiveScratch(root, tree string) (string, string, error) {
+	return g.inner.ArchiveScratch(root, tree)
 }
 func (g *flakyGit) Discard(dir string) error { return g.inner.Discard(dir) }
 

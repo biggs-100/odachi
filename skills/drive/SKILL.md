@@ -23,6 +23,7 @@ You are inside an odachi project: there is `brief.md`, `odd/tasks/` and the odac
 - Work the step. A vision decision is `odachi ask "<question>"` and a wait; a requirement the human changes is `odachi ask --change "<words>" --req R1`, whose steps reopen and `brief.md` does not move.
 - **Close in order**: one commit per step, then `odachi plan --done T1` records the tree the step produced (a rebase cannot rewrite it; pass `--commit <sha>` when the worktree is dirty) and stages the task doc.
 - With the task doc staged run `odachi check --run "<command>"`; when review mode is on follow with `odachi review --show`, `odachi review --exec "<command>" --model <session model> --timeout <diff-sized seconds>`, `odachi review --ack <token>` and required `odachi verify --exec "<command>"`.
+- Review and verify read an immutable read-only view materialized from Git objects; verify and declared checks use a scratch with read-only linked dependency directories and a receipt beside the candidate, so a missing prerequisite is `unverified` rather than measured on the live tree.
 - Only then commit that staged doc as the expected second commit: `docs(NNNN): record T1 done` with `Risk: none - task document only; no behavior changes.` Mode off leaves review and verification optional; `odachi check --no-review` bypasses one run.
 - At the end, `odachi summary` and three lines on what the human decided.
 - If the request does not fit in one reading, load `shape` before `start`: it ends in `odachi start --brief`.

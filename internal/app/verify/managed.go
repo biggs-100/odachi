@@ -142,6 +142,7 @@ type VerifierExecutor interface {
 // read. It is the same freeze `review` uses, so both verbs read one candidate.
 type VerifierFreezer interface {
 	ArchiveRun(root, tree string) (run, candidate string, err error)
+	ArchiveScratch(root, tree string) (run, candidate string, err error)
 	Discard(dir string) error
 }
 
@@ -276,7 +277,7 @@ func RunManagedVerify(ctx context.Context, request ManagedVerify, deps ManagedVe
 	// One freeze for the one process: the verifier reads a copy, never the live
 	// worktree. The freeze comes after every reason not to start a verifier, so a
 	// request nobody can pay for creates no directory.
-	run, frozen, err := deps.Freezer.ArchiveRun(request.Dir, request.Tree)
+	run, frozen, err := deps.Freezer.ArchiveScratch(request.Dir, request.Tree)
 	if err != nil {
 		return blockedManagedVerify(result, "could not freeze the candidate for the verifier: "+oneLine(err.Error())+"; no verifier was started")
 	}

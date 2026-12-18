@@ -3929,3 +3929,33 @@
 - La corrección de review tiene su propio commit, proof y review; mezclarla con `docs(Tn)` rompe la regla de un commit por paso.
 - El hook acepta el binario del árbol por una variable explícita, sin cambiar el PATH de la máquina.
 - First usable version: this week.
+
+## 0509 · vista-congelada-y-scratch-con-dependencias
+
+## What must exist
+- `odachi review` and `odachi verify` materialize the frozen candidate from Git objects as an immutable, read-only view (shared object clone/alternates, base and candidate trees, ordered changed-path manifest, tracked symlinks materialized, no source worktree registration, no filters or LFS smudge), instead of a mutable full copy confined only by prompt text; if read-only privacy or symlink materialization cannot be guaranteed, the run refuses with a typed reason before paying a reviewer or verifier
+- verifier and declared-check scratch carries linked installed dependency directories (`node_modules`, `.venv`, `vendor` plus configured paths) as read-only links/junctions without copying, retargets workspace and editable installs into the scratch tree, excludes and lists sensitive paths, records submodules and linked/skipped/missing prerequisites in a receipt, and keeps unsupported/shallow/partial histories or escapes as typed setup refusals; a probe that needs a missing prerequisite remains `unverified` with its exact command
+- review, verify and declared checks use one shared materializer and cleanup contract: cleanup refuses symlinked, foreign or escaping paths, never follows links, removes only this run's owned scratch, leaves another run's live scratch alone, and reports no warning when the handle is free; a later sweep cleans only provably dead leftovers
+- the existing proof, review, verification and prompt contracts stay intact: the reviewer still reads only the frozen candidate, the verdict and verification still bind the candidate snapshot digest, the live worktree is never modified, no network/daemon/model call is added, and existing review/verify/check tests keep passing
+
+## Done when
+- a review/verify run over a fixture with staged, unstaged, untracked, symlink and filtered files sees exactly the candidate tree, the source index/refs/worktrees are unchanged, files in the view are read-only, a live edit during the run cannot change the view, and materializing an unsupported symlink/history case refuses before paying
+- a verifier/check probe can import or execute from linked `node_modules`/`.venv`/`vendor` without copying them, an editable/workspace path resolves to the scratch copy, sensitive paths are absent from the scratch and listed in the receipt, and a missing dependency produces `unverified` with its command rather than a hang or a copied dependency tree
+- cleanup refuses a symlink/foreign root and removes an owned scratch; linked-drive tests on Windows and POSIX prove no `unlinkat ... being used by another process` warning when no handle is held, and a stale sweep removes only dead-owned leftovers
+- the snapshot digest stored by review and verify matches the materialized view, the live worktree is untouched, no model call is added, and the full test suite plus `odachi check --run` are green
+- `go test ./...` is green and `odachi check --run "go test ./..."` is green
+- `## Unreleased` names it, minor (0509)
+
+## Not included (first version)
+- tocar el contenido de los lentes ni el prompt de review: la vista cambia el aislamiento, no el criterio - back when el contrato de admisión cambie
+- elegir un modelo de review por defecto o agregar fallback automático de modelos: es presupuesto del humano - back when el humano nombre modelo o regla
+- copiar dependencias o instalar paquetes dentro del candidato: se enlazan solo lectura, no se duplican ni se escriben - back when un proyecto necesite un preparador específico
+- implementar un sandbox del sistema operativo, permisos Auto o un clasificador de modelo: la garantía es la vista de solo lectura y el ambiente acotado, no un sandbox - back when una amenaza medida lo exija
+- push, pull request, merge, tag o release: la entrega sigue siendo decisión humana - back when el humano la autorice
+
+## Decisions taken
+- La confianza no puede depender de una frase del prompt: review/verify leen una vista materializada desde Git y de solo lectura, con manifest y digest de la vista.
+- El scratch del verificador enlaza dependencias en vez de copiarlas; una dependencia ausente es `unverified`, no un candidato falso ni una copia gigante.
+- Review, verify y checks comparten un materializador y una política de limpieza para no tener dos verdades sobre los mismos bytes.
+- La limpieza rechaza links, rutas ajenas y escapes; los restos solo se barren cuando la identidad de proceso demuestra que están muertos.
+- First usable version: this week.

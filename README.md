@@ -176,6 +176,15 @@ same feature rewrites it. `odachi clean` reports it and never removes it, becaus
 clone's store keeps the verdict -the claim, named after the tree- and this folder keeps
 the output that claim is about.
 
+Review and verify never trust a prompt to confine the model. `odachi review` materializes
+the candidate as a read-only view from Git objects with an ordered path manifest beside
+it; `odachi verify` and declared checks use the same view as a scratch, minus sensitive
+paths, with installed dependency directories (`node_modules`, `.venv`, `vendor`) linked
+read-only instead of copied and a receipt beside the candidate naming what was linked,
+skipped or missing. A missing prerequisite is `unverified`, never a measurement on the
+live tree, and cleanup refuses symlinked or foreign roots and never follows a link into
+the workspace.
+
 `init` takes care of that for you, and of two things that are not artifacts: it
 leaves a marked block in the project's `.gitignore` (`/proof/` and `*.bak-*`,
 versioned, so it survives a clone) and a rules block in `AGENTS.md` —what the

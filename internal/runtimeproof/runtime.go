@@ -234,6 +234,10 @@ func (freezer *runtimeFreezer) ArchiveRun(_, _ string) (string, string, error) {
 	return run, candidate, nil
 }
 
+func (freezer *runtimeFreezer) ArchiveScratch(root, tree string) (string, string, error) {
+	return freezer.ArchiveRun(root, tree)
+}
+
 func (freezer *runtimeFreezer) Discard(dir string) error {
 	return os.RemoveAll(dir)
 }

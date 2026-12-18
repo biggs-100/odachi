@@ -603,6 +603,10 @@ func (Git) ArchiveRun(root, tree string) (string, string, error) {
 	return gitx.ArchiveRun(root, tree)
 }
 
+func (Git) ArchiveScratch(root, tree string) (string, string, error) {
+	return gitx.ArchiveScratch(root, tree)
+}
+
 func (Git) PatchReverse(dir, diff string, paths []string) error {
 	return gitx.PatchReverse(dir, diff, paths)
 }

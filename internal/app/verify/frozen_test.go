@@ -74,10 +74,10 @@ func TestTheVerifierPromptNamesTheCandidatesMissingDependencies(t *testing.T) {
 		t.Fatalf("Code = %d, want %d (message: %s)", result.Code, verify.CodeOK, result.Message)
 	}
 	for _, want := range []string{
-		"no installed dependencies",
-		"do not expect a compiler or package",
+		"linked read-only",
+		"never install into or write",
 		"unverified",
-		"name that\nabsence instead of measuring the live tree",
+		"exact command and that absence instead of measuring the live tree",
 	} {
 		if !strings.Contains(shell.input, want) {
 			t.Errorf("the prompt does not name %q:\n%s", want, shell.input)
