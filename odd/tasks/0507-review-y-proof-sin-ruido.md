@@ -15,7 +15,7 @@ R1 · "`odachi review --model <id> ...` usa ese modelo para cada lente en `--exe
 - `## Unreleased` names it, minor (0507)
 
 ## Steps
-- [ ] T1 · review registra el modelo ejecutado con --model y su fuente, y --show lo nombra   R1 · S1 · route:inline
+- [x] T1 · review registra el modelo ejecutado con --model y su fuente, y --show lo nombra   R1 · S1 · route:inline · tree:b7acf58ad428a83451e73fd1c2f2fe8555776ecf
 - [ ] T2 · review --show separa el resumen causal del arbol de las filas heredadas o descartadas   R1 · S2 · route:inline
 - [ ] T3 · Un proof verde retira el .undone viejo y check --run serializa corridas concurrentes   R1 · S3 · route:inline
 - [ ] T4 · check --run muestra progreso, corta el arbol de procesos al timeout y sugiere mayor --timeout   R1 · S4 · route:inline
