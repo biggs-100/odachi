@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"time"
@@ -69,7 +70,7 @@ func runSkillsEval(dir string, args []string, stdout, stderr io.Writer) int {
 		return start.CodeBlocked
 	}
 	opts.Exam = exam
-	opts.Skill, err = bundledSkill(name)
+	opts.Skill, err = skillForEval(dir, name)
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "odachi: "+OneLine(err.Error()))
 		return start.CodeBlocked
@@ -79,6 +80,19 @@ func runSkillsEval(dir string, args []string, stdout, stderr io.Writer) int {
 		text[file.Path] = file.Content
 	}
 	opts.Identity = domaineval.Identity(name, text, exam.Task, exam.Key, exam.Files, exam.Answer, exam.Respond)
+	sourceNote := ""
+	if _, embedded, err := worktreeSkill(dir, name); err == nil && embedded {
+		if bundled, err := bundledSkill(name); err == nil {
+			bundledText := map[string][]byte{}
+			for _, file := range bundled {
+				bundledText[file.Path] = file.Content
+			}
+			embeddedID := domaineval.Identity(name, bundledText, exam.Task, exam.Key, exam.Files, exam.Answer, exam.Respond)
+			if embeddedID != opts.Identity {
+				sourceNote = fmt.Sprintf("skill %s measured from the worktree (identity %s); this binary embeds another text (identity %s)", name, opts.Identity, embeddedID)
+			}
+		}
+	}
 	opts.Now = time.Now()
 
 	home, err := os.UserHomeDir()
@@ -100,6 +114,9 @@ func runSkillsEval(dir string, args []string, stdout, stderr io.Writer) int {
 	}
 
 	result := skillevalapp.Run(opts, evalDisk{}, Shell{}, mover)
+	if sourceNote != "" {
+		result.Lines = append([]string{sourceNote}, result.Lines...)
+	}
 	for _, line := range result.Lines {
 		_, _ = fmt.Fprintln(stdout, line)
 	}
@@ -107,6 +124,55 @@ func runSkillsEval(dir string, args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintln(stderr, "odachi: "+result.Message)
 	}
 	return result.Code
+}
+
+// skillForEval prefers the skill files of the worktree when this directory is
+// the repository that carries skills/<name>/SKILL.md: check hashes those same
+// bytes, so reading the binary's embedded copy here would be a second truth.
+func skillForEval(dir, name string) ([]corpus.File, error) {
+	if files, ok, err := worktreeSkill(dir, name); err != nil {
+		return nil, err
+	} else if ok {
+		return files, nil
+	}
+	return bundledSkill(name)
+}
+
+// worktreeSkill reads one skill folder from the repository, with the same files
+// and order the embedded loader uses: SKILL.md, references/*.md and assets/*.
+func worktreeSkill(dir, name string) ([]corpus.File, bool, error) {
+	root := filepath.Join(dir, "skills", name)
+	data, err := os.ReadFile(filepath.Join(root, "SKILL.md"))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, fmt.Errorf("the worktree skill %q cannot be read: %w", name, err)
+	}
+	files := []corpus.File{{Path: "SKILL.md", Content: data}}
+	for _, group := range []struct {
+		folder string
+		only   string
+	}{{folder: "references", only: ".md"}, {folder: "assets"}} {
+		entries, err := os.ReadDir(filepath.Join(root, group.folder))
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return nil, false, fmt.Errorf("the worktree skill %q folder %s cannot be read: %w", name, group.folder, err)
+		}
+		for _, entry := range entries {
+			if entry.IsDir() || (group.only != "" && !strings.HasSuffix(entry.Name(), group.only)) {
+				continue
+			}
+			content, err := os.ReadFile(filepath.Join(root, group.folder, entry.Name()))
+			if err != nil {
+				return nil, false, fmt.Errorf("the worktree skill %q file %s cannot be read: %w", name, entry.Name(), err)
+			}
+			files = append(files, corpus.File{Path: path.Join(group.folder, entry.Name()), Content: content})
+		}
+	}
+	return files, true, nil
 }
 
 // bundledSkill answers the files of one shipping skill, which are what the arm
