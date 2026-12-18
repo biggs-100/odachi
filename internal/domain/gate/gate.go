@@ -76,7 +76,7 @@ const (
 	// naming it would be a dead end for a human too, and the bench measures exactly
 	// that.
 	nextAsk        = "odachi ask \"<your decision>\""
-	nextCheckProof = "odachi check --proof <file>"
+	nextCheckProof = `odachi check --run "<command>"`
 	nextVerify     = "odachi verify --exec \"<command>\""
 )
 

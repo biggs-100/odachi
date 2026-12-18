@@ -21,9 +21,9 @@ You are inside an odachi project: there is `brief.md`, `odd/tasks/` and the odac
 - **Commit what start wrote** -brief, fence, profile and task doc, steps included- before you branch; apart, the next change is judged by the last feature's fence.
 - **Mirror the task doc**: after `start`, `plan` adds and `plan --done` closes, save the full doc to its `Mirror:` topic (`odd/<slug>/tasks`: `mem_save`, that `topic_key`, `capture_prompt: false`); on resume, read it back first.
 - Work the step. A vision decision is `odachi ask "<question>"` and a wait; a requirement the human changes is `odachi ask --change "<words>" --req R1`, whose steps reopen and `brief.md` does not move.
-- **Close in order when review mode is on**: `odachi review --show`, `odachi review --exec "<command>" --model <session model> --timeout <diff-sized seconds>`,
-  required `odachi verify --exec "<command>"`, then `odachi check` and commit. Mode off leaves both optional; `--no-review` bypasses one run.
-- One commit per step, then `odachi plan --done T1`: it records the tree the step produced, which a rebase cannot rewrite, and stages the task doc. Commit that staged doc as the expected second commit: `docs(NNNN): record T1 done` with `Risk: none - task document only; no behavior changes.`
+- **Close in order**: one commit per step, then `odachi plan --done T1` records the tree the step produced (a rebase cannot rewrite it; pass `--commit <sha>` when the worktree is dirty) and stages the task doc.
+- With the task doc staged run `odachi check --run "<command>"`; when review mode is on follow with `odachi review --show`, `odachi review --exec "<command>" --model <session model> --timeout <diff-sized seconds>`, `odachi review --ack <token>` and required `odachi verify --exec "<command>"`.
+- Only then commit that staged doc as the expected second commit: `docs(NNNN): record T1 done` with `Risk: none - task document only; no behavior changes.` Mode off leaves review and verification optional; `odachi check --no-review` bypasses one run.
 - At the end, `odachi summary` and three lines on what the human decided.
 - If the request does not fit in one reading, load `shape` before `start`: it ends in `odachi start --brief`.
 - Once the work is understood, load `slices` before splitting: a writer only for real parallelism or a long session, never for size.

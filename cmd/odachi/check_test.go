@@ -142,7 +142,7 @@ func TestCheckWithoutProofIsBlocked(t *testing.T) {
 	if !strings.Contains(errOut, "the proof for this change is missing") {
 		t.Errorf("stderr %q does not say the proof is missing", errOut)
 	}
-	if !strings.Contains(errOut, "odachi check --proof") {
+	if !strings.Contains(errOut, "odachi check --run") {
 		t.Errorf("stderr %q does not name the continuation", errOut)
 	}
 }
@@ -173,8 +173,8 @@ func TestCheckRequireReviewDoesNotAmendACommitThatDoesNotExist(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &payload); err != nil {
 		t.Fatalf("stdout is not JSON: %v\n%s", err, out)
 	}
-	if payload.Reason != "proof_missing" || payload.Next != "odachi check --proof <file>" {
-		t.Errorf("JSON reason/next = %q/%q, want proof_missing/odachi check --proof <file>", payload.Reason, payload.Next)
+	if payload.Reason != "proof_missing" || payload.Next != `odachi check --run "<command>"` {
+		t.Errorf("JSON reason/next = %q/%q, want proof_missing/odachi check --run \"<command>\"", payload.Reason, payload.Next)
 	}
 	if strings.Contains(payload.Message, "Risk:") {
 		t.Errorf("message %q still asks for a Risk line no commit could declare", payload.Message)

@@ -3986,7 +3986,7 @@ func runCommand(command string) string {
 }
 
 // proofHint is the domain's continuation for a proof that is missing or stale.
-const proofHint = "odachi check --proof <file>"
+const proofHint = `odachi check --run "<command>"`
 
 // ProofNext is the continuation a report prints when a proof does not stand.
 // The command to run again comes from this invocation's --run, or from the proof

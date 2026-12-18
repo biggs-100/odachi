@@ -3,11 +3,11 @@
 # This file moves on purpose. A hash that differs fails the suite until somebody reviews
 # the diff and raises the pin in a commit a reviewer sees. The rows are measured by the
 # test, never typed from a document: that would be the second list this project removes.
-block:novato	64e9b1d35ba0bbc9c814f6d54d3a181dcd51aa6062540b057cef8a040a6077fb
-block:senior	daa5374cb0baeeb3ded9d563ae707b3e619e930b9b62bc9e455b83d0bc9a126c
+block:novato	98ea711e4190bd4c0596ba45a2ffc90c4fe5a223302b1e81ba5444df4c69be15
+block:senior	a445531e262d0a719850c08e4cb768b42c20510c3157643dbcd4eb26728d761f
 index:SKILLS.md	c7b3356cff947fffd900534cc0558732dcaf490db2e0594f2fe5e39c646bb55f
 lens:readability	e0ceebacc2791f504425bb276cb47402e5d39c247ef489f442f483418ef59541
 lens:reliability	094576f520794a60ab133fa5a8f64684a9c7a5da3fb0fb4c9c752da9b178471e
 lens:resilience	6ffffa2a4699be9681a50b8c945510933602d7d7e562f7d27bb85672fc278e13
 lens:risk	712adb5545dbac9a65ad228cddaf5791d396ec42304d621723d2380c630801ca
-skills:payload	df31c627b3fc274505ab0a37a9e34af542cd0c73de0d8f888a2a659d5b033900
+skills:payload	8980ea3b82572476da5a33805ebe5c88cf0f79ebc821e19ae570d42373626afc

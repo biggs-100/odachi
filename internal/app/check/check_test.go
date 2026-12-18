@@ -999,7 +999,7 @@ deps  = ["stripe"]
 			code:    int(gate.NeedsWork),
 			reason:  gate.ReasonProofMissing,
 			message: "the proof for this change is missing",
-			next:    "odachi check --proof <file>",
+			next:    `odachi check --run "<command>"`,
 		},
 		{
 			name:    "stale proof",
@@ -1839,7 +1839,7 @@ func TestCommitMessageReadsExplicitRealProofOutsideTheStagedTree(t *testing.T) {
 // carrying a proof- the old hint stays byte for byte, and any other next command
 // is never rewritten.
 func TestProofNextNamesTheRunWhenTheRunnerRan(t *testing.T) {
-	const proofHint = "odachi check --proof <file>"
+	const proofHint = `odachi check --run "<command>"`
 	const run = "go test ./..."
 
 	if got, want := check.ProofNext(run, "", proofHint), `odachi check --run "go test ./..."`; got != want {
@@ -1859,7 +1859,7 @@ func TestProofNextNamesTheRunWhenTheRunnerRan(t *testing.T) {
 // regenerates a stale proof. Naming --proof there sends the human back to the
 // file that no longer stands (0344).
 func TestProofNextNamesTheRecordedCommandForTheHook(t *testing.T) {
-	const proofHint = "odachi check --proof <file>"
+	const proofHint = `odachi check --run "<command>"`
 	const recorded = "go test ./..."
 
 	if got, want := check.ProofNext("", recorded, proofHint), `odachi check --run "go test ./..."`; got != want {

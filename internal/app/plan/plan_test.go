@@ -443,7 +443,7 @@ const (
 	// staged, so the one command it names is the proof that stands, and the
 	// staged doc still owes its record commit -docs(0001): record T2 done for
 	// the feature and step these tests close.
-	stagedClose = " · the task doc is staged, so one proof run on this tree suffices · next: odachi check --run \"<command>\" · then commit the staged task doc as docs(0001): record T2 done"
+	stagedClose = " · the task doc is staged, so one proof run on this tree suffices · next: odachi check --run \"<command>\" · then odachi review --show, odachi review --exec \"<command>\" and odachi review --ack <token> when review mode is on · then commit the staged task doc as docs(0001): record T2 done"
 	// mirrorSuffix is the clause every plan success appends since 0496: the
 	// seed feature mirrors to this topic.
 	mirrorSuffix = " · mirror to odd/reserva-de-turno/tasks"
@@ -708,6 +708,11 @@ func TestPlanRefusesToCloseAStepWhoseWorkIsNotACommit(t *testing.T) {
 	}
 	if !strings.Contains(res.Message, "--commit") {
 		t.Errorf("Message = %q, want it to name the way past: commit the work or pass --commit", res.Message)
+	}
+	for _, want := range []string{"odachi plan --done T2 --commit <sha>", "after proof and review"} {
+		if !strings.Contains(res.Message, want) {
+			t.Errorf("Message = %q, want it to name %q", res.Message, want)
+		}
 	}
 	if step := taskdoc.Parse(files.content(t)).Steps[1]; step.Done {
 		t.Errorf("step = %+v, want it to stay open until its work is a commit", step)
