@@ -589,6 +589,7 @@ type fakeShell struct {
 	exitCode int
 	timedOut bool
 	err      error
+	delay    time.Duration
 
 	// runs, when set, answers the calls in order and then falls back to the
 	// fields above. The undo row and the proof are two runs of one command, and a
@@ -624,6 +625,9 @@ func (s *fakeShell) RunStream(dir, command string, timeoutSeconds int, w io.Writ
 	s.command = command
 	s.timeout = timeoutSeconds
 	s.streamed = w != nil
+	if s.delay > 0 {
+		time.Sleep(s.delay)
+	}
 
 	output, stderr, code, timedOut, err := s.output, s.stderr, s.exitCode, s.timedOut, s.err
 	if len(s.runs) > 0 {

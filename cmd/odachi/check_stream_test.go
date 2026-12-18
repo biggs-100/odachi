@@ -56,6 +56,24 @@ func TestCheckRunFinishesWhenStderrIsNotDrained(t *testing.T) {
 	}
 }
 
+// TestCheckRunAnnouncesProgressBeforeFinishing: even when stderr is a buffer
+// and the command is short, a proof run writes its start line before the gate
+// reports, so a silent suite has a visible sign that it began.
+func TestCheckRunAnnouncesProgressBeforeFinishing(t *testing.T) {
+	dir := t.TempDir()
+	initRepo(t, dir)
+	seedProject(t, dir)
+	var out, errOut bytes.Buffer
+
+	code := runIn(dir, []string{"check", "--run", "echo hola"}, strings.NewReader(""), &out, &errOut)
+	if code != 0 {
+		t.Fatalf("code = %d, want 0 (stdout: %q, stderr: %q)", code, out.String(), errOut.String())
+	}
+	if !strings.Contains(errOut.String(), `proof: running "echo hola"`) {
+		t.Errorf("stderr = %q, want the visible progress line", errOut.String())
+	}
+}
+
 // TestTheGateStreamsOnlyToATerminal is the decision itself: a buffer, a discard
 // writer and a regular file lose nothing, because the proof is what keeps the
 // bytes; only a character device receives the live copy.

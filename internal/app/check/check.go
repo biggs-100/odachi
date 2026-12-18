@@ -181,6 +181,11 @@ type Options struct {
 	// human watching a lock sees the work instead of silence. Nil is quiet: the
 	// proof still carries the bytes when the run ends.
 	Out io.Writer
+	// Progress receives a start line and a heartbeat while --run is working, so
+	// a silent suite does not look hung. Nil is quiet; the CLI wires the stderr
+	// target. Heartbeat is how long between beats; zero means 15s.
+	Progress  io.Writer
+	Heartbeat time.Duration
 	// Model is the model of the session that runs --run, as the host reports it.
 	// It travels into the proof so a verdict by the same model is named as a second
 	// reading, not a second opinion, without stopping the close. Empty means there
@@ -1343,6 +1348,8 @@ type ranProof struct {
 // the command succeeded: a failed command is not evidence. The exit code of the
 // command never becomes the exit code of `check`.
 func (r *runner) runProof(proofPath string) (ranProof, *Result) {
+	stopProgress := r.startProofProgress()
+	defer stopProgress()
 	stdout, stderr, exitCode, timedOut, err := r.shell.RunStream(r.opts.Dir, r.opts.Run, r.opts.TimeoutSeconds, r.opts.Out)
 	// The proof is what the command said, both streams: a failing test writes
 	// its verdict to stdout and its build errors to stderr, and hiding either
@@ -1443,6 +1450,42 @@ func (r *runner) proofTreeUnchanged() *Result {
 		changed, work.tree, after, r.opts.Run))
 }
 
+// startProofProgress writes one visible line before the command starts and a
+// heartbeat while it is silent. The stop function waits for the ticker goroutine
+// so no progress line can land after the proof result is reported.
+func (r *runner) startProofProgress() func() {
+	w := r.opts.Progress
+	if w == nil {
+		return func() {}
+	}
+	_, _ = io.WriteString(w, fmt.Sprintf("proof: running %q (timeout %ds)\n", r.opts.Run, r.opts.TimeoutSeconds))
+	every := r.opts.Heartbeat
+	if every <= 0 {
+		every = 15 * time.Second
+	}
+	started := time.Now()
+	stop := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		ticker := time.NewTicker(every)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ticker.C:
+				_, _ = io.WriteString(w, fmt.Sprintf("proof: still running after %s: %s\n",
+					time.Since(started).Round(time.Second), r.opts.Run))
+			case <-stop:
+				return
+			}
+		}
+	}()
+	return func() {
+		close(stop)
+		<-done
+	}
+}
+
 // keepFailed writes the whole output of a run that did not pass, next to where
 // the green proof would live, so a red gate can be diagnosed after its one-line
 // message. It is best effort: the run already failed, and a write problem must
@@ -1453,6 +1496,16 @@ func (r *runner) keepFailed(proofPath, output string, exitCode int, timedOut boo
 	path := failedFile(proofPath)
 	if err := r.files.Write(path, []byte(proof.RenderFailed(recorded, exitCode, timedOut))); err != nil {
 		return
+	}
+	if timedOut {
+		// The undo row reads the timeout of this tree from the same sidecar a
+		// later green proof retires, so a cut run names why it stopped instead
+		// of looking like an undo question nobody could judge.
+		evidence := undone.Evidence{
+			Tree: r.tree, Command: r.opts.Run, Verdict: undone.Unknown,
+			Note: fmt.Sprintf("the proof timed out after %ds", r.opts.TimeoutSeconds), Output: output,
+		}
+		_ = r.files.Write(strings.TrimSuffix(proofPath, ".txt")+".undone.txt", []byte(undone.Render(evidence)))
 	}
 	rel, err := filepath.Rel(r.opts.Dir, path)
 	if err != nil {
