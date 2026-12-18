@@ -443,7 +443,7 @@ const (
 	// staged, so the one command it names is the proof that stands, and the
 	// staged doc still owes its record commit -docs(0001): record T2 done for
 	// the feature and step these tests close.
-	stagedClose = " · the task doc is staged, so one proof run on this tree suffices · next: odachi check --run \"<command>\" · then odachi review --show, odachi review --exec \"<command>\" and odachi review --ack <token> when review mode is on · then commit the staged task doc as docs(0001): record T2 done"
+	stagedClose = " · the task doc is staged, so one proof run on this tree suffices · next: odachi check --run \"<command>\" · then odachi review --show, odachi review --exec \"<command>\" and odachi review --ack <token> when review mode is on · if review finds a finding after all steps closed: odachi plan \"<fix>\" --req <req> --correction, commit the code as fix(NNNN) with its own proof and review, and keep this docs commit separate · then commit the staged task doc as docs(0001): record T2 done"
 	// mirrorSuffix is the clause every plan success appends since 0496: the
 	// seed feature mirrors to this topic.
 	mirrorSuffix = " · mirror to odd/reserva-de-turno/tasks"

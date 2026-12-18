@@ -208,6 +208,7 @@ func RunPlan(dir string, args []string, stdout, stderr io.Writer) int {
 	flags.StringVar(&opts.Commit, "commit", "", "commit that closed the step (goes with --done)")
 	flags.BoolVar(&opts.WaiveExam, "waive-exam", false, "record that a documentation-only skill change closes without a new exam: --because is its reason")
 	flags.StringVar(&opts.WaiveExamReason, "because", "", "the reason an exam waiver carries")
+	flags.BoolVar(&opts.Correction, "correction", false, "open a step for a review finding after all steps closed: bypass the 400-line cap, do not reopen earlier steps")
 	flags.StringVar(&featureFlag, "feature", "", "the feature number to write to, padded or not (default: the highest)")
 	flags.BoolVar(&asJSON, "json", false, "machine output")
 
