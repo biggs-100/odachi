@@ -91,8 +91,10 @@ func hookFor(exe string) string {
 		exe = "odachi"
 	}
 	return "#!/bin/sh\n" + hookMarker +
-		"\nODACHI='" + exe + "'" +
-		"\n[ -x \"$ODACHI\" ] || ODACHI=odachi" +
+		"\n# ODACHI_BIN selects the current tree binary (for example a build of this branch); otherwise odachi is used." +
+		"\nODACHI=\"${ODACHI_BIN:-}\"" +
+		"\nif [ -z \"$ODACHI\" ]; then ODACHI='" + exe + "'; fi" +
+		"\nif ! command -v \"$ODACHI\" >/dev/null 2>&1; then ODACHI=odachi; fi" +
 		"\nFEATURE=$(git rev-parse --abbrev-ref HEAD 2>/dev/null | sed -n 's#^feat/\\([0-9][0-9][0-9][0-9]\\)[-_].*#\\1#p')" +
 		"\nFEATURE_ARG=$(printf '%s' \"$FEATURE\" | sed 's#^0*##')" +
 		"\nif [ -n \"$FEATURE\" ] && git ls-files --cached \"odd/tasks/$FEATURE-*.md\" | grep -q .; then" +
