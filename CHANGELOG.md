@@ -7,7 +7,7 @@ tomorrow. Every `## vX.Y.Z` heading here names a tag: a version with no tag is
 not a release (`docs/releases.md`). `## Unreleased` is the worklog, and it is
 not a version.
 
-## Unreleased
+## v0.81.0 - 2026-12-18
 
 - **Skill measurement and the close are reliable on a real repository.** `odachi skills eval <skill>` now reads the skill files from the worktree when run inside the repository, matching the identity `odachi check` computes, keeps measuring the embedded copy outside it, and names both identities when the binary embeds different bytes; a documentation-only skill change can close with an explicit `Exam: waived - <reason>` recorded in the task doc (`odachi plan --waive-exam --because`), and the unpaid-exam refusal names both arms, the default draws and the paid-run cost while suggesting `--runs 1`. `odachi review --show` prints the prompt size and changed-path count before paying, warns with split guidance over the configured limit, and `inspection` refusals keep naming every missing path; a partial verdict carries no acknowledgement token, `odachi review --ack` refuses it, and the next command names every missing lens in one `--lens a,b`. The repo, CI and contributor docs use an explicit Go test timeout, a Go package timeout gets its own message and `-timeout 30m` next line, and a review correction after all steps closed has `odachi plan --correction` to open a new step past the 400-line cap without reopening old ones, keeping the fix commit, its proof and review separate from `docs(Tn)`. The commit-msg hook honors `ODACHI_BIN` to run the current tree binary, and a newer-schema refusal names the current branch binary and `ODACHI_BIN`. Minor (0508).
 
