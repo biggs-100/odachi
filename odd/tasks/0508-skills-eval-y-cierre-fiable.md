@@ -20,7 +20,7 @@ R1 · "`odachi skills eval <skill>` dentro de este repositorio mide los archivos
 - [x] T1 · skills eval mide los archivos del skill del worktree, no los embebidos del binario   R1 · S1 · route:inline · tree:f31451b51a62f7475dc8bf46f53bf1580a29dfae
 - [x] T2 · El examen de skill acepta waiver registrado y el rechazo nombra brazos, draws y costo   R1 · S2 · route:inline · tree:812e23108fee136ecfcc07ad8477dfbcbf174c39
 - [x] T3 · review --show muestra tamano y paths del prompt y detalla la inspeccion incompleta   R1 · S3 · route:inline · tree:96bf4280735713527879823bf9b7847c4cb8de54
-- [ ] T4 · Un veredicto parcial no ofrece ack, ack lo rechaza y el next lista todos los lentes faltantes   R1 · S4 · route:inline
+- [x] T4 · Un veredicto parcial no ofrece ack, ack lo rechaza y el next lista todos los lentes faltantes   R1 · S4 · route:inline · tree:3fc7027c1f7e1f1c25fd03b273a32a811f07cd75
 - [ ] T5 · El proof usa timeout explicito, distingue timeout de paquete y el undo liviano limpia candidatos   R1 · S5 · route:inline
 - [ ] T6 · La correccion de review tras cerrar pasos tiene commit, proof y review propios sin mezclar docs   R1 · S6 · route:inline
 - [ ] T7 · El hook usa ODACHI_BIN y explica el binario del arbol ante un schema mas nuevo   R1 · S7 · route:inline
