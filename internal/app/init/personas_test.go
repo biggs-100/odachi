@@ -342,6 +342,55 @@ func TestInitForCommandCodeWritesOnlyItsSubagents(t *testing.T) {
 	}
 }
 
+// TestInitPrimaryClientKeepsTheDoorWording: a client with a door keeps the
+// primary wording and the adoption line keeps the door variant; only a client
+// without a primary uses the subagent wording on both lines.
+func TestInitPrimaryClientKeepsTheDoorWording(t *testing.T) {
+	home := "hogar"
+	t.Run("primary client promises the door", func(t *testing.T) {
+		files := newFakeFiles(map[string]string{".git/HEAD": "ref: refs/heads/main\n"})
+		got := initapp.Run(initapp.Options{Dir: dir, Home: fakeHome{dir: home}, Global: true, Agents: persona.SelectionOpenCode}, files, &fakeSkills{})
+		if got.Code != 0 {
+			t.Fatalf("Code = %d, want 0 (message %q)", got.Code, got.Message)
+		}
+		lines := strings.Join(got.Lines, "\n")
+		if !strings.Contains(lines, "the door in the home is the one that runs") {
+			t.Errorf("the primary wording lost the door:\n%s", lines)
+		}
+		if strings.Contains(lines, "the subagents in the home are the ones that run") {
+			t.Errorf("a primary client promised subagents instead of the door:\n%s", lines)
+		}
+	})
+	t.Run("adopting a living repository promises the door", func(t *testing.T) {
+		files := newFakeFiles(map[string]string{".git/HEAD": "ref: refs/heads/main\n"})
+		got := initapp.Run(initapp.Options{Dir: dir, Home: fakeHome{dir: home}, Existing: true}, files, &fakeSkills{})
+		if got.Code != 0 {
+			t.Fatalf("Code = %d, want 0 (message %q)", got.Code, got.Message)
+		}
+		lines := strings.Join(got.Lines, "\n")
+		if !strings.Contains(lines, "if this machine never ran odachi setup, do it once: it installs the door the agent comes from") {
+			t.Errorf("the adoption line lost the door:\n%s", lines)
+		}
+		if strings.Contains(lines, "it installs the subagents the agent comes from") {
+			t.Errorf("a primary client promised subagents in the adoption line:\n%s", lines)
+		}
+	})
+	t.Run("adopting with Command Code promises the subagents", func(t *testing.T) {
+		files := newFakeFiles(map[string]string{".git/HEAD": "ref: refs/heads/main\n"})
+		got := initapp.Run(initapp.Options{Dir: dir, Home: fakeHome{dir: home}, Existing: true, Agents: persona.SelectionCommandCode}, files, &fakeSkills{})
+		if got.Code != 0 {
+			t.Fatalf("Code = %d, want 0 (message %q)", got.Code, got.Message)
+		}
+		lines := strings.Join(got.Lines, "\n")
+		if !strings.Contains(lines, "if this machine never ran odachi setup, do it once: it installs the subagents the agent comes from") {
+			t.Errorf("the adoption line missed the subagents:\n%s", lines)
+		}
+		if strings.Contains(lines, "it installs the door the agent comes from") {
+			t.Errorf("Command Code promised a door in the adoption line:\n%s", lines)
+		}
+	})
+}
+
 // TestInitWritesTheHomeOnly: the project keeps the rules and the plan; the door
 // and its subagents live in the home, and nothing writes a project agent file.
 func TestInitWritesTheHomeOnly(t *testing.T) {
