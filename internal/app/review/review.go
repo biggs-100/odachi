@@ -6284,8 +6284,27 @@ func shown(summary, rel string, verdict domain.Verdict) []string {
 		return append(lines, "no findings: "+domain.NoFindings)
 	}
 
+	// The summary keeps the rows that still stand and still belong to this
+	// candidate. Dismissed, refuted and prior rows remain inspectable beside it,
+	// under a heading of their own, so an approval does not read as if the old
+	// history were a current blocker.
+	active := make([]domain.Finding, 0, len(verdict.Findings))
+	inactive := make([]domain.Finding, 0, len(verdict.Findings))
 	for _, finding := range verdict.Findings {
+		if finding.Causal && !domain.IsDismissed(finding) {
+			active = append(active, finding)
+		} else {
+			inactive = append(inactive, finding)
+		}
+	}
+	for _, finding := range active {
 		lines = append(lines, "- "+findingLine(finding))
+	}
+	if len(inactive) > 0 {
+		lines = append(lines, "inactive findings (dismissed, refuted or prior):")
+		for _, finding := range inactive {
+			lines = append(lines, "- "+findingLine(finding))
+		}
 	}
 	return lines
 }
