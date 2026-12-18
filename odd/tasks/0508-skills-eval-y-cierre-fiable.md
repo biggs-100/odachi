@@ -23,7 +23,7 @@ R1 · "`odachi skills eval <skill>` dentro de este repositorio mide los archivos
 - [x] T4 · Un veredicto parcial no ofrece ack, ack lo rechaza y el next lista todos los lentes faltantes   R1 · S4 · route:inline · tree:3fc7027c1f7e1f1c25fd03b273a32a811f07cd75
 - [x] T5 · El proof usa timeout explicito, distingue timeout de paquete y el undo liviano limpia candidatos   R1 · S5 · route:inline · tree:6e79dbede1e7dbf2745fe95deb1e1e0f384849b0
 - [x] T6 · La correccion de review tras cerrar pasos tiene commit, proof y review propios sin mezclar docs   R1 · S6 · route:inline · tree:13a1f5d0105d1d89dfb4a31cf1fbf97db4913c7b
-- [ ] T7 · El hook usa ODACHI_BIN y explica el binario del arbol ante un schema mas nuevo   R1 · S7 · route:inline
+- [x] T7 · El hook usa ODACHI_BIN y explica el binario del arbol ante un schema mas nuevo   R1 · S7 · route:inline · tree:2732252b62ea1c30451ffd6f75b5d7b6e3cfc4f9
 - [ ] T8 · El changelog registra skills-eval y cierre fiable como minor (0508)   R1 · S1 · route:inline
 
 ## History
