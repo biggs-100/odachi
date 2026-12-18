@@ -15,7 +15,7 @@ R1 · "`odachi review` and `odachi verify` materialize the frozen candidate from
 
 ## Steps
 - [x] T1 · Vista congelada inmutable desde objetos Git con manifest y symlinks   R1 · S1 · route:inline · tree:4bf9cfb36868f574aa9e9f757edbe6b4a55f7eac
-- [ ] T2 · Scratch de verify/checks con dependencias enlazadas, sensibles excluidas y receipt   R1 · S2 · route:inline
+- [x] T2 · Scratch de verify/checks con dependencias enlazadas, sensibles excluidas y receipt   R1 · S2 · route:inline · tree:4bf9cfb36868f574aa9e9f757edbe6b4a55f7eac
 - [ ] T3 · Review, verify y checks usan el materializador y prompts de dependencias enlazadas   R1 · S3 · route:inline
 - [ ] T4 · Limpieza segura rechaza symlink/ajena/escape y el sweep barre solo restos muertos   R1 · S3 · route:inline
 - [ ] T5 · Pruebas fijan staged/untracked/symlink/edit en vivo, deps, sensibles, receipt y limpieza   R1 · S1,S2,S3 · route:inline
