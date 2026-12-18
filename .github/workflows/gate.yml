@@ -96,7 +96,7 @@ jobs:
           # standing policy forbids model calls in CI. --no-review bypasses only
           # that local evidence gate; fence, proof, gofmt, vet, race and release
           # checks remain mandatory.
-          "$ODACHI_GATE" check --fence-from "$BASE" --base "$BASE" --no-review --run "go test ./..." --timeout 900
+          "$ODACHI_GATE" check --fence-from "$BASE" --base "$BASE" --no-review --run "go test ./... -timeout 30m" --timeout 900
 
       - name: keep the proof
         # always: a green run still has a proof to keep when the gate blocks on

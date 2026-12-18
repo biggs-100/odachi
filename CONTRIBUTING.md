@@ -23,10 +23,10 @@ done. A contribution follows the same loop, by hand or with your agent.
 1. Fork, clone, and build: `go build ./cmd/odachi` (the Go version is in
    `go.mod`).
 2. Branch from `main`: `git switch -c fix/the-thing`.
-3. Run what CI runs: `go test ./...`, `gofmt -l .` (it must print nothing),
+3. Run what CI runs: `go test ./... -timeout 30m`, `gofmt -l .` (it must print nothing),
    `go vet ./...`. On Linux, also `go test -race ./internal/...`.
 4. If you have odachi installed, reproduce CI locally:
-   `odachi check --fence-from origin/main --base origin/main --no-review --run "go test ./..." --timeout 900`.
+   `odachi check --fence-from origin/main --base origin/main --no-review --run "go test ./... -timeout 30m" --timeout 900`.
    The two flags are the gate: the fence is read from `main` and the changed
    paths are compared against it, exactly as the workflow does. In a fork,
    `origin` is your copy: add the base repository as `upstream` and use

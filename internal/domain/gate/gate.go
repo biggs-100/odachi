@@ -142,6 +142,10 @@ type State struct {
 	// raise or what they have to fix.
 	ProofTimedOut       bool
 	ProofTimeoutSeconds int
+	// ProofPackageTimedOut says the command exited non-zero because go test's
+	// own per-package timeout fired, which is a different flag to raise than the
+	// proof budget.
+	ProofPackageTimedOut bool
 
 	// UndoMissed says the suite stayed green with the change undone.
 	// UndoCommand is what ran, so the continuation names it exactly instead of a
@@ -380,6 +384,10 @@ func evaluate(s State) Result {
 		return Result{Code: NeedsWork, Reason: ReasonProofStale, Message: "the proof is from another state of the code", Next: nextCheckProof}
 	case s.ProofTimedOut:
 		return Result{Code: NeedsWork, Reason: ReasonProofFailed, Message: "the proof did not finish in " + strconv.Itoa(s.ProofTimeoutSeconds) + "s", Next: nextRunWithTimeout(s.ProofCommand, s.ProofTimeoutSeconds)}
+	case s.ProofPackageTimedOut:
+		return Result{Code: NeedsWork, Reason: ReasonProofFailed,
+			Message: "the proof package timed out inside go test (Go's default per-package timeout is 10m): rerun the proof with -timeout 30m",
+			Next:    nextRunWithGoTimeout(s.ProofCommand)}
 	case s.ProofFailed:
 		return Result{Code: NeedsWork, Reason: ReasonProofFailed, Message: "the proof failed: " + proofLastLine(s.ProofLastLine), Next: nextRun(s.ProofCommand)}
 	// The row reads the change from the first commit, and there is none to
@@ -462,6 +470,19 @@ func nextRunWithTimeout(command string, seconds int) string {
 		return next + " --timeout 300"
 	}
 	return next + " --timeout " + strconv.Itoa(seconds*2)
+}
+
+// nextRunWithGoTimeout names the same proof command with an explicit Go test
+// budget when the command does not already carry one.
+func nextRunWithGoTimeout(command string) string {
+	command = strings.TrimSpace(command)
+	if command == "" {
+		return `odachi check --run "go test ./... -timeout 30m"`
+	}
+	if strings.Contains(command, "-timeout") {
+		return nextRun(command)
+	}
+	return `odachi check --run "` + strings.ReplaceAll(command+" -timeout 30m", `"`, `\"`) + `"`
 }
 
 // openQuestions keeps the sentence readable for one and for many.

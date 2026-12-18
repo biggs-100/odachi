@@ -593,6 +593,7 @@ func Run(opts Options, files Files, git Git, shell Shell) (result Result) {
 		state.ProofOutput = ran.output
 		state.ProofLastLine = proof.Proof{Output: ran.output}.LastLine()
 		state.ProofFailed = ran.failed
+		state.ProofPackageTimedOut = ran.failed && goTestPackageTimedOut(ran.output)
 		state.ProofTimedOut = ran.timedOut
 		state.ProofTimeoutSeconds = opts.TimeoutSeconds
 		state.ProofCommand = opts.Run
@@ -1451,6 +1452,12 @@ func (r *runner) proofTreeUnchanged() *Result {
 	}
 	return refuse(fmt.Sprintf("the proof command changed the candidate tree%s (%s -> %s); no green proof was written; make the command leave those bytes unchanged and run odachi check --run %q again",
 		changed, work.tree, after, r.opts.Run))
+}
+
+// goTestPackageTimedOut reports whether a failed proof output carries Go's
+// per-package timeout panic rather than another failure of the command.
+func goTestPackageTimedOut(output string) bool {
+	return strings.Contains(output, "panic: test timed out after ")
 }
 
 // startProofProgress writes one visible line before the command starts and a
