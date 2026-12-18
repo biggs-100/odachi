@@ -394,7 +394,7 @@ func sensitivePath(path string) bool {
 	parts := strings.Split(path, "/")
 	for i, part := range parts {
 		lower := strings.ToLower(part)
-		if lower == ".ssh" || lower == ".aws" || lower == ".gnupg" || lower == "secrets" || lower == "secret" {
+		if lower == ".ssh" || lower == ".aws" || lower == ".gnupg" || lower == "secrets" {
 			if i < len(parts)-1 {
 				return true
 			}

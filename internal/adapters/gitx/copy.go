@@ -275,7 +275,8 @@ func Discard(dir string) error {
 	}
 	owned := isOwnedRun(dir)
 	info, statErr := os.Lstat(dir)
-	if statErr == nil {
+	exists := statErr == nil
+	if exists {
 		if info.Mode()&os.ModeSymlink != 0 {
 			return fmt.Errorf("view: refusing to remove %s: it is a symlink", dir)
 		}
@@ -285,13 +286,15 @@ func Discard(dir string) error {
 		if !owned {
 			return fmt.Errorf("view: refusing to remove %s: odachi does not own it", dir)
 		}
-		if err := prepareRemoval(dir); err != nil {
-			return err
-		}
 	} else if !os.IsNotExist(statErr) {
 		return statErr
 	}
 	stopHeartbeat(dir)
+	if exists {
+		if err := prepareRemoval(dir); err != nil {
+			return err
+		}
+	}
 	var err error
 	delay := discardDelay
 	for attempt := 0; attempt < discardAttempts; attempt++ {
