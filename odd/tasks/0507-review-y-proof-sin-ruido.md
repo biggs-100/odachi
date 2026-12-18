@@ -15,6 +15,12 @@ R1 · "`odachi review --model <id> ...` usa ese modelo para cada lente en `--exe
 - `## Unreleased` names it, minor (0507)
 
 ## Steps
+- [ ] T1 · review registra el modelo ejecutado con --model y su fuente, y --show lo nombra   R1 · S1 · route:inline
+- [ ] T2 · review --show separa el resumen causal del arbol de las filas heredadas o descartadas   R1 · S2 · route:inline
+- [ ] T3 · Un proof verde retira el .undone viejo y check --run serializa corridas concurrentes   R1 · S3 · route:inline
+- [ ] T4 · check --run muestra progreso, corta el arbol de procesos al timeout y sugiere mayor --timeout   R1 · S4 · route:inline
+- [ ] T5 · Guias, hook y plan --done nombran el orden real de cierre y el --commit con worktree sucio   R1 · S5 · route:inline
+- [ ] T6 · El changelog registra la fiabilidad de review y proof como minor (0507)   R1 · S1 · route:inline
 
 ## History
 L1 · "`odachi review --model <id> ...` usa ese modelo para cada lente en `--exec` vía `{model}` y el veredicto guardado y `odachi review --show` nombran el modelo que realmente se ejecutó y la capa que lo decidió (`from the flag`), nunca otro configurado; cada veredicto registra un modelo por lente y la fuente que lo resolvió"
