@@ -115,11 +115,11 @@ func RunVerify(dir string, args []string, stdout, stderr io.Writer) int {
 
 	result := verifyapp.Run(opts, Files{}, Git{}, Shell{})
 
-	for _, line := range result.Lines {
+	for _, line := range redactDiagnostics(result.Lines) {
 		_, _ = fmt.Fprintln(stdout, line)
 	}
 	if result.Code != verifyapp.CodeOK {
-		_, _ = fmt.Fprintln(stderr, "odachi: "+OneLine(result.Message))
+		_, _ = fmt.Fprintln(stderr, "odachi: "+OneLine(redactDiagnostic(result.Message)))
 	}
 	return result.Code
 }

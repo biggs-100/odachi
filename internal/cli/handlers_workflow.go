@@ -384,7 +384,7 @@ func RunProgress(dir string, args []string, stdout, stderr io.Writer) int {
 	if asJSON {
 		return ReportProgressJSON(result, stdout, stderr)
 	}
-	for _, line := range result.Lines {
+	for _, line := range redactDiagnostics(result.Lines) {
 		_, _ = fmt.Fprintln(stdout, line)
 	}
 	return result.Code

@@ -4015,3 +4015,28 @@
 - La redaccion vive solo en lineas de diagnostico; el proof crudo y la salida del comando no se tocan.
 - La politica es una sola lista compartida para no tener dos verdades sobre que es sensible.
 - First usable version: this week.
+
+## 0512 · deudas-de-diagnostico-y-limpieza
+
+## What must exist
+- las lineas de diagnostico y estado que odachi imprime en review, verify, evidence, doctor y summary redactan el home del usuario como `~` y valores con forma de credencial como `[redacted]`; el prompt de review, la salida cruda de un comando, el proof y el output del reviewer no se reescriben
+- si la limpieza de un candidato congelado falla porque otro proceso todavia lo retiene (sharing violation / being used by another process), verify y review lo dejan para el sweep siguiente sin imprimir el aviso `unlinkat`; cualquier otro fallo de limpieza sigue nombrandose con su error
+- una prueba cubre la redaccion en la frontera de diagnostico y otra cubre que un fallo transitorio de limpieza no imprime aviso mientras un fallo real si
+- el gate, los receipts, el proof crudo y el comportamiento offline quedan intactos
+
+## Done when
+- `odachi review`, `odachi verify`, `odachi evidence`, `odachi doctor` y `odachi summary` redactan home y credenciales en sus lineas humanas y JSON de diagnostico; el output crudo de un comando y el proof no cambian
+- un fake de Git cuyo Discard devuelve un error de proceso en uso no añade la linea del candidato retenido en verify/review, mientras un error de mirar/permisos si se nombra
+- el test suite completo y `odachi check --run` son verdes
+- `go test ./...` is green and `odachi check --run "go test ./..."` is green
+- `## Unreleased` names it, patch (0512)
+
+## Not included (first version)
+- matar procesos externos que retienen el candidato: puede ser el cliente del humano o un daemon ajeno, y odachi no lo toca - back when exista una identidad de proceso propia verificable
+- redactar el proof crudo o la salida real de los comandos: la evidencia tiene que ser la salida del comando - back when el humano pida otra cosa
+- un daemon de limpieza o de estado: el sweep siguiente alcanza - back when haga falta una cola persistente
+
+## Decisions taken
+- La redaccion vive en la frontera de presentacion de diagnosticos, no en el almacenamiento de evidencia ni en la salida cruda de un comando.
+- Un handle ajeno retenido no es un fallo que el verbo deba reportar como error: el candidato queda para el sweep siguiente; un error real de borrado sigue siendo ruidoso.
+- First usable version: this week.
