@@ -1,0 +1,20 @@
+# continuidad-y-estado
+Base: ae4ef0ce24ef0d4b4f3b7972233e88b8294aa871
+Mirror: odd/continuidad-y-estado/tasks
+
+## Requirements (verbatim, from the user)
+R1 · "un documento de continuacion truthful generado desde el estado real del proyecto: la task doc y feature mas reciente, pasos hechos y abiertos, el tree del proof mas reciente, el veredicto y verificacion de ese tree, preguntas abiertas y la version instalada; no inventa hechos cuando falta un artefacto y nombra lo que falta"
+
+## Done when
+- `odachi resume` produce un resumen con los datos reales de un fixture (task doc, proof, verdict, verificacion, pregunta abierta y version) y con un fixture incompleto nombra los artefactos ausentes sin inventar valores
+- `odachi resume --write` escribe el archivo canonico y `doctor` lo marca stale si cambia el tree del proof o el veredicto; vuelve a no-stale tras regenerarlo
+- un fixture de run largo escribe, actualiza y limpia un estado atomico privado; symlinks y rutas fuera del store se rechazan; un estado huerfano o con heartbeat viejo es nombrado por `doctor` como huerfano o stuck y uno vivo se distingue
+- las pruebas cubren redaccion de secretos en el estado, reemplazo atomico, limpieza al terminar y lectura tolerante de un estado corrupto; no se imprime el prompt completo ni credenciales
+- el test suite completo y `odachi check --run` son verdes
+- `go test ./...` is green and `odachi check --run "go test ./..."` is green
+- `## Unreleased` names it, minor (0515)
+
+## Steps
+
+## History
+L1 · "un documento de continuacion truthful generado desde el estado real del proyecto: la task doc y feature mas reciente, pasos hechos y abiertos, el tree del proof mas reciente, el veredicto y verificacion de ese tree, preguntas abiertas y la version instalada; no inventa hechos cuando falta un artefacto y nombra lo que falta"
