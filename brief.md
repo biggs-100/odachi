@@ -3987,3 +3987,31 @@
 - Un probe colgado se detecta por salida nueva y CPU del árbol de procesos, no por un reloj ciego de pared; un solo reintento acotado evita bucles.
 - El receipt es la evidencia del probe y el verifier lo nombra en sus notas; una dependencia o herramienta ausente es `unverified`, nunca una medición en el worktree vivo.
 - First usable version: this week.
+
+## 0511 · politica-de-rutas-sensibles
+
+## What must exist
+- una politica compartida clasifica rutas sensibles (`.env`, `.env.*`, `.envrc`, `.netrc`, `auth.json`, credenciales, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `.ssh`, `.aws`, `.gnupg`, `secrets`) y la aplican review, verify/declared checks, review --attach, start --brief y bundles de evidence, rechazando como input cualquier ruta sensible y listando lo omitido
+- la vista congelada de review y el scratch de verify/checks omiten esas rutas sensibles y los manifiestos/receipts las nombran; el prompt de review no incluye el contenido de hunks de rutas sensibles y en su lugar dice que fue omitido, manteniendo el nombre del path
+- los diagnosticos de odachi redactan el home del usuario y valores con forma de credencial en lineas de estado/verificacion sin alterar el proof crudo ni la salida exacta de un comando
+- la fence, el gate, los snapshots, los receipts existentes y el comportamiento offline sin red/daemon/model calls quedan intactos; el proof real y los tests de review/verify/evidence que no usan sensibles siguen pasando
+
+## Done when
+- la politica clasifica las rutas sensibles y rechaza `start --brief`, `review --attach` y destinos/fuentes de `evidence` que apunten a una ruta sensible antes de escribir o leer; una prueba cubre cada rechazo
+- un fixture de review con `.env` cambiado no materializa ese archivo en la vista, lo lista como omitido y su prompt no contiene el valor secreto del diff; lo mismo para verify/checks con el mismo fixture
+- un fixture de diagnostico con un home y un token/password en una linea de estado muestra el path con `~` y el valor redactado, mientras el output crudo del proof no cambia
+- el test suite completo y `odachi check --run` son verdes
+- `go test ./...` is green and `odachi check --run "go test ./..."` is green
+- `## Unreleased` names it, minor (0511)
+
+## Not included (first version)
+- implementar un sandbox del sistema operativo, bloquear red o permisos Auto o clasificador de modelo: es una politica de rutas e inputs, no un sandbox - back when una amenaza medida lo exija
+- redactar el proof crudo ni la salida real de los comandos: la evidencia tiene que ser la salida del comando - back when el humano pida otra cosa
+- cambiar el modelo global de review o agregar fallback automatico de modelos: es presupuesto del humano - back when el humano nombre modelo o regla
+- push, pull request, merge, tag o release: la entrega sigue siendo decision humana - back when el humano la autorice
+
+## Decisions taken
+- Una ruta sensible no entra al modelo ni al scratch: se omite y se nombra, nunca se lee para adivinar.
+- La redaccion vive solo en lineas de diagnostico; el proof crudo y la salida del comando no se tocan.
+- La politica es una sola lista compartida para no tener dos verdades sobre que es sensible.
+- First usable version: this week.
