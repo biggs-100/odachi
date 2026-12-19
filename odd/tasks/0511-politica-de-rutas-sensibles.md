@@ -14,7 +14,7 @@ R1 · "una politica compartida clasifica rutas sensibles (`.env`, `.env.*`, `.en
 - `## Unreleased` names it, minor (0511)
 
 ## Steps
-- [ ] T1 · Politica compartida de rutas sensibles y redaccion de diagnostico   R1 · S1 · route:inline
+- [x] T1 · Politica compartida de rutas sensibles y redaccion de diagnostico   R1 · S1 · route:inline · tree:89b16af47ee88a4a4585a005008fd7c5ce5aca72
 - [ ] T2 · Vista review y scratch omiten sensibles y el manifiesto lo nombra   R1 · S2 · route:inline
 - [ ] T3 · El prompt de review omite el contenido de hunks sensibles   R1 · S2 · route:inline
 - [ ] T4 · Guardas de entrada en start brief, review attach y evidence   R1 · S1,S2 · route:inline
