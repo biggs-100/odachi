@@ -143,8 +143,9 @@ func runProbeOnce(dir, command, input string, timeoutSeconds int, env []string, 
 		return "", "", 0, StopNone, false, fmt.Errorf("could not run the command: %w", err)
 	}
 	stopWatcher := make(chan struct{})
-	defer close(stopWatcher)
+	watcherDone := make(chan struct{})
 	go func() {
+		defer close(watcherDone)
 		first := watchdog.FirstOutput > 0
 		wait := watchdog.FirstOutput
 		if !first {
@@ -194,6 +195,8 @@ func runProbeOnce(dir, command, input string, timeoutSeconds int, env []string, 
 		}
 	}()
 	waitErr := cmd.Wait()
+	close(stopWatcher)
+	<-watcherDone
 	close(stopCPU)
 	if ctx.Err() != nil {
 		return stdout.String(), stderr.String(), -1, StopDeadline, cpuAdvanced.Load(), nil

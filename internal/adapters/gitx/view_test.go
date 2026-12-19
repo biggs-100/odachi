@@ -21,6 +21,7 @@ func TestReviewViewIsImmutableMaterialization(t *testing.T) {
 		t.Fatal(err)
 	}
 	write(t, filepath.Join(root, "untracked.txt"), "untracked bytes\n")
+	write(t, filepath.Join(root, ".env"), "TOKEN=super-secret\n")
 	git(t, root, "add", "-A")
 
 	tree, _, _, err := gitx.Candidate(root, base)
@@ -45,6 +46,9 @@ func TestReviewViewIsImmutableMaterialization(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(candidate, ".git")); err == nil {
 		t.Error("the view contains a .git directory; it must not register or copy a worktree")
+	}
+	if _, err := os.Stat(filepath.Join(candidate, ".env")); !os.IsNotExist(err) {
+		t.Errorf("sensitive path .env reached the review view: %v", err)
 	}
 	info, err := os.Stat(filepath.Join(candidate, "candidate.txt"))
 	if err != nil {
@@ -73,6 +77,12 @@ func TestReviewViewIsImmutableMaterialization(t *testing.T) {
 	}
 	if !slices.Contains(manifest.Paths, "candidate.txt") || !slices.Contains(manifest.Paths, "untracked.txt") {
 		t.Errorf("manifest paths = %v, want both candidate files", manifest.Paths)
+	}
+	if !slices.Contains(manifest.SkippedSensitive, ".env") {
+		t.Errorf("skipped_sensitive = %v, want .env listed in the review manifest", manifest.SkippedSensitive)
+	}
+	if strings.Contains(strings.Join(manifest.Paths, ","), ".env") && !slices.Contains(manifest.SkippedSensitive, ".env") {
+		t.Errorf("manifest paths = %v, want .env named as skipped", manifest.Paths)
 	}
 }
 

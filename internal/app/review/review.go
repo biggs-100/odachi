@@ -36,6 +36,7 @@ import (
 	"github.com/biggs-100/odachi/internal/domain/quote"
 	domain "github.com/biggs-100/odachi/internal/domain/review"
 	"github.com/biggs-100/odachi/internal/domain/scope"
+	"github.com/biggs-100/odachi/internal/domain/sensitive"
 )
 
 // Exit codes, the same shape as the other verbs.
@@ -712,8 +713,9 @@ func (r *runner) promptPreviewLine(work *worktree, selected []string) string {
 	if added := domain.Raised(required, selected); len(added) > 0 {
 		scope = &domain.Scope{Required: required, Added: added, Asked: strings.TrimSpace(r.opts.Lens), Because: strings.TrimSpace(r.opts.Because)}
 	}
+	shownDiff, _ := sensitive.RedactDiff(cand.diff)
 	input := domain.PromptInput{
-		Brief: cand.brief, Tree: cand.tree, Base: cand.base, Paths: cand.paths, Diff: cand.diff,
+		Brief: cand.brief, Tree: cand.tree, Base: cand.base, Paths: cand.paths, Diff: shownDiff,
 		Lenses: bodies, Floor: domain.FloorFor(cand.paths, cand.diff), Scope: scope, FrozenTree: r.frozen,
 	}
 	size := (len(domain.Prompt(input)) + 1023) / 1024
@@ -797,12 +799,13 @@ func (r *runner) promptInput(cand candidate, selected []string) (domain.PromptIn
 		return domain.PromptInput{}, problem
 	}
 
+	shownDiff, _ := sensitive.RedactDiff(cand.diff)
 	return domain.PromptInput{
 		Brief:       cand.brief,
 		Tree:        cand.tree,
 		Base:        cand.base,
 		Paths:       cand.paths,
-		Diff:        cand.diff,
+		Diff:        shownDiff,
 		Lenses:      bodies,
 		Known:       known,
 		KnownPasses: cleanRows,
@@ -1202,6 +1205,9 @@ func (r *runner) refute() Result {
 // and both are decoded strictly, so `Sniff` says which one this is instead of the
 // tool guessing from the file name.
 func (r *runner) attach() Result {
+	if sensitive.Path(filepath.ToSlash(r.opts.Attach)) {
+		return blocked(fmt.Sprintf("the attach path %s is sensitive; choose another file and run odachi review --attach <path> again", r.opts.Attach))
+	}
 	data, err := r.files.Read(explicitPath(r.opts.Dir, r.opts.Attach))
 	if err != nil {
 		return blocked(fmt.Sprintf("could not read the verdict %s: %s; check the path", r.opts.Attach, oneLine(err.Error())))
