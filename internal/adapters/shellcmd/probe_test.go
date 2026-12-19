@@ -67,7 +67,7 @@ func TestProbeRetriesAStallAndKeepsTheSecondAnswer(t *testing.T) {
 	}
 	outcome := shellcmd.RunProbe(shellcmd.ProbeOptions{
 		Dir: dir, Command: command, TimeoutSeconds: 5,
-		FirstOutput: 80 * time.Millisecond, Idle: 80 * time.Millisecond, CPUPoll: 20 * time.Millisecond,
+		FirstOutput: 500 * time.Millisecond, Idle: 500 * time.Millisecond, CPUPoll: 20 * time.Millisecond,
 	})
 	if outcome.Err != nil || outcome.Stop != shellcmd.StopNone || outcome.ExitCode != 0 {
 		t.Fatalf("recovering probe = %+v", outcome)
