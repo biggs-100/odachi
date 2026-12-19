@@ -17,7 +17,7 @@ R1 · "un documento de continuacion truthful generado desde el estado real del p
 ## Steps
 - [x] T1 · Resume truthful y doctor stale   R1 · S1 · route:inline · tree:2b63c0484636ab889dbb1378488dfbf22fdfc930
 - [x] T2 · Estado privado atomico de runs largos y check de doctor   R1 · S2,S3 · route:inline · tree:2b63c0484636ab889dbb1378488dfbf22fdfc930
-- [ ] T3 · Pruebas de resume, doctor, estado, symlinks y limpieza   R1 · S4 · route:inline
+- [x] T3 · Pruebas de resume, doctor, estado, symlinks y limpieza   R1 · S4 · route:inline · tree:2b63c0484636ab889dbb1378488dfbf22fdfc930
 - [ ] T4 · Docs, guias y changelog minor de 0515   R1 · S5 · route:inline
 
 ## History
