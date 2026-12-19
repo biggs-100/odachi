@@ -4040,3 +4040,30 @@
 - La redaccion vive en la frontera de presentacion de diagnosticos, no en el almacenamiento de evidencia ni en la salida cruda de un comando.
 - Un handle ajeno retenido no es un fallo que el verbo deba reportar como error: el candidato queda para el sweep siguiente; un error real de borrado sigue siendo ruidoso.
 - First usable version: this week.
+
+## 0513 · verify-por-clase-de-cambio
+
+## What must exist
+- `odachi verify` clasifica el cambio a partir de las rutas cambiadas y la frase del requisito: `prompt-contract` para skills, AGENTS, brief y documentos de tareas; `external-tool` para manifiestos, lockfiles, workflows y scripts de entorno; `user-fix` cuando el requisito habla de un fallo reportado; `code` en el resto
+- el prompt de verify nombra la clase de cambio y da la instruccion de esa clase: comparar oraciones eliminadas/reescritas contra el baseline en contrato/prompt; reproducir el caso real con herramienta y configuracion reales en external-tool; reproducir el comando exacto del fallo en baseline y candidato en user-fix; probes focalizados en code
+- cuando el documento declara base, el prompt incluye la lista de rutas cambiadas y el diff contra ese baseline con hunks sensibles redactados (nombrando el path omitido), y exige que las notas listen `unrun: <comando exacto> - <razon>` para checks no ejecutados y `setup: <detalle>` para fallos de setup separados de una refutacion de codigo
+- no cambia el esquema del record ni los receipts, no se agrega red/daemon, y los prompts sin base siguen funcionando sin la seccion de baseline
+- pruebas cubren cada clase, el baseline con diff redactado y la exigencia de unrun/setup; docs y changelog lo registran como minor (0513)
+
+## Done when
+- `verify.ChangeKind` devuelve la clase esperada para fixtures de contrato, herramienta externa, arreglo reportado y codigo comun, y `verify.Prompt` incluye la seccion correspondiente
+- un fixture con base y diff de `.env` muestra el path omitido y ninguna linea secreta; un fixture sin base no imprime seccion de baseline
+- el prompt exige `unrun:` y `setup:` en las notas del verificador
+- el test suite completo y `odachi check --run` son verdes
+- `go test ./...` is green and `odachi check --run "go test ./..."` is green
+- `## Unreleased` names it, minor (0513)
+
+## Not included (first version)
+- materializar un segundo directorio baseline en el scratch del verificador: el diff contra la base ya muestra las oraciones viejas, y un baseline montado agrega superficie que el verificador no necesita todavia - back when una repro exacta de baseline lo exija
+- cambiar el esquema del record de verify o validar que las notas contengan unrun/setup a mano: el prompt lo exige y el record sigue compatible - back when un consumidor externo necesite el campo estructurado
+- presupuesto de correccion o validacion dirigida: es otra feature - back when se aborde el flujo de review
+
+## Decisions taken
+- El diff contra la base es el baseline visible para comparar oraciones sin duplicar el scratch.
+- La clase se deriva de rutas y requirement; no hay una bandera nueva que el humano tenga que recordar.
+- First usable version: this week.
