@@ -25,6 +25,8 @@ func refutedDocsCarryProject(t *testing.T, witnesses []string) *project {
 		Draws:    map[string]int{"reliability": 1},
 		Findings: findings,
 	}, correctedBase)
+	p.shell.output = `{"findings":[],"passes":[{"path":"docs/guia.md","lens":"reliability"}],"inspection":{"status":"completed","paths":["docs/guia.md"]}}`
+	p.git.correctionPaths = map[string][]string{correctedBase: {"a.go", "docs/guia.md"}}
 	p.files.files[storeFile(domainreview.Dir+"/"+correctedTree+".prompt.md")] = []byte(domainreview.Prompt(domainreview.PromptInput{Tree: correctedTree, Base: "HEAD", Paths: []string{"a.go"}, Diff: diff}))
 	for round, refuter := range witnesses {
 		answer := domainreview.Refutation{
@@ -55,8 +57,8 @@ func TestADocsOnlyCarryDismissesRefutedRow(t *testing.T) {
 	if result.Code != review.CodeOK {
 		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
 	}
-	if len(p.shell.commands) != 0 {
-		t.Errorf("the reviewer ran for a carry: %v, want none paid", p.shell.commands)
+	if len(p.shell.commands) != 1 {
+		t.Errorf("the active finding's lens should be rechecked once: %v", p.shell.commands)
 	}
 
 	stored := storedVerdictAt(t, p, currentTree)

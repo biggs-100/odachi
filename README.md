@@ -208,6 +208,16 @@ so rewritten contract sentences are compared one by one; its notes contract asks
 `unrun: <exact command> - <why>` and `setup: <detail>` so unrun checks and prerequisite
 failures stay distinct from a code refutation.
 
+Corrections opened with `odachi plan --correction` carry a proportional authored-line
+budget of `min(200, ceil(original/2))` from the feature's first close; exceeding it is
+refused unless the human records a reason with `--because "<why>"`, which stays in the task
+document. A `review --since` correction runs only the lenses the moved paths and the
+predecessor's open findings require, names those active findings and the passes preserved
+from the prior verdict in the prompt, and carries untouched prior passes into the new
+verdict instead of paying for them again. A delta with no active finding and no lens evidence
+keeps the zero-lens carry; any open finding re-checks its lens even when the moved paths
+select no lens by themselves.
+
 `init` takes care of that for you, and of two things that are not artifacts: it
 leaves a marked block in the project's `.gitignore` (`/proof/` and `*.bak-*`,
 versioned, so it survives a clone) and a rules block in `AGENTS.md` —what the

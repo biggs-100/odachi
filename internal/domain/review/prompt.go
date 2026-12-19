@@ -42,6 +42,11 @@ type PromptInput struct {
 	// correction of a stored verdict. The header and the paragraph say so: a
 	// reviewer handed only what moved must not report the rest as missing.
 	Correction string
+	// CorrectionFindings are the predecessor's open findings the correction must
+	// re-verify; PreservedLenses are predecessor lenses kept without paying a new
+	// pass because neither an active finding nor a moved path touches them.
+	CorrectionFindings []string
+	PreservedLenses    []string
 	// Scope is what a person added on top of the evidence, when they did. The
 	// lenses section says the evidence chose the lenses, and that sentence stops
 	// being true the moment somebody adds one with --lens; nil means nobody did,
@@ -169,7 +174,18 @@ func Prompt(in PromptInput) string {
 		out.WriteString("This is a correction of the verdict for tree " + in.Correction + ": the diff and the\n")
 		out.WriteString("paths below are only what moved since those bytes, and every other path of the\n")
 		out.WriteString("tree is already answered by that verdict and carried into this one. Judge what\n")
-		out.WriteString("moved, and do not report the rest of the candidate as missing.\n\n")
+		out.WriteString("moved, and do not report the rest of the candidate as missing.\n")
+		if len(in.CorrectionFindings) > 0 {
+			out.WriteString("\nActive findings from that verdict to re-verify:\n")
+			for _, row := range in.CorrectionFindings {
+				out.WriteString("- " + row + "\n")
+			}
+		}
+		if len(in.PreservedLenses) > 0 {
+			out.WriteString("\nPasses preserved from that verdict (no active finding and no moved path touches them): " +
+				strings.Join(in.PreservedLenses, ", ") + "\n")
+		}
+		out.WriteString("\n")
 	}
 
 	out.WriteString("## The brief (what the human asked for)\n")
