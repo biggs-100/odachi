@@ -786,6 +786,22 @@ func (Shell) RunInputStopped(dir, command, input string, timeoutSeconds int, fir
 	return stdout, stderr, exitCode, RunInputStop(stop), err
 }
 
+func (Shell) RunVerifyProbe(dir, command, input string, timeoutSeconds int, firstOutput, idle time.Duration, receiptPath string) (string, string, int, verifyapp.Stop, error) {
+	outcome := shellcmd.RunProbe(shellcmd.ProbeOptions{
+		Dir: dir, Command: command, Input: input, TimeoutSeconds: timeoutSeconds,
+		FirstOutput: firstOutput, Idle: idle, ReceiptPath: receiptPath,
+	})
+	return outcome.Stdout, outcome.Stderr, outcome.ExitCode, RunInputStop(outcome.Stop), outcome.Err
+}
+
+func (Shell) RunProbe(dir, command string, timeoutSeconds int, firstOutput, idle time.Duration, receiptPath string) (string, string, int, bool, error) {
+	outcome := shellcmd.RunProbe(shellcmd.ProbeOptions{
+		Dir: dir, Command: command, TimeoutSeconds: timeoutSeconds,
+		FirstOutput: firstOutput, Idle: idle, ReceiptPath: receiptPath,
+	})
+	return outcome.Stdout, outcome.Stderr, outcome.ExitCode, outcome.Stop.TimedOut(), outcome.Err
+}
+
 // RunInputStop is the one place the adapter's cause and the verb's word meet.
 // It maps by name: the two packages own their vocabularies, and the order of
 // either constant block is not a promise the other one can lean on.

@@ -7,6 +7,10 @@ tomorrow. Every `## vX.Y.Z` heading here names a tag: a version with no tag is
 not a release (`docs/releases.md`). `## Unreleased` is the worklog, and it is
 not a version.
 
+## Unreleased
+
+- **Probes run clean and a stalled command becomes unverified.** `odachi verify` and declared review checks run through a shared probe runner that builds an allowlisted environment with scratch home/temp, toolchain and Windows system roots instead of inheriting parent credentials, watches both output and process-tree CPU progress, kills a stalled tree and retries at most once within the total budget, and writes a receipt naming command, exit, cause, attempts, clean-environment marker and linked/missing dependency roots. Verifier notes cite the receipt under `.git/odachi/probes/`; missing prerequisites and stalls stay `unverified` with the exact command. Minor (0510).
+
 ## v0.82.0 - 2026-12-18
 
 - **Review and verification read an immutable view with linked dependencies.** `odachi review` materializes the frozen candidate from Git objects as a read-only view with an ordered manifest and materialized tracked symlinks, refusing unsafe or unsupported materialization before paying; `odachi verify` and declared checks use the same materializer as a scratch that skips and lists sensitive paths, links installed dependency directories (`node_modules`, `.venv`, `vendor`, plus `ODACHI_SHARED_DEPS`) read-only instead of copying them, records submodules and missing prerequisites in a receipt, and keeps a missing prerequisite `unverified`. Cleanup refuses symlinked or foreign roots, clears read-only view files before retrying removal, unlinks dependency links without touching their workspace targets, and sweeps only dead owned leftovers. Minor (0509).

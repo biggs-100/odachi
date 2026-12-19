@@ -308,10 +308,27 @@ func (r *runner) dirForChecks() (string, string, string) {
 // candidate: what a tool writes while it runs lands in the checks' own copy
 // and is discarded with it, and the verdict is filed under the tree read
 // before it.
+//
+// probeShell is the optional probe-runner capability; fakes that only know Run
+// keep working through the fallback.
+type probeShell interface {
+	RunProbe(dir, command string, timeoutSeconds int, firstOutput, idle time.Duration, receiptPath string) (stdout, stderr string, exitCode int, timedOut bool, err error)
+}
+
 func (r *runner) runCheck(dir string, check domain.Check, timeout int) domain.CheckResult {
 	result := domain.CheckResult{Name: check.Name, Command: check.Command, Severity: check.Severity, Remedy: check.Remedy}
 
-	stdout, stderr, exitCode, timedOut, err := r.shell.Run(dir, check.Command, timeout)
+	receiptName := strings.NewReplacer("/", "-", "\\", "-", " ", "-").Replace(check.Name) + ".json"
+	receiptPath := filepath.Join(filepath.Dir(dir), "probes", receiptName)
+	var stdout, stderr string
+	var exitCode int
+	var timedOut bool
+	var err error
+	if probe, ok := r.shell.(probeShell); ok {
+		stdout, stderr, exitCode, timedOut, err = probe.RunProbe(dir, check.Command, timeout, 2*time.Minute, 2*time.Minute, receiptPath)
+	} else {
+		stdout, stderr, exitCode, timedOut, err = r.shell.Run(dir, check.Command, timeout)
+	}
 	result.Exit = exitCode
 
 	switch {

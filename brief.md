@@ -3959,3 +3959,31 @@
 - Review, verify y checks comparten un materializador y una política de limpieza para no tener dos verdades sobre los mismos bytes.
 - La limpieza rechaza links, rutas ajenas y escapes; los restos solo se barren cuando la identidad de proceso demuestra que están muertos.
 - First usable version: this week.
+
+## 0510 · probe-runner-limpio-y-watchdog
+
+## What must exist
+- `odachi verify` and declared review checks run probes through one shared probe runner that builds a clean environment from an allowlist (scratch `HOME`/`TMPDIR`, `PATH`, toolchain and Windows system roots, plus explicitly passed environment names) instead of inheriting the parent process environment, so credentials and unrelated variables never reach a probe
+- the runner watches both new output and process-tree CPU time: a command that stays alive without progress past the stall window is stopped with its whole process tree, attempted at most once more within the total budget, and reported as `unverified`/timed out with its exact command and exit-124 receipt instead of hanging the verification or check
+- a probe receipt records command, exit code, stall/timeout cause, clean-environment marker, linked dependency roots and missing prerequisites; the verifier notes name the receipt and the exact unrun command, and a missing prerequisite stays `unverified` rather than falling back to the live worktree
+- the runner inherits the existing frozen-view and dependency-link contract: it runs only inside the materialized scratch, never modifies the live worktree, adds no network/daemon/model call, and keeps the existing proof/verify/declared-check verdicts and gates intact
+
+## Done when
+- a probe that reads a non-allowlisted parent environment variable sees it absent; a toolchain path or explicitly passed variable named by the runner resolves; the parent process environment is unchanged after the run
+- a synthetic command that sleeps or spins forever with no output makes no progress past the configured stall window, is killed with all descendants, returns the stall/unverified result naming its exact command, and a command that recovers on the bounded second attempt is measured without looping
+- the probe receipt names the command, exit code, cause, clean-environment flag, linked roots and missing prerequisites; verify notes cite it, and missing prerequisites produce `unverified` with the command
+- the probe runs only in the frozen scratch, the live worktree is untouched, no model/network call is added, and the full test suite plus `odachi check --run` are green
+- `go test ./...` is green and `odachi check --run "go test ./..."` is green
+- `## Unreleased` names it, minor (0510)
+
+## Not included (first version)
+- implementar un sandbox del sistema operativo, bloquear red o permisos Auto o clasificador de modelo: la garantía es el ambiente acotado y el watchdog, no un sandbox - back when una amenaza medida lo exija
+- cambiar el modelo global de review o agregar fallback automático de modelos: es presupuesto del humano - back when el humano nombre modelo o regla
+- politica de rutas sensibles para prompts y evidence ni redaccion de proofs: es un cambio separado - back when una feature lo pida
+- push, pull request, merge, tag o release: la entrega sigue siendo decisión humana - back when el humano la autorice
+
+## Decisions taken
+- El ambiente lo construye el runner, no el shell del cliente: solo lo que la allowlist y los flags nombran llega al probe.
+- Un probe colgado se detecta por salida nueva y CPU del árbol de procesos, no por un reloj ciego de pared; un solo reintento acotado evita bucles.
+- El receipt es la evidencia del probe y el verifier lo nombra en sus notas; una dependencia o herramienta ausente es `unverified`, nunca una medición en el worktree vivo.
+- First usable version: this week.

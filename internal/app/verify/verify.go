@@ -94,6 +94,12 @@ type Shell interface {
 	RunInputStopped(dir, command, input string, timeoutSeconds int, firstOutput, idle time.Duration) (stdout, stderr string, exitCode int, stop Stop, err error)
 }
 
+// ProbeShell is the probe-runner form: clean environment, CPU/output watchdog,
+// bounded retry and a receipt. Tests that fake only Shell fall back to it.
+type ProbeShell interface {
+	RunVerifyProbe(dir, command, input string, timeoutSeconds int, firstOutput, idle time.Duration, receiptPath string) (stdout, stderr string, exitCode int, stop Stop, err error)
+}
+
 // Options is what the caller knows: who to run, what the feature promised, and the
 // risks the commits declared.
 type Options struct {
@@ -259,7 +265,18 @@ func Run(opts Options, files Files, git Git, shell Shell) (result Result) {
 	before = strings.TrimSpace(before)
 
 	prompt := frozenPrompt(opts, tree, frozen)
-	stdout, stderr, exit, stop, err := shell.RunInputStopped(frozen, command, prompt, opts.TimeoutSeconds, opts.FirstOutput, opts.Idle)
+	probeReceipt := ""
+	if opts.Store != "" {
+		probeReceipt = filepath.Join(opts.Store, "probes", tree+".json")
+	}
+	var stdout, stderr string
+	var exit int
+	var stop Stop
+	if probe, ok := shell.(ProbeShell); ok {
+		stdout, stderr, exit, stop, err = probe.RunVerifyProbe(frozen, command, prompt, opts.TimeoutSeconds, opts.FirstOutput, opts.Idle, probeReceipt)
+	} else {
+		stdout, stderr, exit, stop, err = shell.RunInputStopped(frozen, command, prompt, opts.TimeoutSeconds, opts.FirstOutput, opts.Idle)
+	}
 
 	// The frozen candidate is re-measured as soon as the verifier has answered
 	// and before anything it paid for is read or stored: a candidate that
@@ -312,6 +329,9 @@ func Run(opts Options, files Files, git Git, shell Shell) (result Result) {
 	}
 	record.Tree = tree
 	record = record.Seal(opts.Now)
+	if probeReceipt != "" {
+		record.Notes = append(record.Notes, "probe receipt: "+filepath.ToSlash(probeReceipt))
+	}
 	// The snapshot is the tool's measurement, stamped here like the tree and
 	// the hour: whatever digest the answer claimed for itself is replaced by
 	// the identity measured over the frozen candidate before the run.
@@ -436,7 +456,8 @@ func prompt(opts Options, tree, frozen string) string {
 		b.WriteString("make it. Do not read the live worktree, git history, or any other path.\n")
 		b.WriteString("Installed dependency directories are linked read-only into this scratch when present;\n")
 		b.WriteString("never install into or write to them. A probe that needs a missing compiler, package\n")
-		b.WriteString("manager or dependency is unverified: name the exact command and that absence instead of measuring the live tree.\n\n")
+		b.WriteString("manager or dependency is unverified: name the exact command and that absence instead of measuring the live tree.\n")
+		b.WriteString("Probes run through a clean-environment probe runner with an output and process-tree CPU watchdog, one bounded retry and a receipt; a stall or missing prerequisite is unverified with its exact command.\n\n")
 		b.WriteString("Read the frozen candidate and derive the probes that would catch the requirement unmet: the command that exposes it, the file that contradicts it, the edge the code claims to handle. Run the ones you can, read the rest, and do not edit, commit or delegate.\n\n")
 	} else {
 		b.WriteString("Read the worktree and derive the probes that would catch the requirement unmet: the command that exposes it, the file that contradicts it, the edge the code claims to handle. Run the ones you can, read the rest, and do not edit, commit or delegate.\n\n")
