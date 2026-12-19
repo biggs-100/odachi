@@ -17,7 +17,7 @@ R1 · "las lineas de diagnostico y estado que odachi imprime en review, verify, 
 - [x] T2 · Dejar silencioso el candidato retenido para el sweep siguiente   R1 · S2 · route:inline · tree:e07ff577144ea598085ef46baa3007502263081f
 - [x] T3 · Pruebas de redaccion y limpieza transitoria   R1 · S1,S2 · route:inline · tree:e07ff577144ea598085ef46baa3007502263081f
 - [x] T4 · Docs y changelog minor de deudas   R1 · S3 · route:inline · tree:e07ff577144ea598085ef46baa3007502263081f
-- [ ] T5 · preservar paths accionables al redactar credenciales en CLI   R1
+- [x] T5 · preservar paths accionables al redactar credenciales en CLI   R1 · tree:ddc8a94c21b9aac00cbba84dfc8c2658fbd495ae
 
 ## History
 L1 · "las lineas de diagnostico y estado que odachi imprime en review, verify, evidence, doctor y summary redactan el home del usuario como `~` y valores con forma de credencial como `[redacted]`; el prompt de review, la salida cruda de un comando, el proof y el output del reviewer no se reescriben"
