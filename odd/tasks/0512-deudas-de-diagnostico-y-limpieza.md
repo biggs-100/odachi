@@ -14,7 +14,7 @@ R1 · "las lineas de diagnostico y estado que odachi imprime en review, verify, 
 
 ## Steps
 - [x] T1 · Redactar diagnosticos en la frontera de presentacion   R1 · S1 · route:inline · tree:e07ff577144ea598085ef46baa3007502263081f
-- [ ] T2 · Dejar silencioso el candidato retenido para el sweep siguiente   R1 · S2 · route:inline
+- [x] T2 · Dejar silencioso el candidato retenido para el sweep siguiente   R1 · S2 · route:inline · tree:e07ff577144ea598085ef46baa3007502263081f
 - [ ] T3 · Pruebas de redaccion y limpieza transitoria   R1 · S1,S2 · route:inline
 - [ ] T4 · Docs y changelog minor de deudas   R1 · S3 · route:inline
 
