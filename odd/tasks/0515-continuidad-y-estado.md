@@ -1,6 +1,7 @@
 # continuidad-y-estado
 Base: ae4ef0ce24ef0d4b4f3b7972233e88b8294aa871
 Mirror: odd/continuidad-y-estado/tasks
+Authored: 1115
 
 ## Requirements (verbatim, from the user)
 R1 · "un documento de continuacion truthful generado desde el estado real del proyecto: la task doc y feature mas reciente, pasos hechos y abiertos, el tree del proof mas reciente, el veredicto y verificacion de ese tree, preguntas abiertas y la version instalada; no inventa hechos cuando falta un artefacto y nombra lo que falta"
@@ -18,7 +19,8 @@ R1 · "un documento de continuacion truthful generado desde el estado real del p
 - [x] T1 · Resume truthful y doctor stale   R1 · S1 · route:inline · tree:2b63c0484636ab889dbb1378488dfbf22fdfc930
 - [x] T2 · Estado privado atomico de runs largos y check de doctor   R1 · S2,S3 · route:inline · tree:2b63c0484636ab889dbb1378488dfbf22fdfc930
 - [x] T3 · Pruebas de resume, doctor, estado, symlinks y limpieza   R1 · S4 · route:inline · tree:2b63c0484636ab889dbb1378488dfbf22fdfc930
-- [ ] T4 · Docs, guias y changelog minor de 0515   R1 · S5 · route:inline
+- [x] T4 · Docs, guias y changelog minor de 0515   R1 · S5 · route:inline · tree:2b63c0484636ab889dbb1378488dfbf22fdfc930
+- [ ] T5 · anadir resume al bloque de uso fijado   R1 · correction
 
 ## History
 L1 · "un documento de continuacion truthful generado desde el estado real del proyecto: la task doc y feature mas reciente, pasos hechos y abiertos, el tree del proof mas reciente, el veredicto y verificacion de ese tree, preguntas abiertas y la version instalada; no inventa hechos cuando falta un artefacto y nombra lo que falta"
