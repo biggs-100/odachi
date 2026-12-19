@@ -1,0 +1,19 @@
+# correccion-acotada-y-validacion-dirigida
+Base: c80b7caf4ed0ddb2d96da79bcdf6ee631614f4f1
+Mirror: odd/correccion-acotada-y-validacion-dirigida/tasks
+
+## Requirements (verbatim, from the user)
+R1 · "una correccion abierta despues de cerrar todos los pasos tiene un presupuesto de lineas autoradas de `min(200, ceil(original/2))`, donde original es el total de lineas autoradas de la feature en su primer cierre; pasarse del presupuesto se rechaza nombrando el numero y la salida posible"
+
+## Done when
+- `odachi plan --correction` calcula `min(200, ceil(original/2))` sobre las lineas autoradas de la feature y rechaza una correccion sobre el presupuesto sin `--because`, mientras con `--because "<razon>"` la acepta y deja la razon en la task doc
+- un fixture de `review --since` con un hallazgo activo en una ruta corregida re-ejecuta solo las lentes que ese hallazgo o las rutas movidas piden, conserva las demas lentes del veredicto previo y las lista como preservadas
+- un fixture sin rutas movidas ni hallazgos activos no paga lentes nuevas y conserva el veredicto previo explicado
+- el test suite completo y `odachi check --run` son verdes
+- `go test ./...` is green and `odachi check --run "go test ./..."` is green
+- `## Unreleased` names it, minor (0514)
+
+## Steps
+
+## History
+L1 · "una correccion abierta despues de cerrar todos los pasos tiene un presupuesto de lineas autoradas de `min(200, ceil(original/2))`, donde original es el total de lineas autoradas de la feature en su primer cierre; pasarse del presupuesto se rechaza nombrando el numero y la salida posible"

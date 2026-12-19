@@ -4067,3 +4067,31 @@
 - El diff contra la base es el baseline visible para comparar oraciones sin duplicar el scratch.
 - La clase se deriva de rutas y requirement; no hay una bandera nueva que el humano tenga que recordar.
 - First usable version: this week.
+
+## 0514 · correccion-acotada-y-validacion-dirigida
+
+## What must exist
+- una correccion abierta despues de cerrar todos los pasos tiene un presupuesto de lineas autoradas de `min(200, ceil(original/2))`, donde original es el total de lineas autoradas de la feature en su primer cierre; pasarse del presupuesto se rechaza nombrando el numero y la salida posible
+- si una correccion realmente necesita mas alcance, se pide con `--because "<razon>"` y la razon queda registrada en la task doc; sin razon no hay excepcion silenciosa
+- cuando `review --since` corrige un veredicto previo, la validacion es dirigida: el prompt nombra los hallazgos activos a re-verificar y las rutas que se movieron, las lentes sin hallazgo activo ni ruta movida conservan los pases previos, y el veredicto nuevo preserva los pases que siguen siendo validos
+- una correccion acotada que toca solo un hallazgo no paga una re-review completa de las cuatro lentes si las demas no tienen hallazgos activos ni cambios de rutas que las toquen
+- no cambia el esquema de los veredictos almacenados, no se agrega red/daemon, y el gate, los proofs y los receipts quedan intactos
+- pruebas cubren el presupuesto (dentro, exacto, sobre, con y sin `--because`), la seleccion dirigida de lentes y la preservacion de pases previos; docs y changelog lo registran como minor (0514)
+
+## Done when
+- `odachi plan --correction` calcula `min(200, ceil(original/2))` sobre las lineas autoradas de la feature y rechaza una correccion sobre el presupuesto sin `--because`, mientras con `--because "<razon>"` la acepta y deja la razon en la task doc
+- un fixture de `review --since` con un hallazgo activo en una ruta corregida re-ejecuta solo las lentes que ese hallazgo o las rutas movidas piden, conserva las demas lentes del veredicto previo y las lista como preservadas
+- un fixture sin rutas movidas ni hallazgos activos no paga lentes nuevas y conserva el veredicto previo explicado
+- el test suite completo y `odachi check --run` son verdes
+- `go test ./...` is green and `odachi check --run "go test ./..."` is green
+- `## Unreleased` names it, minor (0514)
+
+## Not included (first version)
+- cambiar el maximo global de 400 lineas de una task doc normal: sigue igual y esta feature solo acota las correcciones - back when el humano pida revisarlo
+- un validador de modelo separado que ejecute tests: la validacion dirigida reutiliza el flujo de review existente - back when haga falta otra autoridad
+- presupuestos por lente o por proveedor de modelo: no hay presupuesto de costo propio en odachi - back when exista una configuracion que lo pida
+
+## Decisions taken
+- El presupuesto de correccion se mide en lineas autoradas, no en tiempo ni en dinero, porque es el numero observable que el agente puede explicar antes de escribir.
+- Preservar un pase previo es una decision explicita del veredicto nuevo, no un silencio.
+- First usable version: this week.
