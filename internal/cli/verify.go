@@ -102,6 +102,14 @@ func RunVerify(dir string, args []string, stdout, stderr io.Writer) int {
 		opts.DoneWhen = current.Doc.DoneWhen
 	}
 	opts.Risks = declaredRisks(dir, current.Doc.Base)
+	opts.Base = strings.TrimSpace(current.Doc.Base)
+	if opts.Base != "" {
+		gitAdapter := Git{}
+		if _, changed, diff, err := gitAdapter.Candidate(dir, opts.Base); err == nil {
+			opts.Changed = changed
+			opts.Diff = diff
+		}
+	}
 
 	// The verifier's model is resolved here, where every other choice an option
 	// carries is read: the flag, then the project's file, then the session. The

@@ -138,6 +138,12 @@ type Options struct {
 	// Risks are the names the commits declared. Empty means the commits said
 	// `none`, and the prompt says so.
 	Risks []string
+	// Base is the documented feature base, and Changed/Diff are the candidate's
+	// change against it. They let the verifier compare contract sentences with
+	// the baseline and reproduce a reported failure without reading live state.
+	Base    string
+	Changed []string
+	Diff    string
 	// TimeoutSeconds bounds the command.
 	TimeoutSeconds int
 	// FirstOutput is how long the command may stay silent before its first byte.
@@ -455,6 +461,29 @@ func prompt(opts Options, tree, frozen string) string {
 		risks = strings.Join(opts.Risks, ", ")
 	}
 	b.WriteString("The commits declared this risk: " + risks + "\n\n")
+	kind := verify.ChangeKind(opts.Changed, opts.Requirement)
+	b.WriteString("Change kind: " + kind + "\n\n")
+	b.WriteString(changeKindInstructions(kind) + "\n\n")
+	if base := strings.TrimSpace(opts.Base); base != "" && (len(opts.Changed) > 0 || strings.TrimSpace(opts.Diff) != "") {
+		b.WriteString("## The change against baseline " + base + "\n\n")
+		if len(opts.Changed) > 0 {
+			b.WriteString("Changed paths:\n")
+			for _, path := range opts.Changed {
+				b.WriteString("- " + path + "\n")
+			}
+			b.WriteString("\n")
+		}
+		if diff := strings.TrimSpace(opts.Diff); diff != "" {
+			shown, _ := sensitive.RedactDiff(diff)
+			shown = clipVerifyDiff(shown)
+			b.WriteString("Diff against baseline (sensitive hunks stay named and omitted):\n")
+			b.WriteString(shown)
+			if !strings.HasSuffix(shown, "\n") {
+				b.WriteString("\n")
+			}
+			b.WriteString("\n")
+		}
+	}
 	if dir := strings.TrimSpace(frozen); dir != "" {
 		b.WriteString("## The frozen candidate\n\n")
 		b.WriteString("Read only this directory: " + dir + "\n")
@@ -474,10 +503,35 @@ func prompt(opts Options, tree, frozen string) string {
 	// answer (the `tests` skill says the same: focused commands). The first field
 	// run spent its whole timeout there and answered nothing.
 	b.WriteString("Run focused probes, not the whole suite: the gate runs `go test ./...` and pays for it. One package, one test, one file, one command at a time, and a probe you cannot run is `unverified`, not a guess.\n\n")
+	b.WriteString("Notes contract:\n")
+	b.WriteString("- list every check you could not run as `unrun: <exact command> - <why>`\n")
+	b.WriteString("- report a setup or prerequisite failure as `setup: <detail>`, distinct from a code refutation\n")
+	b.WriteString("- list what you ran and what it said\n\n")
 	b.WriteString("Answer with one JSON object and nothing else:\n")
 	b.WriteString(`{"schema":1,"by":"<the model or the command that verified>","verdict":"verified|refuted","notes":["<what you ran and what it said>"]}` + "\n\n")
 	b.WriteString(`"verified" means the requirement holds in these bytes. "refuted" means it does not, and the notes name the probe that showed it. The tool stamps the tree and the hour; do not write them.` + "\n")
 	return b.String()
+}
+
+func changeKindInstructions(kind string) string {
+	switch kind {
+	case verify.KindPromptContract:
+		return "Compare every removed or rewritten sentence in the baseline diff one by one for a lost qualifier or a rule turned absolute; read each new rule as a literal model would."
+	case verify.KindExternalTool:
+		return "Reproduce the real tool or environment case with the real tool and the configuration the change will meet; a fixture that does not match that configuration is not proof. Name the exact tool and configuration in the notes."
+	case verify.KindUserFix:
+		return "Reproduce the reported failure with the exact failing command on the baseline and the candidate; if the baseline cannot be exercised from the frozen candidate, name the exact command and why it was not run as unverified."
+	default:
+		return "Focus probes on the changed behavior and its edges; a fixture mismatch is setup, not a code refutation."
+	}
+}
+
+func clipVerifyDiff(diff string) string {
+	const max = 64 << 10
+	if len(diff) <= max {
+		return diff
+	}
+	return diff[:max] + "\n# diff clipped at 64 KB for the verifier prompt; the baseline change is still represented above\n"
 }
 
 // blocked is a run that did not reach a verification, or could not store one.

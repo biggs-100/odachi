@@ -201,6 +201,13 @@ printed by review, verify, evidence, doctor and summary redact credential-shaped
 candidate still held by an external process is left for the next sweep quietly instead of
 printing a sharing warning.
 
+`odachi verify` classifies the change (`prompt-contract`, `external-tool`, `user-fix` or
+`code`) from the changed paths and requirement, adds the kind's evidence instruction and,
+when the task document records a base, includes the changed paths and redacted baseline diff
+so rewritten contract sentences are compared one by one; its notes contract asks for
+`unrun: <exact command> - <why>` and `setup: <detail>` so unrun checks and prerequisite
+failures stay distinct from a code refutation.
+
 `init` takes care of that for you, and of two things that are not artifacts: it
 leaves a marked block in the project's `.gitignore` (`/proof/` and `*.bak-*`,
 versioned, so it survives a clone) and a rules block in `AGENTS.md` —what the
