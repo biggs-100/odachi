@@ -214,7 +214,9 @@ refused unless the human records a reason with `--because "<why>"`, which stays 
 document. A `review --since` correction runs only the lenses the moved paths and the
 predecessor's open findings require, names those active findings and the passes preserved
 from the prior verdict in the prompt, and carries untouched prior passes into the new
-verdict instead of paying for them again.
+verdict instead of paying for them again. A documents-only delta keeps the zero-lens carry;
+a code delta with an open finding re-checks that finding's lens even when the moved path
+selects no lens by itself.
 
 `init` takes care of that for you, and of two things that are not artifacts: it
 leaves a marked block in the project's `.gitignore` (`/proof/` and `*.bak-*`,

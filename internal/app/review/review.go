@@ -5315,7 +5315,7 @@ func (r *runner) basisLenses(cand candidate) ([]string, *Result) {
 		return nil, problem
 	}
 	required := r.evidenceLenses(cand.base, cand.paths, cand.diff)
-	if len(required) == 0 {
+	if len(required) == 0 && docsOnlyPaths(cand.paths) {
 		return nil, nil
 	}
 	for _, finding := range predecessor.Findings {
@@ -5329,6 +5329,24 @@ func (r *runner) basisLenses(cand candidate) ([]string, *Result) {
 		required = domain.Add(required, []string{lens})
 	}
 	return required, nil
+}
+
+func docsOnlyPaths(paths []string) bool {
+	if len(paths) == 0 {
+		return false
+	}
+	for _, raw := range paths {
+		p := strings.ToLower(strings.TrimPrefix(strings.ReplaceAll(raw, `\`, "/"), "./"))
+		base := p
+		if i := strings.LastIndex(p, "/"); i >= 0 {
+			base = p[i+1:]
+		}
+		if base == "brief.md" || strings.HasPrefix(p, "docs/") || strings.HasPrefix(p, "odd/tasks/") {
+			continue
+		}
+		return false
+	}
+	return true
 }
 
 func (r *runner) selectLenses(cand candidate) ([]string, *Result) {

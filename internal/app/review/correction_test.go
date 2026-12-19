@@ -30,6 +30,39 @@ func verdictFor(t *testing.T, tree, base string, lenses []string, passes ...doma
 	return string(domainreview.Render(sealed))
 }
 
+func TestACorrectionWithoutMovedLensStillRechecksAnActiveCodeFinding(t *testing.T) {
+	p := newProject()
+	p.host.model = "host/default"
+	p.git.changed = []string{"internal/app/notas.txt"}
+	p.git.diff = "diff --git a/internal/app/notas.txt b/internal/app/notas.txt\n--- a/internal/app/notas.txt\n+++ b/internal/app/notas.txt\n@@ -1 +1 @@\n-viejo\n+nuevo\n"
+	p.git.blobs = map[string]string{"a.go": gitBlob, "internal/app/notas.txt": gitBlob}
+	p.shell.output = `{"findings":[],"passes":[{"path":"internal/app/notas.txt","lens":"readability"}],"inspection":{"status":"completed","paths":["internal/app/notas.txt"]}}`
+
+	before, err := domainreview.Seal(domainreview.Verdict{
+		Reviewer: "before",
+		Model:    "other/model",
+		Lenses:   []string{"readability"},
+		Findings: []domainreview.Finding{{
+			Path: "a.go", Line: 3, Severity: domainreview.Warning, Lens: "readability", Causal: true, Why: "hallazgo activo de legibilidad", Blob: gitBlob,
+		}},
+	}, correctedTree, "abc1234", now)
+	if err != nil {
+		t.Fatalf("sealing the predecessor: %v", err)
+	}
+	p.files.files[storePath(correctedTree)] = []byte(domainreview.Render(before))
+
+	result := p.run(review.Options{Exec: "revisor --model {model}", Since: correctedTree})
+	if result.Code != review.CodeOK {
+		t.Fatalf("correction = %d: %s", result.Code, result.Message)
+	}
+	if len(p.shell.commands) == 0 {
+		t.Fatal("the active finding lens was not paid when the moved path selected no lens")
+	}
+	if !strings.Contains(p.shell.input, "hallazgo activo de legibilidad") || strings.Contains(p.shell.input, "Passes preserved from that verdict (no active finding and no moved path touches them): readability") {
+		t.Errorf("prompt misclassified the active readability lens:\n%s", p.shell.input)
+	}
+}
+
 func TestACorrectionRunsActiveAndMovedLensesAndPreservesPriorPasses(t *testing.T) {
 	p := newProject()
 	p.host.model = "host/default"
