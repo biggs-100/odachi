@@ -464,16 +464,17 @@ func prompt(opts Options, tree, frozen string) string {
 	kind := verify.ChangeKind(opts.Changed, opts.Requirement)
 	b.WriteString("Change kind: " + kind + "\n\n")
 	b.WriteString(changeKindInstructions(kind) + "\n\n")
-	if base := strings.TrimSpace(opts.Base); base != "" && (len(opts.Changed) > 0 || strings.TrimSpace(opts.Diff) != "") {
+	shownChanged, shownRawDiff := verify.HideTaskDocs(opts.Changed, opts.Diff)
+	if base := strings.TrimSpace(opts.Base); base != "" && (len(shownChanged) > 0 || strings.TrimSpace(shownRawDiff) != "") {
 		b.WriteString("## The change against baseline " + base + "\n\n")
-		if len(opts.Changed) > 0 {
+		if len(shownChanged) > 0 {
 			b.WriteString("Changed paths:\n")
-			for _, path := range opts.Changed {
+			for _, path := range shownChanged {
 				b.WriteString("- " + path + "\n")
 			}
 			b.WriteString("\n")
 		}
-		if diff := strings.TrimSpace(opts.Diff); diff != "" {
+		if diff := strings.TrimSpace(shownRawDiff); diff != "" {
 			shown, _ := sensitive.RedactDiff(diff)
 			shown = clipVerifyDiff(shown)
 			b.WriteString("Diff against baseline (sensitive hunks stay named and omitted):\n")

@@ -36,6 +36,60 @@ func ChangeKind(changed []string, requirement string) string {
 	return KindCode
 }
 
+// HideTaskDocs removes task-document paths and diff sections from the baseline
+// view: the task document is the specification the prompt already quotes, and
+// including other features' documents would leak their requirements into this
+// verification's prompt.
+func HideTaskDocs(paths []string, diff string) ([]string, string) {
+	kept := make([]string, 0, len(paths))
+	for _, p := range paths {
+		if !isTaskDocPath(p) {
+			kept = append(kept, p)
+		}
+	}
+	if strings.TrimSpace(diff) == "" {
+		return kept, diff
+	}
+	lines := strings.SplitAfter(diff, "\n")
+	var out strings.Builder
+	for i := 0; i < len(lines); {
+		if !strings.HasPrefix(lines[i], "diff --git ") {
+			out.WriteString(lines[i])
+			i++
+			continue
+		}
+		j := i + 1
+		for j < len(lines) && !strings.HasPrefix(lines[j], "diff --git ") {
+			j++
+		}
+		if !isTaskDocPath(diffSectionPath(lines[i:j])) {
+			for _, line := range lines[i:j] {
+				out.WriteString(line)
+			}
+		}
+		i = j
+	}
+	return kept, out.String()
+}
+
+func isTaskDocPath(raw string) bool {
+	p := strings.ToLower(strings.TrimPrefix(strings.ReplaceAll(raw, `\`, "/"), "./"))
+	return strings.HasPrefix(p, "odd/tasks/")
+}
+
+func diffSectionPath(block []string) string {
+	for _, line := range block {
+		line = strings.TrimSuffix(line, "\n")
+		if strings.HasPrefix(line, "+++ b/") {
+			return strings.TrimPrefix(line, "+++ b/")
+		}
+		if strings.HasPrefix(line, "--- a/") {
+			return strings.TrimPrefix(line, "--- a/")
+		}
+	}
+	return ""
+}
+
 func isPromptContractPath(raw string) bool {
 	p := strings.ToLower(strings.TrimPrefix(strings.ReplaceAll(raw, `\`, "/"), "./"))
 	base := path.Base(p)

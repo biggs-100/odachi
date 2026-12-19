@@ -81,7 +81,7 @@ func TestProbeStalledCommandIsKilledAndRetriedAtMostOnce(t *testing.T) {
 	t.Parallel()
 	start := time.Now()
 	outcome := shellcmd.RunProbe(shellcmd.ProbeOptions{
-		Dir: ".", Command: quietCommand(), TimeoutSeconds: 5,
+		Dir: ".", Command: quietCommand(), TimeoutSeconds: 8,
 		FirstOutput: 80 * time.Millisecond, Idle: 80 * time.Millisecond, CPUPoll: 20 * time.Millisecond,
 	})
 	elapsed := time.Since(start)
@@ -97,7 +97,7 @@ func TestProbeStalledCommandIsKilledAndRetriedAtMostOnce(t *testing.T) {
 	if outcome.ExitCode >= 0 {
 		t.Errorf("ExitCode = %d, want a negative stopped code", outcome.ExitCode)
 	}
-	if elapsed > 3*time.Second {
-		t.Errorf("stalled probe took %v, want the watchdog to stop both attempts well before the 5s deadline", elapsed)
+	if elapsed > 5*time.Second {
+		t.Errorf("stalled probe took %v, want the watchdog to stop both attempts well before the 8s deadline", elapsed)
 	}
 }

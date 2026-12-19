@@ -35,6 +35,17 @@ func TestVerifyPromptCarriesChangeKindAndBaselineContract(t *testing.T) {
 	if strings.Contains(got, "super-secret-value") {
 		t.Error("sensitive baseline diff content reached the verifier prompt")
 	}
+
+	withTask := verify.Prompt(verify.Options{
+		Requirement: "verificar feature vieja",
+		Base:        "abc123",
+		Changed:     []string{"odd/tasks/0002-otra.md", "internal/a.go"},
+		Diff: "diff --git a/odd/tasks/0002-otra.md b/odd/tasks/0002-otra.md\n--- a/odd/tasks/0002-otra.md\n+++ b/odd/tasks/0002-otra.md\n@@ -0,0 +1 @@\n+requisito de otra feature\n" +
+			"diff --git a/internal/a.go b/internal/a.go\n--- a/internal/a.go\n+++ b/internal/a.go\n@@ -1 +1 @@\n-old\n+new\n",
+	}, "tree123")
+	if strings.Contains(withTask, "requisito de otra feature") || strings.Contains(withTask, "odd/tasks/0002-otra.md") {
+		t.Errorf("another feature's task document reached the baseline prompt:\n%s", withTask)
+	}
 }
 
 func TestVerifyPromptWithoutBaseOmitsBaselineAndClassifiesExternalAndFix(t *testing.T) {
