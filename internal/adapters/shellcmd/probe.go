@@ -235,7 +235,8 @@ func cleanProbeEnv(dir string, pass []string) ([]string, func(), error) {
 		"systemroot": true, "windir": true, "comspec": true, "pathext": true, "systemdrive": true,
 		"programfiles": true, "programfiles(x86)": true, "programw6432": true,
 		"commonprogramfiles": true, "commonprogramfiles(x86)": true, "commonprogramw6432": true,
-		"programdata": true,
+		"programdata": true, "localappdata": true, "appdata": true, "xdg_cache_home": true,
+		"golangci_lint_cache": true,
 	}
 	for _, name := range pass {
 		if name = strings.TrimSpace(name); name != "" {
@@ -310,5 +311,13 @@ func writeProbeReceipt(path string, receipt ProbeReceipt) error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	return os.Rename(name, path)
+	if err := os.Rename(name, path); err != nil {
+		// Windows rename refuses an existing destination; replacing the named
+		// receipt is the point, so remove it and rename once more.
+		if removeErr := os.Remove(path); removeErr != nil && !os.IsNotExist(removeErr) {
+			return err
+		}
+		return os.Rename(name, path)
+	}
+	return nil
 }

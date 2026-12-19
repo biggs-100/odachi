@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -54,6 +55,25 @@ func TestProbeBuildsACleanEnvironmentAndWritesReceipt(t *testing.T) {
 	}
 	if len(receipt.Linked) != 1 || receipt.Linked[0] != "node_modules" || len(receipt.Missing) != 1 {
 		t.Errorf("receipt dependency fields = linked %v missing %v", receipt.Linked, receipt.Missing)
+	}
+}
+
+func TestProbeRetriesAStallAndKeepsTheSecondAnswer(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	command := "if test -f tried.marker; then echo recovered; else touch tried.marker; sleep 2; fi"
+	if runtime.GOOS == "windows" {
+		command = `if exist tried.marker (echo recovered) else (type nul > tried.marker & ping -n 3 127.0.0.1 >nul)`
+	}
+	outcome := shellcmd.RunProbe(shellcmd.ProbeOptions{
+		Dir: dir, Command: command, TimeoutSeconds: 5,
+		FirstOutput: 80 * time.Millisecond, Idle: 80 * time.Millisecond, CPUPoll: 20 * time.Millisecond,
+	})
+	if outcome.Err != nil || outcome.Stop != shellcmd.StopNone || outcome.ExitCode != 0 {
+		t.Fatalf("recovering probe = %+v", outcome)
+	}
+	if outcome.Receipt.Attempts != 2 || !strings.Contains(outcome.Stdout, "recovered") {
+		t.Errorf("attempts=%d stdout=%q, want recovered on the second bounded attempt", outcome.Receipt.Attempts, outcome.Stdout)
 	}
 }
 
