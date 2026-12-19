@@ -38,6 +38,31 @@ R1 · "quién escribe no se verifica a sí mismo"
 	return dir
 }
 
+func TestVerifyRefusesAnUnreadableBaselineInsteadOfSilentlyDroppingIt(t *testing.T) {
+	dir := verifyProject(t)
+	writeFile(t, dir, "odd/tasks/0001-la-cerca.md", `# la-cerca
+
+Base: 0000000000000000000000000000000000000000
+
+## Requirements (verbatim, from the user)
+R1 · "quién escribe no se verifica a sí mismo"
+
+## Done when
+- la puerta bloquea cuando no hay registro
+`)
+	commitAll(t, dir, "document unreadable base")
+
+	code, _, errOut := runDir(t, dir, []string{"verify"}, "")
+	if code != 1 {
+		t.Fatalf("exit = %d, want blocked when the baseline cannot be read (%s)", code, errOut)
+	}
+	for _, want := range []string{"could not read the change against base", "verifier was not started"} {
+		if !strings.Contains(errOut, want) {
+			t.Errorf("stderr %q does not name %q", errOut, want)
+		}
+	}
+}
+
 // An echo is not a verification, so these runs end blocked; the identity reaches
 // the command all the same, and the exit line carries what the command printed.
 const echoModelAndFail = "echo {model} && exit 1"

@@ -105,10 +105,13 @@ func RunVerify(dir string, args []string, stdout, stderr io.Writer) int {
 	opts.Base = strings.TrimSpace(current.Doc.Base)
 	if opts.Base != "" {
 		gitAdapter := Git{}
-		if _, changed, diff, err := gitAdapter.Candidate(dir, opts.Base); err == nil {
-			opts.Changed = changed
-			opts.Diff = diff
+		_, changed, diff, err := gitAdapter.Candidate(dir, opts.Base)
+		if err != nil {
+			_, _ = fmt.Fprintln(stderr, "odachi: could not read the change against base "+opts.Base+": "+OneLine(err.Error())+"; the verifier was not started: check the base and run odachi verify again")
+			return start.CodeBlocked
 		}
+		opts.Changed = changed
+		opts.Diff = diff
 	}
 
 	// The verifier's model is resolved here, where every other choice an option

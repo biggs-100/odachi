@@ -29,11 +29,33 @@ func ChangeKind(changed []string, requirement string) string {
 	}
 	lower := strings.ToLower(requirement)
 	for _, word := range []string{"bug", "reported", "regression", "fix", "fails", "failure", "arregla", "corrige", "corregir", "falla", "fallo"} {
-		if strings.Contains(lower, word) {
+		if containsWord(lower, word) {
 			return KindUserFix
 		}
 	}
 	return KindCode
+}
+
+func containsWord(text, word string) bool {
+	for start := 0; start < len(text); {
+		idx := strings.Index(text[start:], word)
+		if idx < 0 {
+			return false
+		}
+		idx += start
+		beforeOK := idx == 0 || !isWordByte(text[idx-1])
+		after := idx + len(word)
+		afterOK := after >= len(text) || !isWordByte(text[after])
+		if beforeOK && afterOK {
+			return true
+		}
+		start = idx + 1
+	}
+	return false
+}
+
+func isWordByte(b byte) bool {
+	return b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b >= '0' && b <= '9' || b == '_'
 }
 
 // HideTaskDocs removes task-document paths and diff sections from the baseline
@@ -93,10 +115,10 @@ func diffSectionPath(block []string) string {
 func isPromptContractPath(raw string) bool {
 	p := strings.ToLower(strings.TrimPrefix(strings.ReplaceAll(raw, `\`, "/"), "./"))
 	base := path.Base(p)
-	if base == "agents.md" || base == "claude.md" || base == "skill.md" || base == "brief.md" {
+	if base == "agents.md" || base == "claude.md" || base == "skill.md" {
 		return true
 	}
-	return strings.HasPrefix(p, "skills/") || strings.HasPrefix(p, "odd/tasks/")
+	return strings.HasPrefix(p, "skills/") || strings.Contains(p, "/skills/")
 }
 
 func isExternalToolPath(raw string) bool {
