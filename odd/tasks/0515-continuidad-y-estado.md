@@ -15,7 +15,7 @@ R1 · "un documento de continuacion truthful generado desde el estado real del p
 - `## Unreleased` names it, minor (0515)
 
 ## Steps
-- [ ] T1 · Resume truthful y doctor stale   R1 · S1 · route:inline
+- [x] T1 · Resume truthful y doctor stale   R1 · S1 · route:inline · tree:2b63c0484636ab889dbb1378488dfbf22fdfc930
 - [ ] T2 · Estado privado atomico de runs largos y check de doctor   R1 · S2,S3 · route:inline
 - [ ] T3 · Pruebas de resume, doctor, estado, symlinks y limpieza   R1 · S4 · route:inline
 - [ ] T4 · Docs, guias y changelog minor de 0515   R1 · S5 · route:inline
