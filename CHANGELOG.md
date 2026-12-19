@@ -7,7 +7,7 @@ tomorrow. Every `## vX.Y.Z` heading here names a tag: a version with no tag is
 not a release (`docs/releases.md`). `## Unreleased` is the worklog, and it is
 not a version.
 
-## Unreleased
+## v0.85.0 - 2026-12-19
 
 - **Corrections are bounded and validation is targeted.** `odachi plan --correction` now weighs the feature's correction against a proportional budget of `min(200, ceil(original/2))` authored lines, using the original authored count recorded at the first close; over-budget corrections are refused until the human records a reason with `--because "<why>"`, which is kept in the task document and in the correction note. `odachi review --since` selects only the lenses required by the moved paths/declared risks plus the lenses of the predecessor's open findings, names the active findings and preserved passes in the prompt, and carries untouched prior passes into the new verdict instead of paying them again; a delta with no active finding and no lens evidence keeps the zero-lens carry. Minor (0514).
 
