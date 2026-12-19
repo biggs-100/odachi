@@ -7,7 +7,7 @@ tomorrow. Every `## vX.Y.Z` heading here names a tag: a version with no tag is
 not a release (`docs/releases.md`). `## Unreleased` is the worklog, and it is
 not a version.
 
-## Unreleased
+## v0.83.0 - 2026-12-19
 
 - **Sensitive paths share one policy across inputs and views.** `.env`, `.env.*`, `.envrc`, `.netrc`, `auth.json`, credentials, key files and private directories (`.ssh`, `.aws`, `.gnupg`, `secrets`) are classified by one shared package; both the review view and the verifier/check scratch omit them and list them as skipped (`skipped_sensitive` in the view manifest and scratch receipt); review prompt diffs replace their hunks with a named omission line; `odachi start --brief`, `odachi review --attach` and `odachi evidence export/import` refuse sensitive paths before reading or writing. Diagnostic lines in verify records redact the home directory as `~` and credential-shaped values as `[redacted]`, while raw proof and command output stay untouched. Minor (0511).
 - **Probes run clean and a stalled command becomes unverified.** `odachi verify` and declared review checks run through a shared probe runner that builds an allowlisted environment with scratch home/temp, toolchain and Windows system roots instead of inheriting parent credentials, watches both output and process-tree CPU progress, kills a stalled tree and retries at most once within the total budget, and writes a receipt naming command, exit, cause, attempts, clean-environment marker and linked/missing dependency roots. Verifier notes cite the receipt under `.git/odachi/probes/`; missing prerequisites and stalls stay `unverified` with the exact command. Minor (0510).
