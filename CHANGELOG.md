@@ -9,7 +9,7 @@ not a version.
 
 ## Unreleased
 
-- **Diagnostics redact credentials and a held candidate cleans up quietly.** Review, verify, evidence, doctor and summary diagnostic/status lines now redact the user's home as `~` and credential-shaped values as `[redacted]` at the CLI boundary, without rewriting prompts, raw command output or proof files; a candidate still held by another process on Windows is left for the next sweep without printing the `unlinkat` sharing warning, while real cleanup failures are still named. Patch (0512).
+- **Diagnostics redact credentials and a held candidate cleans up quietly.** Review, verify, evidence, doctor and summary diagnostic/status lines now redact credential-shaped values as `[redacted]` at the CLI boundary while keeping actionable file paths intact and without rewriting prompts, raw command output or proof files; verifier notes keep redacting the home directory as `~`; a candidate still held by another process on Windows is left for the next sweep without printing the `unlinkat` sharing warning, while real cleanup failures are still named. Patch (0512).
 
 ## v0.83.0 - 2026-12-19
 

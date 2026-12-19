@@ -9,10 +9,10 @@ import (
 	"github.com/biggs-100/odachi/internal/domain/sensitive"
 )
 
-// redactDiagnostic cleans one line of human or JSON diagnostic output: the
-// home becomes ~ and credential-shaped values become [redacted]. Raw proof,
-// prompts and command output never pass through this boundary.
-func redactDiagnostic(text string) string { return sensitive.Redact(text) }
+// redactDiagnostic cleans one line of human or JSON diagnostic output:
+// credential-shaped values become [redacted] while actionable file paths stay
+// intact. Raw proof, prompts and command output never pass through this boundary.
+func redactDiagnostic(text string) string { return sensitive.RedactCredentials(text) }
 
 func redactDiagnostics(lines []string) []string {
 	if lines == nil {

@@ -68,6 +68,12 @@ func Redact(text string) string {
 			}
 		}
 	}
+	return RedactCredentials(text)
+}
+
+// RedactCredentials replaces only credential-shaped values. It is the boundary
+// for CLI diagnostics that must keep actionable file paths intact.
+func RedactCredentials(text string) string {
 	for _, p := range credentialPatterns {
 		text = p.exp.ReplaceAllString(text, p.repl)
 	}
