@@ -13,6 +13,10 @@ R1 · "las lineas de diagnostico y estado que odachi imprime en review, verify, 
 - `## Unreleased` names it, patch (0512)
 
 ## Steps
+- [ ] T1 · Redactar diagnosticos en la frontera de presentacion   R1 · S1 · route:inline
+- [ ] T2 · Dejar silencioso el candidato retenido para el sweep siguiente   R1 · S2 · route:inline
+- [ ] T3 · Pruebas de redaccion y limpieza transitoria   R1 · S1,S2 · route:inline
+- [ ] T4 · Docs y changelog minor de deudas   R1 · S3 · route:inline
 
 ## History
 L1 · "las lineas de diagnostico y estado que odachi imprime en review, verify, evidence, doctor y summary redactan el home del usuario como `~` y valores con forma de credencial como `[redacted]`; el prompt de review, la salida cruda de un comando, el proof y el output del reviewer no se reescriben"
