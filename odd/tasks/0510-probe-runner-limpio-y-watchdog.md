@@ -14,6 +14,11 @@ R1 · "`odachi verify` and declared review checks run probes through one shared 
 - `## Unreleased` names it, minor (0510)
 
 ## Steps
+- [ ] T1 · Interfaz de probe runner limpio con allowlist de ambiente y receipt   R1 · S1 · route:inline
+- [ ] T2 · Watchdog de salida y CPU del arbol de procesos con un reintento acotado   R1 · S2 · route:inline
+- [ ] T3 · Verify y declared checks ejecutan probes por el runner y citan receipt   R1 · S3 · route:inline
+- [ ] T4 · Pruebas de ambiente limpio, stall, CPU, arbol de procesos, reintento y receipt   R1 · S1,S2,S3 · route:inline
+- [ ] T5 · Docs, prompts y changelog registran el probe runner como minor (0510)   R1 · S3 · route:inline
 
 ## History
 L1 · "`odachi verify` and declared review checks run probes through one shared probe runner that builds a clean environment from an allowlist (scratch `HOME`/`TMPDIR`, `PATH`, toolchain and Windows system roots, plus explicitly passed environment names) instead of inheriting the parent process environment, so credentials and unrelated variables never reach a probe"
