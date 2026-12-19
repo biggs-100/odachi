@@ -36,7 +36,7 @@ func docsCarryOpenCopyProject(t *testing.T, lens, why string) *project {
 		t.Fatalf("sealing the open copy predecessor: %v", err)
 	}
 	p.files.files[storePath(correctedTree)] = domainreview.Render(sealed)
-	p.shell.output = `{"findings":[],"passes":[{"path":"docs/guia.md","lens":"reliability"}],"inspection":{"status":"completed","paths":["docs/guia.md"]}}`
+	p.shell.output = `{"findings":[],"passes":[{"path":"docs/guia.md","lens":"` + lens + `"}],"inspection":{"status":"completed","paths":["docs/guia.md"]}}`
 	return p
 }
 
@@ -52,8 +52,8 @@ func TestADocsOnlyCarryGateSuppressesOpenCopySameKey(t *testing.T) {
 	if result.Code != review.CodeOK {
 		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
 	}
-	if len(p.shell.commands) != 0 {
-		t.Errorf("the reviewer ran for a carry: %v, want none paid", p.shell.commands)
+	if len(p.shell.commands) != 1 {
+		t.Errorf("the active finding's lens should be rechecked once: %v", p.shell.commands)
 	}
 
 	stored := storedVerdictAt(t, p, currentTree)

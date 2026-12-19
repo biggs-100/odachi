@@ -9,7 +9,7 @@ not a version.
 
 ## Unreleased
 
-- **Corrections are bounded and validation is targeted.** `odachi plan --correction` now weighs the feature's correction against a proportional budget of `min(200, ceil(original/2))` authored lines, using the original authored count recorded at the first close; over-budget corrections are refused until the human records a reason with `--because "<why>"`, which is kept in the task document and in the correction note. `odachi review --since` selects only the lenses required by the moved paths/declared risks plus the lenses of the predecessor's open findings, names the active findings and preserved passes in the prompt, and carries untouched prior passes into the new verdict instead of paying them again; documents-only deltas keep the existing zero-lens carry. Minor (0514).
+- **Corrections are bounded and validation is targeted.** `odachi plan --correction` now weighs the feature's correction against a proportional budget of `min(200, ceil(original/2))` authored lines, using the original authored count recorded at the first close; over-budget corrections are refused until the human records a reason with `--because "<why>"`, which is kept in the task document and in the correction note. `odachi review --since` selects only the lenses required by the moved paths/declared risks plus the lenses of the predecessor's open findings, names the active findings and preserved passes in the prompt, and carries untouched prior passes into the new verdict instead of paying them again; a delta with no active finding and no lens evidence keeps the zero-lens carry. Minor (0514).
 
 ## v0.84.0 - 2026-12-19
 

@@ -136,6 +136,8 @@ func TestADocumentsOnlyCarryNeedsNoExecCommand(t *testing.T) {
 // for changes arrives asking for changes, blockers standing (0488 T3).
 func TestADocumentsOnlyCarryKeepsAChangesRequestedVerdictBlocking(t *testing.T) {
 	p := docsCarryProject(t)
+	p.shell.output = `{"findings":[],"passes":[{"path":"docs/guia.md","lens":"reliability"}],"inspection":{"status":"completed","paths":["docs/guia.md"]}}`
+	p.git.correctionPaths = map[string][]string{correctedBase: {"a.go", "docs/guia.md"}}
 	verdict := approvedPredecessor()
 	verdict.Findings = []domainreview.Finding{{
 		Path:     "a.go",
@@ -153,8 +155,8 @@ func TestADocumentsOnlyCarryKeepsAChangesRequestedVerdictBlocking(t *testing.T) 
 	if result.Code != review.CodeOK {
 		t.Fatalf("code = %d, want 0: the carry stores (%s)", result.Code, result.Message)
 	}
-	if len(p.shell.commands) != 0 {
-		t.Errorf("the reviewer ran for a carry: %v, want none paid", p.shell.commands)
+	if len(p.shell.commands) != 1 {
+		t.Errorf("the active finding's lens should be rechecked once: %v", p.shell.commands)
 	}
 	stored := storedVerdictAt(t, p, currentTree)
 	if stored.Verdict != domainreview.ChangesRequested {
