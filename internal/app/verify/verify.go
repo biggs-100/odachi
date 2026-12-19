@@ -22,6 +22,7 @@ import (
 	"github.com/biggs-100/odachi/internal/domain/oneline"
 	domainreview "github.com/biggs-100/odachi/internal/domain/review"
 	"github.com/biggs-100/odachi/internal/domain/scope"
+	"github.com/biggs-100/odachi/internal/domain/sensitive"
 	"github.com/biggs-100/odachi/internal/domain/verify"
 )
 
@@ -332,6 +333,9 @@ func Run(opts Options, files Files, git Git, shell Shell) (result Result) {
 	if probeReceipt != "" {
 		record.Notes = append(record.Notes, "probe receipt: "+filepath.ToSlash(probeReceipt))
 	}
+	for i := range record.Notes {
+		record.Notes[i] = sensitive.Redact(record.Notes[i])
+	}
 	// The snapshot is the tool's measurement, stamped here like the tree and
 	// the hour: whatever digest the answer claimed for itself is replaced by
 	// the identity measured over the frozen candidate before the run.
@@ -357,7 +361,10 @@ func Run(opts Options, files Files, git Git, shell Shell) (result Result) {
 		lines = append(lines, "note: "+note)
 	}
 	lines = append(lines, `next: odachi check --run "<command>"`)
-	return Result{Code: CodeOK, Message: message, Lines: lines}
+	for i := range lines {
+		lines[i] = sensitive.Redact(lines[i])
+	}
+	return Result{Code: CodeOK, Message: sensitive.Redact(message), Lines: lines}
 }
 
 // verifierCommand is the command that actually runs: --exec with {model}

@@ -20,6 +20,7 @@ import (
 	"github.com/biggs-100/odachi/internal/domain/layout"
 	"github.com/biggs-100/odachi/internal/domain/oneline"
 	"github.com/biggs-100/odachi/internal/domain/profile"
+	"github.com/biggs-100/odachi/internal/domain/sensitive"
 	"github.com/biggs-100/odachi/internal/domain/taskdoc"
 )
 
@@ -615,6 +616,10 @@ func (r *runner) hasInterviewFlags() bool {
 
 // loadBrief reads and parses the brief named by --brief.
 func (r *runner) loadBrief() (brief.Brief, *Result) {
+	if sensitive.Path(filepath.ToSlash(r.opts.BriefPath)) {
+		return brief.Brief{}, failure(blocked(fmt.Sprintf(
+			"the brief path %s is sensitive; choose another file and run odachi start --brief <path> again", r.opts.BriefPath)))
+	}
 	path := r.opts.BriefPath
 	if !filepath.IsAbs(path) {
 		path = filepath.Join(r.opts.Dir, path)

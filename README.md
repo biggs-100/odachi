@@ -188,6 +188,15 @@ allowlisted environment, an output-and-process-tree-CPU progress watchdog and on
 retry; a stalled or missing prerequisite becomes `unverified` with a receipt under
 `.git/odachi/probes/`.
 
+Sensitive paths share one policy: `.env`, `.env.*`, `.envrc`, `.netrc`, `auth.json`,
+credentials, key files and private directories such as `.ssh`, `.aws`, `.gnupg` and
+`secrets` are omitted from the review view and the verifier/check scratch, listed as
+omitted in the view manifest or scratch receipt, and excluded from review prompt diff
+content (the path name stays with a sensitive-path omitted line). `odachi start --brief`,
+`odachi review --attach` and `odachi evidence` refuse a sensitive path before reading or
+writing it. Diagnostic lines redact the user's home as `~` and credential-shaped values as
+`[redacted]`; raw proof and command output are never rewritten.
+
 `init` takes care of that for you, and of two things that are not artifacts: it
 leaves a marked block in the project's `.gitignore` (`/proof/` and `*.bak-*`,
 versioned, so it survives a clone) and a rules block in `AGENTS.md` —what the

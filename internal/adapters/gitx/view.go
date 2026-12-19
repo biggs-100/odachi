@@ -10,6 +10,8 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+
+	"github.com/biggs-100/odachi/internal/domain/sensitive"
 )
 
 // View errors are typed because callers decide before paying a model: an unsafe
@@ -25,10 +27,11 @@ var (
 // written beside the candidate, never inside it, so it cannot change the bytes
 // a reviewer or verifier judges or the snapshot digest.
 type ViewManifest struct {
-	Schema int      `json:"schema"`
-	Kind   string   `json:"kind"`
-	Tree   string   `json:"tree"`
-	Paths  []string `json:"paths"`
+	Schema           int      `json:"schema"`
+	Kind             string   `json:"kind"`
+	Tree             string   `json:"tree"`
+	Paths            []string `json:"paths"`
+	SkippedSensitive []string `json:"skipped_sensitive"`
 }
 
 // DependencyLink records one installed dependency directory exposed to a
@@ -151,7 +154,7 @@ func materializeView(root, tree string, scratch bool) (run, candidate string, er
 		if entry.kind == "commit" {
 			submodules = append(submodules, entry.path)
 		}
-		if scratch && sensitivePath(entry.path) && entry.kind != "commit" {
+		if sensitive.Path(entry.path) && entry.kind != "commit" {
 			skipped = append(skipped, entry.path)
 			continue
 		}
@@ -169,7 +172,7 @@ func materializeView(root, tree string, scratch bool) (run, candidate string, er
 		kind = "scratch"
 	}
 	if err := writeJSON(filepath.Join(run, ViewManifestFile), ViewManifest{
-		Schema: viewSchema, Kind: kind, Tree: tree, Paths: paths,
+		Schema: viewSchema, Kind: kind, Tree: tree, Paths: paths, SkippedSensitive: skipped,
 	}); err != nil {
 		cleanup()
 		return "", "", err
@@ -420,33 +423,6 @@ func writeJSON(path string, value any) error {
 		return err
 	}
 	return os.Rename(name, path)
-}
-
-func sensitivePath(path string) bool {
-	parts := strings.Split(path, "/")
-	for i, part := range parts {
-		lower := strings.ToLower(part)
-		if lower == ".ssh" || lower == ".aws" || lower == ".gnupg" || lower == "secrets" {
-			if i < len(parts)-1 {
-				return true
-			}
-		}
-		if i != len(parts)-1 {
-			continue
-		}
-		switch lower {
-		case ".env", ".envrc", ".netrc", "auth.json", "credentials", "credentials.json":
-			return true
-		}
-		if strings.HasPrefix(lower, ".env.") {
-			return true
-		}
-		switch strings.ToLower(filepath.Ext(part)) {
-		case ".pem", ".key", ".p12", ".pfx":
-			return true
-		}
-	}
-	return false
 }
 
 func linkDependencies(root, candidate string) ([]DependencyLink, error) {

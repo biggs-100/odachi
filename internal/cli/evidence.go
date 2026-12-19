@@ -8,6 +8,7 @@ import (
 
 	"github.com/biggs-100/odachi/internal/app/evidence"
 	"github.com/biggs-100/odachi/internal/app/start"
+	"github.com/biggs-100/odachi/internal/domain/sensitive"
 	"github.com/biggs-100/odachi/internal/domain/store"
 )
 
@@ -66,6 +67,10 @@ func RunEvidence(dir string, args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintln(stderr, "odachi: evidence export needs --out <path>: the bundle must have a place to go")
 		return start.CodeBlocked
 	}
+	if sensitive.Path(out) {
+		_, _ = fmt.Fprintln(stderr, "odachi: the evidence output "+OneLine(out)+" is sensitive; choose a path that is not a credential or secret file")
+		return start.CodeBlocked
+	}
 
 	root, err := store.Root(dir, Git{})
 	if err != nil {
@@ -108,6 +113,10 @@ func runEvidenceImport(dir string, args []string, stdout, stderr io.Writer) int 
 	}
 	if bundle == "" {
 		_, _ = fmt.Fprintln(stderr, "odachi: evidence import needs a bundle path: "+usageLine)
+		return start.CodeBlocked
+	}
+	if sensitive.Path(bundle) {
+		_, _ = fmt.Fprintln(stderr, "odachi: the evidence bundle "+OneLine(bundle)+" is sensitive; choose a path that is not a credential or secret file")
 		return start.CodeBlocked
 	}
 
