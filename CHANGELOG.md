@@ -7,7 +7,7 @@ tomorrow. Every `## vX.Y.Z` heading here names a tag: a version with no tag is
 not a release (`docs/releases.md`). `## Unreleased` is the worklog, and it is
 not a version.
 
-## Unreleased
+## v0.82.0 - 2026-12-18
 
 - **Review and verification read an immutable view with linked dependencies.** `odachi review` materializes the frozen candidate from Git objects as a read-only view with an ordered manifest and materialized tracked symlinks, refusing unsafe or unsupported materialization before paying; `odachi verify` and declared checks use the same materializer as a scratch that skips and lists sensitive paths, links installed dependency directories (`node_modules`, `.venv`, `vendor`, plus `ODACHI_SHARED_DEPS`) read-only instead of copying them, records submodules and missing prerequisites in a receipt, and keeps a missing prerequisite `unverified`. Cleanup refuses symlinked or foreign roots, clears read-only view files before retrying removal, unlinks dependency links without touching their workspace targets, and sweeps only dead owned leftovers. Minor (0509).
 
