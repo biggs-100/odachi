@@ -14,6 +14,10 @@ R1 · "una correccion abierta despues de cerrar todos los pasos tiene un presupu
 - `## Unreleased` names it, minor (0514)
 
 ## Steps
+- [ ] T1 · Metadatos de correccion en taskdoc y lineas originales   R1 · S1 · route:inline
+- [ ] T2 · Presupuesto proporcional y because en plan correction   R1 · S2 · route:inline
+- [ ] T3 · Seleccion dirigida de lentes y prompt con hallazgos activos y pases preservados   R1 · S3,S4 · route:inline
+- [ ] T4 · Pruebas, docs y changelog minor de 0514   R1 · S5,S6 · route:inline
 
 ## History
 L1 · "una correccion abierta despues de cerrar todos los pasos tiene un presupuesto de lineas autoradas de `min(200, ceil(original/2))`, donde original es el total de lineas autoradas de la feature en su primer cierre; pasarse del presupuesto se rechaza nombrando el numero y la salida posible"
