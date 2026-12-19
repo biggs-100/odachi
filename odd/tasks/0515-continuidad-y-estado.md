@@ -15,6 +15,10 @@ R1 · "un documento de continuacion truthful generado desde el estado real del p
 - `## Unreleased` names it, minor (0515)
 
 ## Steps
+- [ ] T1 · Resume truthful y doctor stale   R1 · S1 · route:inline
+- [ ] T2 · Estado privado atomico de runs largos y check de doctor   R1 · S2,S3 · route:inline
+- [ ] T3 · Pruebas de resume, doctor, estado, symlinks y limpieza   R1 · S4 · route:inline
+- [ ] T4 · Docs, guias y changelog minor de 0515   R1 · S5 · route:inline
 
 ## History
 L1 · "un documento de continuacion truthful generado desde el estado real del proyecto: la task doc y feature mas reciente, pasos hechos y abiertos, el tree del proof mas reciente, el veredicto y verificacion de ese tree, preguntas abiertas y la version instalada; no inventa hechos cuando falta un artefacto y nombra lo que falta"
