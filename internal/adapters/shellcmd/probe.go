@@ -33,14 +33,15 @@ type ProbeOptions struct {
 // ended, whether the environment was cleaned, and the dependency roots the
 // scratch receipt named.
 type ProbeReceipt struct {
-	Schema   int      `json:"schema"`
-	Command  string   `json:"command"`
-	ExitCode int      `json:"exit_code"`
-	Stop     string   `json:"stop"`
-	Attempts int      `json:"attempts"`
-	CleanEnv bool     `json:"clean_env"`
-	Linked   []string `json:"linked"`
-	Missing  []string `json:"missing"`
+	Schema      int      `json:"schema"`
+	Command     string   `json:"command"`
+	ExitCode    int      `json:"exit_code"`
+	Stop        string   `json:"stop"`
+	Attempts    int      `json:"attempts"`
+	CleanEnv    bool     `json:"clean_env"`
+	CPUProgress bool     `json:"cpu_progress"`
+	Linked      []string `json:"linked"`
+	Missing     []string `json:"missing"`
 }
 
 // ProbeOutcome is what the caller receives from RunProbe.
@@ -79,21 +80,22 @@ func RunProbe(opts ProbeOptions) ProbeOutcome {
 			remaining = 1
 		}
 		watchdog := Watchdog{FirstOutput: opts.FirstOutput, Idle: opts.Idle}
-		stdout, stderr, exitCode, stop, runErr := runProbeOnce(opts.Dir, opts.Command, opts.Input, remaining, env, watchdog, opts.CPUPoll)
-		last = ProbeOutcome{Stdout: stdout, Stderr: stderr, ExitCode: exitCode, Stop: stop, Err: runErr}
+		stdout, stderr, exitCode, stop, cpuProgress, runErr := runProbeOnce(opts.Dir, opts.Command, opts.Input, remaining, env, watchdog, opts.CPUPoll)
+		last = ProbeOutcome{Stdout: stdout, Stderr: stderr, ExitCode: exitCode, Stop: stop, Err: runErr, Receipt: ProbeReceipt{CPUProgress: cpuProgress}}
 		if stop != StopSilence || attempts >= 2 || time.Until(deadline) <= time.Second {
 			break
 		}
 	}
 	last.Receipt = ProbeReceipt{
-		Schema:   1,
-		Command:  opts.Command,
-		ExitCode: last.ExitCode,
-		Stop:     last.Stop.String(),
-		Attempts: attempts,
-		CleanEnv: true,
-		Linked:   scratchNames(opts.Dir, "linked"),
-		Missing:  scratchNames(opts.Dir, "missing"),
+		Schema:      1,
+		Command:     opts.Command,
+		ExitCode:    last.ExitCode,
+		Stop:        last.Stop.String(),
+		Attempts:    attempts,
+		CleanEnv:    true,
+		CPUProgress: last.Receipt.CPUProgress,
+		Linked:      scratchNames(opts.Dir, "linked"),
+		Missing:     scratchNames(opts.Dir, "missing"),
 	}
 	if opts.ReceiptPath != "" {
 		if err := writeProbeReceipt(opts.ReceiptPath, last.Receipt); err != nil && last.Err == nil {
@@ -103,10 +105,10 @@ func RunProbe(opts ProbeOptions) ProbeOutcome {
 	return last
 }
 
-func runProbeOnce(dir, command, input string, timeoutSeconds int, env []string, watchdog Watchdog, poll time.Duration) (string, string, int, Stop, error) {
+func runProbeOnce(dir, command, input string, timeoutSeconds int, env []string, watchdog Watchdog, poll time.Duration) (string, string, int, Stop, bool, error) {
 	stdin, prepared, cleanup, err := prepareInput(command, input)
 	if err != nil {
-		return "", "", 0, StopNone, err
+		return "", "", 0, StopNone, false, err
 	}
 	defer cleanup()
 	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(timeoutSeconds)*time.Second)
@@ -115,7 +117,7 @@ func runProbeOnce(dir, command, input string, timeoutSeconds int, env []string, 
 	defer cancelWatch()
 	cmd, err := newCommand(watchCtx, dir, prepared)
 	if err != nil {
-		return "", "", 0, StopNone, err
+		return "", "", 0, StopNone, false, err
 	}
 	if len(env) > 0 {
 		cmd.Env = env
@@ -138,7 +140,7 @@ func runProbeOnce(dir, command, input string, timeoutSeconds int, env []string, 
 	cmd.Stderr = pingWriter{Writer: cmd.Stderr, ping: ping}
 
 	if err := cmd.Start(); err != nil {
-		return "", "", 0, StopNone, fmt.Errorf("could not run the command: %w", err)
+		return "", "", 0, StopNone, false, fmt.Errorf("could not run the command: %w", err)
 	}
 	stopWatcher := make(chan struct{})
 	defer close(stopWatcher)
@@ -173,6 +175,7 @@ func runProbeOnce(dir, command, input string, timeoutSeconds int, env []string, 
 		}
 	}()
 	stopCPU := make(chan struct{})
+	var cpuAdvanced atomic.Bool
 	go func() {
 		ticker := time.NewTicker(poll)
 		defer ticker.Stop()
@@ -183,7 +186,7 @@ func runProbeOnce(dir, command, input string, timeoutSeconds int, env []string, 
 				now := processTreeCPU(cmd.Process.Pid)
 				if now != last {
 					last = now
-					ping()
+					cpuAdvanced.Store(true)
 				}
 			case <-stopCPU:
 				return
@@ -193,19 +196,19 @@ func runProbeOnce(dir, command, input string, timeoutSeconds int, env []string, 
 	waitErr := cmd.Wait()
 	close(stopCPU)
 	if ctx.Err() != nil {
-		return stdout.String(), stderr.String(), -1, StopDeadline, nil
+		return stdout.String(), stderr.String(), -1, StopDeadline, cpuAdvanced.Load(), nil
 	}
 	if stalled.Load() {
-		return stdout.String(), stderr.String(), -1, StopSilence, nil
+		return stdout.String(), stderr.String(), -1, StopSilence, cpuAdvanced.Load(), nil
 	}
 	if waitErr != nil {
 		var exitErr *exec.ExitError
 		if errors.As(waitErr, &exitErr) {
-			return stdout.String(), stderr.String(), exitErr.ExitCode(), StopNone, nil
+			return stdout.String(), stderr.String(), exitErr.ExitCode(), StopNone, cpuAdvanced.Load(), nil
 		}
-		return stdout.String(), stderr.String(), -1, StopNone, fmt.Errorf("could not run the command: %w", waitErr)
+		return stdout.String(), stderr.String(), -1, StopNone, cpuAdvanced.Load(), fmt.Errorf("could not run the command: %w", waitErr)
 	}
-	return stdout.String(), stderr.String(), 0, StopNone, nil
+	return stdout.String(), stderr.String(), 0, StopNone, cpuAdvanced.Load(), nil
 }
 
 // cleanProbeEnv is the allowlisted environment one probe runs with. HOME and

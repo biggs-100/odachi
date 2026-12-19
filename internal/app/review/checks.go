@@ -308,6 +308,7 @@ func (r *runner) dirForChecks() (string, string, string) {
 // candidate: what a tool writes while it runs lands in the checks' own copy
 // and is discarded with it, and the verdict is filed under the tree read
 // before it.
+//
 // probeShell is the optional probe-runner capability; fakes that only know Run
 // keep working through the fallback.
 type probeShell interface {
