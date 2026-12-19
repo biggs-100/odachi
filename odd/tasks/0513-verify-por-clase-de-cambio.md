@@ -17,7 +17,8 @@ R1 · "`odachi verify` clasifica el cambio a partir de las rutas cambiadas y la 
 - [x] T1 · Clasificar el tipo de cambio en domain verify   R1 · S1 · route:inline · tree:e8294b55bb5af4f9adae1df4c635940fc4da050b
 - [x] T2 · Prompt con seccion por clase, baseline diff y contrato unrun/setup   R1 · S2 · route:inline · tree:e8294b55bb5af4f9adae1df4c635940fc4da050b
 - [x] T3 · CLI verify pasa base, rutas y diff del documento   R1 · S3 · route:inline · tree:e8294b55bb5af4f9adae1df4c635940fc4da050b
-- [ ] T4 · Pruebas, docs y changelog minor de 0513   R1 · S4 · route:inline
+- [x] T4 · Pruebas, docs y changelog minor de 0513   R1 · S4 · route:inline · tree:e8294b55bb5af4f9adae1df4c635940fc4da050b
+- [ ] T5 · ocultar task docs del baseline y estabilizar el umbral del probe   R1
 
 ## History
 L1 · "`odachi verify` clasifica el cambio a partir de las rutas cambiadas y la frase del requisito: `prompt-contract` para skills, AGENTS, brief y documentos de tareas; `external-tool` para manifiestos, lockfiles, workflows y scripts de entorno; `user-fix` cuando el requisito habla de un fallo reportado; `code` en el resto"
