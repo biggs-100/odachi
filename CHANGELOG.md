@@ -7,7 +7,7 @@ tomorrow. Every `## vX.Y.Z` heading here names a tag: a version with no tag is
 not a release (`docs/releases.md`). `## Unreleased` is the worklog, and it is
 not a version.
 
-## Unreleased
+## v0.84.0 - 2026-12-19
 
 - **Verify reads the change kind and the baseline.** `odachi verify` now classifies the candidate as `prompt-contract` (skills, AGENTS, brief and task text), `external-tool` (manifests, lockfiles, workflows, scripts), `user-fix` (reported failures) or `code`, names the kind in the prompt and gives its evidence instruction; when the task document declares a base, the prompt carries the changed paths and the redacted diff against that baseline so rewritten contract sentences can be compared and sensitive hunks stay named and omitted. Verifier notes must list unrun checks as `unrun: <command> - <why>` and setup failures as `setup: <detail>`, separate from code refutations; the record schema and receipts are unchanged. Minor (0513).
 - **Diagnostics redact credentials and a held candidate cleans up quietly.** Review, verify, evidence, doctor and summary diagnostic/status lines now redact credential-shaped values as `[redacted]` at the CLI boundary while keeping actionable file paths intact and without rewriting prompts, raw command output or proof files; verifier notes keep redacting the home directory as `~`; a candidate still held by another process on Windows is left for the next sweep without printing the `unlinkat` sharing warning, while real cleanup failures are still named. Patch (0512).
