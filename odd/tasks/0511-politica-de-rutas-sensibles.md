@@ -18,7 +18,7 @@ R1 · "una politica compartida clasifica rutas sensibles (`.env`, `.env.*`, `.en
 - [x] T2 · Vista review y scratch omiten sensibles y el manifiesto lo nombra   R1 · S2 · route:inline · tree:89b16af47ee88a4a4585a005008fd7c5ce5aca72
 - [x] T3 · El prompt de review omite el contenido de hunks sensibles   R1 · S2 · route:inline · tree:89b16af47ee88a4a4585a005008fd7c5ce5aca72
 - [x] T4 · Guardas de entrada en start brief, review attach y evidence   R1 · S1,S2 · route:inline · tree:89b16af47ee88a4a4585a005008fd7c5ce5aca72
-- [ ] T5 · Pruebas de politica, vista, prompt, guardas y redaccion   R1 · S1,S2,S3 · route:inline
+- [x] T5 · Pruebas de politica, vista, prompt, guardas y redaccion   R1 · S1,S2,S3 · route:inline · tree:89b16af47ee88a4a4585a005008fd7c5ce5aca72
 - [ ] T6 · Docs, guias y changelog registran la politica como minor (0511)   R1 · S3 · route:inline
 
 ## History
