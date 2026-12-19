@@ -22,6 +22,16 @@ func ChangeKind(changed []string, requirement string) string {
 			return KindPromptContract
 		}
 	}
+	onlyTaskDocs := len(changed) > 0
+	for _, p := range changed {
+		if !isTaskOrBriefPath(p) {
+			onlyTaskDocs = false
+			break
+		}
+	}
+	if onlyTaskDocs {
+		return KindPromptContract
+	}
 	for _, p := range changed {
 		if isExternalToolPath(p) {
 			return KindExternalTool
@@ -92,6 +102,11 @@ func HideTaskDocs(paths []string, diff string) ([]string, string) {
 		i = j
 	}
 	return kept, out.String()
+}
+
+func isTaskOrBriefPath(raw string) bool {
+	p := strings.ToLower(strings.TrimPrefix(strings.ReplaceAll(raw, `\`, "/"), "./"))
+	return path.Base(p) == "brief.md" || strings.HasPrefix(p, "odd/tasks/")
 }
 
 func isTaskDocPath(raw string) bool {

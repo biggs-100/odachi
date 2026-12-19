@@ -15,6 +15,8 @@ func TestChangeKindClassifiesFixtures(t *testing.T) {
 		want  string
 	}{
 		{"skill", []string{"skills/drive/SKILL.md"}, "actualizar la guia", verify.KindPromptContract},
+		{"brief only", []string{"brief.md"}, "actualizar vision", verify.KindPromptContract},
+		{"task doc only", []string{"odd/tasks/0513.md"}, "actualizar plan", verify.KindPromptContract},
 		{"agents", []string{"sub/AGENTS.md"}, "", verify.KindPromptContract},
 		{"nested skill", []string{"packages/x/skills/a/SKILL.md"}, "", verify.KindPromptContract},
 		{"external", []string{"go.mod", "internal/x.go"}, "", verify.KindExternalTool},
