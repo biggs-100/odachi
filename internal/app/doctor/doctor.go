@@ -1849,11 +1849,13 @@ func (r *runner) nextSession() domaindoctor.Check {
 	}
 	root, err := store.Root(r.opts.Dir, r.opts.Git)
 	if err != nil {
-		return check
+		return domaindoctor.Warning(domaindoctor.CheckNextSession,
+			"could not determine whether docs/next-session.md is stale: "+oneLine(err.Error())+"; check the repository and run odachi doctor again")
 	}
 	snap, _, err := resume.Build(resume.Options{Dir: r.opts.Dir, Store: root, Version: r.opts.Version}, r.files)
 	if err != nil {
-		return check
+		return domaindoctor.Warning(domaindoctor.CheckNextSession,
+			"could not read the artifacts to check whether docs/next-session.md is stale: "+oneLine(err.Error())+"; check the project and run odachi resume --write")
 	}
 	if stale := resume.Stale(content, snap); len(stale) > 0 {
 		return domaindoctor.Warning(domaindoctor.CheckNextSession,

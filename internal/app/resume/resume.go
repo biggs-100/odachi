@@ -98,7 +98,10 @@ func Build(opts Options, files Reader) (Snapshot, string, error) {
 	}
 	proofPath := filepath.Join(opts.Dir, "proof", proofFile(doc))
 	tree := ""
-	if exists, _ := files.Exists(proofPath); exists {
+	exists, existsErr := files.Exists(proofPath)
+	if existsErr != nil {
+		snap.Proof = "unreadable"
+	} else if exists {
 		data, err := files.Read(proofPath)
 		if err != nil {
 			snap.Proof = "unreadable"
