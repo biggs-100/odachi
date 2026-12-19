@@ -18,7 +18,8 @@ R1 · "`odachi verify` and declared review checks run probes through one shared 
 - [x] T2 · Watchdog de salida y CPU del arbol de procesos con un reintento acotado   R1 · S2 · route:inline · tree:48c7653fe9a949e7a713a70262793c4030dc6d63
 - [x] T3 · Verify y declared checks ejecutan probes por el runner y citan receipt   R1 · S3 · route:inline · tree:48c7653fe9a949e7a713a70262793c4030dc6d63
 - [x] T4 · Pruebas de ambiente limpio, stall, CPU, arbol de procesos, reintento y receipt   R1 · S1,S2,S3 · route:inline · tree:48c7653fe9a949e7a713a70262793c4030dc6d63
-- [ ] T5 · Docs, prompts y changelog registran el probe runner como minor (0510)   R1 · S3 · route:inline
+- [x] T5 · Docs, prompts y changelog registran el probe runner como minor (0510)   R1 · S3 · route:inline · tree:48c7653fe9a949e7a713a70262793c4030dc6d63
+- [ ] T6 · actualizar el pin de tamano de cli/files.go   R1
 
 ## History
 L1 · "`odachi verify` and declared review checks run probes through one shared probe runner that builds a clean environment from an allowlist (scratch `HOME`/`TMPDIR`, `PATH`, toolchain and Windows system roots, plus explicitly passed environment names) instead of inheriting the parent process environment, so credentials and unrelated variables never reach a probe"
