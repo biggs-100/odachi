@@ -26,6 +26,10 @@ type Requirement struct{ ID, Text string }
 type Step struct {
 	ID, Text, Requirement, Commit string
 	Route, Agent                  string
+	// Correction marks a step opened after all planned steps closed to answer a
+	// review finding; its authored lines are weighed against the correction
+	// budget, not the normal slice.
+	Correction bool
 	// Skills are the craft a delegated step owes, by name: the plan records
 	// them, and `odachi delegate` resolves them to the exact paths the worker
 	// reads. An empty list says the step owes none, which the delegation writes
@@ -93,6 +97,10 @@ type TaskDoc struct {
 	// step with the same words, no brief. The artifact carries the shape, so no
 	// command line has to remember it (0166).
 	Light bool
+	// AuthoredLines is the feature's original authored line count recorded at
+	// its first close, before any correction; corrections are budgeted relative
+	// to it. Zero on a legacy document that closed before this field existed.
+	AuthoredLines int
 	// SliceAccepted is how many authored lines the human accepts for a close that
 	// owes a verifier, and SliceReason is the sentence that pays for it. Zero means
 	// nobody accepted anything, which is the limit standing as written (0340).
@@ -139,6 +147,9 @@ const (
 	// carries it is prose- and it carries the number it accepts and the reason it
 	// accepts it: a waiver nobody can read is a silence with a number (0340).
 	sliceAcceptedPrefix = "Slice: "
+	// authoredPrefix records the original authored lines at the feature's first
+	// close so a later correction can be weighed against its share.
+	authoredPrefix = "Authored: "
 
 	headerRequirementsES = "## Requisitos (textual, del usuario)"
 	headerDoneWhenES     = "## Listo cuando"
@@ -286,6 +297,12 @@ func Parse(md string) TaskDoc {
 				continue
 			}
 		}
+		if preamble && strings.HasPrefix(line, authoredPrefix) {
+			if n, err := strconv.Atoi(strings.TrimSpace(strings.TrimPrefix(line, authoredPrefix))); err == nil && n >= 0 {
+				d.AuthoredLines = n
+				continue
+			}
+		}
 
 		switch current {
 		case "requirements":
@@ -400,6 +417,9 @@ func (d TaskDoc) Render() string {
 	if d.SliceAccepted > 0 && d.SliceReason != "" {
 		fmt.Fprintf(&b, "%s%d - %s\n", sliceAcceptedPrefix, d.SliceAccepted, d.SliceReason)
 	}
+	if d.AuthoredLines > 0 {
+		fmt.Fprintf(&b, "%s%d\n", authoredPrefix, d.AuthoredLines)
+	}
 
 	b.WriteString("\n" + headerRequirements + "\n")
 	for _, r := range d.Requirements {
@@ -454,6 +474,9 @@ func renderStep(s Step) string {
 	}
 	if skills := renderSkills(s); skills != "" {
 		tail = append(tail, skills)
+	}
+	if s.Correction {
+		tail = append(tail, "correction")
 	}
 	if s.Commit != "" {
 		tail = append(tail, s.Commit)
@@ -548,6 +571,7 @@ func parseStep(line string) (Step, bool) {
 			step.Requirement, step.Route, step.Agent, step.Commit = parsed.requirement, parsed.route, parsed.agent, parsed.commit
 			step.Skills = parsed.skills
 			step.Specs = parsed.specs
+			step.Correction = parsed.correction
 			step.Text = strings.Join(segments[:len(segments)-1], "  ")
 			return step, true
 		}
@@ -559,8 +583,8 @@ func parseStep(line string) (Step, bool) {
 // tail is the facts a step line carries after its text, in order.
 type tail struct {
 	requirement, route, agent, commit string
-	skills                            []string
-	specs                             []string
+	skills, specs                     []string
+	correction                        bool
 }
 
 // parseTail reads the last segment of a step line when it is the canonical tail
@@ -634,6 +658,10 @@ func parseTail(segment string) (tail, bool) {
 					parsed.skills = append(parsed.skills, name)
 				}
 			}
+			continue
+		}
+		if part == "correction" {
+			parsed.correction = true
 			continue
 		}
 		if parsed.commit != "" {

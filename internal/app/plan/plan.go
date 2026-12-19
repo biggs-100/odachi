@@ -65,8 +65,12 @@ type Options struct {
 	WaiveExam       bool
 	WaiveExamReason string
 	// Correction opens a step that answers a review finding after the planned
-	// steps closed. It bypasses the 400-line cap and does not reopen old steps.
+	// steps closed. It bypasses the 400-line cap and does not reopen old steps;
+	// its own authored lines are bounded by the correction budget.
 	Correction bool
+	// CorrectionReason is the human's reason when a correction needs more than
+	// its proportional budget; it is recorded in the task document.
+	CorrectionReason string
 }
 
 // Git answers the questions both forms ask. Closing a step needs the two trees to
@@ -196,6 +200,7 @@ func validate(opts Options) (string, string) {
 	route := strings.TrimSpace(opts.Route)
 	agent := strings.TrimSpace(opts.Agent)
 	waiveReason := strings.TrimSpace(opts.WaiveExamReason)
+	correctionReason := strings.TrimSpace(opts.CorrectionReason)
 
 	if opts.WaiveExam {
 		if waiveReason == "" {
@@ -209,8 +214,11 @@ func validate(opts Options) (string, string) {
 	if opts.Correction && (done != "" || text == "") {
 		return "", `--correction opens a new correction step: write odachi plan "<fix>" --req R<n> --correction`
 	}
-	if waiveReason != "" {
-		return "", `--because only goes with --waive-exam in this verb: run odachi plan --waive-exam --because "<why>"`
+	if waiveReason != "" && !opts.WaiveExam {
+		return "", `--because only goes with --waive-exam or --correction in this verb: run odachi plan --waive-exam --because "<why>" or odachi plan "<fix>" --correction --because "<why>"`
+	}
+	if correctionReason != "" && !opts.Correction {
+		return "", `--because only goes with --waive-exam or --correction in this verb: run odachi plan "<fix>" --correction --because "<why>"`
 	}
 
 	switch {
@@ -289,6 +297,29 @@ func add(current tasks.Document, files Files, opts Options) Result {
 	if opts.Correction {
 		refusal = ""
 		note = "correction step: it bypasses the 400-line cap and does not reopen earlier steps"
+		if original := current.Doc.AuthoredLines; original > 0 {
+			m := measure(weighed, opts)
+			if m.took() {
+				budget := (original + 1) / 2
+				if budget > 200 {
+					budget = 200
+				}
+				extra := m.lines - original
+				if extra < 0 {
+					extra = 0
+				}
+				if extra > budget {
+					if strings.TrimSpace(opts.CorrectionReason) == "" {
+						return blocked(fmt.Sprintf(
+							"this correction authored %d lines beyond the feature's original %d, over the correction budget of %d (min(200, ceil(%d/2))): name why with odachi plan --correction --because \"<why>\"",
+							extra, original, budget, original))
+					}
+					note += fmt.Sprintf("; %d lines over the correction budget of %d, accepted because: %s", extra-budget, budget, strings.TrimSpace(opts.CorrectionReason))
+				}
+			} else if m.why != noRepo && m.why != noBase {
+				note += "; correction budget was not measured: " + m.why
+			}
+		}
 	}
 	if refusal != "" {
 		return blocked(refusal)
@@ -297,6 +328,12 @@ func add(current tasks.Document, files Files, opts Options) Result {
 	grown, err := current.Doc.AddStepBySkillsSpecs(opts.Text, opts.Requirement, taskdoc.Route{Kind: opts.Route, Agent: opts.Agent}, opts.Skills, specs)
 	if err != nil {
 		return blocked(oneLine(err.Error()) + " (en " + current.Rel + ")")
+	}
+	if opts.Correction {
+		grown.Steps[len(grown.Steps)-1].Correction = true
+		if reason := strings.TrimSpace(opts.CorrectionReason); reason != "" {
+			grown = grown.AppendHistory("Correction " + grown.Steps[len(grown.Steps)-1].ID + ": " + reason)
+		}
 	}
 	grown.Base = persist
 	topic := stampMirror(current, &grown)
@@ -518,6 +555,19 @@ func markDone(current tasks.Document, files Files, opts Options) Result {
 	grown, err := current.Doc.Record(id, mark)
 	if err != nil {
 		return blocked(oneLine(err.Error()) + " (en " + current.Rel + ")")
+	}
+	if !step.Correction && grown.AuthoredLines == 0 && cost.took() {
+		hasCorrection := false
+		for _, s := range grown.Steps {
+			if s.Correction {
+				hasCorrection = true
+				break
+			}
+		}
+		done, total := grown.Progress()
+		if !hasCorrection && total > 0 && done == total {
+			grown.AuthoredLines = cost.lines
+		}
 	}
 	grown.Base = persist
 	topic := stampMirror(current, &grown)

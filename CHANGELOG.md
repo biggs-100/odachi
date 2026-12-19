@@ -7,6 +7,10 @@ tomorrow. Every `## vX.Y.Z` heading here names a tag: a version with no tag is
 not a release (`docs/releases.md`). `## Unreleased` is the worklog, and it is
 not a version.
 
+## Unreleased
+
+- **Corrections are bounded and validation is targeted.** `odachi plan --correction` now weighs the feature's correction against a proportional budget of `min(200, ceil(original/2))` authored lines, using the original authored count recorded at the first close; over-budget corrections are refused until the human records a reason with `--because "<why>"`, which is kept in the task document and in the correction note. `odachi review --since` selects only the lenses required by the moved paths/declared risks plus the lenses of the predecessor's open findings, names the active findings and preserved passes in the prompt, and carries untouched prior passes into the new verdict instead of paying them again; documents-only deltas keep the existing zero-lens carry. Minor (0514).
+
 ## v0.84.0 - 2026-12-19
 
 - **Verify reads the change kind and the baseline.** `odachi verify` now classifies the candidate as `prompt-contract` (skills, AGENTS, brief and task text), `external-tool` (manifests, lockfiles, workflows, scripts), `user-fix` (reported failures) or `code`, names the kind in the prompt and gives its evidence instruction; when the task document declares a base, the prompt carries the changed paths and the redacted diff against that baseline so rewritten contract sentences can be compared and sensitive hunks stay named and omitted. Verifier notes must list unrun checks as `unrun: <command> - <why>` and setup failures as `setup: <detail>`, separate from code refutations; the record schema and receipts are unchanged. Minor (0513).

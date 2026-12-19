@@ -708,7 +708,10 @@ func (r *runner) promptPreviewLine(work *worktree, selected []string) string {
 		return ""
 	}
 	cand := candidate{brief: brief, base: work.base, tree: work.tree, paths: work.paths, diff: work.diff}
-	required := r.evidenceLenses(cand.base, cand.paths, cand.diff)
+	required, problem := r.basisLenses(cand)
+	if problem != nil {
+		return ""
+	}
 	var scope *domain.Scope
 	if added := domain.Raised(required, selected); len(added) > 0 {
 		scope = &domain.Scope{Required: required, Added: added, Asked: strings.TrimSpace(r.opts.Lens), Because: strings.TrimSpace(r.opts.Because)}
@@ -780,7 +783,10 @@ func (r *runner) promptInput(cand candidate, selected []string) (domain.PromptIn
 	// The prompt must not claim the evidence chose lenses somebody added: the
 	// lenses section states what the evidence asked for and what --lens added on
 	// top, in the caller's words when they gave any.
-	required := r.evidenceLenses(cand.base, cand.paths, cand.diff)
+	required, problem := r.basisLenses(cand)
+	if problem != nil {
+		return domain.PromptInput{}, problem
+	}
 
 	var scope *domain.Scope
 	if added := domain.Raised(required, selected); len(added) > 0 {
@@ -800,22 +806,88 @@ func (r *runner) promptInput(cand candidate, selected []string) (domain.PromptIn
 	}
 
 	shownDiff, _ := sensitive.RedactDiff(cand.diff)
+	activeFindings, preservedLenses, problem := r.correctionContext(selected)
+	if problem != nil {
+		return domain.PromptInput{}, problem
+	}
 	return domain.PromptInput{
-		Brief:       cand.brief,
-		Tree:        cand.tree,
-		Base:        cand.base,
-		Paths:       cand.paths,
-		Diff:        shownDiff,
-		Lenses:      bodies,
-		Known:       known,
-		KnownPasses: cleanRows,
-		Floor:       domain.FloorFor(cand.paths, cand.diff),
-		Scope:       scope,
-		Correction:  strings.TrimSpace(r.opts.Since),
-		Checks:      checks,
-		ChecksOff:   off,
-		FrozenTree:  r.frozen,
+		Brief:              cand.brief,
+		Tree:               cand.tree,
+		Base:               cand.base,
+		Paths:              cand.paths,
+		Diff:               shownDiff,
+		Lenses:             bodies,
+		Known:              known,
+		KnownPasses:        cleanRows,
+		Floor:              domain.FloorFor(cand.paths, cand.diff),
+		Scope:              scope,
+		Correction:         strings.TrimSpace(r.opts.Since),
+		CorrectionFindings: activeFindings,
+		PreservedLenses:    preservedLenses,
+		Checks:             checks,
+		ChecksOff:          off,
+		FrozenTree:         r.frozen,
 	}, nil
+}
+
+// correctionContext names the predecessor's open findings and the lenses whose
+// prior passes stay untouched by this correction.
+func (r *runner) correctionContext(selected []string) ([]string, []string, *Result) {
+	if strings.TrimSpace(r.opts.Since) == "" {
+		return nil, nil, nil
+	}
+	predecessor, problem := r.sinceVerdict()
+	if problem != nil {
+		return nil, nil, problem
+	}
+	var active []string
+	for _, finding := range predecessor.Findings {
+		if domain.IsDismissed(finding) {
+			continue
+		}
+		row := ""
+		switch {
+		case strings.TrimSpace(finding.Check) != "":
+			row = "check:" + finding.Check
+		case strings.TrimSpace(finding.Path) != "":
+			row = finding.Path
+			if finding.Line > 0 {
+				row += ":" + fmt.Sprint(finding.Line)
+			}
+		}
+		if sev := strings.TrimSpace(string(finding.Severity)); sev != "" {
+			if row != "" {
+				row += " · "
+			}
+			row += sev
+		}
+		if lens := strings.TrimSpace(finding.Lens); lens != "" {
+			if row != "" {
+				row += " · "
+			}
+			row += lens
+		}
+		if why := strings.TrimSpace(finding.Why); why != "" {
+			if row != "" {
+				row += " · "
+			}
+			row += why
+		}
+		if row != "" {
+			active = append(active, row)
+		}
+	}
+	chosen := make(map[string]bool, len(selected))
+	for _, lens := range selected {
+		chosen[strings.ToLower(strings.TrimSpace(lens))] = true
+	}
+	var preserved []string
+	for _, lens := range predecessor.Lenses {
+		if !chosen[strings.ToLower(strings.TrimSpace(lens))] {
+			preserved = append(preserved, lens)
+		}
+	}
+	return active, preserved, nil
 }
 
 // storedVerdict is the verdict this tree already holds, or nil when it holds none.
@@ -1547,7 +1619,10 @@ func (r *runner) exec() (result Result) {
 	// required is what the evidence asks for, before any flag adds to it: the
 	// scope record is the difference between this and what the run was told to
 	// judge, so the two are measured from the same reading of the candidate.
-	required := r.evidenceLenses(cand.base, cand.paths, cand.diff)
+	required, problem := r.basisLenses(cand)
+	if problem != nil {
+		return *problem
+	}
 	selected, problem := r.selectLenses(cand)
 	if problem != nil {
 		return *problem
@@ -5227,12 +5302,45 @@ func passKey(pass domain.Pass) string {
 // selectLenses is the selection for one candidate: what the evidence asks for,
 // the path class raised by the diff's content and by the risks the commits
 // declared, plus what the flags asked for. Extra lenses add, never remove.
+// requiredLenses is the evidence basis for this candidate. A plain review reads
+// the path/diff assessment and declared risks; a --since correction reads the
+// moved paths' assessment plus the lenses of the predecessor's open findings,
+// so untouched lenses are preserved instead of paid again.
+func (r *runner) basisLenses(cand candidate) ([]string, *Result) {
+	if strings.TrimSpace(r.opts.Since) == "" {
+		return r.evidenceLenses(cand.base, cand.paths, cand.diff), nil
+	}
+	predecessor, problem := r.sinceVerdict()
+	if problem != nil {
+		return nil, problem
+	}
+	required := r.evidenceLenses(cand.base, cand.paths, cand.diff)
+	if len(required) == 0 {
+		return nil, nil
+	}
+	for _, finding := range predecessor.Findings {
+		if domain.IsDismissed(finding) {
+			continue
+		}
+		lens := strings.ToLower(strings.TrimSpace(finding.Lens))
+		if lens == "" {
+			continue
+		}
+		required = domain.Add(required, []string{lens})
+	}
+	return required, nil
+}
+
 func (r *runner) selectLenses(cand candidate) ([]string, *Result) {
 	extra, problem := r.lensFlag()
 	if problem != nil {
 		return nil, problem
 	}
-	return domain.Add(r.evidenceLenses(cand.base, cand.paths, cand.diff), extra), nil
+	required, problem := r.basisLenses(cand)
+	if problem != nil {
+		return nil, problem
+	}
+	return domain.Add(required, extra), nil
 }
 
 // evidenceLenses is the one rule both verbs select from: the lenses the candidate's
@@ -5289,7 +5397,12 @@ func (r *runner) requiredLenses(work *worktree) []string {
 	if problem != nil {
 		extra = nil
 	}
-	return domain.Add(r.evidenceLenses(work.base, work.paths, work.diff), extra)
+	cand := candidate{base: work.base, tree: work.tree, paths: work.paths, diff: work.diff}
+	required, problem := r.basisLenses(cand)
+	if problem != nil {
+		required = r.evidenceLenses(work.base, work.paths, work.diff)
+	}
+	return domain.Add(required, extra)
 }
 
 // widenedRefusal refuses a run that would raise this tree's scope without saying

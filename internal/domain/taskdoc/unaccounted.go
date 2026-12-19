@@ -89,7 +89,8 @@ func Unaccounted(md string) []string {
 func isPreambleField(line string) bool {
 	return strings.HasPrefix(line, basePrefix) || strings.HasPrefix(line, mirrorPrefix) ||
 		line == reviewWaivedLine || line == lightLine ||
-		strings.HasPrefix(line, undoWaivedPrefix)
+		strings.HasPrefix(line, undoWaivedPrefix) || strings.HasPrefix(line, authoredPrefix) ||
+		strings.HasPrefix(line, examWaivedPrefix) || strings.HasPrefix(line, sliceAcceptedPrefix)
 }
 
 // splitLines is the line walk Parse and Unaccounted share: trailing CRs gone,

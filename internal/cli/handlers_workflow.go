@@ -196,6 +196,7 @@ func RunPlan(dir string, args []string, stdout, stderr io.Writer) int {
 	var (
 		opts        plan.Options
 		featureFlag string
+		because     string
 		asJSON      bool
 	)
 
@@ -207,8 +208,8 @@ func RunPlan(dir string, args []string, stdout, stderr io.Writer) int {
 	flags.StringVar(&opts.Done, "done", "", "T<n> of the step that is marked done")
 	flags.StringVar(&opts.Commit, "commit", "", "commit that closed the step (goes with --done)")
 	flags.BoolVar(&opts.WaiveExam, "waive-exam", false, "record that a documentation-only skill change closes without a new exam: --because is its reason")
-	flags.StringVar(&opts.WaiveExamReason, "because", "", "the reason an exam waiver carries")
-	flags.BoolVar(&opts.Correction, "correction", false, "open a step for a review finding after all steps closed: bypass the 400-line cap, do not reopen earlier steps")
+	flags.StringVar(&because, "because", "", "the reason an exam waiver or an over-budget correction carries")
+	flags.BoolVar(&opts.Correction, "correction", false, "open a step for a review finding after all steps closed: it has a proportional line budget and needs --because to exceed it")
 	flags.StringVar(&featureFlag, "feature", "", "the feature number to write to, padded or not (default: the highest)")
 	flags.BoolVar(&asJSON, "json", false, "machine output")
 
@@ -226,6 +227,12 @@ func RunPlan(dir string, args []string, stdout, stderr io.Writer) int {
 		}
 		_, _ = fmt.Fprintln(stderr, "odachi: invalid flag: "+OneLine(err.Error())+"; run odachi plan -h to see the flags")
 		return start.CodeBlocked
+	}
+
+	if opts.WaiveExam {
+		opts.WaiveExamReason = because
+	} else {
+		opts.CorrectionReason = because
 	}
 
 	// The text may also come after the flags: `plan --req R1 "texto"`.

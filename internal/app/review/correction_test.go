@@ -30,6 +30,53 @@ func verdictFor(t *testing.T, tree, base string, lenses []string, passes ...doma
 	return string(domainreview.Render(sealed))
 }
 
+func TestACorrectionRunsActiveAndMovedLensesAndPreservesPriorPasses(t *testing.T) {
+	p := newProject()
+	p.host.model = "host/default"
+	p.git.changed = []string{"b.go"}
+	p.git.diff = "diff --git a/b.go b/b.go\n--- a/b.go\n+++ b/b.go\n@@ -1 +1 @@\n-viejo\n+nuevo\n"
+	p.git.blobs = map[string]string{"a.go": gitBlob, "b.go": gitBlob}
+	p.shell.output = `{"findings":[],"passes":[{"path":"b.go","lens":"risk"},{"path":"b.go","lens":"reliability"}],"inspection":{"status":"completed","paths":["b.go"]}}`
+
+	before, err := domainreview.Seal(domainreview.Verdict{
+		Reviewer: "before",
+		Model:    "other/model",
+		Lenses:   []string{"risk", "readability"},
+		Findings: []domainreview.Finding{{
+			Path: "a.go", Line: 3, Severity: domainreview.Warning, Lens: "risk", Causal: true, Why: "el aviso activo sobre a.go", Blob: gitBlob,
+		}},
+		Passes: []domainreview.Pass{{Path: "a.go", Lens: "readability", Blob: gitBlob}},
+	}, correctedTree, "abc1234", now)
+	if err != nil {
+		t.Fatalf("sealing the predecessor: %v", err)
+	}
+	p.files.files[storePath(correctedTree)] = []byte(domainreview.Render(before))
+
+	result := p.run(review.Options{Exec: "revisor --model {model}", Since: correctedTree})
+	if result.Code != review.CodeOK {
+		t.Fatalf("correction = %d: %s", result.Code, result.Message)
+	}
+	prompt := p.shell.input
+	if !strings.Contains(prompt, "Active findings from that verdict to re-verify:") || !strings.Contains(prompt, "el aviso activo sobre a.go") {
+		t.Errorf("prompt does not name the active finding:\n%s", prompt)
+	}
+	if !strings.Contains(prompt, "Passes preserved from that verdict") || !strings.Contains(prompt, "readability") {
+		t.Errorf("prompt does not name the preserved readability pass:\n%s", prompt)
+	}
+	if strings.Contains(prompt, "### readability") {
+		t.Errorf("the untouched readability lens was paid again:\n%s", prompt)
+	}
+	stored, err := domainreview.Parse(p.files.files[storePath(currentTree)])
+	if err != nil {
+		t.Fatalf("stored verdict: %v", err)
+	}
+	if !slices.ContainsFunc(stored.Passes, func(pass domainreview.Pass) bool {
+		return pass.Path == "a.go" && pass.Lens == "readability" && pass.Blob == gitBlob
+	}) {
+		t.Errorf("prior readability pass was not preserved: %+v", stored.Passes)
+	}
+}
+
 // TestACorrectionTakesTheTreeAPersonCopies is 0272: the store names a verdict by
 // forty characters and the human copies the first eight from a listing; --since
 // must resolve the prefix to the stored verdict instead of looking for a file that
