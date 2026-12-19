@@ -14,7 +14,7 @@ R1 · "`odachi verify` clasifica el cambio a partir de las rutas cambiadas y la 
 - `## Unreleased` names it, minor (0513)
 
 ## Steps
-- [ ] T1 · Clasificar el tipo de cambio en domain verify   R1 · S1 · route:inline
+- [x] T1 · Clasificar el tipo de cambio en domain verify   R1 · S1 · route:inline · tree:e8294b55bb5af4f9adae1df4c635940fc4da050b
 - [ ] T2 · Prompt con seccion por clase, baseline diff y contrato unrun/setup   R1 · S2 · route:inline
 - [ ] T3 · CLI verify pasa base, rutas y diff del documento   R1 · S3 · route:inline
 - [ ] T4 · Pruebas, docs y changelog minor de 0513   R1 · S4 · route:inline
