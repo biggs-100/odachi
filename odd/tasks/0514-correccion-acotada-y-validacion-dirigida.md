@@ -19,7 +19,7 @@ R1 · "una correccion abierta despues de cerrar todos los pasos tiene un presupu
 - [x] T3 · Seleccion dirigida de lentes y prompt con hallazgos activos y pases preservados   R1 · S3,S4 · route:inline · tree:6a2df4dd34b51db394f2af6ce6c7d6770cff57e4
 - [x] T4 · Pruebas, docs y changelog minor de 0514   R1 · S5,S6 · route:inline · tree:6a2df4dd34b51db394f2af6ce6c7d6770cff57e4
 - [x] T5 · re-verificar hallazgos activos en correcciones de codigo sin lente inicial   R1 · correction · tree:6ea083bbda7699b5c699258072d5407940479801
-- [ ] T6 · re-verificar hallazgos activos tambien en deltas docs-only   R1 · correction
+- [x] T6 · re-verificar hallazgos activos tambien en deltas docs-only   R1 · correction · tree:16730050c66d7ca8ee1ac645aa48805131ab4045
 
 ## History
 L1 · "una correccion abierta despues de cerrar todos los pasos tiene un presupuesto de lineas autoradas de `min(200, ceil(original/2))`, donde original es el total de lineas autoradas de la feature en su primer cierre; pasarse del presupuesto se rechaza nombrando el numero y la salida posible"
