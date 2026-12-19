@@ -79,11 +79,11 @@ func RunEvidence(dir string, args []string, stdout, stderr io.Writer) int {
 	}
 
 	result := evidence.Run(evidence.Options{Dir: dir, Store: root, Tree: tree, Out: out}, evidenceDisk{Disk(dir)}, Git{})
-	for _, line := range result.Lines {
+	for _, line := range redactDiagnostics(result.Lines) {
 		_, _ = fmt.Fprintln(stdout, line)
 	}
 	if result.Code != evidence.CodeOK {
-		_, _ = fmt.Fprintln(stderr, "odachi: "+OneLine(result.Message))
+		_, _ = fmt.Fprintln(stderr, "odachi: "+OneLine(redactDiagnostic(result.Message)))
 	}
 	return result.Code
 }
@@ -127,11 +127,11 @@ func runEvidenceImport(dir string, args []string, stdout, stderr io.Writer) int 
 	}
 
 	result := evidence.RunImport(evidence.ImportOptions{Dir: dir, Store: root, Bundle: bundle}, evidenceDisk{Disk(dir)}, Git{}, &Lock{})
-	for _, line := range result.Lines {
+	for _, line := range redactDiagnostics(result.Lines) {
 		_, _ = fmt.Fprintln(stdout, line)
 	}
 	if result.Code != evidence.CodeOK {
-		_, _ = fmt.Fprintln(stderr, "odachi: "+OneLine(result.Message))
+		_, _ = fmt.Fprintln(stderr, "odachi: "+OneLine(redactDiagnostic(result.Message)))
 	}
 	return result.Code
 }

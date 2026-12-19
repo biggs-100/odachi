@@ -231,7 +231,7 @@ func (r *runner) ranChecks() ([]domain.CheckResult, string, *Result) {
 			// to measure in, and no prompt of this lane names it. A cleanup
 			// that fails is named by Run, like the exec lanes name theirs.
 			if err := r.git.Discard(run); err != nil {
-				r.checksStayed = "the frozen candidate stayed in " + run + ": " + oneLine(err.Error())
+				r.checksStayed = discardLeftover(run, err)
 			}
 		}
 	}

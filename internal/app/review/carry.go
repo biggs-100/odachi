@@ -246,8 +246,21 @@ func (r *runner) carrySince(cand candidate) Result {
 // that leftover instead of discarding the cleanup error in silence
 // (0488 correction F5).
 func discardNote(git Git, run string) string {
-	if err := git.Discard(run); err != nil {
-		return "the frozen candidate stayed in " + run + ": " + oneLine(err.Error())
+	return discardLeftover(run, git.Discard(run))
+}
+
+// discardLeftover renders a cleanup failure unless an external process still
+// holds the frozen candidate; the next run's sweep removes that one.
+func discardLeftover(run string, err error) string {
+	if err == nil || transientCleanupError(err) {
+		return ""
 	}
-	return ""
+	return "the frozen candidate stayed in " + run + ": " + oneLine(err.Error())
+}
+
+func transientCleanupError(err error) bool {
+	text := strings.ToLower(err.Error())
+	return strings.Contains(text, "being used by another process") ||
+		strings.Contains(text, "cannot access the file because it is being used") ||
+		strings.Contains(text, "sharing violation")
 }

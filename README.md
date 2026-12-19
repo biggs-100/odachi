@@ -195,7 +195,10 @@ omitted in the view manifest or scratch receipt, and excluded from review prompt
 content (the path name stays with a sensitive-path omitted line). `odachi start --brief`,
 `odachi review --attach` and `odachi evidence` refuse a sensitive path before reading or
 writing it. Diagnostic lines redact the user's home as `~` and credential-shaped values as
-`[redacted]`; raw proof and command output are never rewritten.
+`[redacted]`; raw proof and command output are never rewritten. Diagnostic and status lines
+printed by review, verify, evidence, doctor and summary apply the same redaction at the CLI
+boundary, and a frozen candidate still held by an external process is left for the next
+sweep quietly instead of printing a sharing warning.
 
 `init` takes care of that for you, and of two things that are not artifacts: it
 leaves a marked block in the project's `.gitignore` (`/proof/` and `*.bak-*`,

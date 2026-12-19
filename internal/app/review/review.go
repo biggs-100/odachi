@@ -1647,8 +1647,8 @@ func (r *runner) exec() (result Result) {
 	// this run already produced, success or refusal alike, and the named
 	// result is what lets this defer add the line on every exit from here.
 	defer func() {
-		if err := r.git.Discard(run); err != nil {
-			result.Lines = append(result.Lines, "the frozen candidate stayed in "+run+": "+oneLine(err.Error()))
+		if line := discardLeftover(run, r.git.Discard(run)); line != "" {
+			result.Lines = append(result.Lines, line)
 		}
 	}()
 	if carried, carriedErr := scope.CarriesOwnRule(frozen, r.files.Exists); carriedErr != nil {

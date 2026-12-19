@@ -688,8 +688,8 @@ func ReportReview(result reviewapp.Result, asJSON bool, stdout, stderr io.Writer
 			Ack        string                `json:"ack,omitempty"`
 		}{
 			Code:       result.Code,
-			Message:    result.Message,
-			Lines:      result.Lines,
+			Message:    redactDiagnostic(result.Message),
+			Lines:      redactDiagnostics(result.Lines),
 			Prompt:     result.Prompt,
 			Output:     result.Output,
 			Verdict:    result.Verdict,
@@ -712,7 +712,7 @@ func ReportReview(result reviewapp.Result, asJSON bool, stdout, stderr io.Writer
 		// prompt alone, because a pipe into a reviewer must carry nothing else.
 		// The run's own notices — a takeover line, the prompt's size — go to
 		// stderr, so the early return does not drop them.
-		for _, line := range result.Lines {
+		for _, line := range redactDiagnostics(result.Lines) {
 			_, _ = fmt.Fprintln(stderr, "odachi: "+line)
 		}
 		for _, file := range result.Files {
@@ -726,18 +726,18 @@ func ReportReview(result reviewapp.Result, asJSON bool, stdout, stderr io.Writer
 	}
 
 	if result.Code == start.CodeOK {
-		for _, line := range result.Lines {
+		for _, line := range redactDiagnostics(result.Lines) {
 			_, _ = fmt.Fprintln(stdout, line)
 		}
 		if len(result.Lines) == 0 {
-			_, _ = fmt.Fprintln(stdout, result.Message)
+			_, _ = fmt.Fprintln(stdout, redactDiagnostic(result.Message))
 		}
 		return result.Code
 	}
 
-	_, _ = fmt.Fprintln(stderr, "odachi: "+result.Message)
+	_, _ = fmt.Fprintln(stderr, "odachi: "+redactDiagnostic(result.Message))
 	if len(result.Lines) > 1 {
-		for _, line := range result.Lines[1:] {
+		for _, line := range redactDiagnostics(result.Lines)[1:] {
 			_, _ = fmt.Fprintln(stderr, line)
 		}
 	}

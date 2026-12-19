@@ -234,7 +234,7 @@ func Run(opts Options, files Files, git Git, shell Shell) (result Result) {
 	// this run already produced, success or refusal alike, and the named
 	// result is what lets this defer add the line on every exit from here.
 	defer func() {
-		if err := git.Discard(run); err != nil {
+		if err := git.Discard(run); err != nil && !transientCleanupError(err) {
 			result.Lines = append(result.Lines, "the frozen candidate stayed in "+run+": "+oneLine(err.Error()))
 		}
 	}()
@@ -510,6 +510,16 @@ func refused(message string) Result {
 		Message: message,
 		Lines:   []string{message, `answer the four keys: {"schema":1,"by":"<who>","verdict":"verified|refuted","notes":["<what you ran>"]}`},
 	}
+}
+
+// transientCleanupError is a candidate an external process still holds open on
+// Windows: the next run's sweep removes it, so the verb stays quiet instead of
+// printing a sharing warning the human did not cause.
+func transientCleanupError(err error) bool {
+	text := strings.ToLower(err.Error())
+	return strings.Contains(text, "being used by another process") ||
+		strings.Contains(text, "cannot access the file because it is being used") ||
+		strings.Contains(text, "sharing violation")
 }
 
 // oneLine keeps a reason inside the sentence that carries it.

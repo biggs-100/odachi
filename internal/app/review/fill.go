@@ -430,8 +430,8 @@ func (r *runner) execFill(cand candidate, work *worktree, kept domain.Verdict, k
 			"; check the permissions and run odachi review --fill again")
 	}
 	defer func() {
-		if err := r.git.Discard(run); err != nil {
-			result.Lines = append(result.Lines, "the frozen candidate stayed in "+run+": "+oneLine(err.Error()))
+		if line := discardLeftover(run, r.git.Discard(run)); line != "" {
+			result.Lines = append(result.Lines, line)
 		}
 	}()
 	if carried, carriedErr := scope.CarriesOwnRule(frozen, r.files.Exists); carriedErr != nil {

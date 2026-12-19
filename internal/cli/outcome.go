@@ -6,7 +6,24 @@ import (
 	"io"
 
 	"github.com/biggs-100/odachi/internal/app/start"
+	"github.com/biggs-100/odachi/internal/domain/sensitive"
 )
+
+// redactDiagnostic cleans one line of human or JSON diagnostic output: the
+// home becomes ~ and credential-shaped values become [redacted]. Raw proof,
+// prompts and command output never pass through this boundary.
+func redactDiagnostic(text string) string { return sensitive.Redact(text) }
+
+func redactDiagnostics(lines []string) []string {
+	if lines == nil {
+		return nil
+	}
+	out := make([]string, len(lines))
+	for i, line := range lines {
+		out[i] = redactDiagnostic(line)
+	}
+	return out
+}
 
 type Outcome struct {
 	Code    int
@@ -39,8 +56,8 @@ func ReportOutcome(o Outcome, asJSON bool, stdout, stderr io.Writer) int {
 			Files   []string `json:"files"`
 		}{
 			Code:    o.Code,
-			Message: o.Message,
-			Lines:   o.Lines,
+			Message: redactDiagnostic(o.Message),
+			Lines:   redactDiagnostics(o.Lines),
 			Profile: o.Profile,
 			Task:    o.Task,
 			Files:   files,
@@ -60,7 +77,7 @@ func ReportOutcome(o Outcome, asJSON bool, stdout, stderr io.Writer) int {
 		}
 		return o.Code
 	}
-	_, _ = fmt.Fprintln(stderr, "odachi: "+VoiceLine(o.Voice, o.Message))
+	_, _ = fmt.Fprintln(stderr, "odachi: "+VoiceLine(o.Voice, redactDiagnostic(o.Message)))
 	return o.Code
 }
 
@@ -68,7 +85,7 @@ func ReportOutcome(o Outcome, asJSON bool, stdout, stderr io.Writer) int {
 // line it reported when the verb has no block.
 func HumanLines(o Outcome) []string {
 	if len(o.Lines) > 0 {
-		return o.Lines
+		return redactDiagnostics(o.Lines)
 	}
-	return []string{o.Message}
+	return []string{redactDiagnostic(o.Message)}
 }

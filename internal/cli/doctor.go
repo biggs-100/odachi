@@ -78,10 +78,10 @@ func reportDoctor(result doctorapp.Result, asJSON bool, stdout, stderr io.Writer
 			Checks   []jsonCheck `json:"checks"`
 		}{
 			Code:     result.Code,
-			Message:  result.Message,
+			Message:  redactDiagnostic(result.Message),
 			Problems: result.Problems,
 			Warnings: result.Warnings,
-			Lines:    result.Lines,
+			Lines:    redactDiagnostics(result.Lines),
 			Checks:   jsonChecks(result.Checks),
 		}
 		data, err := json.MarshalIndent(payload, "", "  ")
@@ -97,7 +97,7 @@ func reportDoctor(result doctorapp.Result, asJSON bool, stdout, stderr io.Writer
 	if result.Code != start.CodeOK {
 		out = stderr
 	}
-	for _, line := range result.Lines {
+	for _, line := range redactDiagnostics(result.Lines) {
 		_, _ = fmt.Fprintln(out, line)
 	}
 	return result.Code

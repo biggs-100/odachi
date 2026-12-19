@@ -7,6 +7,10 @@ tomorrow. Every `## vX.Y.Z` heading here names a tag: a version with no tag is
 not a release (`docs/releases.md`). `## Unreleased` is the worklog, and it is
 not a version.
 
+## Unreleased
+
+- **Diagnostics redact credentials and a held candidate cleans up quietly.** Review, verify, evidence, doctor and summary diagnostic/status lines now redact the user's home as `~` and credential-shaped values as `[redacted]` at the CLI boundary, without rewriting prompts, raw command output or proof files; a candidate still held by another process on Windows is left for the next sweep without printing the `unlinkat` sharing warning, while real cleanup failures are still named. Patch (0512).
+
 ## v0.83.0 - 2026-12-19
 
 - **Sensitive paths share one policy across inputs and views.** `.env`, `.env.*`, `.envrc`, `.netrc`, `auth.json`, credentials, key files and private directories (`.ssh`, `.aws`, `.gnupg`, `secrets`) are classified by one shared package; both the review view and the verifier/check scratch omit them and list them as skipped (`skipped_sensitive` in the view manifest and scratch receipt); review prompt diffs replace their hunks with a named omission line; `odachi start --brief`, `odachi review --attach` and `odachi evidence export/import` refuse sensitive paths before reading or writing. Diagnostic lines in verify records redact the home directory as `~` and credential-shaped values as `[redacted]`, while raw proof and command output stay untouched. Minor (0511).
