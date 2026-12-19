@@ -73,6 +73,13 @@ var VerbCatalog = []verb{
 		example: "odachi summary",
 	},
 	{
+		Name: "resume",
+		Usage: []string{
+			`  odachi resume [--write] [--json]`,
+		},
+		example: "odachi resume --write",
+	},
+	{
 		Name: "design",
 		Usage: []string{
 			`  odachi design <list|comments|open|stop|handoff|sync>`,

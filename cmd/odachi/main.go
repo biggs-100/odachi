@@ -80,6 +80,8 @@ func runIn(dir string, args []string, stdin io.Reader, stdout, stderr io.Writer)
 		return cli.RunLevel(dir, args[1:], stdin, stdout, stderr)
 	case "summary":
 		return cli.RunSummary(dir, args[1:], stdout, stderr)
+	case "resume":
+		return cli.RunResume(dir, args[1:], stdout, stderr)
 	case "design":
 		return cli.RunDesign(dir, args[1:], stdout, stderr)
 	case "progress":

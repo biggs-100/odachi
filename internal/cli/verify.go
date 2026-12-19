@@ -124,6 +124,11 @@ func RunVerify(dir string, args []string, stdout, stderr io.Writer) int {
 	}
 	opts.Model = model
 
+	stopStatus := func() {}
+	if strings.TrimSpace(execFlag) != "" {
+		stopStatus = trackRun(dir, "verify", execFlag)
+	}
+	defer stopStatus()
 	result := verifyapp.Run(opts, Files{}, Git{}, Shell{})
 
 	for _, line := range redactDiagnostics(result.Lines) {

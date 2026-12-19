@@ -101,11 +101,14 @@ const (
 	// command that declares a mode, while a file that declares off -on or
 	// off- says nothing here, because that file is a decision (0473).
 	CheckReviewMode
+	// CheckRuns asks whether any private run status file describes a live,
+	// stuck or orphaned proof/review/verify run. Appended so no number moves.
+	CheckRuns
 )
 
 // CheckCount is how many checks a complete report has. A test asserts it, so a
 // report can never quietly grow or shrink.
-const CheckCount = 20
+const CheckCount = 21
 
 // MaxChildPath is the longest PATH cmd passes to a child, in characters. The
 // session that opened this check carried 13,888 and the child saw an empty PATH;
@@ -279,6 +282,8 @@ func title(number int) string {
 		return "the skills and the exams that measure them"
 	case CheckReviewMode:
 		return "odd/review.toml declares the review mode"
+	case CheckRuns:
+		return "long runs have a live, stale or orphan status"
 	default:
 		return ""
 	}
