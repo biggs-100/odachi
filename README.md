@@ -183,7 +183,10 @@ paths, with installed dependency directories (`node_modules`, `.venv`, `vendor`)
 read-only instead of copied and a receipt beside the candidate naming what was linked,
 skipped or missing. A missing prerequisite is `unverified`, never a measurement on the
 live tree, and cleanup refuses symlinked or foreign roots and never follows a link into
-the workspace.
+the workspace. Verifier and declared-check probes run through a probe runner with a clean
+allowlisted environment, an output-and-process-tree-CPU progress watchdog and one bounded
+retry; a stalled or missing prerequisite becomes `unverified` with a receipt under
+`.git/odachi/probes/`.
 
 `init` takes care of that for you, and of two things that are not artifacts: it
 leaves a marked block in the project's `.gitignore` (`/proof/` and `*.bak-*`,
