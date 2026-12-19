@@ -152,6 +152,7 @@ const pinnedUsageBlock = `usage:
   odachi run <status|next|events|dispatch> --run <id> [--json]
   odachi level [--to <profile>]
   odachi summary
+  odachi resume [--write] [--json]
   odachi design <list|comments|open|stop|handoff|sync>
   odachi progress
   odachi undo [--list | --collect] [--file brief] [--artifact <path>]
