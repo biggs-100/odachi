@@ -203,6 +203,11 @@ func RunReview(dir string, args []string, stdout, stderr io.Writer) int {
 	if opts.Show {
 		opts.Runs, opts.Model = 1, ""
 	}
+	stopStatus := func() {}
+	if strings.TrimSpace(opts.Exec) != "" {
+		stopStatus = trackRun(dir, "review", opts.Exec)
+	}
+	defer stopStatus()
 	result := reviewapp.Run(opts, Disk(dir), Git{}, Shell{}, ReviewLenses{}, HostModel{}, &Lock{})
 	if opts.Show {
 		result.Lines = reviewapp.ForecastModelLinesWithSources(result.Lines, forecastRuns, forecastModel, opts.LensModels, resolved.Sources.Lenses, func() string {

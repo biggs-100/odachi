@@ -218,6 +218,14 @@ verdict instead of paying for them again. A delta with no active finding and no 
 keeps the zero-lens carry; any open finding re-checks its lens even when the moved paths
 select no lens by themselves.
 
+`odachi resume` derives a truthful next-session note from the newest task document,
+proof, verdict, verification, open questions and installed version; `--write` saves it as
+`docs/next-session.md` with the store backup, and `doctor` marks that note stale when any
+of those facts moves. Long proof (`check --run`), review and verify runs write a private
+atomic status file with a sanitized command, pid and heartbeat under the clone's store
+(`.git/odachi/status/`), clean it on exit, and `doctor` reports live, stuck or orphaned
+runs and tolerates corrupt files without a daemon.
+
 `init` takes care of that for you, and of two things that are not artifacts: it
 leaves a marked block in the project's `.gitignore` (`/proof/` and `*.bak-*`,
 versioned, so it survives a clone) and a rules block in `AGENTS.md` —what the

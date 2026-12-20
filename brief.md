@@ -4095,3 +4095,32 @@
 - El presupuesto de correccion se mide en lineas autoradas, no en tiempo ni en dinero, porque es el numero observable que el agente puede explicar antes de escribir.
 - Preservar un pase previo es una decision explicita del veredicto nuevo, no un silencio.
 - First usable version: this week.
+
+## 0515 · continuidad-y-estado
+
+## What must exist
+- un documento de continuacion truthful generado desde el estado real del proyecto: la task doc y feature mas reciente, pasos hechos y abiertos, el tree del proof mas reciente, el veredicto y verificacion de ese tree, preguntas abiertas y la version instalada; no inventa hechos cuando falta un artefacto y nombra lo que falta
+- `odachi resume` imprime ese documento y el flag `--write` lo guarda como `docs/next-session.md` con el mecanismo de backup existente; `odachi doctor` marca el archivo como stale cuando el feature actual, el ultimo proof, el veredicto o la version instalada ya no coinciden con lo que el archivo dice
+- los runs largos de proof, review y verify escriben un estado privado atomico bajo `.git/odachi/` con proposito, comando sanitizado, pid, inicio, ultima senal de vida y, cuando aplica, tree; el archivo es reemplazado de forma atomica, se niega a seguir symlinks o rutas ajenas, no guarda credenciales ni el prompt completo, y se limpia al terminar el run
+- `odachi doctor` lee esos estados y nombra un run vivo, uno cuyo proceso ya murio (huerfano) o uno sin heartbeat pasado el umbral; no mata procesos ni inicia daemon
+- la continuidad y el estado funcionan offline, sin red ni daemon, y no cambian el gate, el proof, los receipts de verify/review ni el esquema de veredictos
+
+## Done when
+- `odachi resume` produce un resumen con los datos reales de un fixture (task doc, proof, verdict, verificacion, pregunta abierta y version) y con un fixture incompleto nombra los artefactos ausentes sin inventar valores
+- `odachi resume --write` escribe el archivo canonico y `doctor` lo marca stale si cambia el tree del proof o el veredicto; vuelve a no-stale tras regenerarlo
+- un fixture de run largo escribe, actualiza y limpia un estado atomico privado; symlinks y rutas fuera del store se rechazan; un estado huerfano o con heartbeat viejo es nombrado por `doctor` como huerfano o stuck y uno vivo se distingue
+- las pruebas cubren redaccion de secretos en el estado, reemplazo atomico, limpieza al terminar y lectura tolerante de un estado corrupto; no se imprime el prompt completo ni credenciales
+- el test suite completo y `odachi check --run` son verdes
+- `go test ./...` is green and `odachi check --run "go test ./..."` is green
+- `## Unreleased` names it, minor (0515)
+
+## Not included (first version)
+- un daemon, watcher o servidor local: el primer estado es un archivo atomico que cada run escribe y `doctor` lee - back when un proceso residente demuestre ser necesario
+- telemetria, envio remoto o memoria en la nube: el registro vive solo en el store local del clon - back when el humano pida otra cosa
+- matar procesos ajenos o huerfanos automaticamente: `doctor` los nombra y el humano decide - back when exista una identidad de proceso propia verificable
+- reescribir automaticamente el archivo de continuacion en cada comando: solo `resume --write` lo hace y con backup - back when el humano prefiera que sea automatico
+
+## Decisions taken
+- El resume se deriva de artefactos ya sellados (task doc, proof, verdict, verificacion); no guarda una memoria paralela que pueda mentir.
+- El estado de runs es privado y atomico, con secretos redactados, para que `doctor` pueda nombrar un run huerfano sin convertirse en un colector de logs.
+- First usable version: this week.

@@ -29,6 +29,7 @@ import (
 
 	"github.com/biggs-100/odachi/internal/adapters/reviewtoml"
 	"github.com/biggs-100/odachi/internal/app/adoption"
+	"github.com/biggs-100/odachi/internal/app/resume"
 	reviewapp "github.com/biggs-100/odachi/internal/app/review"
 	"github.com/biggs-100/odachi/internal/app/tasks"
 	"github.com/biggs-100/odachi/internal/domain/brief"
@@ -212,6 +213,7 @@ func Run(opts Options, files Files, lookup Lookup, profiles Profiles) Result {
 		r.store(),
 		r.examLedger(),
 		r.reviewMode(),
+		r.runs(),
 	}
 
 	lines := make([]string, 0, len(checks)+1)
@@ -1838,7 +1840,28 @@ func (r *runner) nextSession() domaindoctor.Check {
 	if err != nil {
 		return domaindoctor.Broken(domaindoctor.CheckNextSession, oneLine(err.Error()), "check the permissions of docs")
 	}
-	return domaindoctor.NextSession(newest, content, exists, tasks.Totals(all))
+	check := domaindoctor.NextSession(newest, content, exists, tasks.Totals(all))
+	if check.Status != domaindoctor.StatusOK || !exists {
+		return check
+	}
+	if r.opts.Git == nil {
+		return check
+	}
+	root, err := store.Root(r.opts.Dir, r.opts.Git)
+	if err != nil {
+		return domaindoctor.Warning(domaindoctor.CheckNextSession,
+			"could not determine whether docs/next-session.md is stale: "+oneLine(err.Error())+"; check the repository and run odachi doctor again")
+	}
+	snap, _, err := resume.Build(resume.Options{Dir: r.opts.Dir, Store: root, Version: r.opts.Version}, r.files)
+	if err != nil {
+		return domaindoctor.Warning(domaindoctor.CheckNextSession,
+			"could not read the artifacts to check whether docs/next-session.md is stale: "+oneLine(err.Error())+"; check the project and run odachi resume --write")
+	}
+	if stale := resume.Stale(content, snap); len(stale) > 0 {
+		return domaindoctor.Warning(domaindoctor.CheckNextSession,
+			"docs/next-session.md is stale: "+strings.Join(stale, "; ")+"; run odachi resume --write")
+	}
+	return check
 }
 
 // environment is the check that explains a proof failing for a reason nobody can

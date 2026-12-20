@@ -569,6 +569,11 @@ func RunCheck(dir string, args []string, stdout, stderr io.Writer) int {
 	if loaded, code, _ := LoadProfile(dir, "odachi check"); code == start.CodeOK && loaded != nil {
 		profileName = loaded.Name
 	}
+	stopStatus := func() {}
+	if opts.Run != "" {
+		stopStatus = trackRun(dir, "proof", opts.Run)
+	}
+	defer stopStatus()
 	return ReportCheck(check.Run(opts, Files{}, Git{}, Shell{}), profileName, opts.Quiet, asJSON, stdout, stderr)
 }
 
