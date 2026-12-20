@@ -105,11 +105,14 @@ func Build(opts Options, files Reader) (Snapshot, string, error) {
 		data, err := files.Read(proofPath)
 		if err != nil {
 			snap.Proof = "unreadable"
-		} else if parsed, err := proof.Parse(string(data)); err != nil {
-			snap.Proof = "unreadable"
 		} else {
-			tree = strings.TrimSpace(parsed.Tree)
-			snap.Proof = "tree " + tree
+			parsed, parseErr := proof.Parse(string(data))
+			if parseErr != nil || strings.TrimSpace(parsed.Tree) == "" {
+				snap.Proof = "unreadable"
+			} else {
+				tree = strings.TrimSpace(parsed.Tree)
+				snap.Proof = "tree " + tree
+			}
 		}
 	}
 	if tree != "" && opts.Store != "" {

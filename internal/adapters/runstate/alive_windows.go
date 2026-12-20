@@ -11,7 +11,7 @@ func Alive(pid int) bool {
 	}
 	handle, err := syscall.OpenProcess(0x1000, false, uint32(pid))
 	if err != nil {
-		return false
+		return err == syscall.ERROR_ACCESS_DENIED
 	}
 	_ = syscall.CloseHandle(handle)
 	return true

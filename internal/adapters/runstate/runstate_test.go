@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -14,10 +15,11 @@ import (
 func TestBeginWritesSanitizedStateHeartbeatsAndCleansUp(t *testing.T) {
 	store := filepath.Join(t.TempDir(), "store")
 	now := time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)
-	var clock time.Time = now
+	clock := &atomic.Int64{}
+	clock.Store(now.Unix())
 	stop, err := runstate.Begin(runstate.Options{
 		Store: store, Purpose: "verify", Command: "opencode run --model x token=super-secret-value", Tree: "abc123",
-		PID: 12345, Now: func() time.Time { return clock }, Interval: 5 * time.Millisecond,
+		PID: 12345, Now: func() time.Time { return time.Unix(clock.Load(), 0).UTC() }, Interval: 5 * time.Millisecond,
 	})
 	if err != nil {
 		t.Fatalf("Begin: %v", err)
@@ -38,7 +40,7 @@ func TestBeginWritesSanitizedStateHeartbeatsAndCleansUp(t *testing.T) {
 		t.Errorf("command leaked a credential: %q", state.Command)
 	}
 	first := state.UpdatedAt
-	clock = now.Add(15 * time.Second)
+	clock.Store(now.Add(15 * time.Second).Unix())
 	deadline := time.Now().Add(time.Second)
 	for {
 		data, _ := os.ReadFile(path)
