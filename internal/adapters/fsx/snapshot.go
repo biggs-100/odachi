@@ -83,7 +83,18 @@ func Snapshot(root string) (string, error) {
 			_, _ = hasher.Write(size[:])
 			_, _ = hasher.Write(data)
 		default:
-			return "", fmt.Errorf("fsx: the snapshot entry %s is not a regular file, a directory or a symlink", item.path)
+			// A Windows junction is a reparse point Go reports as neither a
+			// directory nor a symlink, but os.Readlink still resolves its target:
+			// it is a link, and verify's scratch is full of them when Windows
+			// refuses a directory symlink (0516). An entry with no readable target
+			// stays refused: an irregular file has no content identity to name.
+			target, err := os.Readlink(item.path)
+			if err != nil {
+				return "", fmt.Errorf("fsx: the snapshot entry %s is not a regular file, a directory or a symlink", item.path)
+			}
+			writeSnapshotField(hasher, "link")
+			writeSnapshotField(hasher, item.rel)
+			writeSnapshotField(hasher, target)
 		}
 	}
 	return hex.EncodeToString(hasher.Sum(nil)), nil

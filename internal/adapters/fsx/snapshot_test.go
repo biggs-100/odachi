@@ -2,11 +2,33 @@ package fsx_test
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/biggs-100/odachi/internal/adapters/fsx"
 )
+
+// makeJunction links target as link with a Windows directory junction, or
+// skips the test when this machine cannot make one. A junction is what
+// verify's scratch gets when Windows refuses a directory symlink.
+func makeJunction(t *testing.T, link, target string) {
+	t.Helper()
+	if runtime.GOOS != "windows" {
+		t.Skip("a junction is a Windows reparse point")
+	}
+	if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
+		t.Fatalf("make %s: %v", filepath.Dir(link), err)
+	}
+	cmd := exec.Command("cmd", "/c", "mklink", "/J", link, target)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Skipf("this filesystem refused a junction: %v (%s)", err, out)
+	}
+	// The target lives inside the same temp tree, so a failed removal is not a
+	// risk to real files; the junction goes before TempDir cleanup walks it.
+	t.Cleanup(func() { _ = os.Remove(link) })
+}
 
 // writeTree creates one file with its parent directories.
 func writeTree(t *testing.T, root, name, content string) {
@@ -117,5 +139,41 @@ func TestSnapshotIncludesAnEmptyDirectory(t *testing.T) {
 func TestSnapshotRefusesAMissingRoot(t *testing.T) {
 	if _, err := fsx.Snapshot(filepath.Join(t.TempDir(), "absent")); err == nil {
 		t.Fatal("Snapshot() accepted a missing directory")
+	}
+}
+
+// TestSnapshotReadsAJunctionAsALink: verify links installed dependency
+// directories read-only into its scratch, and on Windows that link can be a
+// junction - Go reports it as neither a directory nor a symlink, but its target
+// is readable. The snapshot must name it as a link instead of refusing the whole
+// tree, which is what stopped the verifier before it started (0516).
+func TestSnapshotReadsAJunctionAsALink(t *testing.T) {
+	root := t.TempDir()
+	writeTree(t, root, "deps/pkg/index.js", "module.exports = 1\n")
+	link := filepath.Join(root, "scratch", "node_modules")
+	makeJunction(t, link, filepath.Join(root, "deps"))
+
+	first, err := fsx.Snapshot(filepath.Join(root, "scratch"))
+	if err != nil {
+		t.Fatalf("Snapshot() refused a junction: %v", err)
+	}
+	again, err := fsx.Snapshot(filepath.Join(root, "scratch"))
+	if err != nil {
+		t.Fatalf("Snapshot() again: %v", err)
+	}
+	if first != again {
+		t.Errorf("two reads of one junction differ: %q then %q", first, again)
+	}
+
+	// The digest names the target: a junction to other bytes is another tree.
+	writeTree(t, root, "other/pkg/index.js", "module.exports = 2\n")
+	moved := filepath.Join(root, "moved", "node_modules")
+	makeJunction(t, moved, filepath.Join(root, "other"))
+	second, err := fsx.Snapshot(filepath.Join(root, "moved"))
+	if err != nil {
+		t.Fatalf("Snapshot(moved): %v", err)
+	}
+	if first == second {
+		t.Errorf("a retargeted junction kept the digest %q", first)
 	}
 }
