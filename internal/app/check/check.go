@@ -486,15 +486,6 @@ func Run(opts Options, files Files, git Git, shell Shell) (result Result) {
 	}
 	state.FenceLoosened = loosened
 
-	// The quarantine list is the human's declaration of the tests the suite
-	// must skip. A file that does not decode blocks by name; a file that decodes
-	// with a broken entry becomes a gate reason the agent can fix (0517).
-	quarantined, problem := r.quarantine()
-	if problem != nil {
-		return *problem
-	}
-	state.FlakyProblems = flaky.DeclaredProblems(quarantined)
-
 	// A light feature has no brief by design: its one line is the vision, and the
 	// artifact says so. The brief question is the only one the lane skips -the
 	// fence, the questions and the proof are asked exactly as before- and the
@@ -511,6 +502,15 @@ func Run(opts Options, files Files, git Git, shell Shell) (result Result) {
 	if problem := r.artifactsDecode(); problem != nil {
 		return *problem
 	}
+	// The quarantine list is the human's declaration of the tests the suite
+	// must skip. It is read after the encoding gate, so a file saved with a BOM
+	// is named as a BOM and not as a TOML typo. A file that decodes with a broken
+	// entry becomes a gate reason the agent can fix (0517).
+	quarantined, problem := r.quarantine()
+	if problem != nil {
+		return *problem
+	}
+	state.FlakyProblems = flaky.DeclaredProblems(quarantined)
 	// A brief that carries the signature of a double encoding is a record somebody
 	// rewrote: the bytes decode, so nothing before this can see it, and the gate names
 	// it instead of judging the tree as if the words were the ones written (0274).
@@ -678,7 +678,8 @@ func Run(opts Options, files Files, git Git, shell Shell) (result Result) {
 	// ran. An older proof kept for an open feature is not evidence of what the
 	// tests do now; the run that just happened is, and so is a proof that only
 	// documents outlived (0517).
-	if opts.Run != "" || !state.ProofDeferred || state.ProofTreeHash == state.TreeHash || state.ProofPaperwork {
+	proofSpeaksForThisTree := opts.Run != "" || !state.ProofDeferred || state.ProofTreeHash == state.TreeHash || state.ProofPaperwork
+	if proofSpeaksForThisTree {
 		state.FlakyRan = flaky.Ran(quarantined, state.ProofOutput)
 		// And the silence: without -v there is no per-test line, so a declared
 		// test with no verdict at all is a promise nobody can see kept (0517).

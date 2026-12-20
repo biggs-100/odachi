@@ -20,7 +20,7 @@ var byteOrderMark = []byte{0xEF, 0xBB, 0xBF}
 // everything after reads them: a record that does not decode is a record nobody can
 // trust, and the gate would otherwise judge a tree it cannot see (0274).
 func (r *runner) artifactsDecode() *Result {
-	paths := []string{briefFile, fenceFile, layout.Profile}
+	paths := []string{briefFile, fenceFile, flakyFile, layout.Profile}
 
 	names, err := r.files.List(filepath.Join(r.opts.Dir, filepath.FromSlash(layout.Tasks)))
 	if err != nil {

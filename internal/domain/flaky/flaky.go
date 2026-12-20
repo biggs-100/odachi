@@ -174,49 +174,8 @@ func DeclaredProblems(entries []Entry) []string {
 // green can stay invisible in the proof. This reads what the proof kept; it
 // does not try to make the proof louder.
 func Ran(entries []Entry, output string) []string {
-	declared := make(map[string]bool, len(entries))
-	var order []string
-	for _, entry := range entries {
-		test := strings.TrimSpace(entry.Test)
-		if test == "" || declared[test] {
-			continue
-		}
-		declared[test] = true
-		order = append(order, test)
-	}
-
-	ran := make(map[string]bool, len(order))
-	for _, line := range strings.Split(output, "\n") {
-		line = strings.TrimSpace(line)
-		rest, ok := strings.CutPrefix(line, "--- PASS: ")
-		if !ok {
-			rest, ok = strings.CutPrefix(line, "--- FAIL: ")
-		}
-		if !ok {
-			continue
-		}
-		fields := strings.Fields(rest)
-		if len(fields) == 0 {
-			continue
-		}
-		name := fields[0]
-		if declared[name] {
-			ran[name] = true
-			continue
-		}
-		// A subtest line names its parent before the slash.
-		if parent, _, found := strings.Cut(name, "/"); found && declared[parent] {
-			ran[parent] = true
-		}
-	}
-
-	var out []string
-	for _, test := range order {
-		if ran[test] {
-			out = append(out, test)
-		}
-	}
-	return out
+	order, found := readVerdicts(entries, output)
+	return filter(order, func(test string) bool { return found[test].ran })
 }
 
 // Unproven names the declared tests the proof shows no verdict for, in the
@@ -229,6 +188,24 @@ func Ran(entries []Entry, output string) []string {
 // A verdict line counts for a test when it names it, or names a subtest of it
 // (TestFoo/sub counts for TestFoo), the same token rule Ran uses.
 func Unproven(entries []Entry, output string) []string {
+	order, found := readVerdicts(entries, output)
+	return filter(order, func(test string) bool { return !found[test].seen })
+}
+
+// verdict is what the proof output says about one declared test: at least one
+// verdict line names it, and one of them is a run rather than a skip.
+type verdict struct {
+	seen bool
+	ran  bool
+}
+
+// readVerdicts is the one walk over the proof output. It keeps the declared
+// tests in file order and, for each, what the output said about it: a verdict
+// line counts for a test when it names it, or names a subtest of it (TestFoo/sub
+// counts for TestFoo), and only PASS or FAIL is a run -SKIP is the state a
+// quarantine asks for. Both readers ask this map, so the token rule cannot drift
+// between them.
+func readVerdicts(entries []Entry, output string) ([]string, map[string]verdict) {
 	declared := make(map[string]bool, len(entries))
 	var order []string
 	for _, entry := range entries {
@@ -240,44 +217,60 @@ func Unproven(entries []Entry, output string) []string {
 		order = append(order, test)
 	}
 
-	proven := make(map[string]bool, len(order))
+	found := make(map[string]verdict, len(order))
 	for _, line := range strings.Split(output, "\n") {
-		name, ok := verdictName(line)
+		name, kind, ok := verdictLine(line)
 		if !ok {
 			continue
 		}
+		test := ""
 		if declared[name] {
-			proven[name] = true
+			test = name
+		} else if parent, _, cut := strings.Cut(name, "/"); cut && declared[parent] {
+			// A subtest line names its parent before the slash.
+			test = parent
+		}
+		if test == "" {
 			continue
 		}
-		// A subtest line names its parent before the slash.
-		if parent, _, found := strings.Cut(name, "/"); found && declared[parent] {
-			proven[parent] = true
+		at := found[test]
+		at.seen = true
+		if kind != "SKIP" {
+			at.ran = true
 		}
+		found[test] = at
 	}
+	return order, found
+}
 
+// filter keeps the tests of order that keep answers true, preserving the order.
+func filter(order []string, keep func(string) bool) []string {
 	var out []string
 	for _, test := range order {
-		if !proven[test] {
+		if keep(test) {
 			out = append(out, test)
 		}
 	}
 	return out
 }
 
-// verdictName reads the test name out of a verdict line: PASS, FAIL or SKIP.
-// Any other line answers false.
-func verdictName(line string) (string, bool) {
+// verdictLine reads the test name and the verdict out of a verdict line: PASS,
+// FAIL or SKIP. Any other line answers false.
+func verdictLine(line string) (string, string, bool) {
 	line = strings.TrimSpace(line)
-	for _, prefix := range []string{"--- PASS: ", "--- FAIL: ", "--- SKIP: "} {
-		rest, ok := strings.CutPrefix(line, prefix)
+	for _, prefix := range []struct{ text, kind string }{
+		{"--- PASS: ", "PASS"},
+		{"--- FAIL: ", "FAIL"},
+		{"--- SKIP: ", "SKIP"},
+	} {
+		rest, ok := strings.CutPrefix(line, prefix.text)
 		if !ok {
 			continue
 		}
 		if fields := strings.Fields(rest); len(fields) > 0 {
-			return fields[0], true
+			return fields[0], prefix.kind, true
 		}
-		return "", false
+		return "", "", false
 	}
-	return "", false
+	return "", "", false
 }
