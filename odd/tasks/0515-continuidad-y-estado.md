@@ -23,7 +23,8 @@ R1 · "un documento de continuacion truthful generado desde el estado real del p
 - [x] T5 · anadir resume al bloque de uso fijado   R1 · correction · tree:05e3787baeaac5b01e5275626edb6f65ea4b8110
 - [x] T6 · no ocultar errores de lectura en resume y doctor   R1 · correction · tree:d5493b741d5ecca0950030fcdaa199de9dfc416d
 - [x] T7 · actualizar pin de doctor.go tras el fix   R1 · correction · tree:c85de9f0eca2720e2c0c7c081a60705b6ff4f1b3
-- [ ] T8 · marcar verdict unknown cuando el proof es ilegible   R1 · correction
+- [x] T8 · marcar verdict unknown cuando el proof es ilegible   R1 · correction · tree:f7b5204d3ab66e70ca06a03a1ad8bc178f488d12
+- [ ] T9 · corregir liveness Windows, race del test y proof con tree vacio   R1 · correction
 
 ## History
 L1 · "un documento de continuacion truthful generado desde el estado real del proyecto: la task doc y feature mas reciente, pasos hechos y abiertos, el tree del proof mas reciente, el veredicto y verificacion de ese tree, preguntas abiertas y la version instalada; no inventa hechos cuando falta un artefacto y nombra lo que falta"
