@@ -61,6 +61,26 @@ func TestAFileSavedWithABOMBlocks(t *testing.T) {
 	}
 }
 
+// TestAFlakyListSavedWithABOMBlocks: the quarantine is text the gate reads line
+// by line like the fence, so a BOM is named as a BOM before the parser can call
+// it a TOML typo on line 1.
+func TestAFlakyListSavedWithABOMBlocks(t *testing.T) {
+	files := newFakeFiles(readyFiles())
+	files.files[filepath.Join(dir, "odd", "flaky.toml")] = []byte("\xEF\xBB\xBF[[flaky]]\ntest = \"TestX\"\nbecause = \"y\"\n")
+
+	got := run(t, files, &fakeGit{tree: currentTree}, check.Options{})
+
+	if got.Code == int(gate.Ready) {
+		t.Fatal("a quarantine saved with a BOM was judged ready")
+	}
+	if !strings.Contains(got.Message, "BOM") {
+		t.Errorf("the refusal does not name the BOM: %q", got.Message)
+	}
+	if !strings.Contains(got.Message, "flaky.toml") {
+		t.Errorf("the refusal does not name the file: %q", got.Message)
+	}
+}
+
 // TestABriefThatCarriesADoubleEncodingBlocks is 0274's second half: the bytes decode,
 // so no decoder can see the damage, and the gate names the sequence instead of judging
 // a brief that no longer says what was written.
