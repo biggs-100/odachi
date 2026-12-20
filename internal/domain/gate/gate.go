@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/biggs-100/odachi/internal/domain/layout"
 )
 
 // Code is the exit code of `odachi check`.
@@ -28,13 +30,27 @@ const (
 	ReasonBriefIncomplete = "brief_incomplete"
 	ReasonOutOfScope      = "out_of_scope"
 	ReasonFenceLoosened   = "fence_loosened"
-	ReasonOpenQuestion    = "open_question"
+	// ReasonFlakyDeclaration is a quarantine list the gate cannot trust: an
+	// entry with no test name or no reason, or one test declared twice. The list
+	// is the human's, its grammar is the tool's, and a typo would quarantine
+	// nothing while looking like a declaration (0517).
+	ReasonFlakyDeclaration = "flaky_declaration_invalid"
+	ReasonOpenQuestion     = "open_question"
 	// ReasonUnplanned is a requirement the feature declares and no step names: the
 	// plan and the vision disagree, and only the agent can close the gap.
 	ReasonUnplanned    = "requirement_unplanned"
 	ReasonProofMissing = "proof_missing"
 	ReasonProofStale   = "proof_stale"
 	ReasonProofFailed  = "proof_failed"
+	// ReasonFlakyRan is a quarantined test the proof shows running. Quarantine
+	// is the promise that it is skipped; a PASS or FAIL line is that promise
+	// broken, and a green suite would otherwise hide it (0517).
+	ReasonFlakyRan = "flaky_test_ran"
+	// ReasonFlakyUnproven is a quarantined test the proof shows no verdict for:
+	// neither SKIP nor PASS/FAIL. Without -v go test prints no per-test line at
+	// all, so the skip the quarantine promises is invisible, and a promise
+	// nobody can see kept is not evidence it was (0517).
+	ReasonFlakyUnproven = "flaky_test_unproven"
 	// ReasonQuoteMismatch is a requirement whose words are not the brief's: the tool
 	// wrote the sentence twice and only the human edits either, so a drift is an
 	// agent rewriting what it was asked for (0314).
@@ -98,6 +114,7 @@ func Reasons() []string {
 		ReasonBriefIncomplete,
 		ReasonOutOfScope,
 		ReasonFenceLoosened,
+		ReasonFlakyDeclaration,
 		ReasonOpenQuestion,
 		ReasonUnplanned,
 		ReasonQuoteMismatch,
@@ -106,6 +123,8 @@ func Reasons() []string {
 		ReasonProofMissing,
 		ReasonProofStale,
 		ReasonProofFailed,
+		ReasonFlakyRan,
+		ReasonFlakyUnproven,
 		ReasonUndoMissed,
 		ReasonUndoMissing,
 		ReasonMutationFailed,
@@ -124,6 +143,11 @@ func IsReason(name string) bool {
 type State struct {
 	HasBrief     bool
 	BriefMissing []string
+	// BriefRetireProblems names the retirement declarations the brief could not
+	// resolve: no bullet, more than one, or one already retired. It is the same
+	// gate as a missing section -the same command fixes both- and a different
+	// sentence: "missing" would be a lie about a brief that is written and wrong.
+	BriefRetireProblems []string
 
 	TreeHash      string
 	ProofTreeHash string
@@ -232,6 +256,18 @@ type State struct {
 	// and the candidate no longer has. Only the caller with --fence-from can
 	// answer it: without a base ref, the worktree fence is the policy.
 	FenceLoosened []string
+	// FlakyProblems names every entry odd/flaky.toml declares wrong: a missing
+	// test name or reason, or the same test twice. The caller decodes the file;
+	// the gate decides what a broken declaration means (0517).
+	FlakyProblems []string
+	// FlakyRan names the quarantined tests the proof output shows running: a
+	// PASS or FAIL line, never a SKIP. The caller reads the proof; the gate
+	// decides what a quarantine that did not hold means (0517).
+	FlakyRan []string
+	// FlakyUnproven names the quarantined tests the proof carries no verdict for,
+	// neither SKIP nor PASS/FAIL. The caller reads the proof; the gate decides
+	// what a quarantine nobody can see kept means (0517).
+	FlakyUnproven []string
 }
 
 // TransitionKind says who can resolve a block. The kind is the gate's own answer
@@ -297,8 +333,8 @@ func evaluate(s State) Result {
 	switch {
 	case !s.HasBrief:
 		return Result{Code: NeedsDecision, Reason: ReasonNoBrief, Message: "there is no brief: we do not know yet what must exist", Next: nextStart}
-	case len(s.BriefMissing) > 0:
-		return Result{Code: NeedsDecision, Reason: ReasonBriefIncomplete, Message: "the brief is incomplete: missing " + strings.Join(s.BriefMissing, ", "), Next: nextStart}
+	case len(s.BriefMissing) > 0 || len(s.BriefRetireProblems) > 0:
+		return Result{Code: NeedsDecision, Reason: ReasonBriefIncomplete, Message: briefProblem(s.BriefMissing, s.BriefRetireProblems), Next: nextStart}
 	case len(s.Violations) > 0:
 		return Result{Code: NeedsDecision, Reason: ReasonOutOfScope, Message: "out of scope: " + strings.Join(s.Violations, "; "), Next: nextAsk}
 	case len(s.FenceLoosened) > 0:
@@ -306,6 +342,14 @@ func evaluate(s State) Result {
 			Message: "the fence was loosened without new non-goals in the brief: " + strings.Join(s.FenceLoosened, "; ") +
 				"; the fence may only change with the brief's non-goals. Restore it, or write the non-goals first",
 			Next: nextAsk}
+	// A quarantine file the gate cannot trust is agent work, like a fence that
+	// does not decode: the list is the human's, its grammar is the tool's, and
+	// the fix is a line in the file (0517).
+	case len(s.FlakyProblems) > 0:
+		return Result{Code: NeedsWork, Reason: ReasonFlakyDeclaration,
+			Message: "the quarantine list is not valid: " + strings.Join(s.FlakyProblems, "; ") +
+				"; fix " + layout.Flaky + ": one [[flaky]] per test, with test and because",
+			Next: nextCheckProof}
 	case s.OpenQuestions > 0:
 		return Result{Code: NeedsDecision, Reason: ReasonOpenQuestion, Message: openQuestions(s.OpenQuestions), Next: nextAsk}
 	// The plan and the vision disagree: the feature declares a requirement and no
@@ -390,6 +434,22 @@ func evaluate(s State) Result {
 			Next:    nextRunWithGoTimeout(s.ProofCommand)}
 	case s.ProofFailed:
 		return Result{Code: NeedsWork, Reason: ReasonProofFailed, Message: "the proof failed: " + proofLastLine(s.ProofLastLine), Next: nextRun(s.ProofCommand)}
+	// The quarantine is a promise that the test is skipped, and the proof is the
+	// evidence of what the suite did: a PASS or FAIL line for a quarantined test
+	// is the promise broken, and a green suite would otherwise hide it (0517).
+	case len(s.FlakyRan) > 0:
+		return Result{Code: NeedsWork, Reason: ReasonFlakyRan,
+			Message: "quarantined tests ran: " + strings.Join(s.FlakyRan, ", ") +
+				"; skip each by name, or remove it from " + layout.Flaky,
+			Next: nextCheckProof}
+	// A quarantined test with no verdict line is the quarantine nobody can see
+	// kept: without -v go test prints no per-test line, so the proof cannot tell
+	// a skip from a run that never happened (0517).
+	case len(s.FlakyUnproven) > 0:
+		return Result{Code: NeedsWork, Reason: ReasonFlakyUnproven,
+			Message: "quarantined tests have no verdict in the proof: " + strings.Join(s.FlakyUnproven, ", ") +
+				"; run the suite with -v so the skip is visible, or remove it from " + layout.Flaky,
+			Next: nextCheckProof}
 	// The row reads the change from the first commit, and there is none to
 	// read: a next that reruns the check would fail exactly the same way, so
 	// the block names the commit and the command that creates it (0453).
@@ -483,6 +543,21 @@ func nextRunWithGoTimeout(command string) string {
 		return nextRun(command)
 	}
 	return `odachi check --run "` + strings.ReplaceAll(command+" -timeout 30m", `"`, `\"`) + `"`
+}
+
+// briefProblem words the two ways a brief is not usable: a required part that
+// is empty, and a retirement that does not resolve. They share one reason
+// because `odachi start` resolves both, and keep two sentences because
+// "missing" is not true of a section that is written and names nothing.
+func briefProblem(missing, retire []string) string {
+	var parts []string
+	if len(missing) > 0 {
+		parts = append(parts, "the brief is incomplete: missing "+strings.Join(missing, ", "))
+	}
+	if len(retire) > 0 {
+		parts = append(parts, "the brief retires what it cannot resolve: "+strings.Join(retire, "; "))
+	}
+	return strings.Join(parts, "; ")
 }
 
 // openQuestions keeps the sentence readable for one and for many.

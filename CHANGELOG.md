@@ -7,6 +7,11 @@ tomorrow. Every `## vX.Y.Z` heading here names a tag: a version with no tag is
 not a release (`docs/releases.md`). `## Unreleased` is the worklog, and it is
 not a version.
 
+## Unreleased
+
+- **A brief can retire an old bullet by prefix.** The new `## Retired` section (alias `## Retirado`) declares retirements: each bullet names an earlier bullet by prefix, resolved against everything declared before that line across outcome, done-when, non-goals and decisions. A prefix that matches exactly one bullet retires it, a retired non-goal stops feeding the fence, and no match, several matches or a second retirement of the same bullet blocks the brief gate naming the problem. A retirement resolves to the bullet that was declared, not to its text: the same non-goal declared again after it stays in the fence, and the block words an unresolved retirement on its own instead of calling the written section missing. Minor (0517).
+- **A flaky test can be quarantined, and the gate notices when it runs anyway.** `odd/flaky.toml` declares the tests the suite must skip, each with a `because`; a missing file declares nothing, a broken entry or a duplicate name blocks naming the entry, and a proof whose `--- PASS:`/`--- FAIL:` line shows a quarantined test running blocks naming the test and the next step (`--- SKIP:` is the expected state). A declared test with no verdict line at all - what a run without `-v` prints for every test - blocks as unproven, naming the test, `-v` and the file, because silence is not evidence of a skip. Minor (0517).
+
 ## v0.86.1 - 2026-12-20
 
 - **A Windows junction in the verifier scratch is a link, not a refusal.** `verify` links installed dependency directories read-only into its scratch, and Windows falls back to a directory junction when it refuses a symlink; Go reports a junction as neither a directory nor a symlink, so the snapshot refused the entry and the verifier never started. The snapshot now names such an entry as a link by its readable target, and still refuses one with no readable target. Patch (0516).

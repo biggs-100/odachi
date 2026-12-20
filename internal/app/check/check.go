@@ -19,6 +19,7 @@ import (
 	"io"
 	"path"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -31,6 +32,7 @@ import (
 	"github.com/biggs-100/odachi/internal/domain/brief"
 	"github.com/biggs-100/odachi/internal/domain/change"
 	"github.com/biggs-100/odachi/internal/domain/fence"
+	"github.com/biggs-100/odachi/internal/domain/flaky"
 	"github.com/biggs-100/odachi/internal/domain/gate"
 	"github.com/biggs-100/odachi/internal/domain/layout"
 	"github.com/biggs-100/odachi/internal/domain/mutated"
@@ -63,11 +65,13 @@ const EmptyTree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 // head is the default base: what the worktree is compared against.
 const head = "HEAD"
 
-// The paths this command reads, and the directory it may write into.
+// The paths this command reads, and the directory it may write into. Every
+// project path comes from layout, so its spelling lives in one place.
 const (
-	briefFile = "brief.md"
+	briefFile = layout.Brief
 	fenceFile = layout.Fence
-	proofDir  = "proof"
+	flakyFile = layout.Flaky
+	proofDir  = layout.Proof
 )
 
 // The proof of a project with no feature yet: a project can be verified before
@@ -462,12 +466,13 @@ func Run(opts Options, files Files, git Git, shell Shell) (result Result) {
 
 	state := gate.State{TreeHash: work.tree}
 
-	hasBrief, missing, problem := r.brief()
+	hasBrief, missing, retireProblems, problem := r.brief()
 	if problem != nil {
 		return *problem
 	}
 	state.HasBrief = hasBrief
 	state.BriefMissing = missing
+	state.BriefRetireProblems = retireProblems
 
 	violations, problem := r.fenceViolations()
 	if problem != nil {
@@ -481,6 +486,15 @@ func Run(opts Options, files Files, git Git, shell Shell) (result Result) {
 	}
 	state.FenceLoosened = loosened
 
+	// The quarantine list is the human's declaration of the tests the suite
+	// must skip. A file that does not decode blocks by name; a file that decodes
+	// with a broken entry becomes a gate reason the agent can fix (0517).
+	quarantined, problem := r.quarantine()
+	if problem != nil {
+		return *problem
+	}
+	state.FlakyProblems = flaky.DeclaredProblems(quarantined)
+
 	// A light feature has no brief by design: its one line is the vision, and the
 	// artifact says so. The brief question is the only one the lane skips -the
 	// fence, the questions and the proof are asked exactly as before- and the
@@ -488,6 +502,7 @@ func Run(opts Options, files Files, git Git, shell Shell) (result Result) {
 	if feature != nil && feature.Doc.Light {
 		state.HasBrief = true
 		state.BriefMissing = nil
+		state.BriefRetireProblems = nil
 	}
 
 	// Every artifact this gate is about to interpret has to be text. The question is
@@ -657,6 +672,18 @@ func Run(opts Options, files Files, git Git, shell Shell) (result Result) {
 		}
 	}
 	r.mutationRow(&state, feature, proofPath)
+
+	// The proof is the only evidence of what the suite did, so the quarantine is
+	// read against it once it stands: a quarantined test with a PASS or FAIL line
+	// ran. An older proof kept for an open feature is not evidence of what the
+	// tests do now; the run that just happened is, and so is a proof that only
+	// documents outlived (0517).
+	if opts.Run != "" || !state.ProofDeferred || state.ProofTreeHash == state.TreeHash || state.ProofPaperwork {
+		state.FlakyRan = flaky.Ran(quarantined, state.ProofOutput)
+		// And the silence: without -v there is no per-test line, so a declared
+		// test with no verdict at all is a promise nobody can see kept (0517).
+		state.FlakyUnproven = flaky.Unproven(quarantined, state.ProofOutput)
+	}
 
 	verdict := gate.Evaluate(state)
 	// The exam is evidence from the clone, like the verdict and the verifier: when
@@ -932,26 +959,58 @@ func (r *runner) candidateReadProblem(base string, err error) *Result {
 
 // brief reads brief.md when it exists. A missing brief is a state, not an
 // error: it is the first gate and it belongs to the human.
-func (r *runner) brief() (bool, []string, *Result) {
+func (r *runner) brief() (bool, []string, []string, *Result) {
 	path := filepath.Join(r.opts.Dir, briefFile)
 
 	exists, err := r.files.Exists(path)
 	if err != nil {
 		problem := blocked(fmt.Sprintf("could not check %s: %s; check the permissions and run odachi check again", briefFile, oneLine(err.Error())))
-		return false, nil, &problem
+		return false, nil, nil, &problem
 	}
 	if !exists {
-		return false, nil, nil
+		return false, nil, nil, nil
 	}
 
 	data, err := r.files.Read(path)
 	if err != nil {
 		problem := blocked(fmt.Sprintf("could not read %s: %s; check the permissions and run odachi check again", briefFile, oneLine(err.Error())))
-		return false, nil, &problem
+		return false, nil, nil, &problem
 	}
 
 	parsed := brief.Parse(string(data))
-	return true, parsed.Missing(), nil
+	// A retirement that does not resolve is a brief the human has to fix: it
+	// rides the incomplete-brief reason instead of growing a second gate, and it
+	// travels separately so the gate never calls a written section "missing".
+	return true, parsed.Missing(), parsed.RetireProblems, nil
+}
+
+// quarantine reads odd/flaky.toml, the declared list of flaky tests. A missing
+// file declares nothing -not every project has a flaky test- and a broken one
+// blocks with the file named, the way the fence does: silently running with an
+// empty list would stop protecting the suite without saying so (0517).
+func (r *runner) quarantine() ([]flaky.Entry, *Result) {
+	path := filepath.Join(r.opts.Dir, flakyFile)
+
+	exists, err := r.files.Exists(path)
+	if err != nil {
+		problem := blocked(fmt.Sprintf("could not check %s: %s; check the permissions and run odachi check again", flakyFile, oneLine(err.Error())))
+		return nil, &problem
+	}
+	if !exists {
+		return nil, nil
+	}
+
+	data, err := r.files.Read(path)
+	if err != nil {
+		problem := blocked(fmt.Sprintf("could not read %s: %s; check the permissions and run odachi check again", flakyFile, oneLine(err.Error())))
+		return nil, &problem
+	}
+	entries, err := flaky.Parse(data)
+	if err != nil {
+		problem := blocked(fmt.Sprintf("could not read %s: %s; fix the file and run odachi check again", flakyFile, oneLine(err.Error())))
+		return nil, &problem
+	}
+	return entries, nil
 }
 
 // fenceViolations runs the human's fence against what changed. A project with
@@ -1391,7 +1450,10 @@ func (r *runner) runProof(proofPath string) (ranProof, *Result) {
 	// just passed. Best effort: the green proof is the truth either way.
 	_ = r.files.Remove(failedFile(proofPath))
 
-	recorded := proof.Proof{Tree: r.tree, Command: r.opts.Run, Fence: r.opts.FenceFrom, Model: r.opts.Model, Covers: requirementIDs(r.feature), Output: output}
+	// Toolchain is the Go toolchain that built odachi, not the `go` on PATH that
+	// ran the command: runtime.Version() is this process's build toolchain, and a
+	// command that shells out to another `go` may use another one.
+	recorded := proof.Proof{Tree: r.tree, Command: r.opts.Run, Fence: r.opts.FenceFrom, Model: r.opts.Model, Toolchain: runtime.Version(), Covers: requirementIDs(r.feature), Output: output}
 	if err := r.files.Write(proofPath, []byte(proof.Render(recorded))); err != nil {
 		problem := blocked(fmt.Sprintf("could not write the proof %s: %s; check the permissions and run odachi check --run %q again",
 			r.proofRel, oneLine(err.Error()), r.opts.Run))

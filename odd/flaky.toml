@@ -1,0 +1,15 @@
+# Quarantined tests.
+#
+# A test listed here is declared flaky and must be skipped by name. `odachi
+# check` reads the proof and refuses it when a listed test shows a `--- PASS:`
+# or `--- FAIL:` line: SKIP is the state the quarantine asks for. Without -v,
+# go test prints no PASS line for a passing test, so the proof can only show
+# what it printed.
+#
+# One [[flaky]] per test: `test` is the Go test name and `because` says why it
+# is quarantined (and when it can come back). The file may be empty or absent:
+# both mean no test is quarantined.
+#
+# [[flaky]]
+# test    = "TestSomethingFlaky"
+# because = "fails on the shared runner; see issue 123"

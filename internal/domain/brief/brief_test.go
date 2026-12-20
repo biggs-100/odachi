@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/biggs-100/odachi/internal/domain/brief"
@@ -243,6 +244,204 @@ func TestParseAcceptsAnySectionOrderAndCRLF(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got.Decisions, []string{"decidido"}) {
 		t.Errorf("Decisions = %q, want [decidido]", got.Decisions)
+	}
+}
+
+// TestParseWithoutRetirementIsTheSameBrief: a brief that declares no retirement
+// carries neither a retired entry nor a problem, so the new section is invisible
+// to every brief written before it existed.
+func TestParseWithoutRetirementIsTheSameBrief(t *testing.T) {
+	got := brief.Parse(example(t))
+
+	if got.Retired != nil {
+		t.Errorf("Retired = %q, want none", got.Retired)
+	}
+	if got.RetireProblems != nil {
+		t.Errorf("RetireProblems = %q, want none", got.RetireProblems)
+	}
+}
+
+// TestParseRetiresAPastBulletByPrefix: a retirement names a bullet by a prefix,
+// and the entry it resolved to is kept whole. Only the non-goals are filtered:
+// they are the ones a machine reads as a fence, and a retired non-goal must stop
+// protecting. The outcome stays: nothing else consumes it but the human.
+func TestParseRetiresAPastBulletByPrefix(t *testing.T) {
+	md := `# demo
+
+## What must exist
+- reservar turnos
+- cancelar turnos
+
+## Not included (first version)
+- pagos con tarjeta
+- login social
+
+## Decisions taken
+- la agenda se guarda local
+
+## Retired
+- pagos
+- la agenda
+`
+	got := brief.Parse(md)
+
+	if want := []string{"login social"}; !reflect.DeepEqual(got.NonGoals, want) {
+		t.Errorf("NonGoals = %q, want %q", got.NonGoals, want)
+	}
+	wantRetired := []string{"pagos con tarjeta", "la agenda se guarda local"}
+	if !reflect.DeepEqual(got.Retired, wantRetired) {
+		t.Errorf("Retired = %q, want %q", got.Retired, wantRetired)
+	}
+	if len(got.RetireProblems) != 0 {
+		t.Errorf("RetireProblems = %q, want none", got.RetireProblems)
+	}
+	if want := []string{"reservar turnos", "cancelar turnos"}; !reflect.DeepEqual(got.Outcome, want) {
+		t.Errorf("Outcome = %q, want %q: only non-goals are filtered", got.Outcome, want)
+	}
+}
+
+// TestParseRetiresOnlyTheDeclaredBullet: the same non-goal text declared again
+// after the retirement is a different bullet. Matching by text would delete
+// both, retiring a decision the human declared later.
+func TestParseRetiresOnlyTheDeclaredBullet(t *testing.T) {
+	md := `# demo
+
+## Not included (first version)
+- pagos con tarjeta
+
+## Retired
+- pagos
+
+## Not included (first version)
+- pagos con tarjeta
+`
+	got := brief.Parse(md)
+
+	if want := []string{"pagos con tarjeta"}; !reflect.DeepEqual(got.NonGoals, want) {
+		t.Errorf("NonGoals = %q, want the later bullet kept: %q", got.NonGoals, want)
+	}
+	if want := []string{"pagos con tarjeta"}; !reflect.DeepEqual(got.Retired, want) {
+		t.Errorf("Retired = %q, want %q", got.Retired, want)
+	}
+	if len(got.RetireProblems) != 0 {
+		t.Errorf("RetireProblems = %q, want none: the prefix names one bullet", got.RetireProblems)
+	}
+}
+
+// TestParseReadsTheSpanishRetiredAlias: the artifacts are English now, and a
+// brief written before the migration still parses.
+func TestParseReadsTheSpanishRetiredAlias(t *testing.T) {
+	md := `# demo
+
+## NO incluye (primera versión)
+- pagos con tarjeta
+
+## Retirado
+- pagos
+`
+	got := brief.Parse(md)
+
+	if len(got.NonGoals) != 0 {
+		t.Errorf("NonGoals = %q, want the retired entry gone", got.NonGoals)
+	}
+	if want := []string{"pagos con tarjeta"}; !reflect.DeepEqual(got.Retired, want) {
+		t.Errorf("Retired = %q, want %q", got.Retired, want)
+	}
+}
+
+// TestParseRefusesARetirementThatMatchesNothing: a typo would retire nothing
+// while looking like a decision, so the brief says it and the gate blocks.
+func TestParseRefusesARetirementThatMatchesNothing(t *testing.T) {
+	md := `# demo
+
+## Not included (first version)
+- pagos con tarjeta
+
+## Retired
+- vuelos
+`
+	got := brief.Parse(md)
+
+	want := []string{`retired "vuelos" matches no bullet`}
+	if !reflect.DeepEqual(got.RetireProblems, want) {
+		t.Errorf("RetireProblems = %q, want %q", got.RetireProblems, want)
+	}
+	if len(got.Retired) != 0 {
+		t.Errorf("Retired = %q, want none", got.Retired)
+	}
+}
+
+// TestParseRefusesAnAmbiguousRetirement: two bullets share the prefix, and
+// picking one for the human would retire a decision they did not make.
+func TestParseRefusesAnAmbiguousRetirement(t *testing.T) {
+	md := `# demo
+
+## Not included (first version)
+- pagos con tarjeta
+- pagos en efectivo
+
+## Retired
+- pagos
+`
+	got := brief.Parse(md)
+
+	if len(got.Retired) != 0 {
+		t.Errorf("Retired = %q, want none", got.Retired)
+	}
+	if len(got.RetireProblems) != 1 {
+		t.Fatalf("RetireProblems = %q, want one line", got.RetireProblems)
+	}
+	for _, want := range []string{"2 bullets", "pagos con tarjeta", "pagos en efectivo", "more characters"} {
+		if !strings.Contains(got.RetireProblems[0], want) {
+			t.Errorf("the problem does not say %q: %s", want, got.RetireProblems[0])
+		}
+	}
+}
+
+// TestParseRefusesRetiringTwice: the second declaration resolves to a bullet
+// that is already gone from the non-goals, and saying so is the only way the
+// human learns the first line already did the job.
+func TestParseRefusesRetiringTwice(t *testing.T) {
+	md := `# demo
+
+## Not included (first version)
+- pagos con tarjeta
+
+## Retired
+- pagos
+- pagos con
+`
+	got := brief.Parse(md)
+
+	if want := []string{"pagos con tarjeta"}; !reflect.DeepEqual(got.Retired, want) {
+		t.Errorf("Retired = %q, want one entry %q", got.Retired, want)
+	}
+	if len(got.RetireProblems) != 1 || !strings.Contains(got.RetireProblems[0], "already retired") {
+		t.Errorf("RetireProblems = %q, want one line saying it was already retired", got.RetireProblems)
+	}
+}
+
+// TestParseOnlyRetiresThePast: the brief accumulates blocks, and a retirement
+// under one feature cannot reach a bullet a later block declares.
+func TestParseOnlyRetiresThePast(t *testing.T) {
+	md := `# demo
+
+## Retired
+- futura decision
+
+## Not included (first version)
+- futura decision
+`
+	got := brief.Parse(md)
+
+	if len(got.Retired) != 0 {
+		t.Errorf("Retired = %q, want none: the bullet came after the retirement", got.Retired)
+	}
+	if len(got.NonGoals) != 1 {
+		t.Errorf("NonGoals = %q, want the later bullet kept", got.NonGoals)
+	}
+	if len(got.RetireProblems) != 1 || !strings.Contains(got.RetireProblems[0], "matches no bullet") {
+		t.Errorf("RetireProblems = %q, want the no-match line", got.RetireProblems)
 	}
 }
 
