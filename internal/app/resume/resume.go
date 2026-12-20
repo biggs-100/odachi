@@ -115,6 +115,11 @@ func Build(opts Options, files Reader) (Snapshot, string, error) {
 	if tree != "" && opts.Store != "" {
 		snap.Verdict = readVerdict(files, opts.Store, tree)
 		snap.Verification = readVerification(files, opts.Store, tree)
+	} else if snap.Proof == "unreadable" {
+		// The tree is unknown, so verdict and verification cannot be called
+		// absent: their artifacts may exist for a tree nobody can name.
+		snap.Verdict = "unknown: proof tree unreadable"
+		snap.Verification = "unknown: proof tree unreadable"
 	}
 	return snap, Render(snap), nil
 }

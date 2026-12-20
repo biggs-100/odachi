@@ -110,4 +110,15 @@ func TestResumeWithoutArtifactsNamesNoneAndDoesNotInvent(t *testing.T) {
 			t.Errorf("resume without artifacts missing %q:\n%s", want, doc.Document)
 		}
 	}
+
+	files.files["raiz/proof/0001-sola.txt"] = "# tree not-a-hash\n"
+	unreadable := resume.Run(resume.Options{Dir: "raiz", Store: "store", Version: ""}, files, false)
+	if unreadable.Code != resume.CodeOK {
+		t.Fatalf("resume with unreadable proof = %+v", unreadable)
+	}
+	if !strings.Contains(unreadable.Document, "proof: unreadable") ||
+		!strings.Contains(unreadable.Document, "verdict: unknown: proof tree unreadable") ||
+		!strings.Contains(unreadable.Document, "verification: unknown: proof tree unreadable") {
+		t.Errorf("unreadable proof did not name the unknown verdict state:\n%s", unreadable.Document)
+	}
 }
