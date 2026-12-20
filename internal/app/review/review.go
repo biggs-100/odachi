@@ -148,6 +148,13 @@ type Options struct {
 	// by the CLI from the global file and the project fallback. Empty means the
 	// project file, which is what a direct caller's table used to mean.
 	LensModelSources map[string]domain.Source
+	// Reviewer is the one model that fills every lens without its own line,
+	// from `odd/review.toml` or the global file. A lens entry still wins over
+	// it, and empty means neither file wrote the key.
+	Reviewer string
+	// ReviewerSource is the layer that declared Reviewer, resolved like
+	// LensModelSources. Empty means the project file for a direct caller.
+	ReviewerSource domain.Source
 	// MaxPromptKB is the largest prompt this project pays a reviewer for, read
 	// from `odd/review.toml`. Zero means no limit: a project that never wrote the
 	// key reviews as it always did.
@@ -1372,6 +1379,11 @@ func (r *runner) reviewerCommand(model string, lenses []string) (string, string,
 // neither is refused because a catalog OpenCode wrote does not know it.
 func (r *runner) modelFromProject(lenses []string, model string) bool {
 	identity := domain.ModelIdentity(model)
+	// The reviewer is the project's default for every lens without a line, so
+	// it is the project's choice exactly as a lens line is (0519).
+	if domain.ModelIdentity(r.opts.Reviewer) == identity {
+		return true
+	}
 	for _, lens := range lenses {
 		if domain.ModelIdentity(r.opts.LensModels[strings.ToLower(strings.TrimSpace(lens))]) == identity {
 			return true
@@ -1461,7 +1473,11 @@ func (r *runner) optionsLine(model string) string {
 // refusal writes nothing, which is the promise the store's preparation depends on.
 func (r *runner) validateCommand() *Result {
 	asks := strings.Contains(r.opts.Exec, modelToken)
-	assigned := strings.TrimSpace(r.opts.Model) != ""
+	// The reviewer is a model this project declared, like a lens line: a
+	// command that asks for {model} is satisfied by it, and one that does not
+	// is refused before the store exists instead of after the candidate is
+	// frozen (0519).
+	assigned := strings.TrimSpace(r.opts.Model) != "" || strings.TrimSpace(r.opts.Reviewer) != ""
 	for _, model := range r.opts.LensModels {
 		if strings.TrimSpace(model) != "" {
 			assigned = true
@@ -1495,6 +1511,9 @@ func (r *runner) modelFor(lens string) string {
 		return model
 	}
 	if model := strings.TrimSpace(r.opts.LensModels[strings.ToLower(strings.TrimSpace(lens))]); model != "" {
+		return model
+	}
+	if model := strings.TrimSpace(r.opts.Reviewer); model != "" {
 		return model
 	}
 	if strings.Contains(r.opts.Exec, modelToken) {
@@ -3109,10 +3128,22 @@ func (r *runner) modelSource(lenses []string) string {
 			return domain.ModePath
 		}
 	}
+	if strings.TrimSpace(r.opts.Reviewer) != "" {
+		return domain.ModelSourceLabel(r.reviewerSource())
+	}
 	if strings.Contains(r.opts.Exec, modelToken) {
 		return "the session"
 	}
 	return ""
+}
+
+// reviewerSource is the layer that declared the reviewer, with the project
+// file as the fallback a direct caller's unset source means.
+func (r *runner) reviewerSource() domain.Source {
+	if source := r.opts.ReviewerSource; source != "" && source != domain.SourceDefault {
+		return source
+	}
+	return domain.SourceProject
 }
 
 // modelSourceFor resolves the layer that decided one lens's model, for the
@@ -3129,6 +3160,9 @@ func (r *runner) modelSourceFor(lens, model string) domain.Source {
 			return source
 		}
 		return domain.SourceProject
+	}
+	if strings.TrimSpace(r.opts.Reviewer) != "" {
+		return r.reviewerSource()
 	}
 	if strings.TrimSpace(model) != "" && strings.Contains(r.opts.Exec, modelToken) {
 		return domain.SourceSession
@@ -3189,7 +3223,8 @@ func (r *runner) modelPlan(required []string) []string {
 	if len(required) == 0 {
 		return nil
 	}
-	lines := make([]string, 0, len(required))
+	lines := make([]string, 0, len(required)+2)
+	models := make([]string, 0, len(required))
 	for _, lens := range required {
 		name := strings.ToLower(strings.TrimSpace(lens))
 		// The same resolution the run uses, so --show never quotes a different
@@ -3197,10 +3232,52 @@ func (r *runner) modelPlan(required []string) []string {
 		model := r.modelFor(name)
 		if model == "" {
 			model = "the reviewer command decides"
+		} else {
+			models = append(models, model)
 		}
 		lines = append(lines, "model "+name+": "+model)
 	}
+	if line := r.reviewerLine(); line != "" {
+		lines = append(lines, line)
+	}
+	// One model across the lenses is a valid setup, and an honest line says
+	// what it buys: N readings of one judge, not N independent opinions. It
+	// is a statement, never an error, and only when there is more than one
+	// lens to be fooled about.
+	if len(required) > 1 && sameIdentity(models, len(required)) {
+		lines = append(lines, fmt.Sprintf("one model for %d lenses: %d readings, not %d opinions", len(required), len(required), len(required)))
+	}
 	return lines
+}
+
+// reviewerLine is the reviewer this run resolves and the layer that declared
+// it. Empty when neither file wrote the key: the session fills the lenses
+// exactly as it did before, and --show gains no line.
+func (r *runner) reviewerLine() string {
+	model := strings.TrimSpace(r.opts.Reviewer)
+	if model == "" {
+		return ""
+	}
+	return "reviewer: " + model + " (from " + domain.ModelSourceLabel(r.reviewerSource()) + ")"
+}
+
+// sameIdentity reports whether every required lens resolved to one model
+// identity: the same judge answering N times, not N judges. A lens nobody
+// resolved leaves the list short and the answer false.
+func sameIdentity(models []string, required int) bool {
+	if required == 0 || len(models) != required {
+		return false
+	}
+	first := domain.ModelIdentity(models[0])
+	if first == "" {
+		return false
+	}
+	for _, model := range models[1:] {
+		if domain.ModelIdentity(model) != first {
+			return false
+		}
+	}
+	return true
 }
 
 // lensCoverage is the two lines that make the optional gate predictable: what

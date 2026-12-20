@@ -174,6 +174,8 @@ func RunReview(dir string, args []string, stdout, stderr io.Writer) int {
 	config := resolved.Config
 	opts.LensModels = config.Lenses
 	opts.LensModelSources = resolved.Sources.Lenses
+	opts.Reviewer = config.Reviewer
+	opts.ReviewerSource = resolved.Sources.Reviewer
 	opts.MaxPromptKB = config.MaxPromptKB
 	opts.KeepPrompts = config.KeepPrompts
 	opts.Checks = config.Checks
@@ -210,7 +212,7 @@ func RunReview(dir string, args []string, stdout, stderr io.Writer) int {
 	defer stopStatus()
 	result := reviewapp.Run(opts, Disk(dir), Git{}, Shell{}, ReviewLenses{}, HostModel{}, &Lock{})
 	if opts.Show {
-		result.Lines = reviewapp.ForecastModelLinesWithSources(result.Lines, forecastRuns, forecastModel, opts.LensModels, resolved.Sources.Lenses, func() string {
+		result.Lines = reviewapp.ForecastModelLinesWithReviewer(result.Lines, forecastRuns, forecastModel, opts.LensModels, config.Reviewer, resolved.Sources.Reviewer, resolved.Sources.Lenses, func() string {
 			return HostModel{}.Model(dir)
 		})
 		// The mode line rides LAST, not first: the blocked report prints the

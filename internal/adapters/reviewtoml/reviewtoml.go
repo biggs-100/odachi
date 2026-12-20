@@ -27,7 +27,11 @@ type file struct {
 	// Verify is the model `odachi verify` substitutes for {model}. Absent means
 	// the project never chose a verifier, and the session's model is the last
 	// resort.
-	Verify      string `toml:"verify"`
+	Verify string `toml:"verify"`
+	// Reviewer is the one model that fills every lens without its own line.
+	// Absent means the project never chose one, and the session's model fills
+	// the lenses exactly as it did before.
+	Reviewer    string `toml:"reviewer"`
 	MaxPromptKB int    `toml:"max_prompt_kb"`
 	// The two lifetimes `odachi clean` obeys. Absent -or a zero- means the
 	// defaults odachi shipped, so a file written before they existed cleans the
@@ -84,6 +88,7 @@ func Decode(data []byte) (review.ProjectConfig, error) {
 	return review.ProjectConfig{
 		Mode:         partial.Mode,
 		Verify:       partial.Verify,
+		Reviewer:     partial.Reviewer,
 		Lenses:       partial.Lenses,
 		MaxPromptKB:  partial.MaxPromptKB,
 		KeepVerdicts: partial.KeepVerdicts,
@@ -120,6 +125,7 @@ type globalFile struct {
 	Mode         string            `toml:"mode"`
 	Lenses       map[string]string `toml:"lenses"`
 	Verify       string            `toml:"verify"`
+	Reviewer     string            `toml:"reviewer"`
 	MaxPromptKB  int               `toml:"max_prompt_kb"`
 	KeepVerdicts int               `toml:"keep_verdicts"`
 	KeepPrompts  int               `toml:"keep_prompts"`
@@ -141,7 +147,7 @@ func decodeLayer(data []byte, global bool) (review.PartialConfig, error) {
 		var g globalFile
 		md, err = toml.Decode(string(data), &g)
 		f = file{
-			Schema: g.Schema, Mode: g.Mode, Lenses: g.Lenses, Verify: g.Verify,
+			Schema: g.Schema, Mode: g.Mode, Lenses: g.Lenses, Verify: g.Verify, Reviewer: g.Reviewer,
 			MaxPromptKB: g.MaxPromptKB, KeepVerdicts: g.KeepVerdicts, KeepPrompts: g.KeepPrompts,
 			CheckTimeout: g.CheckTimeout, LensTimeout: g.LensTimeout, ProofTimeout: g.ProofTimeout, Subagents: g.Subagents,
 		}
@@ -173,11 +179,12 @@ func decodeLayer(data []byte, global bool) (review.PartialConfig, error) {
 		if global && declaresChecks {
 			return review.PartialConfig{}, fmt.Errorf("review: unknown keys: %s; the global file declares no checks: a check is the project's declared tools and lives in the project's odd/review.toml, never in the machine's file", strings.Join(keys, ", "))
 		}
-		return review.PartialConfig{}, fmt.Errorf("review: unknown keys: %s; this file configures mode, the model of each lens, of the verifier and of each subagent, the biggest prompt you pay for, how many records and prompts you keep, how long one lens answer, one declared tool and the proof command may take, and the deterministic tools the review runs", strings.Join(keys, ", "))
+		return review.PartialConfig{}, fmt.Errorf("review: unknown keys: %s; this file configures mode, the model of each lens, of the reviewer, of the verifier and of each subagent, the biggest prompt you pay for, how many records and prompts you keep, how long one lens answer, one declared tool and the proof command may take, and the deterministic tools the review runs", strings.Join(keys, ", "))
 	}
 
 	partial := review.PartialConfig{
 		VerifySet:       md.IsDefined("verify"),
+		ReviewerSet:     md.IsDefined("reviewer"),
 		MaxPromptKBSet:  md.IsDefined("max_prompt_kb"),
 		LensTimeoutSet:  md.IsDefined("lens_timeout_s"),
 		ProofTimeoutSet: md.IsDefined("proof_timeout_s"),
@@ -197,6 +204,11 @@ func decodeLayer(data []byte, global bool) (review.PartialConfig, error) {
 		return review.PartialConfig{}, fmt.Errorf("review: %w", err)
 	}
 	partial.Verify = verify
+	reviewer, err := namedModel("reviewer", f.Reviewer, md.IsDefined("reviewer"))
+	if err != nil {
+		return review.PartialConfig{}, fmt.Errorf("review: %w", err)
+	}
+	partial.Reviewer = reviewer
 	lenses, err := review.NormalizeLensModels(f.Lenses)
 	if err != nil {
 		return review.PartialConfig{}, fmt.Errorf("review: %w", err)
@@ -320,6 +332,14 @@ func RenderPartial(partial review.PartialConfig, global bool) ([]byte, error) {
 		}
 		out.WriteString("# odachi: the model the verifier runs with, where its command writes {model}; when a provider retires one, the run names the model and this line is the fix\n")
 		out.WriteString("verify = \"" + verify + "\"\n")
+	}
+	if partial.ReviewerSet {
+		reviewer, err := namedModel("reviewer", partial.Reviewer, true)
+		if err != nil {
+			return nil, fmt.Errorf("review: %w", err)
+		}
+		out.WriteString("# odachi: the one model that fills every lens without its own line; a lens line still wins, and when a provider retires it this line is the fix\n")
+		out.WriteString("reviewer = \"" + reviewer + "\"\n")
 	}
 	// Presence renders, zero included: an explicit max_prompt_kb = 0 is a
 	// declared "no limit" that resolution honors over the layer below, and
@@ -467,15 +487,23 @@ func RenderCloneOverride(mode string) ([]byte, error) {
 // the line that fixes it. A file that never wrote the key declares nothing, which
 // is not the same decision as writing it empty.
 func verifierModel(value string, declared bool) (string, error) {
+	return namedModel("verify", value, declared)
+}
+
+// namedModel reads one model-valued key: the value replaces {model} inside a
+// command, so it is an identifier and not shell code, and a key written with no
+// value is refused with the line that fixes it. A key the file never wrote
+// declares nothing, which is not the same decision as writing it empty.
+func namedModel(key, value string, declared bool) (string, error) {
 	if !declared {
 		return "", nil
 	}
 	if strings.TrimSpace(value) == "" {
-		return "", fmt.Errorf(`the verify key names no model: write verify = "provider/model#variant" or remove the line`)
+		return "", fmt.Errorf(`the %s key names no model: write %s = "provider/model#variant" or remove the line`, key, key)
 	}
 	checked, err := review.NormalizeModel(value)
 	if err != nil {
-		return "", fmt.Errorf("the verify key: %w", err)
+		return "", fmt.Errorf("the %s key: %w", key, err)
 	}
 	return checked, nil
 }
@@ -522,6 +550,14 @@ func Render(config review.ProjectConfig) ([]byte, error) {
 		}
 		out.WriteString("# odachi: the model the verifier runs with, where its command writes {model}; when a provider retires one, the run names the model and this line is the fix\n")
 		out.WriteString("verify = \"" + verify + "\"\n")
+	}
+	if value := strings.TrimSpace(config.Reviewer); value != "" {
+		reviewer, err := review.NormalizeModel(value)
+		if err != nil {
+			return nil, fmt.Errorf("review: %w", err)
+		}
+		out.WriteString("# odachi: the one model that fills every lens without its own line; a lens line still wins, and when a provider retires it this line is the fix\n")
+		out.WriteString("reviewer = \"" + reviewer + "\"\n")
 	}
 	limit, err := review.NormalizeMaxPromptKB(config.MaxPromptKB)
 	if err != nil {
