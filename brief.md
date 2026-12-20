@@ -4124,3 +4124,20 @@
 - El resume se deriva de artefactos ya sellados (task doc, proof, verdict, verificacion); no guarda una memoria paralela que pueda mentir.
 - El estado de runs es privado y atomico, con secretos redactados, para que `doctor` pueda nombrar un run huerfano sin convertirse en un colector de logs.
 - First usable version: this week.
+
+## 0516 · verify-s-scratch
+
+## What must exist
+- verify's scratch materializes on Windows when a dependency directory is linked into it as a junction
+
+## Done when
+- a Windows junction inside the scratch is snapshotted as a link instead of refused, and a test fails without the fix
+- go test ./... is green and odachi check --run is green
+
+## Not included (first version)
+- no new flag and no new verb: the fix is how the snapshot classifies an entry
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
