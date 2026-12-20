@@ -45,6 +45,7 @@ func TestDecodeGlobalWithoutAModeLeavesTheModeUnset(t *testing.T) {
 func TestDecodeGlobalReadsModelsTimeoutsAndBudget(t *testing.T) {
 	data := []byte(`mode = "off"
 verify = "machine/verifier"
+reviewer = "machine/reviewer"
 max_prompt_kb = 64
 check_timeout_s = 45
 lens_timeout_s = 1200
@@ -64,6 +65,9 @@ worker = "machine/worker"
 	}
 	if got.Verify != "machine/verifier" || !got.VerifySet {
 		t.Errorf("verify = %q set=%v, want machine/verifier set", got.Verify, got.VerifySet)
+	}
+	if got.Reviewer != "machine/reviewer" || !got.ReviewerSet {
+		t.Errorf("reviewer = %q set=%v, want machine/reviewer set", got.Reviewer, got.ReviewerSet)
 	}
 	if got.Lenses["risk"] != "machine/judge" || got.Subagents["worker"] != "machine/worker" {
 		t.Errorf("models = %v / %v, want both machine models", got.Lenses, got.Subagents)

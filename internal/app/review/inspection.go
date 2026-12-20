@@ -20,7 +20,7 @@ import (
 // the line says "session model" instead of inventing a name. A count below
 // one means the caller never chose one and prices the default single draw.
 func ForecastModelLines(lines []string, runs int, flagModel string, lensModels map[string]string, session func() string) []string {
-	return forecastModelLines(lines, runs, flagModel, lensModels, nil, false, session)
+	return forecastModelLinesWithReviewer(lines, runs, flagModel, lensModels, "", domain.SourceDefault, nil, false, session)
 }
 
 // ForecastModelLinesWithSources is ForecastModelLines with provenance: each
@@ -30,10 +30,19 @@ func ForecastModelLines(lines []string, runs int, flagModel string, lensModels m
 // human reads whose decision each price rests on (0495). Sources is the
 // resolved per-lens map; a lens with no entry declared no model anywhere.
 func ForecastModelLinesWithSources(lines []string, runs int, flagModel string, lensModels map[string]string, sources map[string]domain.Source, session func() string) []string {
-	return forecastModelLines(lines, runs, flagModel, lensModels, sources, true, session)
+	return forecastModelLinesWithReviewer(lines, runs, flagModel, lensModels, "", domain.SourceDefault, sources, true, session)
 }
 
-func forecastModelLines(lines []string, runs int, flagModel string, lensModels map[string]string, sources map[string]domain.Source, withSources bool, session func() string) []string {
+// ForecastModelLinesWithReviewer is ForecastModelLinesWithSources with the
+// reviewer that fills every lens without its own line: the same order the paid
+// run resolves, so the forecast cannot quote a session model the reviewer
+// overrides. reviewerSource is the layer that declared it, for the line's
+// provenance.
+func ForecastModelLinesWithReviewer(lines []string, runs int, flagModel string, lensModels map[string]string, reviewer string, reviewerSource domain.Source, sources map[string]domain.Source, session func() string) []string {
+	return forecastModelLinesWithReviewer(lines, runs, flagModel, lensModels, reviewer, reviewerSource, sources, true, session)
+}
+
+func forecastModelLinesWithReviewer(lines []string, runs int, flagModel string, lensModels map[string]string, reviewer string, reviewerSource domain.Source, sources map[string]domain.Source, withSources bool, session func() string) []string {
 	if len(lines) == 0 {
 		return lines
 	}
@@ -57,20 +66,20 @@ func forecastModelLines(lines []string, runs int, flagModel string, lensModels m
 		if !ok {
 			continue
 		}
-		// The host is asked only when neither the flag nor the project's
-		// table declared this lens's model; ResolveLensModel then reads
-		// the same order the paid run will.
-		declared := domain.ResolveLensModel(flagModel, lensModels, lens, "")
+		// The host is asked only when neither the flag, the project's
+		// table nor the reviewer declared this lens's model;
+		// ResolveLensModel then reads the same order the paid run will.
+		declared := domain.ResolveLensModel(flagModel, lensModels, reviewer, lens, "")
 		model := declared
 		if model == "" {
-			model = domain.ResolveLensModel(flagModel, lensModels, lens, sessionOnce())
+			model = domain.ResolveLensModel(flagModel, lensModels, reviewer, lens, sessionOnce())
 		}
 		if model == "" {
 			model = domain.SessionModelLabel
 		}
 		line := "model " + lens + ": " + model + " (" + drawCount(draws) + ")"
 		if withSources {
-			line += " · from " + forecastSource(flagModel, declared, sources[lens], model)
+			line += " · from " + forecastSource(flagModel, declared, sources[lens], reviewer, reviewerSource, model)
 		}
 		out[i] = line
 	}
@@ -81,9 +90,15 @@ func forecastModelLines(lines []string, runs int, flagModel string, lensModels m
 // the line carries: the flag first (it outranks every layer for this run),
 // then the resolved layer that declared the lens, then the session whose
 // model answered undeclared, else the shipped default.
-func forecastSource(flagModel, declared string, source domain.Source, model string) string {
+func forecastSource(flagModel, declared string, source domain.Source, reviewer string, reviewerSource domain.Source, model string) string {
 	if strings.TrimSpace(flagModel) != "" {
 		return "--model"
+	}
+	// A lens with no line of its own takes the reviewer, so its source is the
+	// reviewer's layer: asking the lens's own source table would find nothing
+	// and blame the project file for a model the global file declared (0519).
+	if source == "" && strings.TrimSpace(reviewer) != "" {
+		return domain.ModelSourceLabel(reviewerSource)
 	}
 	if declared != "" {
 		switch source {

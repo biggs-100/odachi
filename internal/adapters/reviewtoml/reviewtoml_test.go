@@ -200,6 +200,95 @@ func TestRenderWritesTheVerifierModelOnlyWhenItIsDeclared(t *testing.T) {
 	}
 }
 
+// TestDecodeReadsTheReviewerModel: one model configured once fills the lenses
+// that have no line of their own. A project that never wrote the key reads as no
+// choice, so the session model fills them exactly as before.
+func TestDecodeReadsTheReviewerModel(t *testing.T) {
+	cases := []struct {
+		name string
+		data string
+		want string
+	}{
+		{name: "absent", data: "mode = \"on\"\n", want: ""},
+		{name: "declared", data: "mode = \"on\"\nreviewer = \"openai/gpt-5#high\"\n", want: "openai/gpt-5#high"},
+		{name: "surrounding space", data: "mode = \"on\"\nreviewer = \"  cheap/model  \"\n", want: "cheap/model"},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got, err := reviewtoml.Decode([]byte(c.data))
+			if err != nil {
+				t.Fatalf("Decode(%q) = %v", c.data, err)
+			}
+			if got.Reviewer != c.want {
+				t.Errorf("Reviewer = %q, want %q", got.Reviewer, c.want)
+			}
+		})
+	}
+}
+
+// TestDecodeRefusesABrokenReviewerModel: the reviewer replaces {model} inside a
+// command like every other model value, so it obeys the identifier alphabet, and
+// a line with no value is refused saying what to write.
+func TestDecodeRefusesABrokenReviewerModel(t *testing.T) {
+	cases := map[string]string{
+		"empty":        "mode = \"on\"\nreviewer = \"\"\n",
+		"blank":        "mode = \"on\"\nreviewer = \"   \"\n",
+		"space inside": "mode = \"on\"\nreviewer = \"a b\"\n",
+		"shell code":   "mode = \"on\"\nreviewer = \"x; rm -rf ~\"\n",
+		"not a string": "mode = \"on\"\nreviewer = 3\n",
+	}
+
+	for name, data := range cases {
+		t.Run(name, func(t *testing.T) {
+			_, err := reviewtoml.Decode([]byte(data))
+			if err == nil {
+				t.Fatal("Decode accepted a reviewer model that cannot be one")
+			}
+			if !strings.Contains(err.Error(), "reviewer") {
+				t.Errorf("error = %q, want the key named", err)
+			}
+		})
+	}
+
+	for _, data := range []string{"mode = \"on\"\nreviewer = \"\"\n", "mode = \"on\"\nreviewer = \"   \"\n"} {
+		_, err := reviewtoml.Decode([]byte(data))
+		if err == nil || !strings.Contains(err.Error(), "provider/model") {
+			t.Errorf("Decode(%q) = %v, want the message to say what to write", data, err)
+		}
+	}
+}
+
+// TestRenderWritesTheReviewerModelOnlyWhenItIsDeclared: the line sits above the
+// tables and survives the round trip; a project that never chose it keeps the
+// bytes it had.
+func TestRenderWritesTheReviewerModelOnlyWhenItIsDeclared(t *testing.T) {
+	rendered, err := reviewtoml.Render(review.ProjectConfig{
+		Mode:     review.ModeOn,
+		Reviewer: "cheap/model",
+		Lenses:   map[string]string{"risk": "sharp/model"},
+	})
+	if err != nil {
+		t.Fatalf("Render = %v", err)
+	}
+	if !strings.Contains(string(rendered), `reviewer = "cheap/model"`) {
+		t.Fatalf("Render =\n%s\nwant the reviewer model written", rendered)
+	}
+	line := strings.Index(string(rendered), "reviewer = ")
+	table := strings.Index(string(rendered), "[lenses]")
+	if line < 0 || table < 0 || line > table {
+		t.Errorf("Render =\n%s\nwant the reviewer line above the lens table", rendered)
+	}
+
+	back, err := reviewtoml.Decode(rendered)
+	if err != nil {
+		t.Fatalf("Decode(Render(x)) = %v", err)
+	}
+	if back.Reviewer != "cheap/model" || back.Lenses["risk"] != "sharp/model" {
+		t.Errorf("the round trip kept %q and %v, want both choices", back.Reviewer, back.Lenses)
+	}
+}
+
 // TestRenderWithoutAVerifierModelKeepsTheSameBytes: the key is optional, and a
 // project that never declared it must not gain a line from this binary. The pin is
 // the canonical file itself, so any edit to it moves here on purpose.

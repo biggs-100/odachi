@@ -32,6 +32,11 @@ type ProjectConfig struct {
 	// who answers. Empty means the key was never written, and the session's model
 	// is the last resort.
 	Verify string
+	// Reviewer is the model that fills every lens without its own line: one
+	// model configured once, instead of repeating it under each lens. A lens
+	// line still wins over it, and empty means the key was never written, so
+	// the session's model fills the lenses exactly as before.
+	Reviewer string
 	// MaxPromptKB is the largest prompt size, in kilobytes, this project will
 	// spend a reviewer on. Zero means no limit: a file that never wrote the key
 	// reviews as it always did.
@@ -324,9 +329,10 @@ const SessionModelLabel = "session model"
 
 // ResolveLensModel is the one order a lens model is chosen in, for a run and
 // for its --show forecast alike: the --model flag for this one invocation,
-// then the project's table in this file, then the session's model. An empty
-// answer means nobody declared one; the caller decides how to say that.
-func ResolveLensModel(flagModel string, lensModels map[string]string, lens, sessionModel string) string {
+// then the lens's own line in this file, then the reviewer that fills every
+// unnamed lens, then the session's model. An empty answer means nobody
+// declared one; the caller decides how to say that.
+func ResolveLensModel(flagModel string, lensModels map[string]string, reviewer, lens, sessionModel string) string {
 	if model := strings.TrimSpace(flagModel); model != "" {
 		return model
 	}
@@ -337,6 +343,9 @@ func ResolveLensModel(flagModel string, lensModels map[string]string, lens, sess
 				return model
 			}
 		}
+	}
+	if model := strings.TrimSpace(reviewer); model != "" {
+		return model
 	}
 	return strings.TrimSpace(sessionModel)
 }
@@ -441,6 +450,12 @@ type PartialConfig struct {
 	Lenses    map[string]string
 	Verify    string
 	VerifySet bool
+	// Reviewer is the one model that fills the lenses without a line, and
+	// ReviewerSet says whether this layer wrote the key at all: an absent key
+	// falls through to the next layer instead of arriving as an empty
+	// decision.
+	Reviewer    string
+	ReviewerSet bool
 	// MaxPromptKB, LensTimeout, ProofTimeout and CheckTimeout are the raw
 	// numbers the layer wrote: zero with the Set flag is an explicit answer,
 	// zero without it is silence.
@@ -474,6 +489,7 @@ type Sources struct {
 	Mode         Source
 	Lenses       map[string]Source
 	Verify       Source
+	Reviewer     Source
 	Subagents    map[string]Source
 	MaxPromptKB  Source
 	LensTimeout  Source
@@ -532,6 +548,17 @@ func ResolveLayers(cloneOff bool, global, project PartialConfig) ResolvedConfig 
 		config.Verify, sources.Verify = project.Verify, SourceProject
 	default:
 		sources.Verify = SourceDefault
+	}
+
+	// The reviewer obeys the verifier's order: the machine's file wins the key
+	// it wrote, the project's keeps the rest, and silence is no decision.
+	switch {
+	case global.ReviewerSet:
+		config.Reviewer, sources.Reviewer = global.Reviewer, SourceGlobal
+	case project.ReviewerSet:
+		config.Reviewer, sources.Reviewer = project.Reviewer, SourceProject
+	default:
+		sources.Reviewer = SourceDefault
 	}
 
 	config.MaxPromptKB, sources.MaxPromptKB = pickNumber(global.MaxPromptKB, global.MaxPromptKBSet, project.MaxPromptKB, project.MaxPromptKBSet)

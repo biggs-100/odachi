@@ -104,6 +104,58 @@ func TestResolveVerifyFallsThroughToTheProjectWhenGlobalIsSilent(t *testing.T) {
 	}
 }
 
+// TestResolveReviewerGlobalWinsAndProjectIsTheFallback: the reviewer model is
+// one more layered model key -global first, the project when the machine never
+// named one, the default when nobody did.
+func TestResolveReviewerGlobalWinsAndProjectIsTheFallback(t *testing.T) {
+	global := review.Resolve(false,
+		review.PartialConfig{Reviewer: "machine/reviewer", ReviewerSet: true},
+		review.PartialConfig{Reviewer: "project/reviewer", ReviewerSet: true})
+	if global.Config.Reviewer != "machine/reviewer" || global.Sources.Reviewer != review.SourceGlobal {
+		t.Errorf("reviewer = %q from %q, want machine/reviewer from global", global.Config.Reviewer, global.Sources.Reviewer)
+	}
+
+	project := review.Resolve(false, review.PartialConfig{},
+		review.PartialConfig{Reviewer: "project/reviewer", ReviewerSet: true})
+	if project.Config.Reviewer != "project/reviewer" || project.Sources.Reviewer != review.SourceProject {
+		t.Errorf("reviewer = %q from %q, want project/reviewer from project", project.Config.Reviewer, project.Sources.Reviewer)
+	}
+
+	none := review.Resolve(false, review.PartialConfig{}, review.PartialConfig{})
+	if none.Config.Reviewer != "" || none.Sources.Reviewer != review.SourceDefault {
+		t.Errorf("reviewer = %q from %q, want empty from the default", none.Config.Reviewer, none.Sources.Reviewer)
+	}
+}
+
+// TestResolveLensModelLensLineThenReviewerThenSession: the one order every
+// lens model is chosen in -the flag for this run, the lens's own line, the
+// reviewer that fills the unnamed lenses, and the session last.
+func TestResolveLensModelOrder(t *testing.T) {
+	lenses := map[string]string{"risk": "lens/model"}
+	cases := []struct {
+		name     string
+		flag     string
+		lens     string
+		reviewer string
+		session  string
+		want     string
+	}{
+		{"the flag wins everything", "flag/model", "risk", "reviewer/model", "session/model", "flag/model"},
+		{"the lens line beats the reviewer", "", "risk", "reviewer/model", "session/model", "lens/model"},
+		{"the reviewer fills the unnamed lens", "", "reliability", "reviewer/model", "session/model", "reviewer/model"},
+		{"the session is the last resort", "", "reliability", "", "session/model", "session/model"},
+		{"nobody declared one", "", "reliability", "", "", ""},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := review.ResolveLensModel(tt.flag, lenses, tt.reviewer, tt.lens, tt.session); got != tt.want {
+				t.Errorf("ResolveLensModel(%q, %v, %q, %q, %q) = %q, want %q",
+					tt.flag, lenses, tt.reviewer, tt.lens, tt.session, got, tt.want)
+			}
+		})
+	}
+}
+
 // TestResolveSubagentModelGlobalWinsPerAgent: the subagent table resolves one
 // agent at a time, like the lenses.
 func TestResolveSubagentModelGlobalWinsPerAgent(t *testing.T) {

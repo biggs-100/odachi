@@ -77,6 +77,7 @@ func legacyResolved(dir string, files ModeFiles, codec ModeCodec) (domain.Resolv
 			Mode:         source,
 			Lenses:       lensSources(config.Lenses, source),
 			Verify:       modelSource(config.Verify, source),
+			Reviewer:     modelSource(config.Reviewer, source),
 			Subagents:    lensSources(config.Subagents, source),
 			MaxPromptKB:  source,
 			LensTimeout:  source,
