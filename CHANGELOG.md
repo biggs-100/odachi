@@ -7,7 +7,7 @@ tomorrow. Every `## vX.Y.Z` heading here names a tag: a version with no tag is
 not a release (`docs/releases.md`). `## Unreleased` is the worklog, and it is
 not a version.
 
-## Unreleased
+## v0.86.0 - 2026-12-19
 
 - **Continuity and run status survive the chat.** `odachi resume` renders a truthful next-session note from the newest task document, proof tree, verdict, verification, open questions and installed version, names missing artifacts as `none` without inventing values, and `--write` stores it as `docs/next-session.md` using the existing backup edge; `doctor` marks that note stale when the feature, proof, verdict, verification, totals or installed version moves. Long `check --run`, `review --exec` and `verify --exec` runs now write a private atomic status file with purpose, credential-redacted command, pid, tree and heartbeat under the clone's store, remove it on exit, refuse symlinked status roots, and `doctor` names live, stuck, orphaned or corrupt status entries without killing processes or adding a daemon. Minor (0515).
 
