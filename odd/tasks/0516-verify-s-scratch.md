@@ -1,6 +1,7 @@
 # verify-s-scratch
 Base: a2474add6dd8640583a3723cfd2c400f20d20a19
 Mirror: odd/verify-s-scratch/tasks
+Authored: 109
 
 ## Requirements (verbatim, from the user)
 R1 · "verify's scratch materializes on Windows when a dependency directory is linked into it as a junction"
@@ -11,7 +12,7 @@ R1 · "verify's scratch materializes on Windows when a dependency directory is l
 
 ## Steps
 - [x] T1 · Snapshot a reparse point it can Readlink as a link, with a Windows junction test   R1 · tree:0f45a6ce92504759170612c3db19f80446ebd6b1
-- [ ] T2 · Name it in the changelog and close with the full proof   R1
+- [x] T2 · Name it in the changelog and close with the full proof   R1 · tree:e91a5c26ec0551df3b5acc0589e01fe9e3e70d27
 
 ## History
 L1 · "verify's scratch materializes on Windows when a dependency directory is linked into it as a junction"
