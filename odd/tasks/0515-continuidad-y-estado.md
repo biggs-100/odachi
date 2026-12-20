@@ -22,7 +22,8 @@ R1 · "un documento de continuacion truthful generado desde el estado real del p
 - [x] T4 · Docs, guias y changelog minor de 0515   R1 · S5 · route:inline · tree:2b63c0484636ab889dbb1378488dfbf22fdfc930
 - [x] T5 · anadir resume al bloque de uso fijado   R1 · correction · tree:05e3787baeaac5b01e5275626edb6f65ea4b8110
 - [x] T6 · no ocultar errores de lectura en resume y doctor   R1 · correction · tree:d5493b741d5ecca0950030fcdaa199de9dfc416d
-- [ ] T7 · actualizar pin de doctor.go tras el fix   R1 · correction
+- [x] T7 · actualizar pin de doctor.go tras el fix   R1 · correction · tree:c85de9f0eca2720e2c0c7c081a60705b6ff4f1b3
+- [ ] T8 · marcar verdict unknown cuando el proof es ilegible   R1 · correction
 
 ## History
 L1 · "un documento de continuacion truthful generado desde el estado real del proyecto: la task doc y feature mas reciente, pasos hechos y abiertos, el tree del proof mas reciente, el veredicto y verificacion de ese tree, preguntas abiertas y la version instalada; no inventa hechos cuando falta un artefacto y nombra lo que falta"
