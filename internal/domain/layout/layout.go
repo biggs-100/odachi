@@ -28,6 +28,11 @@ const (
 	Brief = "brief.md"
 	// Fence is what the project refuses to do.
 	Fence = "odd/fence.toml"
+	// Flaky is the declared quarantine of flaky tests: one [[flaky]] per test.
+	Flaky = "odd/flaky.toml"
+	// Proof is the evidence folder: a green run of this tree, named by the tree
+	// that produced it.
+	Proof = "proof"
 	// Profile is the ceremony and the voice: how the agent talks to the human.
 	Profile = "odd/profile.toml"
 	// Review is the review switch and the lens table.

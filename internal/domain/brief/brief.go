@@ -7,7 +7,10 @@
 // same file without breaking the tool.
 package brief
 
-import "strings"
+import (
+	"fmt"
+	"strings"
+)
 
 // Brief is the parsed brief.md. Every list holds one entry per bullet line.
 type Brief struct {
@@ -16,6 +19,16 @@ type Brief struct {
 	DoneWhen  []string
 	NonGoals  []string
 	Decisions []string
+
+	// Retired is the exact text of every bullet a retirement resolved to. The
+	// file keeps the original bullet; this is what the declaration named, so a
+	// reader can see which decision was retired without guessing the prefix.
+	Retired []string
+	// RetireProblems is one line per retirement declaration that could not
+	// resolve: no bullet, more than one, or one already retired. The gate reads
+	// it the way it reads a missing section: the brief is not usable until the
+	// human fixes the line.
+	RetireProblems []string
 }
 
 // The canonical English headers. The artifacts are English; the agent chat is
@@ -27,11 +40,13 @@ const (
 	headerDoneWhen  = "## Done when"
 	headerNonGoals  = "## Not included (first version)"
 	headerDecisions = "## Decisions taken"
+	headerRetired   = "## Retired"
 
 	headerOutcomeES   = "## Qué tiene que existir"
 	headerDoneWhenES  = "## Listo cuando"
 	headerNonGoalsES  = "## NO incluye (primera versión)"
 	headerDecisionsES = "## Decisiones tomadas"
+	headerRetiredES   = "## Retirado"
 )
 
 // chapter names the brief part a section header feeds, if any. Unknown
@@ -46,6 +61,8 @@ func chapter(header string) string {
 		return "nongoals"
 	case headerDecisions, headerDecisionsES:
 		return "decisions"
+	case headerRetired, headerRetiredES:
+		return "retired"
 	default:
 		return ""
 	}
@@ -56,6 +73,11 @@ func chapter(header string) string {
 // a list item, so a line that follows it without a blank line in between
 // continues it: the human drafts at 80 columns and the tool keeps the sentence
 // whole (0256).
+//
+// The Retired section is different: its bullets are retirement declarations, not
+// entries. Each one names an earlier bullet by prefix, and Parse resolves it
+// against what the file declared before that line. A brief with no Retired
+// section parses exactly as it did before the section existed.
 func Parse(md string) Brief {
 	var b Brief
 	section := ""
@@ -63,10 +85,19 @@ func Parse(md string) Brief {
 	// that bullet until a blank line, a header or another bullet ends it.
 	var open *[]string
 
-	for _, raw := range strings.Split(md, "\n") {
+	// declared keeps every bullet in file order. A retirement resolves against
+	// the entries before it, and each entry points at its list so a wrapped
+	// bullet is matched by the text it ended with, not the text it started with.
+	var declared []declaredBullet
+	var retirements []retirement
+	// openRetirement is the declaration a following prose line continues, or -1.
+	openRetirement := -1
+
+	for raw := range strings.SplitSeq(md, "\n") {
 		line := strings.TrimSpace(strings.TrimSuffix(raw, "\r"))
 		if line == "" {
 			open = nil
+			openRetirement = -1
 			continue
 		}
 
@@ -74,23 +105,30 @@ func Parse(md string) Brief {
 		if strings.HasPrefix(line, "## ") {
 			section = chapter(line)
 			open = nil
+			openRetirement = -1
 			continue
 		}
 		if strings.HasPrefix(line, headerName) {
 			b.Name = strings.TrimSpace(strings.TrimPrefix(line, headerName))
 			section = ""
 			open = nil
+			openRetirement = -1
 			continue
 		}
 		if strings.HasPrefix(line, "#") {
 			// Deeper or malformed header: not part of any brief section.
 			section = ""
 			open = nil
+			openRetirement = -1
 			continue
 		}
 
 		if !strings.HasPrefix(line, "-") {
 			// Prose under a bullet is that bullet's own continuation.
+			if openRetirement >= 0 {
+				retirements[openRetirement].prefix += " " + line
+				continue
+			}
 			if open != nil && len(*open) > 0 {
 				(*open)[len(*open)-1] += " " + line
 			}
@@ -101,34 +139,129 @@ func Parse(md string) Brief {
 		if !ok {
 			// An empty bullet ends the one above it and carries nothing.
 			open = nil
+			openRetirement = -1
 			continue
 		}
+		if section == "retired" {
+			retirements = append(retirements, retirement{prefix: item, before: len(declared)})
+			openRetirement = len(retirements) - 1
+			open = nil
+			continue
+		}
+		openRetirement = -1
+
+		var list *[]string
 		switch section {
 		case "outcome":
-			b.Outcome = append(b.Outcome, item)
-			open = &b.Outcome
+			list = &b.Outcome
 		case "donewhen":
-			b.DoneWhen = append(b.DoneWhen, item)
-			open = &b.DoneWhen
+			list = &b.DoneWhen
 		case "nongoals":
-			b.NonGoals = append(b.NonGoals, item)
-			open = &b.NonGoals
+			list = &b.NonGoals
 		case "decisions":
-			b.Decisions = append(b.Decisions, item)
-			open = &b.Decisions
+			list = &b.Decisions
 		default:
 			open = nil
+			continue
 		}
+		*list = append(*list, item)
+		declared = append(declared, declaredBullet{list: list, index: len(*list) - 1})
+		open = list
 	}
 
+	b.resolveRetirements(declared, retirements)
 	return b
+}
+
+// declaredBullet is one bullet the brief read, in file order: the list it lives
+// in and its place there. The pair is its identity: two bullets with the same
+// text declared at different places are different bullets, and a retirement
+// resolves to one of them, never to the text.
+type declaredBullet struct {
+	list  *[]string
+	index int
+}
+
+// key is the bullet's identity, stable while the text around it is edited.
+func (d declaredBullet) key() bulletKey {
+	return bulletKey(d)
+}
+
+// text is what the bullet reads now: a wrapped bullet grew after it was read.
+func (d declaredBullet) text() string {
+	return (*d.list)[d.index]
+}
+
+// bulletKey identifies one declared bullet by where it was declared.
+type bulletKey struct {
+	list  *[]string
+	index int
+}
+
+// retirement is one declaration under the Retired section: the prefix the human
+// wrote and how many bullets existed before its line.
+type retirement struct {
+	prefix string
+	before int
+}
+
+// resolveRetirements matches every declaration against the bullets declared
+// before it. A prefix that names exactly one bullet retires it, and the
+// non-goals drop it: the fence is built from them, and a retired non-goal must
+// stop protecting. The other lists keep it, because only the non-goals feed a
+// machine. No match, more than one, or one already retired becomes a problem the
+// brief gate reports.
+func (b *Brief) resolveRetirements(declared []declaredBullet, retirements []retirement) {
+	retired := make(map[bulletKey]bool, len(retirements))
+	for _, r := range retirements {
+		var matches []declaredBullet
+		for _, d := range declared[:r.before] {
+			if strings.HasPrefix(d.text(), r.prefix) {
+				matches = append(matches, d)
+			}
+		}
+		switch {
+		case len(matches) == 0:
+			b.RetireProblems = append(b.RetireProblems, fmt.Sprintf("retired %q matches no bullet", r.prefix))
+		case len(matches) > 1:
+			texts := make([]string, len(matches))
+			for i, match := range matches {
+				texts[i] = match.text()
+			}
+			b.RetireProblems = append(b.RetireProblems, fmt.Sprintf("retired %q matches %d bullets (%s); write more characters",
+				r.prefix, len(matches), strings.Join(texts, "; ")))
+		case retired[matches[0].key()]:
+			b.RetireProblems = append(b.RetireProblems, fmt.Sprintf("retired %q matches a bullet already retired: %s", r.prefix, matches[0].text()))
+		default:
+			retired[matches[0].key()] = true
+			b.Retired = append(b.Retired, matches[0].text())
+		}
+	}
+	if len(retired) == 0 {
+		return
+	}
+	// Filter by identity, not by text: a later block may declare the same words
+	// again, and that bullet was not the one retired.
+	kept := b.NonGoals[:0]
+	for index, goal := range b.NonGoals {
+		if !retired[bulletKey{list: &b.NonGoals, index: index}] {
+			kept = append(kept, goal)
+		}
+	}
+	b.NonGoals = kept
 }
 
 // Render returns the canonical brief.md: the title when the brief has a name,
 // then the four canonical English sections in the order a human reads them.
-// Parse(Render(b)) round-trips, so Render is the only way the tool writes this
-// artifact. Empty items are skipped: an empty bullet carries nothing and Parse
-// would drop it anyway.
+// Empty items are skipped: an empty bullet carries nothing and Parse would drop
+// it anyway.
+//
+// It writes what a new brief is made of, not a parsed one back out: the Retired
+// record is dropped, so Parse(Render(b)) round-trips every section Render writes
+// and not the retirements. The brief is append-only for retirements -a
+// retirement is added to the file and never re-rendered- and no live caller
+// renders an existing brief: Render writes a fresh one and RenderFeature appends
+// a new block to a file whose Retired section stays where it is.
 func Render(b Brief) string {
 	var out strings.Builder
 

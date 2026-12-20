@@ -56,6 +56,15 @@ func buildEvaluationCases() []evaluationCase {
 	incompleteBrief.Violations = []string{"pagos"}
 	incompleteBrief.OpenQuestions = 1
 
+	// A retirement that does not resolve is a written section naming nothing,
+	// so it is a different sentence from a missing one -and the same gate-.
+	retiredBrief := ready()
+	retiredBrief.BriefRetireProblems = []string{`retired "vuelos" matches no bullet`}
+
+	retiredAndMissing := ready()
+	retiredAndMissing.BriefMissing = []string{"done when"}
+	retiredAndMissing.BriefRetireProblems = []string{`retired "vuelos" matches no bullet`}
+
 	outOfScope := ready()
 	outOfScope.Violations = []string{"pagos: internal/payments/stripe.go", "pagos: github.com/stripe/stripe-go/v76"}
 	outOfScope.OpenQuestions = 1
@@ -66,6 +75,21 @@ func buildEvaluationCases() []evaluationCase {
 
 	openQuestion := ready()
 	openQuestion.OpenQuestions = 1
+
+	// A quarantine file the gate cannot trust is agent work, like a fence that
+	// does not decode: the list is the human's, its grammar is the tool's.
+	flakyDeclaration := ready()
+	flakyDeclaration.FlakyProblems = []string{"entry 1 has no test name", "TestClock has no because"}
+
+	// A quarantined test the proof shows running: the promise was that it is
+	// skipped, and a PASS or FAIL line is that promise broken.
+	flakyRan := ready()
+	flakyRan.FlakyRan = []string{"TestClock", "TestNetwork"}
+
+	// A quarantined test with no verdict line at all: without -v go test prints
+	// nothing per test, so the proof cannot tell a skip from a run.
+	flakyUnproven := ready()
+	flakyUnproven.FlakyUnproven = []string{"TestClock"}
 
 	// A requirement nobody planned outranks the proof: planning the step is what
 	// the agent can still do, and the proof is owed after it.
@@ -165,6 +189,24 @@ func buildEvaluationCases() []evaluationCase {
 			next:    "odachi start",
 		},
 		{
+			name:    "a retirement that resolves to nothing",
+			kind:    gate.TransitionCollect,
+			state:   retiredBrief,
+			code:    gate.NeedsDecision,
+			reason:  gate.ReasonBriefIncomplete,
+			message: `the brief retires what it cannot resolve: retired "vuelos" matches no bullet`,
+			next:    "odachi start",
+		},
+		{
+			name:    "a retirement and a missing section",
+			kind:    gate.TransitionCollect,
+			state:   retiredAndMissing,
+			code:    gate.NeedsDecision,
+			reason:  gate.ReasonBriefIncomplete,
+			message: `the brief is incomplete: missing done when; the brief retires what it cannot resolve: retired "vuelos" matches no bullet`,
+			next:    "odachi start",
+		},
+		{
 			name:    "out of scope",
 			kind:    gate.TransitionCollect,
 			state:   outOfScope,
@@ -190,6 +232,33 @@ func buildEvaluationCases() []evaluationCase {
 			reason:  gate.ReasonOpenQuestion,
 			message: "1 unanswered question",
 			next:    "odachi ask \"<your decision>\"",
+		},
+		{
+			name:    "an invalid quarantine declaration",
+			kind:    gate.TransitionExecute,
+			state:   flakyDeclaration,
+			code:    gate.NeedsWork,
+			reason:  gate.ReasonFlakyDeclaration,
+			message: "the quarantine list is not valid: entry 1 has no test name; TestClock has no because; fix odd/flaky.toml: one [[flaky]] per test, with test and because",
+			next:    `odachi check --run "<command>"`,
+		},
+		{
+			name:    "a quarantined test that ran",
+			kind:    gate.TransitionExecute,
+			state:   flakyRan,
+			code:    gate.NeedsWork,
+			reason:  gate.ReasonFlakyRan,
+			message: "quarantined tests ran: TestClock, TestNetwork; skip each by name, or remove it from odd/flaky.toml",
+			next:    `odachi check --run "<command>"`,
+		},
+		{
+			name:    "a quarantined test with no verdict",
+			kind:    gate.TransitionExecute,
+			state:   flakyUnproven,
+			code:    gate.NeedsWork,
+			reason:  gate.ReasonFlakyUnproven,
+			message: "quarantined tests have no verdict in the proof: TestClock; run the suite with -v so the skip is visible, or remove it from odd/flaky.toml",
+			next:    `odachi check --run "<command>"`,
 		},
 		{
 			name:    "a requirement no step names",

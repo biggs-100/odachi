@@ -6,6 +6,7 @@
 // # command <the command that was run>
 // # fence <ref>            (optional: CI, the policy the gate obeyed)
 // # model <provider/name>  (optional: the model of the session that ran it)
+// # toolchain <go version> (optional: the Go toolchain that built odachi)
 // # output
 // <real output, stdout+stderr, verbatim>
 //
@@ -38,6 +39,12 @@ const (
 	// self-review visible: the verdict carries the model that judged, and the
 	// same name on both sides is one agent approving itself.
 	ModelHeader = "# model "
+	// ToolchainHeader names the Go toolchain that built odachi, the producer of
+	// the run. It is runtime.Version() at the writer, and it does not measure the
+	// `go` on PATH that the command itself may have used: a proof that cannot
+	// say what built it is a green light nobody can reproduce, and one that
+	// claimed to know the command's toolchain would be a green light that lies.
+	ToolchainHeader = "# toolchain "
 	// CoversHeader names the requirements the run claims to prove. It is a claim
 	// by the agent that ran the command, not evidence the command produced: the
 	// suite does not know which requirement a test belongs to, and pretending it
@@ -69,6 +76,9 @@ type Proof struct {
 	// Model is the model of the session that ran the command, empty when there
 	// was no agent to name (a human at a terminal, or CI).
 	Model string
+	// Toolchain is the Go toolchain that built odachi, empty when it was not
+	// recorded (an old proof). It says nothing about the `go` the command used.
+	Toolchain string
 	// Covers is what the run claims to prove: the requirements the closing
 	// feature declares. Empty is honest too, and an old proof reads as empty.
 	Covers []string
@@ -87,6 +97,9 @@ func Render(p Proof) string {
 	}
 	if p.Model != "" {
 		out.WriteString(ModelHeader + p.Model + "\n")
+	}
+	if p.Toolchain != "" {
+		out.WriteString(ToolchainHeader + p.Toolchain + "\n")
 	}
 	if len(p.Covers) > 0 {
 		out.WriteString(CoversHeader + strings.Join(p.Covers, " ") + "\n")
@@ -161,6 +174,11 @@ func Parse(text string) (Proof, error) {
 		model = strings.TrimSpace(strings.TrimPrefix(line, ModelHeader))
 		output = rest
 	}
+	toolchain := ""
+	if line, rest, ok := cutLine(output); ok && strings.HasPrefix(line, ToolchainHeader) && toolchainLeadsToOutput(rest) {
+		toolchain = strings.TrimSpace(strings.TrimPrefix(line, ToolchainHeader))
+		output = rest
+	}
 	covers := []string{}
 	if line, rest, ok := cutLine(output); ok && strings.HasPrefix(line, CoversHeader) && nextIsTheTerminator(rest) {
 		covers = strings.Fields(strings.TrimSpace(strings.TrimPrefix(line, CoversHeader)))
@@ -171,12 +189,13 @@ func Parse(text string) (Proof, error) {
 	}
 
 	return Proof{
-		Tree:    strings.TrimSpace(strings.TrimPrefix(first, TreeHeader)),
-		Command: strings.TrimSpace(strings.TrimPrefix(second, CommandHeader)),
-		Fence:   fence,
-		Model:   model,
-		Covers:  covers,
-		Output:  output,
+		Tree:      strings.TrimSpace(strings.TrimPrefix(first, TreeHeader)),
+		Command:   strings.TrimSpace(strings.TrimPrefix(second, CommandHeader)),
+		Fence:     fence,
+		Model:     model,
+		Toolchain: toolchain,
+		Covers:    covers,
+		Output:    output,
 	}, nil
 }
 
@@ -188,8 +207,25 @@ func nextIsTheTerminator(text string) bool {
 }
 
 // modelLeadsToOutput answers whether the model line may be consumed: the writer
-// puts it before the coverage line or the terminator, and nothing else.
+// puts it before the toolchain line, the coverage line or the terminator, and
+// nothing else.
 func modelLeadsToOutput(text string) bool {
+	line, rest, ok := cutLine(text)
+	if !ok {
+		return false
+	}
+	if line == OutputHeader {
+		return true
+	}
+	if strings.HasPrefix(line, ToolchainHeader) {
+		return toolchainLeadsToOutput(rest)
+	}
+	return strings.HasPrefix(line, CoversHeader) && nextIsTheTerminator(rest)
+}
+
+// toolchainLeadsToOutput answers whether the toolchain line may be consumed: the
+// writer puts it before the coverage line or the terminator, and nothing else.
+func toolchainLeadsToOutput(text string) bool {
 	line, rest, ok := cutLine(text)
 	if !ok {
 		return false

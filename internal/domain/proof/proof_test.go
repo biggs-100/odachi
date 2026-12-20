@@ -37,6 +37,8 @@ func TestParseReadsBackWhatRenderWrote(t *testing.T) {
 		{Tree: "4a1c9f", Command: "go test ./...", Fence: "origin/main", Model: "provider/model", Output: "ok\n"},
 		{Tree: "4a1c9f", Command: "go test ./...", Model: "provider/model", Covers: []string{"R1", "R2"}, Output: "ok\n"},
 		{Tree: "4a1c9f", Command: "go test ./...", Covers: []string{"R1"}, Output: "ok\n"},
+		{Tree: "4a1c9f", Command: "go test ./...", Toolchain: "go1.26.12", Output: "ok\n"},
+		{Tree: "4a1c9f", Command: "go test ./...", Model: "provider/model", Toolchain: "go1.26.12", Covers: []string{"R1"}, Output: "ok\n"},
 	}
 
 	for _, want := range cases {
@@ -45,7 +47,7 @@ func TestParseReadsBackWhatRenderWrote(t *testing.T) {
 			t.Fatalf("Parse(Render(%+v)): %v", want, err)
 		}
 		if got.Tree != want.Tree || got.Command != want.Command || got.Fence != want.Fence ||
-			got.Model != want.Model || got.Output != want.Output || !slices.Equal(got.Covers, want.Covers) {
+			got.Model != want.Model || got.Toolchain != want.Toolchain || got.Output != want.Output || !slices.Equal(got.Covers, want.Covers) {
 			t.Errorf("Parse(Render(x)) = %+v, want %+v", got, want)
 		}
 	}

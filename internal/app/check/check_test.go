@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -675,7 +676,7 @@ func proofFile(tree, command, output string) string {
 // command and its output, plus the requirements the run claims to cover -the one
 // R1 the fixture declares.
 func proofOfFeature(tree, command, output string) string {
-	return proof.Render(proof.Proof{Tree: tree, Command: command, Covers: []string{"R1"}, Output: output})
+	return proof.Render(proof.Proof{Tree: tree, Command: command, Toolchain: runtime.Version(), Covers: []string{"R1"}, Output: output})
 }
 
 // readyFiles is the base every blocked case breaks in exactly one place.
@@ -2069,5 +2070,175 @@ func TestAChangedExamIsNamedAndDoesNotBlock(t *testing.T) {
 	lines := strings.Join(got.Lines, "\n")
 	if !strings.Contains(lines, "drive") || !strings.Contains(lines, "exam changed") {
 		t.Errorf("the close does not name the exam it changed:\n%s", lines)
+	}
+}
+
+// flakyPath is the quarantine file inside the fake project.
+var flakyPath = filepath.Join(dir, "odd", "flaky.toml")
+
+// TestABrokenQuarantineFileBlocksWithItsName: a file the tool cannot decode is
+// not an empty quarantine. Reading it as one would silently stop protecting the
+// suite, so the refusal names the file and what the decoder said (0517).
+func TestABrokenQuarantineFileBlocksWithItsName(t *testing.T) {
+	files := newFakeFiles(readyFiles())
+	files.files[flakyPath] = []byte("[[flaky]]\ntest = TestClock\n")
+
+	got := run(t, files, &fakeGit{tree: currentTree}, check.Options{})
+
+	if got.Code != int(gate.NeedsWork) {
+		t.Fatalf("Code = %d, want %d (message %q)", got.Code, gate.NeedsWork, got.Message)
+	}
+	for _, want := range []string{"odd/flaky.toml", "quoted string"} {
+		if !strings.Contains(got.Message, want) {
+			t.Errorf("Message = %q, want it to say %q", got.Message, want)
+		}
+	}
+}
+
+// TestAnUnreadableQuarantineFileBlocksWithItsName: a permission problem is not a
+// missing file either, and the sentence says which file could not be read.
+func TestAnUnreadableQuarantineFileBlocksWithItsName(t *testing.T) {
+	files := newFakeFiles(readyFiles())
+	files.files[flakyPath] = []byte("")
+	files.denyRead = func(path string) error {
+		if path == flakyPath {
+			return errors.New("permission denied")
+		}
+		return nil
+	}
+
+	got := run(t, files, &fakeGit{tree: currentTree}, check.Options{})
+
+	if got.Code != int(gate.NeedsWork) {
+		t.Fatalf("Code = %d, want %d (message %q)", got.Code, gate.NeedsWork, got.Message)
+	}
+	if !strings.Contains(got.Message, "odd/flaky.toml") || !strings.Contains(got.Message, "permission denied") {
+		t.Errorf("Message = %q, want the file and the permission error", got.Message)
+	}
+}
+
+// TestABadQuarantineEntryBlocksNamingIt: the shape is the tool's grammar, and an
+// entry with no reason or a test declared twice is refused by name (0517).
+func TestABadQuarantineEntryBlocksNamingIt(t *testing.T) {
+	files := newFakeFiles(readyFiles())
+	files.files[flakyPath] = []byte("[[flaky]]\nbecause = \"no name\"\n")
+
+	got := run(t, files, &fakeGit{tree: currentTree}, check.Options{})
+
+	if got.Code != int(gate.NeedsWork) || got.Reason != gate.ReasonFlakyDeclaration {
+		t.Fatalf("Code = %d, Reason = %q, want %d/%q (message %q)",
+			got.Code, got.Reason, gate.NeedsWork, gate.ReasonFlakyDeclaration, got.Message)
+	}
+	if !strings.Contains(got.Message, "entry 1 has no test name") {
+		t.Errorf("Message = %q, want it to name the entry", got.Message)
+	}
+}
+
+// TestAQuarantinedTestThatRanBlocks: the quarantine promises the test is
+// skipped, and the proof's PASS line is the evidence it was not. A green suite
+// would otherwise hide it, so the block names the test and the next step (0517).
+func TestAQuarantinedTestThatRanBlocks(t *testing.T) {
+	seed := readyFiles()
+	seed["odd/flaky.toml"] = "[[flaky]]\ntest = \"TestClock\"\nbecause = \"machine clock\"\n"
+	seed["proof/0007-turnos.txt"] = proofFile(currentTree, "go test ./...", "--- PASS: TestClock (0.02s)\n")
+
+	got := run(t, newFakeFiles(seed), &fakeGit{tree: currentTree}, check.Options{})
+
+	if got.Code != int(gate.NeedsWork) || got.Reason != gate.ReasonFlakyRan {
+		t.Fatalf("Code = %d, Reason = %q, want %d/%q (message %q)",
+			got.Code, got.Reason, gate.NeedsWork, gate.ReasonFlakyRan, got.Message)
+	}
+	for _, want := range []string{"TestClock", "skip each by name", "odd/flaky.toml"} {
+		if !strings.Contains(got.Message, want) {
+			t.Errorf("Message = %q, want it to say %q", got.Message, want)
+		}
+	}
+}
+
+// TestAQuarantinedTestThatWasSkippedDoesNotBlock: SKIP is the state the
+// quarantine asks for, so it is the one verdict that must stay quiet (0517).
+func TestAQuarantinedTestThatWasSkippedDoesNotBlock(t *testing.T) {
+	seed := readyFiles()
+	seed["odd/flaky.toml"] = "[[flaky]]\ntest = \"TestClock\"\nbecause = \"machine clock\"\n"
+	seed["proof/0007-turnos.txt"] = proofFile(currentTree, "go test ./...", "--- SKIP: TestClock (0.00s)\n")
+
+	got := run(t, newFakeFiles(seed), &fakeGit{tree: currentTree}, check.Options{})
+
+	if got.Code != int(gate.Ready) {
+		t.Fatalf("Code = %d, Reason = %q (message %q), want ready: a skipped test is quarantined",
+			got.Code, got.Reason, got.Message)
+	}
+}
+
+// TestAQuarantinedTestThatDidNotRunDoesNotBlock: a declaration alone is not
+// evidence, and with no proof at all there is nothing to read the quarantine
+// against (0517).
+func TestAQuarantinedTestThatDidNotRunDoesNotBlock(t *testing.T) {
+	seed := readyFiles()
+	delete(seed, "proof/0007-turnos.txt")
+	seed["odd/flaky.toml"] = "[[flaky]]\ntest = \"TestClock\"\nbecause = \"machine clock\"\n"
+
+	got := run(t, newFakeFiles(seed), &fakeGit{tree: currentTree}, check.Options{})
+
+	if got.Code != int(gate.Ready) {
+		t.Fatalf("Code = %d, Reason = %q (message %q), want ready: no proof reads the test",
+			got.Code, got.Reason, got.Message)
+	}
+}
+
+// TestAQuarantinedTestWithNoVerdictLineBlocksAsUnproven: without -v go test
+// prints no per-test line at all, so a declared test leaves no evidence of its
+// skip. The quarantine would fail open, so the block names the test and the two
+// ways out (0517).
+func TestAQuarantinedTestWithNoVerdictLineBlocksAsUnproven(t *testing.T) {
+	seed := readyFiles()
+	seed["odd/flaky.toml"] = "[[flaky]]\ntest = \"TestClock\"\nbecause = \"machine clock\"\n"
+	seed["proof/0007-turnos.txt"] = proofFile(currentTree, "go test ./...", "ok  \tgithub.com/biggs-100/odachi\t0.02s\n")
+
+	got := run(t, newFakeFiles(seed), &fakeGit{tree: currentTree}, check.Options{})
+
+	if got.Code != int(gate.NeedsWork) || got.Reason != gate.ReasonFlakyUnproven {
+		t.Fatalf("Code = %d, Reason = %q, want %d/%q (message %q)",
+			got.Code, got.Reason, gate.NeedsWork, gate.ReasonFlakyUnproven, got.Message)
+	}
+	for _, want := range []string{"TestClock", "-v", "odd/flaky.toml"} {
+		if !strings.Contains(got.Message, want) {
+			t.Errorf("Message = %q, want it to say %q", got.Message, want)
+		}
+	}
+}
+
+// TestABriefRetirementThatMatchesNothingBlocks: a retirement is a decision the
+// brief records, and one that resolves to no bullet is a typo pretending to be
+// one. The brief gate already exists, so the problem rides its reason instead of
+// growing a second one -but with its own words: the section is written, so
+// "missing" would be the wrong sentence.
+func TestABriefRetirementThatMatchesNothingBlocks(t *testing.T) {
+	seed := readyFiles()
+	seed["brief.md"] = completeBrief + "\n## Retired\n- vuelos\n"
+
+	got := run(t, newFakeFiles(seed), &fakeGit{tree: currentTree}, check.Options{})
+
+	if got.Code != int(gate.NeedsDecision) || got.Reason != gate.ReasonBriefIncomplete {
+		t.Fatalf("Code = %d, Reason = %q, want %d/%q (message %q)",
+			got.Code, got.Reason, gate.NeedsDecision, gate.ReasonBriefIncomplete, got.Message)
+	}
+	want := `the brief retires what it cannot resolve: retired "vuelos" matches no bullet`
+	if got.Message != want {
+		t.Errorf("Message = %q, want %q", got.Message, want)
+	}
+}
+
+// TestAValidBriefRetirementCloses: a retirement that resolves is a decision, not
+// a problem, and the brief gate stays open.
+func TestAValidBriefRetirementCloses(t *testing.T) {
+	seed := readyFiles()
+	seed["brief.md"] = completeBrief + "\n## Retired\n- pagos\n"
+
+	got := run(t, newFakeFiles(seed), &fakeGit{tree: currentTree}, check.Options{})
+
+	if got.Code != int(gate.Ready) {
+		t.Fatalf("Code = %d, Reason = %q (message %q), want ready: the retirement resolved",
+			got.Code, got.Reason, got.Message)
 	}
 }
