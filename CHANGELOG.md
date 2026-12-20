@@ -7,7 +7,7 @@ tomorrow. Every `## vX.Y.Z` heading here names a tag: a version with no tag is
 not a release (`docs/releases.md`). `## Unreleased` is the worklog, and it is
 not a version.
 
-## Unreleased
+## v0.86.1 - 2026-12-20
 
 - **A Windows junction in the verifier scratch is a link, not a refusal.** `verify` links installed dependency directories read-only into its scratch, and Windows falls back to a directory junction when it refuses a symlink; Go reports a junction as neither a directory nor a symlink, so the snapshot refused the entry and the verifier never started. The snapshot now names such an entry as a link by its readable target, and still refuses one with no readable target. Patch (0516).
 
