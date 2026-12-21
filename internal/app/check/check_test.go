@@ -676,7 +676,7 @@ func proofFile(tree, command, output string) string {
 // command and its output, plus the requirements the run claims to cover -the one
 // R1 the fixture declares.
 func proofOfFeature(tree, command, output string) string {
-	return proof.Render(proof.Proof{Tree: tree, Command: command, Toolchain: runtime.Version(), Covers: []string{"R1"}, Output: output})
+	return proof.Render(proof.Proof{Tree: tree, Command: command, Toolchain: runtime.Version(), Platform: runtime.GOOS + "/" + runtime.GOARCH, Covers: []string{"R1"}, Output: output})
 }
 
 // readyFiles is the base every blocked case breaks in exactly one place.

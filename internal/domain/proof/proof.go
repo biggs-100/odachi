@@ -7,6 +7,7 @@
 // # fence <ref>            (optional: CI, the policy the gate obeyed)
 // # model <provider/name>  (optional: the model of the session that ran it)
 // # toolchain <go version> (optional: the Go toolchain that built odachi)
+// # platform <GOOS/GOARCH> (optional: the platform the run happened on)
 // # output
 // <real output, stdout+stderr, verbatim>
 //
@@ -45,6 +46,10 @@ const (
 	// say what built it is a green light nobody can reproduce, and one that
 	// claimed to know the command's toolchain would be a green light that lies.
 	ToolchainHeader = "# toolchain "
+	// PlatformHeader names the operating system and architecture the run
+	// happened on: a proof is a green run of one tree on one machine, and a
+	// reader who cannot see which machine reads it as portable when it is not.
+	PlatformHeader = "# platform "
 	// CoversHeader names the requirements the run claims to prove. It is a claim
 	// by the agent that ran the command, not evidence the command produced: the
 	// suite does not know which requirement a test belongs to, and pretending it
@@ -79,6 +84,10 @@ type Proof struct {
 	// Toolchain is the Go toolchain that built odachi, empty when it was not
 	// recorded (an old proof). It says nothing about the `go` the command used.
 	Toolchain string
+	// Platform is the GOOS/GOARCH the run happened on, empty when it was not
+	// recorded (an old proof). It bounds what the proof proves: a green run on
+	// one platform is not the suite green on the three the gate runs.
+	Platform string
 	// Covers is what the run claims to prove: the requirements the closing
 	// feature declares. Empty is honest too, and an old proof reads as empty.
 	Covers []string
@@ -100,6 +109,9 @@ func Render(p Proof) string {
 	}
 	if p.Toolchain != "" {
 		out.WriteString(ToolchainHeader + p.Toolchain + "\n")
+	}
+	if p.Platform != "" {
+		out.WriteString(PlatformHeader + p.Platform + "\n")
 	}
 	if len(p.Covers) > 0 {
 		out.WriteString(CoversHeader + strings.Join(p.Covers, " ") + "\n")
@@ -179,6 +191,11 @@ func Parse(text string) (Proof, error) {
 		toolchain = strings.TrimSpace(strings.TrimPrefix(line, ToolchainHeader))
 		output = rest
 	}
+	platform := ""
+	if line, rest, ok := cutLine(output); ok && strings.HasPrefix(line, PlatformHeader) && platformLeadsToOutput(rest) {
+		platform = strings.TrimSpace(strings.TrimPrefix(line, PlatformHeader))
+		output = rest
+	}
 	covers := []string{}
 	if line, rest, ok := cutLine(output); ok && strings.HasPrefix(line, CoversHeader) && nextIsTheTerminator(rest) {
 		covers = strings.Fields(strings.TrimSpace(strings.TrimPrefix(line, CoversHeader)))
@@ -194,6 +211,7 @@ func Parse(text string) (Proof, error) {
 		Fence:     fence,
 		Model:     model,
 		Toolchain: toolchain,
+		Platform:  platform,
 		Covers:    covers,
 		Output:    output,
 	}, nil
@@ -220,12 +238,32 @@ func modelLeadsToOutput(text string) bool {
 	if strings.HasPrefix(line, ToolchainHeader) {
 		return toolchainLeadsToOutput(rest)
 	}
+	if strings.HasPrefix(line, PlatformHeader) {
+		return platformLeadsToOutput(rest)
+	}
 	return strings.HasPrefix(line, CoversHeader) && nextIsTheTerminator(rest)
 }
 
 // toolchainLeadsToOutput answers whether the toolchain line may be consumed: the
-// writer puts it before the coverage line or the terminator, and nothing else.
+// writer puts it before the platform line, the coverage line or the terminator,
+// and nothing else.
 func toolchainLeadsToOutput(text string) bool {
+	line, rest, ok := cutLine(text)
+	if !ok {
+		return false
+	}
+	if line == OutputHeader {
+		return true
+	}
+	if strings.HasPrefix(line, PlatformHeader) {
+		return platformLeadsToOutput(rest)
+	}
+	return strings.HasPrefix(line, CoversHeader) && nextIsTheTerminator(rest)
+}
+
+// platformLeadsToOutput answers whether the platform line may be consumed: the
+// writer puts it before the coverage line or the terminator, and nothing else.
+func platformLeadsToOutput(text string) bool {
 	line, rest, ok := cutLine(text)
 	if !ok {
 		return false

@@ -1454,7 +1454,7 @@ func (r *runner) runProof(proofPath string) (ranProof, *Result) {
 	// Toolchain is the Go toolchain that built odachi, not the `go` on PATH that
 	// ran the command: runtime.Version() is this process's build toolchain, and a
 	// command that shells out to another `go` may use another one.
-	recorded := proof.Proof{Tree: r.tree, Command: r.opts.Run, Fence: r.opts.FenceFrom, Model: r.opts.Model, Toolchain: runtime.Version(), Covers: requirementIDs(r.feature), Output: output}
+	recorded := proof.Proof{Tree: r.tree, Command: r.opts.Run, Fence: r.opts.FenceFrom, Model: r.opts.Model, Toolchain: runtime.Version(), Platform: runtime.GOOS + "/" + runtime.GOARCH, Covers: requirementIDs(r.feature), Output: output}
 	if err := r.files.Write(proofPath, []byte(proof.Render(recorded))); err != nil {
 		problem := blocked(fmt.Sprintf("could not write the proof %s: %s; check the permissions and run odachi check --run %q again",
 			r.proofRel, oneLine(err.Error()), r.opts.Run))
