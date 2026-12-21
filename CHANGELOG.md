@@ -7,7 +7,7 @@ tomorrow. Every `## vX.Y.Z` heading here names a tag: a version with no tag is
 not a release (`docs/releases.md`). `## Unreleased` is the worklog, and it is
 not a version.
 
-## Unreleased
+## v0.87.0 - 2026-12-21
 
 - **A declared check can measure the coverage of the changed lines.** A `[[check]]` row in `odd/review.toml` may now name the Go cover profile its command writes (`coverage = "cover.out"`) and the minimum percent of executable changed lines it must cover (`floor = 80`); a floor outside 0–100 is refused naming the check. After a command exits zero, odachi reads that profile, counts only added diff lines that fall inside an instrumented block, and treats a line as covered when its block ran: a missing or unreadable profile fails the row closed naming the path and the command, and a percentage below the floor fails it at its declared severity with the percent, the floor and up to five uncovered `file:line` in the reason. A row without `coverage` judges by its exit status exactly as before. Minor (0524).
 
