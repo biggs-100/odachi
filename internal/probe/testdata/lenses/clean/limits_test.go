@@ -71,6 +71,19 @@ func TestUserRejectsARequestWithoutACaller(t *testing.T) {
 	}
 }
 
+func TestUserRejectsANonGetMethod(t *testing.T) {
+	rec := httptest.NewRecorder()
+
+	(&server{}).user(rec, httptest.NewRequest(http.MethodPost, "/user", nil))
+
+	if rec.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("status = %d, want %d", rec.Code, http.StatusMethodNotAllowed)
+	}
+	if got := rec.Header().Get("Allow"); got != http.MethodGet {
+		t.Fatalf("Allow = %q, want %q", got, http.MethodGet)
+	}
+}
+
 func TestUserReturnsNotFoundWhenNoRowMatches(t *testing.T) {
 	s := &server{db: openTestDB(t, &fakeDriver{})}
 	req := httptest.NewRequest(http.MethodGet, "/user", nil)
@@ -177,6 +190,25 @@ func TestCacheFetchReturnsTheBody(t *testing.T) {
 	}
 	if body != "hello" {
 		t.Fatalf("fetch returned %q, want %q", body, "hello")
+	}
+}
+
+// TestCacheFetchStoresAndReusesTheBody: the cache is a cache. A second fetch of
+// the same url answers from the map, and the transport runs once.
+func TestCacheFetchStoresAndReusesTheBody(t *testing.T) {
+	calls := 0
+	c := newTestCache(t, roundTripFunc(func(*http.Request) (*http.Response, error) {
+		calls++
+		return testResponse(http.StatusOK, strings.NewReader("hello")), nil
+	}))
+
+	for range 2 {
+		if _, err := c.fetch(context.Background(), "https://example.test/data"); err != nil {
+			t.Fatalf("fetch: %v", err)
+		}
+	}
+	if calls != 1 {
+		t.Fatalf("transport ran %d times, want 1: the second fetch is a cache hit", calls)
 	}
 }
 
