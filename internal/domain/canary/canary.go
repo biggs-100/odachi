@@ -78,7 +78,7 @@ func (c Canary) Section() string {
 	}
 	var b strings.Builder
 	b.WriteString("## Access canary\n\n")
-	b.WriteString("Prove you opened the frozen candidate and not only this prompt. In your notes, write these two lines verbatim:\n")
+	b.WriteString("Prove you opened the frozen candidate and not only this prompt. In your answer, write these two lines verbatim:\n")
 	b.WriteString("- canary: " + c.Line + "\n")
 	b.WriteString("- canary: " + c.Absent + " is absent\n")
 	b.WriteString("An answer without both lines is not a verification.\n\n")
