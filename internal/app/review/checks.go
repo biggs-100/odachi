@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/biggs-100/odachi/internal/domain/coverage"
 	domain "github.com/biggs-100/odachi/internal/domain/review"
 	"github.com/biggs-100/odachi/internal/domain/store"
 )
@@ -222,8 +223,12 @@ func (r *runner) ranChecks() ([]domain.CheckResult, string, *Result) {
 				results = append(results, noRunResult(check, domain.CheckBroken, note))
 			}
 		} else {
+			diff := ""
+			if r.work != nil {
+				diff = r.work.diff
+			}
 			for _, check := range r.opts.Checks {
-				results = append(results, r.runCheck(dir, check, timeout))
+				results = append(results, r.runCheck(dir, check, timeout, diff))
 			}
 		}
 		if run != "" {
@@ -315,7 +320,7 @@ type probeShell interface {
 	RunProbe(dir, command string, timeoutSeconds int, firstOutput, idle time.Duration, receiptPath string) (stdout, stderr string, exitCode int, timedOut bool, err error)
 }
 
-func (r *runner) runCheck(dir string, check domain.Check, timeout int) domain.CheckResult {
+func (r *runner) runCheck(dir string, check domain.Check, timeout int, diff string) domain.CheckResult {
 	result := domain.CheckResult{Name: check.Name, Command: check.Command, Severity: check.Severity, Remedy: check.Remedy}
 
 	receiptName := strings.NewReplacer("/", "-", "\\", "-", " ", "-").Replace(check.Name) + ".json"
@@ -346,8 +351,65 @@ func (r *runner) runCheck(dir string, check domain.Check, timeout int) domain.Ch
 		result.Status = domain.CheckPassed
 	}
 
+	// The coverage reading is the second half of a row that declared it: only
+	// a command that exited zero wrote a profile worth reading, and a floor
+	// nobody can measure fails the row instead of passing it.
+	if result.Status == domain.CheckPassed {
+		r.measureCoverage(&result, dir, check, diff)
+	}
+
 	result.Output = domain.ClipCheckOutput(joinOutput(stdout, stderr))
 	return result
+}
+
+// measureCoverage reads the profile a passed command wrote and turns it into a
+// row when the changed lines it instruments fall under the declared floor. A
+// missing or unreadable profile is incomplete evidence -the check ran, the
+// measurement did not-, so it becomes CheckBroken and the verdict promotes it.
+func (r *runner) measureCoverage(result *domain.CheckResult, dir string, check domain.Check, diff string) {
+	if strings.TrimSpace(check.Coverage) == "" || check.Floor <= 0 {
+		return
+	}
+
+	data, err := r.files.Read(filepath.Join(dir, check.Coverage))
+	if err != nil {
+		result.Status = domain.CheckBroken
+		result.Note = fmt.Sprintf("could not read the coverage profile %s for the check %s (%s): %s",
+			check.Coverage, check.Name, check.Command, oneLine(err.Error()))
+		return
+	}
+	profile, err := coverage.Parse(data)
+	if err != nil {
+		result.Status = domain.CheckBroken
+		result.Note = fmt.Sprintf("could not read the coverage profile %s for the check %s (%s): %s",
+			check.Coverage, check.Name, check.Command, oneLine(err.Error()))
+		return
+	}
+
+	measured := coverage.Measure(profile, coverage.ParseDiff(diff))
+	if measured.Percent() >= float64(check.Floor) {
+		return
+	}
+	result.Status = domain.CheckUnderCoverage
+	result.Note = fmt.Sprintf("changed lines covered %.1f%% (%d of %d executable), below the floor of %d%%: uncovered %s",
+		measured.Percent(), measured.Covered, measured.Executable, check.Floor, uncoveredLines(measured.Uncovered, 5))
+}
+
+// uncoveredLines names up to max uncovered places, and says how many it left
+// out: a row that silently stopped at five would read as five defects.
+func uncoveredLines(lines []coverage.Position, max int) string {
+	shown := lines
+	if len(shown) > max {
+		shown = shown[:max]
+	}
+	places := make([]string, 0, len(shown))
+	for _, place := range shown {
+		places = append(places, fmt.Sprintf("%s:%d", place.File, place.Line))
+	}
+	if rest := len(lines) - len(shown); rest > 0 {
+		places = append(places, fmt.Sprintf("and %d more", rest))
+	}
+	return strings.Join(places, ", ")
 }
 
 // joinOutput is what the tool printed, in the order a reader expects it: its
@@ -413,6 +475,11 @@ func checkWhy(result domain.CheckResult) string {
 	switch result.Status {
 	case domain.CheckFailed:
 		fmt.Fprintf(&out, "the check %s exited %d", result.Name, result.Exit)
+	case domain.CheckUnderCoverage:
+		out.WriteString("the check " + result.Name + " passed but its changed lines fell under the coverage floor")
+		if result.Note != "" {
+			out.WriteString(": " + result.Note)
+		}
 	case domain.CheckTimedOut:
 		out.WriteString("the check " + result.Name + " was stopped by the ceiling")
 		if result.Note != "" {

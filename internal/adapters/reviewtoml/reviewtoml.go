@@ -66,6 +66,11 @@ type check struct {
 	// Remedy is what repairs this tool's red. The domain requires it: a red row
 	// that names no repair is a tool that complains without teaching.
 	Remedy string `toml:"remedy"`
+	// Coverage is the Go cover profile the command writes, and Floor the
+	// percent of executable changed lines it must cover. Both absent keeps the
+	// exit status as the whole judgment.
+	Coverage string `toml:"coverage"`
+	Floor    int    `toml:"floor"`
 }
 
 // Decode parses the file. Unknown keys are an error naming them; an empty or
@@ -460,6 +465,12 @@ func RenderPartial(partial review.PartialConfig, global bool) ([]byte, error) {
 			out.WriteString("command = \"" + tomlString(one.Command) + "\"\n")
 			out.WriteString("severity = \"" + string(one.Severity) + "\"\n")
 			out.WriteString("remedy = \"" + tomlString(one.Remedy) + "\"\n")
+			if one.Coverage != "" {
+				out.WriteString("coverage = \"" + tomlString(one.Coverage) + "\"\n")
+			}
+			if one.Floor != 0 {
+				out.WriteString("floor = " + strconv.Itoa(one.Floor) + "\n")
+			}
 		}
 	}
 	return []byte(out.String()), nil
@@ -522,6 +533,8 @@ func declaredChecks(raw []check) []review.Check {
 			Command:  one.Command,
 			Severity: review.Severity(one.Severity),
 			Remedy:   one.Remedy,
+			Coverage: one.Coverage,
+			Floor:    one.Floor,
 		})
 	}
 	return out
@@ -639,6 +652,12 @@ func Render(config review.ProjectConfig) ([]byte, error) {
 			out.WriteString("command = \"" + tomlString(check.Command) + "\"\n")
 			out.WriteString("severity = \"" + string(check.Severity) + "\"\n")
 			out.WriteString("remedy = \"" + tomlString(check.Remedy) + "\"\n")
+			if check.Coverage != "" {
+				out.WriteString("coverage = \"" + tomlString(check.Coverage) + "\"\n")
+			}
+			if check.Floor != 0 {
+				out.WriteString("floor = " + strconv.Itoa(check.Floor) + "\n")
+			}
 		}
 	}
 	return []byte(out.String()), nil
