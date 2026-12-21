@@ -71,6 +71,9 @@ func (c *cache) set(k, v string) {
 }
 
 func (c *cache) fetch(ctx context.Context, url string) (string, error) {
+	if body, ok := c.get(url); ok {
+		return body, nil
+	}
 	var last error
 	for attempt := 0; attempt < attempts; attempt++ {
 		if err := ctx.Err(); err != nil {
@@ -78,6 +81,7 @@ func (c *cache) fetch(ctx context.Context, url string) (string, error) {
 		}
 		body, err := c.once(ctx, url)
 		if err == nil {
+			c.set(url, body)
 			return body, nil
 		}
 		var status *statusError
