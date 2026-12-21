@@ -1,92 +1,72 @@
-package verify
+package verify_test
 
 import (
-	"errors"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/biggs-100/odachi/internal/app/verify"
+	"github.com/biggs-100/odachi/internal/domain/canary"
 )
 
-// memoryFiles is the smallest Files a canary needs: what is in the map, and
-// nothing else.
-type memoryFiles map[string]string
-
-func (m memoryFiles) Exists(path string) (bool, error) {
-	_, ok := m[path]
-	return ok, nil
-}
-
-func (m memoryFiles) Read(path string) ([]byte, error) {
-	text, ok := m[path]
-	if !ok {
-		return nil, errors.New("no such file")
-	}
-	return []byte(text), nil
-}
-
-func (m memoryFiles) Write(path string, data []byte) error {
-	m[path] = string(data)
-	return nil
-}
-
-// TestReadCanaryQuotesTheFirstChangedFileItCanRead: the canary is one real line
-// of the candidate, taken from the first changed file that exists, and a CRLF
-// file answers the same line an LF one does.
-func TestReadCanaryQuotesTheFirstChangedFileItCanRead(t *testing.T) {
-	frozen := filepath.Join("root", "frozen")
-	files := memoryFiles{
-		filepath.Join(frozen, "server.go"): "\r\n\r\npackage probe\r\n\r\nfunc x() {}\r\n",
-	}
-
-	got := readCanary(files, frozen, []string{"missing.go", "server.go"})
-
-	if got.line != "package probe" {
-		t.Fatalf("line = %q, want the first non-empty line", got.line)
-	}
-	if got.absent != absentPath {
-		t.Fatalf("absent = %q, want %q", got.absent, absentPath)
-	}
-}
-
-// TestReadCanaryIsEmptyWithoutAReadableFile: no candidate line to quote means no
-// canary, and the run asks nothing instead of asking a guess.
-func TestReadCanaryIsEmptyWithoutAReadableFile(t *testing.T) {
-	if got := readCanary(memoryFiles{}, "frozen", []string{"a.go"}); got.asked() {
-		t.Fatalf("canary = %+v, want none", got)
-	}
-}
-
-// TestCanaryAnsweredNeedsBothLines: the quotation alone is half a proof - the
-// negative leg is what catches a verifier that answers without reading.
-func TestCanaryAnsweredNeedsBothLines(t *testing.T) {
-	c := canary{line: "package probe", absent: absentPath}
-	both := "notes:\ncanary: package probe\ncanary: " + absentPath + " is absent\n"
-	if !canaryAnswered(both, c) {
-		t.Fatal("an answer with both canary lines was not accepted")
-	}
-
-	for _, answer := range []string{
-		"canary: package probe\n",
-		"canary: " + absentPath + " is absent\n",
-		"",
-	} {
-		if canaryAnswered(answer, c) {
-			t.Errorf("answer %q was accepted without both canary lines", answer)
-		}
-	}
+// seededCandidate puts one readable changed file inside the frozen candidate,
+// so the access canary has a real line to ask for.
+func seededCandidate(files *fakeFiles, git *fakeGit) {
+	files.files[filepath.Join(git.frozenCandidate(), "a.go")] = "package probe\n"
 }
 
 // TestTheFrozenPromptAsksTheCanaryAndTheBareOneDoesNot: the canary belongs to
 // the run that reads a frozen candidate; the bare form prints a prompt nobody
 // can answer it from.
 func TestTheFrozenPromptAsksTheCanaryAndTheBareOneDoesNot(t *testing.T) {
-	c := canary{line: "package probe", absent: absentPath}
+	files := newFakeFiles()
+	git := &fakeGit{tree: tree}
+	seededCandidate(files, git)
+	shell := &fakeShell{stdout: answer("")}
+	opts := options()
+	opts.Changed = []string{"a.go"}
 
-	frozen := prompt(Options{}, "tree", "the/frozen", c)
-	if !strings.Contains(frozen, "canary: package probe") || !strings.Contains(frozen, "canary: "+absentPath+" is absent") {
-		t.Fatalf("the frozen prompt does not ask the canary:\n%s", frozen)
+	verify.Run(opts, files, git, shell)
+
+	for _, want := range []string{
+		"## Access canary",
+		"canary: package probe",
+		"canary: " + canary.AbsentPath + " is absent",
+	} {
+		if !strings.Contains(shell.input, want) {
+			t.Errorf("the frozen prompt does not ask %q:\n%s", want, shell.input)
+		}
 	}
-	if bare := Prompt(Options{}, "tree"); strings.Contains(bare, "Access canary") {
+	if bare := verify.Prompt(options(), tree); strings.Contains(bare, "Access canary") {
 		t.Fatal("the bare prompt asks a canary nobody can answer")
+	}
+}
+
+// TestTheVerifierAnswerIsCheckedAgainstTheCanary: an answer that does not carry
+// both canary lines is refused as one that never showed it read the candidate,
+// and an answer that carries them is stored as before.
+func TestTheVerifierAnswerIsCheckedAgainstTheCanary(t *testing.T) {
+	files := newFakeFiles()
+	git := &fakeGit{tree: tree}
+	seededCandidate(files, git)
+	opts := options()
+	opts.Changed = []string{"a.go"}
+
+	blind := &fakeShell{stdout: answer("")}
+	refused := verify.Run(opts, files, git, blind)
+	if refused.Code != verify.CodeBlocked {
+		t.Fatalf("Code = %d, want %d for an answer without the canary (%s)", refused.Code, verify.CodeBlocked, refused.Message)
+	}
+	if !strings.Contains(refused.Message, "access canary") {
+		t.Errorf("the refusal does not name the canary: %s", refused.Message)
+	}
+	if _, stored := files.files[storedRecordPath()]; stored {
+		t.Error("a record was stored for an answer without the canary")
+	}
+
+	read := &fakeShell{stdout: `{"schema":1,"tree":"` + tree + `","by":"otro/modelo","verdict":"verified","notes":["canary: package probe","canary: ` + canary.AbsentPath + ` is absent"]}`}
+	result := verify.Run(opts, files, git, read)
+	if result.Code != verify.CodeOK {
+		t.Fatalf("Code = %d, want %d for an answer carrying both canary lines (%s)", result.Code, verify.CodeOK, result.Message)
 	}
 }
