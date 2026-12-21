@@ -9,12 +9,13 @@ import (
 	"github.com/biggs-100/odachi/internal/domain/review"
 )
 
-// TestThisRepositoryNamesAModelForEveryLens: the review this project pays for
-// must say who judges each lens, and the file has to keep decoding as the
-// vocabulary grows. A retired model is a measurement no offline test can see -the
-// run names it and where it came from- but a lens left without a judge is a
-// mistake a reader finds only when the reviewer starts.
-func TestThisRepositoryNamesAModelForEveryLens(t *testing.T) {
+// TestThisRepositoryResolvesAJudgeForEveryLens: inherit is the default -a lens
+// with no line of its own is judged by the session model, and the verdict
+// records which one- but a lens must never resolve to nothing, and a model the
+// file does name must be one the vocabulary knows (Decode refuses the rest). A
+// retired model is a measurement no offline test can see; the run names it and
+// where it came from.
+func TestThisRepositoryResolvesAJudgeForEveryLens(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join("..", "..", "odd", "review.toml"))
 	if err != nil {
 		t.Fatalf("read odd/review.toml: %v", err)
@@ -26,8 +27,17 @@ func TestThisRepositoryNamesAModelForEveryLens(t *testing.T) {
 	}
 
 	for _, lens := range review.AllLenses() {
-		if config.Lenses[lens] == "" {
-			t.Errorf("odd/review.toml names no model for %s: the reviewer would judge it with whatever the session runs", lens)
+		// A session model is the last resort: with one, every lens resolves,
+		// whether the file names it or not.
+		if got := review.ResolveLensModel("", config.Lenses, config.Reviewer, lens, "session/model"); got == "" {
+			t.Errorf("lens %s resolves to no judge at all", lens)
+		}
+		// Without one, only what the file names may answer: inherit is the
+		// session's model, never an invented one.
+		if config.Lenses[lens] == "" && config.Reviewer == "" {
+			if got := review.ResolveLensModel("", config.Lenses, config.Reviewer, lens, ""); got != "" {
+				t.Errorf("lens %s has no judge in the file and resolved to %q anyway", lens, got)
+			}
 		}
 	}
 }
