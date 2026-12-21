@@ -219,7 +219,13 @@ type Verdict struct {
 	// the gate compares with the changed paths. A verdict stored before the
 	// declaration existed has none, and still parses.
 	Inspection *Inspection `json:"inspection,omitempty"`
-	Verdict    string      `json:"verdict"`
+	// Canary is the access proof the reviewer answered with: one real line of
+	// the frozen candidate and the absence of a path that is not there. It is
+	// what tells a review that read the tree from one that answered the prompt
+	// alone, and the field exists so the reviewer writes it where the strict
+	// decoder accepts it. A verdict stored before it has none.
+	Canary  []string `json:"canary,omitempty"`
+	Verdict string   `json:"verdict"`
 }
 
 // Blocks reports whether this finding is the reason not to ship: causal, at

@@ -58,17 +58,18 @@ func TestAVerdictFromANewerOdachiAsksForAnUpgrade(t *testing.T) {
 // measures over a frozen candidate and seals into the verdict.
 var snapshotDigest = strings.Repeat("a", 64)
 
-// TestAVerdictWrittenTodaySealsTheSnapshotAndSchema15: the sealed verdict
-// carries the digest the tool measured over the frozen candidate, and the
-// schema that names the new fields moved to 16 in the same write. Without the
-// bump an older binary would call the provenance field an unknown field in a
-// file that is not broken.
-func TestAVerdictWrittenTodaySealsTheSnapshotAndSchema16(t *testing.T) {
-	if schema.Current != 16 {
-		t.Fatalf("schema.Current = %d, want 16: the verdict gained model provenance", schema.Current)
+// TestAVerdictWrittenTodaySealsTheSnapshotAndSchema17: the sealed verdict
+// carries the digest the tool measured over the frozen candidate and the access
+// canary the reviewer answered, and the schema that names the new field moved to
+// 17 in the same write. Without the bump an older binary would call the field an
+// unknown key in a file that is not broken.
+func TestAVerdictWrittenTodaySealsTheSnapshotAndSchema17(t *testing.T) {
+	if schema.Current != 17 {
+		t.Fatalf("schema.Current = %d, want 17: the verdict gained the access canary", schema.Current)
 	}
 
-	sealed, err := review.Seal(review.Verdict{Reviewer: "humano", Snapshot: snapshotDigest}, tree, "HEAD", now)
+	canary := []string{"canary: package probe", "canary: odd/.canary-absent is absent"}
+	sealed, err := review.Seal(review.Verdict{Reviewer: "humano", Snapshot: snapshotDigest, Canary: canary}, tree, "HEAD", now)
 	if err != nil {
 		t.Fatalf("Seal = %v", err)
 	}
@@ -80,6 +81,9 @@ func TestAVerdictWrittenTodaySealsTheSnapshotAndSchema16(t *testing.T) {
 	if !strings.Contains(rendered, `"snapshot": "`+snapshotDigest+`"`) {
 		t.Fatalf("the stored verdict does not carry the snapshot digest:\n%s", rendered)
 	}
+	if !strings.Contains(rendered, `"canary":`) {
+		t.Fatalf("the stored verdict does not carry the canary:\n%s", rendered)
+	}
 
 	back, err := review.Parse(review.Render(sealed))
 	if err != nil {
@@ -87,6 +91,9 @@ func TestAVerdictWrittenTodaySealsTheSnapshotAndSchema16(t *testing.T) {
 	}
 	if back.Snapshot != snapshotDigest {
 		t.Errorf("the parsed snapshot = %q, want %q", back.Snapshot, snapshotDigest)
+	}
+	if len(back.Canary) != len(canary) || back.Canary[0] != canary[0] {
+		t.Errorf("the parsed canary = %q, want %q", back.Canary, canary)
 	}
 }
 
