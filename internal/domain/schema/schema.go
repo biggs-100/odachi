@@ -46,7 +46,9 @@ const (
 	// the token as an unknown field.
 	// 16: the verdict records the source that decided each lens model, so
 	// --show can name who supplied the model that actually judged.
-	Current = 16
+	// 17: a verdict carries the access canary it answered, so a reviewer has a
+	// field to write it in instead of inventing one.
+	Current = 17
 )
 
 // Read answers which schema a file with this value was written with. A value this
