@@ -21,6 +21,8 @@ The human asks for a screen, mockup, landing page or visual directions, iterates
 - **The handoff is a decision, not a rewrite**: name the chosen artboard, name the others as the alternatives they were, and implement against the project's real stack.
 - **Link a tracked feature both ways**: when the design comes from `odd/tasks/<feature>.md`, set `feature` in the manifest and append one `L` entry to that document's log naming `design/<slug>/` and its artboards; untracked work leaves `feature` out.
 - **Capture the screen's success condition before any visual direction**: write what a person must be able to do; a direction that cannot meet it is out.
+- **Inventory the atoms before composing a screen**: list the primitives it needs, and for each one its states (default, hover, focus, disabled, error, empty, loading) and its accessible markup.
+- **Directions differ in strategy above a shared inventory, never in what a button is**: an atom missing from the inventory is defined there first, with its states; a direction that silently reinvents it is not a direction.
 - **Directions differ in strategy, not in colour.** Three by default, each with the tradeoff it makes; three that make the same tradeoff are one option painted three times.
 - **Pair with `ui-craft` before choosing directions**: it owns the hierarchy, the numbers and the tells; this skill owns the delivery. Read only the parts the brief needs.
 - **Before reporting an artboard, read it with `ui-craft`**: `the-read` for every artboard, `states-and-copy` when it has states, and `accessible-and-adaptive` when it has markup, keyboard or narrow-screen questions; fix every gap before saying it is done.
@@ -40,7 +42,7 @@ The human asks for a screen, mockup, landing page or visual directions, iterates
 
 ## Output
 
-The slug, each artboard with its tradeoff and the read it survived, the files changed in this turn, the comments resolved, and any open question. The canvas URL when it was opened, and the chosen artboard when it was handed off.
+The slug, each artboard with its tradeoff and the read it survived, the files changed in this turn, the comments resolved, and any open question. The canvas URL when it was opened, and the chosen artboard when it was handed off. The atom inventory and which artboards reused each atom.
 
 ## References
 
