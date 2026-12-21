@@ -74,6 +74,7 @@ func TestSectionAsksBothLinesAndAnEmptyCanaryAsksNothing(t *testing.T) {
 	section := c.Section()
 	for _, want := range []string{
 		"## Access canary",
+		"In your answer, write these two lines verbatim",
 		"canary: package probe",
 		"canary: " + AbsentPath + " is absent",
 		"An answer without both lines is not a verification.",
@@ -81,6 +82,11 @@ func TestSectionAsksBothLinesAndAnEmptyCanaryAsksNothing(t *testing.T) {
 		if !strings.Contains(section, want) {
 			t.Errorf("the section does not carry %q:\n%s", want, section)
 		}
+	}
+	// The review verdict has no notes field: asking for the lines there is
+	// asking for an answer the schema refuses (0528).
+	if strings.Contains(section, "in your notes") {
+		t.Errorf("the section asks for a notes field the review verdict does not have:\n%s", section)
 	}
 	if got := (Canary{}).Section(); got != "" {
 		t.Errorf("an empty canary asked %q, want nothing", got)
