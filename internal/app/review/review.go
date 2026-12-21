@@ -31,6 +31,7 @@ import (
 	"github.com/biggs-100/odachi/internal/app/check/changecontext"
 	"github.com/biggs-100/odachi/internal/app/lock"
 	"github.com/biggs-100/odachi/internal/app/tasks"
+	"github.com/biggs-100/odachi/internal/domain/canary"
 	"github.com/biggs-100/odachi/internal/domain/change"
 	"github.com/biggs-100/odachi/internal/domain/oneline"
 	"github.com/biggs-100/odachi/internal/domain/quote"
@@ -584,6 +585,10 @@ type runner struct {
 	// frozen is the snapshot this run materialized for the reviewer. The bare
 	// form prepares none, so its prompt stays the question it always was.
 	frozen string
+	// access is the canary this run asks the reviewer to answer: one real line
+	// of the frozen candidate and one path that is not there. The zero value
+	// asks nothing, which is what a run with no frozen copy has.
+	access canary.Canary
 	// snapshotDigest is the content identity of that frozen candidate, measured
 	// by this run before any reviewer was paid. It is sealed into the verdict
 	// and re-measured after the rounds: a candidate that answers a different
@@ -1758,6 +1763,7 @@ func (r *runner) exec() (result Result) {
 			"; the reviewer was not started: run odachi review again")
 	}
 	r.frozen = frozen
+	r.access = canary.Read(r.files, frozen, cand.paths)
 
 	// The frozen candidate is measured before any reviewer is paid: the digest
 	// taken here is the identity every answer will be sealed under, and a
@@ -2303,7 +2309,7 @@ func (r *runner) units(cand candidate, groups []lensGroup, commands, resolved []
 				lenses:  group.lenses,
 				command: commands[i],
 				model:   resolved[i],
-				prompt:  domain.Prompt(part),
+				prompt:  domain.Prompt(part) + r.access.Section(),
 				work:    &worktree{tree: cand.tree, base: cand.base, paths: part.Paths, diff: part.Diff},
 				part:    part.Part,
 				of:      part.Of,
@@ -2565,6 +2571,14 @@ func (r *runner) answerFrom(rel, path, command string) (string, *Result) {
 	if strings.TrimSpace(string(data)) == "" {
 		problem := blocked(command + " did not give a verdict: it names " + answerToken +
 			" and wrote nothing in " + r.storeLabel(rel) + "; write the JSON there and run odachi review again")
+		return "", &problem
+	}
+	// The canary is the tool's read of the answer, not the reviewer's claim: an
+	// answer that does not quote the frozen candidate cannot be told from one
+	// that never opened it, and storing it would make a blind guess a verdict.
+	if r.access.Asked() && !r.access.Answered(string(data)) {
+		problem := blocked(command + " did not show it read the frozen candidate: the access canary is missing from its answer in " +
+			r.storeLabel(rel) + "; quote the line it was asked for and state the absent path, then run odachi review again")
 		return "", &problem
 	}
 	return string(data), nil
