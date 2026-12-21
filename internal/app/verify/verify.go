@@ -271,7 +271,12 @@ func Run(opts Options, files Files, git Git, shell Shell) (result Result) {
 	}
 	before = strings.TrimSpace(before)
 
-	prompt := frozenPrompt(opts, tree, frozen)
+	// The access canary is built from the candidate the verifier was given: one
+	// real line it must quote and one path that is not there. It is what tells
+	// a verification that read the tree from one that answered the prompt
+	// alone, and it is empty when there is no readable changed file to quote.
+	c := readCanary(files, frozen, opts.Changed)
+	prompt := frozenPrompt(opts, tree, frozen, c)
 	probeReceipt := ""
 	if opts.Store != "" {
 		probeReceipt = filepath.Join(opts.Store, "probes", tree+".json")
@@ -325,6 +330,12 @@ func Run(opts Options, files Files, git Git, shell Shell) (result Result) {
 		return blocked(message + "; a verifier that did not run verified nothing")
 	}
 
+	// The canary is the tool's read of the answer, not the verifier's claim: an
+	// answer that does not quote the candidate cannot be told from one that
+	// never opened it, and storing it would make a blind guess a verification.
+	if c.asked() && !canaryAnswered(stdout, c) {
+		return refused("the verifier did not show it read the frozen candidate: the access canary is missing from its answer, and no verification was stored")
+	}
 	record, err := verify.Parse([]byte(stdout))
 	if err != nil {
 		return refused("the verifier's answer cannot be read: " + oneLine(err.Error()))
@@ -407,16 +418,17 @@ func verifierCommand(exec, model string) (string, string, *Result) {
 // nothing and names no directory: the frozen section is the exec form's, built
 // by frozenPrompt once the candidate exists.
 func Prompt(opts Options, tree string) string {
-	return prompt(opts, tree, "")
+	return prompt(opts, tree, "", canary{})
 }
 
 // frozenPrompt is the exec question: the same words, with the frozen candidate
-// named as the only tree the verifier may read.
-func frozenPrompt(opts Options, tree, frozen string) string {
-	return prompt(opts, tree, frozen)
+// named as the only tree the verifier may read, and the access canary it must
+// answer to show it read that tree.
+func frozenPrompt(opts Options, tree, frozen string, c canary) string {
+	return prompt(opts, tree, frozen, c)
 }
 
-func prompt(opts Options, tree, frozen string) string {
+func prompt(opts Options, tree, frozen string, c canary) string {
 	var b strings.Builder
 	b.WriteString("You are odachi-verify, the independent verifier of one tree. You did not write it, and you do not fix it: you look for the requirement failing and you say so.\n\n")
 	b.WriteString("Tree: " + tree + "\n\n")
@@ -496,6 +508,13 @@ func prompt(opts Options, tree, frozen string) string {
 		b.WriteString("manager or dependency is unverified: name the exact command and that absence instead of measuring the live tree.\n")
 		b.WriteString("Probes run through a clean-environment probe runner with an output and process-tree CPU watchdog, one bounded retry and a receipt; a stall or missing prerequisite is unverified with its exact command.\n\n")
 		b.WriteString("Read the frozen candidate and derive the probes that would catch the requirement unmet: the command that exposes it, the file that contradicts it, the edge the code claims to handle. Run the ones you can, read the rest, and do not edit, commit or delegate.\n\n")
+		if c.asked() {
+			b.WriteString("## Access canary\n\n")
+			b.WriteString("Prove you opened the frozen candidate and not only this prompt. In your notes, write these two lines verbatim:\n")
+			b.WriteString("- canary: " + c.line + "\n")
+			b.WriteString("- canary: " + c.absent + " is absent\n")
+			b.WriteString("An answer without both lines is not a verification.\n\n")
+		}
 	} else {
 		b.WriteString("Read the worktree and derive the probes that would catch the requirement unmet: the command that exposes it, the file that contradicts it, the edge the code claims to handle. Run the ones you can, read the rest, and do not edit, commit or delegate.\n\n")
 	}
@@ -525,6 +544,47 @@ func changeKindInstructions(kind string) string {
 	default:
 		return "Focus probes on the changed behavior and its edges; a fixture mismatch is setup, not a code refutation."
 	}
+}
+
+// absentPath is named in the canary and is never in a candidate: a verifier
+// that quotes something for it invented what it read.
+const absentPath = "odd/.canary-absent"
+
+// canary is the access proof a frozen run asks for: one real line of the
+// candidate to quote verbatim and one path that is not there. Empty when the
+// run has no frozen candidate or no readable changed file, and then nothing is
+// asked and nothing is checked.
+type canary struct {
+	line   string
+	absent string
+}
+
+// asked reports whether this run has a canary to answer.
+func (c canary) asked() bool { return c.line != "" }
+
+// readCanary takes the first non-empty line of the first changed file the
+// frozen candidate carries. A file it cannot read is skipped: a canary built
+// from a guess would prove nothing about what the verifier saw.
+func readCanary(files Files, frozen string, changed []string) canary {
+	for _, path := range changed {
+		data, err := files.Read(filepath.Join(frozen, filepath.FromSlash(path)))
+		if err != nil {
+			continue
+		}
+		for _, raw := range strings.Split(string(data), "\n") {
+			if line := strings.TrimSpace(strings.TrimSuffix(raw, "\r")); line != "" {
+				return canary{line: line, absent: absentPath}
+			}
+		}
+	}
+	return canary{}
+}
+
+// canaryAnswered reports whether the answer carries both canary lines: the
+// quoted candidate line and the absence of the path that is not there.
+func canaryAnswered(answer string, c canary) bool {
+	return strings.Contains(answer, "canary: "+c.line) &&
+		strings.Contains(answer, "canary: "+c.absent+" is absent")
 }
 
 func clipVerifyDiff(diff string) string {
