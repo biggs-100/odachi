@@ -1353,3 +1353,122 @@ func TestShowPrintsTheRowAWaiverAnswers(t *testing.T) {
 		t.Errorf("--show does not print the row a waiver answers:\n%s", printed)
 	}
 }
+
+// coverageCheck is a declared tool that also measures the changed lines of the
+// profile it writes.
+func coverageCheck(floor int) domainreview.Check {
+	check := lintCheck
+	check.Coverage = "cover.out"
+	check.Floor = floor
+	return check
+}
+
+// coverProfile is one block for a.go, the file the default candidate changes,
+// with the run count a test wants.
+func coverProfile(count int) []byte {
+	return []byte("mode: set\nexample.com/m/a.go:3.1,3.10 1 " + strconv.Itoa(count) + "\n")
+}
+
+// checkDir is where the declared checks run in an exec-lane test: the reviewer's
+// candidate is frozen first, so the checks' own freeze is the second one and
+// fakeGit names it with the "-checks" suffix.
+func checkDir(p *project) string {
+	return p.git.candidateDir + "-checks"
+}
+
+// TestACheckUnderItsCoverageFloorIsARow: the exit status is not the whole
+// judgment when the row declared a floor; the changed line that never ran is
+// named, and the row keeps the severity the project chose.
+func TestACheckUnderItsCoverageFloorIsARow(t *testing.T) {
+	p := newProject()
+	check := coverageCheck(80)
+	p.approveChecks([]domainreview.Check{check})
+	p.files.files[filepath.Join(checkDir(p), "cover.out")] = coverProfile(0)
+	p.shell.script = []fakeAnswer{
+		{},
+		{output: cleanReviewerAnswer},
+	}
+
+	result := p.run(review.Options{Exec: "revisor", Checks: []domainreview.Check{check}})
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+
+	stored := p.storedVerdictOf(t)
+	if len(stored.Findings) != 1 {
+		t.Fatalf("findings = %+v, want the coverage row", stored.Findings)
+	}
+	requireCausalCheck(t, stored.Findings[0], "lint", domainreview.Warning, "0.0%", "floor of 80", "a.go:3")
+}
+
+// TestACheckThatMeetsItsFloorFilesNoRow: the measurement passed, so the verdict
+// stays the reviewer's.
+func TestACheckThatMeetsItsFloorFilesNoRow(t *testing.T) {
+	p := newProject()
+	check := coverageCheck(80)
+	p.approveChecks([]domainreview.Check{check})
+	p.files.files[filepath.Join(checkDir(p), "cover.out")] = coverProfile(1)
+	p.shell.script = []fakeAnswer{
+		{},
+		{output: cleanReviewerAnswer},
+	}
+
+	result := p.run(review.Options{Exec: "revisor", Checks: []domainreview.Check{check}})
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+	if stored := p.storedVerdictOf(t); len(stored.Findings) != 0 {
+		t.Errorf("findings = %+v, want none for a covered change", stored.Findings)
+	}
+}
+
+// TestACheckWhoseProfileIsMissingFailsClosed: a floor that cannot be measured is
+// not a pass. The row names the path and the command, so the repair is visible,
+// and it is a BLOCKER because the measurement did not complete.
+func TestACheckWhoseProfileIsMissingFailsClosed(t *testing.T) {
+	p := newProject()
+	check := coverageCheck(80)
+	p.approveChecks([]domainreview.Check{check})
+	p.shell.script = []fakeAnswer{
+		{},
+		{output: cleanReviewerAnswer},
+	}
+
+	result := p.run(review.Options{Exec: "revisor", Checks: []domainreview.Check{check}})
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+
+	stored := p.storedVerdictOf(t)
+	if len(stored.Findings) != 1 {
+		t.Fatalf("findings = %+v, want the unreadable profile's row", stored.Findings)
+	}
+	requireCausalCheck(t, stored.Findings[0], "lint", domainreview.Blocker,
+		"cover.out", check.Command, "could not read")
+}
+
+// TestCoverageIsOnlyReadWhenTheCommandExitedZero: a red tool already has its row,
+// and a missing profile must not replace the exit status that explains it.
+func TestCoverageIsOnlyReadWhenTheCommandExitedZero(t *testing.T) {
+	p := newProject()
+	check := coverageCheck(80)
+	p.approveChecks([]domainreview.Check{check})
+	p.shell.script = []fakeAnswer{
+		{output: "a.go:1:1: something is wrong\n", exitCode: 1},
+		{output: cleanReviewerAnswer},
+	}
+
+	result := p.run(review.Options{Exec: "revisor", Checks: []domainreview.Check{check}})
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+
+	stored := p.storedVerdictOf(t)
+	if len(stored.Findings) != 1 {
+		t.Fatalf("findings = %+v, want the command's own row", stored.Findings)
+	}
+	requireCausalCheck(t, stored.Findings[0], "lint", domainreview.Warning, "exited 1")
+	if strings.Contains(stored.Findings[0].Why, "coverage profile") {
+		t.Errorf("a failed command was also judged by coverage: %q", stored.Findings[0].Why)
+	}
+}

@@ -36,6 +36,14 @@ type Check struct {
 	// agent reads and then guesses at, which is what a lint rule's message exists
 	// to prevent (0312).
 	Remedy string
+	// Coverage is the Go cover profile the command writes, relative to the
+	// directory the check runs in. With a Floor it turns the row into a
+	// measurement of the changed lines, not only of the exit status.
+	Coverage string
+	// Floor is the minimum percent of executable changed lines the profile must
+	// cover. Zero means no coverage reading: the exit status is the whole
+	// judgment, exactly as before.
+	Floor int
 }
 
 const (
@@ -104,7 +112,12 @@ func NormalizeChecksAt(raw []Check, version int) ([]Check, error) {
 			return nil, fmt.Errorf("the check %q does not say remedy: a red row that names no repair leaves the agent guessing, and a guess is what the tool was declared to stop", name)
 		}
 
-		out = append(out, Check{Name: name, Command: command, Severity: severity, Remedy: remedy})
+		coveragePath := strings.TrimSpace(check.Coverage)
+		if check.Floor < 0 || check.Floor > 100 {
+			return nil, fmt.Errorf("the check %q declares floor %d: a coverage floor is a percent from 0 to 100", name, check.Floor)
+		}
+
+		out = append(out, Check{Name: name, Command: command, Severity: severity, Remedy: remedy, Coverage: coveragePath, Floor: check.Floor})
 	}
 	return out, nil
 }
@@ -165,6 +178,11 @@ const (
 	// CheckBroken is the tool could not start at all: the command does not exist,
 	// or the operating system refused it.
 	CheckBroken CheckStatus = "could not run"
+	// CheckUnderCoverage is the command exited zero but the changed lines it
+	// exercised fell below the coverage floor the project declared. It is a
+	// complete measurement of the candidate: the row keeps its declared
+	// severity, like any measured failure.
+	CheckUnderCoverage CheckStatus = "under coverage"
 	// CheckBlocked is the tool was declared but this clone has not approved the
 	// exact list. It did not execute, and the verdict must carry why.
 	CheckBlocked CheckStatus = "blocked"
@@ -197,7 +215,7 @@ type CheckResult struct {
 // A future status is incomplete evidence until this binary explicitly learns
 // that it represents a finished run.
 func (s CheckStatus) Measured() bool {
-	return s == CheckPassed || s == CheckFailed
+	return s == CheckPassed || s == CheckFailed || s == CheckUnderCoverage
 }
 
 // Failed reports whether this answer is a failure the verdict must carry. Only a
