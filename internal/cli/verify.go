@@ -13,6 +13,7 @@ import (
 	"github.com/biggs-100/odachi/internal/app/tasks"
 	verifyapp "github.com/biggs-100/odachi/internal/app/verify"
 	"github.com/biggs-100/odachi/internal/domain/change"
+	reviewdomain "github.com/biggs-100/odachi/internal/domain/review"
 	"github.com/biggs-100/odachi/internal/domain/taskdoc"
 )
 
@@ -131,6 +132,16 @@ func RunVerify(dir string, args []string, stdout, stderr io.Writer) int {
 	defer stopStatus()
 	result := verifyapp.Run(opts, Files{}, Git{}, Shell{})
 
+	// A verifier is a second reading only when it is another judge: the same
+	// weights answering the question is one opinion written twice. It is a
+	// statement, not a refusal - a single-model machine can still verify, and
+	// the line is what keeps the record honest (0048).
+	if result.Code == verifyapp.CodeOK {
+		if line := singleModelLine(model, HostModel{}.Model(dir)); line != "" {
+			result.Lines = append(result.Lines, line)
+		}
+	}
+
 	for _, line := range redactDiagnostics(result.Lines) {
 		_, _ = fmt.Fprintln(stdout, line)
 	}
@@ -138,6 +149,17 @@ func RunVerify(dir string, args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintln(stderr, "odachi: "+OneLine(redactDiagnostic(result.Message)))
 	}
 	return result.Code
+}
+
+// singleModelLine is the honest line when the verifier shares the session's
+// weights: the same judge answering twice is one opinion written twice, not
+// two (0048). It is empty when either identity is unknown or they differ.
+func singleModelLine(verifier, session string) string {
+	session = strings.TrimSpace(session)
+	if session == "" || reviewdomain.ModelIdentity(verifier) != reviewdomain.ModelIdentity(session) {
+		return ""
+	}
+	return "one model: the verifier is the session model (" + session + "), so this is a second reading, not a second opinion; name another model in odd/review.toml when you want evidence instead"
 }
 
 // verifyModel resolves the identity the verifier command runs with: the flag
