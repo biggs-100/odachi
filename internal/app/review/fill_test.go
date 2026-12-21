@@ -1,6 +1,7 @@
 package review_test
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -295,6 +296,55 @@ func partialStoredVerdict() domainreview.Verdict {
 			Status: domainreview.InspectionCompleted,
 			Paths:  []string{"a.go", "b.go"},
 		},
+	}
+}
+
+// TestFillExecAsksTheAccessCanaryAndRefusesAnAnswerWithoutIt: the fill freezes
+// the candidate exactly as the exec lane does, so its prompt asks the access
+// canary, and an answer that does not carry both lines is refused before
+// anything is stored, naming what is missing.
+func TestFillExecAsksTheAccessCanaryAndRefusesAnAnswerWithoutIt(t *testing.T) {
+	p := fillProject()
+	attachRefusedFill(t, p)
+	p.files.files[filepath.Join(p.git.candidateDir, "a.go")] = []byte("\r\npackage probe\r\n")
+
+	p.host.model = "opencode-go/fill-session"
+	p.shell.output = `{"inspection":{"status":"completed","paths":["a.go","b.go"]},"findings":[],"passes":[{"path":"b.go","lens":"reliability"}]}`
+
+	result := p.run(review.Options{Fill: true, Exec: "revisor"})
+
+	if result.Code != review.CodeBlocked {
+		t.Fatalf("code = %d, want 1 for an answer without the canary (%s)", result.Code, result.Message)
+	}
+	for _, want := range []string{"canary: package probe", "canary: odd/.canary-absent is absent"} {
+		if !strings.Contains(p.shell.input, want) {
+			t.Errorf("the fill prompt does not ask %q:\n%s", want, p.shell.input)
+		}
+		if !strings.Contains(result.Message, want) {
+			t.Errorf("the refusal does not name %q: %s", want, result.Message)
+		}
+	}
+	if _, sealed := p.files.files[storePath(currentTree)]; sealed {
+		t.Error("a verdict was stored for an answer without the canary")
+	}
+}
+
+// TestFillExecAcceptsAnAnswerCarryingTheAccessCanary: both lines present is the
+// proof of access, and the rows merge and land exactly as before.
+func TestFillExecAcceptsAnAnswerCarryingTheAccessCanary(t *testing.T) {
+	p := fillProject()
+	attachRefusedFill(t, p)
+	p.files.files[filepath.Join(p.git.candidateDir, "a.go")] = []byte("package probe\n")
+
+	p.host.model = "opencode-go/fill-session"
+	p.shell.output = `{"reviewer":"revisor (canary: package probe; canary: odd/.canary-absent is absent)","inspection":{"status":"completed","paths":["a.go","b.go"]},"findings":[],"passes":[{"path":"b.go","lens":"reliability"}]}`
+
+	result := p.run(review.Options{Fill: true, Exec: "revisor"})
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+	if _, sealed := p.files.files[storePath(currentTree)]; !sealed {
+		t.Error("the completed verdict was not stored")
 	}
 }
 

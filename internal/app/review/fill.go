@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/biggs-100/odachi/internal/domain/canary"
 	domain "github.com/biggs-100/odachi/internal/domain/review"
 	"github.com/biggs-100/odachi/internal/domain/scope"
 )
@@ -450,6 +451,11 @@ func (r *runner) execFill(cand candidate, work *worktree, kept domain.Verdict, k
 	if problem := r.measureFrozen(); problem != nil {
 		return *problem
 	}
+	// The access canary is built from the candidate the reviewer was given: one
+	// real line it must quote and one path that is not there. It is empty when
+	// no changed file could be read, and then nothing is asked and nothing is
+	// refused.
+	c := canary.Read(r.files, frozen, cand.paths)
 
 	// Every call is resolved and every prompt built before any of them
 	// runs: a group that cannot name its model, or a prompt that does not
@@ -468,6 +474,7 @@ func (r *runner) execFill(cand candidate, work *worktree, kept domain.Verdict, k
 		if problem != nil {
 			return *problem
 		}
+		text += c.Section()
 		command, model, problem := r.reviewerCommand(group.model, group.lenses)
 		if problem != nil {
 			return *problem
@@ -531,6 +538,14 @@ func (r *runner) execFill(cand candidate, work *worktree, kept domain.Verdict, k
 				return r.fillStop(problem.Message, diagnosis, merged, joined, keptRel, work, rel)
 			}
 			answerText = data
+		}
+		// The canary is the tool's read of the answer, not the reviewer's
+		// claim: an answer that does not carry both lines cannot be told
+		// from one that never opened the frozen candidate, and merging it
+		// would make a blind guess a fill answer.
+		if c.Asked() && !c.Answered(answerText) {
+			return r.fillStop(call.command+" did not give a fill answer: the access canary is missing from its answer ("+canaryMissing(answerText, c)+"), and an answer that does not show it read the frozen candidate is not a fill answer",
+				diagnosis, merged, joined, keptRel, work, rel)
 		}
 		if domain.Sniff([]byte(answerText)) == domain.KindRefutation {
 			return r.fillStop(call.command+" did not give a fill answer: it answered with a refutation, and a fill completes rows, it does not refute them", diagnosis, merged, joined, keptRel, work, rel)
@@ -721,6 +736,20 @@ func (r *runner) fillModelFor(partial domain.Verdict, lens, groupModel string) (
 		return "", &problem
 	}
 	return checked, nil
+}
+
+// canaryMissing names the canary lines an answer does not carry: the quotation
+// of a real candidate line, the absence of the path that is not there, or both.
+// It is read only after Answered refused, so it always names at least one.
+func canaryMissing(answer string, c canary.Canary) string {
+	var missing []string
+	if !strings.Contains(answer, "canary: "+c.Line) {
+		missing = append(missing, "the quoted line (canary: "+c.Line+")")
+	}
+	if !strings.Contains(answer, "canary: "+c.Absent+" is absent") {
+		missing = append(missing, "the absence of "+c.Absent+" (canary: "+c.Absent+" is absent)")
+	}
+	return strings.Join(missing, " and ")
 }
 
 // fillStop is a fill run that could not finish: the groups already merged
