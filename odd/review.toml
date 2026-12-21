@@ -21,14 +21,6 @@ keep_prompts = 0
 # is filled and the record says who verified, instead of the session's model by accident
 verify = "opencode-go/deepseek-v4.1-flash"
 
-[lenses]
-# measured 2026-11-04: mimo-v2.6-flash stalled twice (0190 and 0192) and DeepSeek
-# answered both in seconds; the identity is the model, the variant is the effort
-risk = "opencode-go/deepseek-v4.1-flash"
-readability = "opencode-go/deepseek-v4.1-flash"
-reliability = "opencode-go/deepseek-v4.1-flash"
-resilience = "opencode-go/deepseek-v4.1-flash"
-
 # the deterministic floor (0279): a linter is judged by its exit status, and this
 # one failing is a CRITICAL row the review cannot approve past. The ruleset is
 # pinned in .golangci.yml, so a linter upgrade cannot make it report on its own.
