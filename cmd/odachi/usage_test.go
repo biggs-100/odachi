@@ -167,7 +167,7 @@ const pinnedUsageBlock = `usage:
   odachi review checks [status|approve]
   odachi review waive --because "<why>" [--row <fingerprint>]
   odachi review probe [--runs N] [--blind] [--exec "<command>"]
-  odachi verify [--exec "<command>"] [--model <id>]
+  odachi verify [--exec "<command>"] [--model <id>] [--pass-env <names>]
   odachi doctor [--json]
   odachi bench [--journeys <names>] [--binary <path>] [--json]
   odachi init [--skills home|project] [--agents opencode|claude|commandcode|both] [--model <client>=<model>] [--json]

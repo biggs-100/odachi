@@ -144,9 +144,9 @@ var VerbCatalog = []verb{
 	{
 		Name: "verify",
 		Usage: []string{
-			`  odachi verify [--exec "<command>"] [--model <id>]`,
+			`  odachi verify [--exec "<command>"] [--model <id>] [--pass-env <names>]`,
 		},
-		example: `odachi verify [--exec "<command>"] [--model <id>]`,
+		example: `odachi verify [--exec "<command>"] [--model <id>] [--pass-env <names>]`,
 	},
 	{
 		Name: "doctor",

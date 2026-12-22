@@ -786,10 +786,10 @@ func (Shell) RunInputStopped(dir, command, input string, timeoutSeconds int, fir
 	return stdout, stderr, exitCode, RunInputStop(stop), err
 }
 
-func (Shell) RunVerifyProbe(dir, command, input string, timeoutSeconds int, firstOutput, idle time.Duration, receiptPath string) (string, string, int, verifyapp.Stop, error) {
+func (Shell) RunVerifyProbe(dir, command, input string, timeoutSeconds int, firstOutput, idle time.Duration, passEnv []string, receiptPath string) (string, string, int, verifyapp.Stop, error) {
 	outcome := shellcmd.RunProbe(shellcmd.ProbeOptions{
 		Dir: dir, Command: command, Input: input, TimeoutSeconds: timeoutSeconds,
-		FirstOutput: firstOutput, Idle: idle, ReceiptPath: receiptPath,
+		FirstOutput: firstOutput, Idle: idle, PassEnv: passEnv, ReceiptPath: receiptPath,
 	})
 	return outcome.Stdout, outcome.Stderr, outcome.ExitCode, RunInputStop(outcome.Stop), outcome.Err
 }

@@ -17,6 +17,18 @@ import (
 	"github.com/biggs-100/odachi/internal/domain/taskdoc"
 )
 
+// splitNames reads a comma-separated flag into the names it carries, in order,
+// without blanks: the probe wants names, not a sentence.
+func splitNames(list string) []string {
+	var names []string
+	for _, name := range strings.Split(list, ",") {
+		if name = strings.TrimSpace(name); name != "" {
+			names = append(names, name)
+		}
+	}
+	return names
+}
+
 // RunVerify runs the independent verifier of the current tree and stores the
 // record it answers. It composes the question from what the project already
 // wrote -the requirement, the promises, the risk the commits declared- so the
@@ -30,11 +42,13 @@ func RunVerify(dir string, args []string, stdout, stderr io.Writer) int {
 		ModelFlag   string
 		featureFlag string
 		stepFlag    string
+		passEnvFlag string
 		timeout     int
 	)
 
 	flags.StringVar(&execFlag, "exec", "", "run this command with the prompt on stdin (and {prompt} as a path to it) and store the record it answers")
 	flags.StringVar(&ModelFlag, "model", "", "model that replaces {model} in --exec (default: the verify key in odd/review.toml, or the session's)")
+	flags.StringVar(&passEnvFlag, "pass-env", "", "comma-separated environment names the verifier may inherit; the probe keeps its clean environment for every other name")
 	flags.IntVar(&timeout, "timeout", verifyapp.DefaultTimeout, "seconds the verifier may take")
 	// The newest document is the default, as it always was; the flag exists for
 	// the close that lands after a newer feature opened, where the words that have
@@ -66,6 +80,7 @@ func RunVerify(dir string, args []string, stdout, stderr io.Writer) int {
 		Dir:            dir,
 		Store:          StoreRoot(dir),
 		Exec:           execFlag,
+		PassEnv:        splitNames(passEnvFlag),
 		TimeoutSeconds: timeout,
 		// The silence budgets are the adapter's own numbers, read from the
 		// constants its clock uses: the sentence the verb prints and the clock
