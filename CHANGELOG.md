@@ -7,6 +7,12 @@ tomorrow. Every `## vX.Y.Z` heading here names a tag: a version with no tag is
 not a release (`docs/releases.md`). `## Unreleased` is the worklog, and it is
 not a version.
 
+## v0.87.3 - 2026-12-22
+
+- **A named environment crosses to the verifier.** `odachi verify --pass-env NAME` hands the names a verifier may inherit to the probe's clean environment; a name the probe sets itself (`HOME`, `USERPROFILE`, `TEMP`) wins with the passed value, and every other variable stays out. Patch (0536).
+- **A vendored font is served.** The canvas serves the font types from a design's `vendor/` folder with `Access-Control-Allow-Origin: *`, because a font loaded by the sandboxed artboard is a CORS request from an opaque origin; the vendor branch moved to `serve.go` and `server.go`'s size pin follows. Patch (0537).
+- **The review prompt says where the canary lines go.** The Access canary section asks for two lines and the answer is one strict JSON object, so the prompt names the `reviewer` string as the field that carries them: a model left to guess invents `canary` or `notes` and the decoder refuses its verdict. Patch (0538).
+
 ## v0.87.2 - 2026-12-22
 
 - **The doctor reports the branches, stashes and worktrees git kept.** Check 22 reads the default branch, the local branches it does not carry, the stashes and the worktrees beyond this checkout, and reports them as a warning that deletes nothing: an unmerged branch may be the only copy of its work. It is four git reads, and a folder that is not a repository leaves the line ok because that is check 3's business. Patch (0535).
