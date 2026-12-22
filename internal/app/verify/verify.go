@@ -99,7 +99,7 @@ type Shell interface {
 // ProbeShell is the probe-runner form: clean environment, CPU/output watchdog,
 // bounded retry and a receipt. Tests that fake only Shell fall back to it.
 type ProbeShell interface {
-	RunVerifyProbe(dir, command, input string, timeoutSeconds int, firstOutput, idle time.Duration, receiptPath string) (stdout, stderr string, exitCode int, stop Stop, err error)
+	RunVerifyProbe(dir, command, input string, timeoutSeconds int, firstOutput, idle time.Duration, passEnv []string, receiptPath string) (stdout, stderr string, exitCode int, stop Stop, err error)
 }
 
 // Options is what the caller knows: who to run, what the feature promised, and the
@@ -112,6 +112,10 @@ type Options struct {
 	// Exec is the command that answers. Empty prints the prompt and runs nobody.
 	// {model} in it is replaced by Model.
 	Exec string
+	// PassEnv names environment variables the verifier may inherit from the
+	// probe's allowlist, in the order the human wrote them. The probe builds a
+	// clean environment; a name here is the human saying this one crosses.
+	PassEnv []string
 	// Model is the identity that replaces {model}. The caller resolves the
 	// sources -the flag, the project's file and the session- in that order; this
 	// verb only refuses a command it cannot fill.
@@ -286,7 +290,7 @@ func Run(opts Options, files Files, git Git, shell Shell) (result Result) {
 	var exit int
 	var stop Stop
 	if probe, ok := shell.(ProbeShell); ok {
-		stdout, stderr, exit, stop, err = probe.RunVerifyProbe(frozen, command, prompt, opts.TimeoutSeconds, opts.FirstOutput, opts.Idle, probeReceipt)
+		stdout, stderr, exit, stop, err = probe.RunVerifyProbe(frozen, command, prompt, opts.TimeoutSeconds, opts.FirstOutput, opts.Idle, opts.PassEnv, probeReceipt)
 	} else {
 		stdout, stderr, exit, stop, err = shell.RunInputStopped(frozen, command, prompt, opts.TimeoutSeconds, opts.FirstOutput, opts.Idle)
 	}

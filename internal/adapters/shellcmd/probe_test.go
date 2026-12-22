@@ -58,6 +58,25 @@ func TestProbeBuildsACleanEnvironmentAndWritesReceipt(t *testing.T) {
 	}
 }
 
+// TestAPassedVariableOverridesTheProbesOwn: the probe points HOME and
+// USERPROFILE at a private scratch, and a human who names one of them means it:
+// the command reads the passed value, not the scratch written first.
+func TestAPassedVariableOverridesTheProbesOwn(t *testing.T) {
+	want := t.TempDir()
+	t.Setenv("HOME", want)
+
+	outcome := shellcmd.RunProbe(shellcmd.ProbeOptions{
+		Dir: t.TempDir(), Command: envCommand("HOME"), TimeoutSeconds: 30,
+		PassEnv: []string{"HOME"},
+	})
+	if outcome.Err != nil || outcome.ExitCode != 0 {
+		t.Fatalf("probe = %+v", outcome)
+	}
+	if got := strings.TrimSpace(outcome.Stdout); got != want {
+		t.Errorf("HOME = %q, want the passed %q, not the probe's scratch", got, want)
+	}
+}
+
 func TestProbeRetriesAStallAndKeepsTheSecondAnswer(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
