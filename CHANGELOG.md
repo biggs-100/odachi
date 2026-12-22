@@ -7,6 +7,13 @@ tomorrow. Every `## vX.Y.Z` heading here names a tag: a version with no tag is
 not a release (`docs/releases.md`). `## Unreleased` is the worklog, and it is
 not a version.
 
+## v0.87.1 - 2026-12-21
+
+- **The design skill inventories the atoms before composing a screen.** The design skill now lists the primitive components a screen needs, each with its states and accessible markup, before any artboard is written: the inventory is the base every direction shares, and a direction that silently reinvents an atom is not a direction. Its output reports the inventory and which artboards reused each atom. Patch (0530).
+- **The design skill names its UX gates, motion limits and comment fallback.** It points at `ui-craft`'s decision gates instead of asking for "what the brief needs", bounds motion and 3D to the artboard (inline script, one turn then still, a CSS 3D fallback, `prefers-reduced-motion`), and documents resolving a canvas comment without the CLI by setting `status` and `resolvedAt` while keeping every other field. Patch (0532).
+- **A design can load one vendored library.** An artboard's policy now names the canvas origin as a host source - the sandboxed frame has an opaque origin, where `'self'` never matches - and the canvas serves one library from `design/<slug>/vendor/` under the same design-folder confinement as its artboards. Only the file types an offline artboard can load are answered, `connect-src` stays `'none'`, and the design skill asks for a `vendor/README.md` naming the version, source, `sha256` and license. Patch (0533).
+- **A merged verdict keeps each half's model.** Merging per-lens answers carried the single model attribution only for the verdict that already existed, and cleared the merged field as soon as one half arrived empty; the identity gate then refused a close whose review named nobody. Each half now speaks for the lenses it answered. Patch (0534).
+
 ## v0.87.0 - 2026-12-21
 
 - **A declared check can measure the coverage of the changed lines.** A `[[check]]` row in `odd/review.toml` may now name the Go cover profile its command writes (`coverage = "cover.out"`) and the minimum percent of executable changed lines it must cover (`floor = 80`); a floor outside 0–100 is refused naming the check. After a command exits zero, odachi reads that profile, counts only added diff lines that fall inside an instrumented block, and treats a line as covered when its block ran: a missing or unreadable profile fails the row closed naming the path and the command, and a percentage below the floor fails it at its declared severity with the percent, the floor and up to five uncovered `file:line` in the reason. A row without `coverage` judges by its exit status exactly as before. Minor (0524).
