@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"runtime"
 
+	"github.com/biggs-100/odachi/internal/adapters/gitx"
 	doctorapp "github.com/biggs-100/odachi/internal/app/doctor"
 	initapp "github.com/biggs-100/odachi/internal/app/init"
 	"github.com/biggs-100/odachi/internal/app/start"
@@ -56,9 +57,23 @@ func RunDoctor(dir string, args []string, stdout, stderr io.Writer) int {
 		// The third home copy the binary installs: the doctor compares it with the
 		// same bytes init writes, through the owner of the path.
 		Plugin: &doctorapp.Plugin{RelPath: initapp.DesignPluginRel, Content: assetsdesign.Plugin()},
+		// What git kept after the work: branches, stashes and worktrees. Read
+		// best effort - a folder that is not a repository is check 3's business -
+		// and reported, never deleted: an unmerged branch may be the only copy.
+		Leftovers: doctorLeftovers(dir),
 	}, Files{}, osLookup{}, osProfiles{})
 
 	return reportDoctor(result, asJSON, stdout, stderr)
+}
+
+// doctorLeftovers reads what git kept after the work and converts it to the
+// shape doctor reports, so the app never imports the git adapter.
+func doctorLeftovers(dir string) *doctorapp.Leftovers {
+	read, err := gitx.ReadLeftovers(dir)
+	if err != nil {
+		return nil
+	}
+	return &doctorapp.Leftovers{Base: read.Base, Branches: read.Branches, Stashes: read.Stashes, Worktrees: read.Worktrees}
 }
 
 // reportDoctor prints the eleven lines and the summary. The report is the whole

@@ -29,8 +29,10 @@ func TestAMissingReviewFileResolvesOnByDefault(t *testing.T) {
 	if result.Code != CodeOK {
 		t.Fatalf("the resolved default must not fail the run, got %d: %s", result.Code, result.Message)
 	}
-	if last := result.Checks[len(result.Checks)-1]; last.Number != domaindoctor.CheckRuns {
-		t.Errorf("the run-status check is not appended last: check %d sits at the end", last.Number)
+	// The newest check is appended last, so the report's order stays the
+	// numbering's order: this guard moves with each appended check.
+	if last := result.Checks[len(result.Checks)-1]; last.Number != domaindoctor.CheckGitLeftovers {
+		t.Errorf("the git-leftovers check is not appended last: check %d sits at the end", last.Number)
 	}
 }
 

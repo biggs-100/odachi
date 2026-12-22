@@ -107,6 +107,10 @@ type Options struct {
 	// run has one. nil means there is nothing to audit: a run that does not install
 	// it is not a broken install.
 	Plugin *Plugin
+	// Leftovers is what git kept after the work in this repository, when the run
+	// could read it. nil means the question was not asked - a folder that is not
+	// a repository is check 3's business - and the check then says nothing.
+	Leftovers *Leftovers
 }
 
 // Plugin is one plugin the binary installs in the home: the path relative to the
@@ -214,6 +218,7 @@ func Run(opts Options, files Files, lookup Lookup, profiles Profiles) Result {
 		r.examLedger(),
 		r.reviewMode(),
 		r.runs(),
+		r.gitLeftovers(),
 	}
 
 	lines := make([]string, 0, len(checks)+1)

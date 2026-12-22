@@ -104,11 +104,17 @@ const (
 	// CheckRuns asks whether any private run status file describes a live,
 	// stuck or orphaned proof/review/verify run. Appended so no number moves.
 	CheckRuns
+	// CheckGitLeftovers reports what git keeps after the work: local branches
+	// with commits the default branch does not have, stashes and extra worktrees.
+	// Appended so no number moves. It is a warning and never a problem: nothing
+	// is broken, and a branch nobody merged may be the only copy of its work, so
+	// the check names them and deletes nothing.
+	CheckGitLeftovers
 )
 
 // CheckCount is how many checks a complete report has. A test asserts it, so a
 // report can never quietly grow or shrink.
-const CheckCount = 21
+const CheckCount = 22
 
 // MaxChildPath is the longest PATH cmd passes to a child, in characters. The
 // session that opened this check carried 13,888 and the child saw an empty PATH;
@@ -284,6 +290,8 @@ func title(number int) string {
 		return "odd/review.toml declares the review mode"
 	case CheckRuns:
 		return "long runs have a live, stale or orphan status"
+	case CheckGitLeftovers:
+		return "the branches, stashes and worktrees git kept"
 	default:
 		return ""
 	}
