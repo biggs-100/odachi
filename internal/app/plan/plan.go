@@ -446,6 +446,32 @@ func markDone(current tasks.Document, files Files, opts Options) Result {
 	id = step.ID
 	given := strings.TrimSpace(opts.Commit)
 
+	// A light feature has one step, so a correction after a review has nowhere
+	// else to live: the step is re-recorded with the corrected tree and the
+	// history keeps the one it had. The lane stays one line and the document
+	// stops naming a tree the work left behind (0166).
+	if step.Done && current.Doc.Light && given != "" {
+		mark := canonicalMark(opts, given)
+		if mark != step.Commit {
+			grown, err := current.Doc.Record(id, mark)
+			if err != nil {
+				return blocked(oneLine(err.Error()) + " (en " + current.Rel + ")")
+			}
+			grown.History = append(grown.History, fmt.Sprintf("L%d · %s corrected from %s to %s",
+				len(grown.History)+1, id, shortMark(step.Commit), shortMark(mark)))
+			topic := stampMirror(current, &grown)
+			if err := tasks.SaveWithBackup(files, current, grown); err != nil {
+				return blocked(err.Error())
+			}
+			return Result{
+				Code:    CodeOK,
+				Message: fmt.Sprintf("step %s re-recorded · %s -> %s · mirror to %s", id, shortMark(step.Commit), shortMark(mark), topic),
+				Task:    current.Rel,
+				Files:   []string{current.Rel},
+			}
+		}
+	}
+
 	// A step already done is the memory of work finished, and re-running the verb
 	// does not rewrite it. One exception: a step that closed with no mark can
 	// still be given the bytes it produced, because a record nobody can repair is
