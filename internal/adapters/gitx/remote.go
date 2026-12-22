@@ -3,13 +3,39 @@ package gitx
 import (
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strings"
+	"sync"
 )
 
 // ErrNoOrigin identifies a genuinely absent origin. Callers may keep the local
 // trailer lane closed for this case; an existing origin whose default ref is
 // unresolved is a different failure and must not be swallowed.
 var ErrNoOrigin = errors.New("no origin remote")
+
+// remoteLists remembers the remotes git named for one root: the list is a
+// property of the repository, and every verb resolved the base before reading a
+// candidate, so one process paid one git process per resolution for one answer
+// (0541). odachi never adds or removes a remote, so the list cannot change
+// under it; a folder that is not a repository is not remembered, because git
+// init can make it one.
+var remoteLists sync.Map
+
+// remoteNames is git's list of remote names for root, asked once per process.
+func remoteNames(root string) (string, error) {
+	key := filepath.Clean(root)
+	if known, ok := remoteLists.Load(key); ok {
+		names, _ := known.(string)
+		return names, nil
+	}
+
+	names, err := run(root, "remote")
+	if err != nil {
+		return "", err
+	}
+	remoteLists.Store(key, names)
+	return names, nil
+}
 
 // RemoteBase names the ref CI reads as its base: the remote's default branch as
 // this clone sees it. CI builds the gate from that commit and reads the fence
@@ -27,7 +53,7 @@ func RemoteBase(root string) (string, error) {
 	// The remotes come first, in one process: a project that never had an origin
 	// is the common case, and answering it after four ref probes made every check
 	// of such a project pay for three questions it did not owe (0378).
-	names, err := run(root, "remote")
+	names, err := remoteNames(root)
 	if err != nil {
 		// A folder without a repository is not an unresolved origin. Preserve the
 		// typed state so the caller can defer to its usual no-repository refusal.
