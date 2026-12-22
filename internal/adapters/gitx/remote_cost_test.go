@@ -74,3 +74,57 @@ func TestAProjectWithOriginStillAnswers(t *testing.T) {
 		t.Errorf("RemoteBase = %q, want origin/main", got)
 	}
 }
+
+// TestTheRemoteListIsAskedOnce: every verb resolves the base before it reads a
+// candidate, and each resolution listed the remotes again. The remotes of one
+// repository do not change inside one process -odachi never adds or removes
+// one-, so the list is asked once (0541).
+func TestTheRemoteListIsAskedOnce(t *testing.T) {
+	root := remoteRepo(t)
+
+	before := gitProcesses.Load()
+	if _, err := RemoteBase(root); !errors.Is(err, ErrNoOrigin) {
+		t.Fatalf("RemoteBase = %v, want ErrNoOrigin", err)
+	}
+	first := gitProcesses.Load() - before
+	if _, err := RemoteBase(root); !errors.Is(err, ErrNoOrigin) {
+		t.Fatalf("RemoteBase again = %v, want ErrNoOrigin", err)
+	}
+	second := gitProcesses.Load() - before - first
+
+	if first != 1 {
+		t.Errorf("the first call asked git %d times, want 1", first)
+	}
+	if second != 0 {
+		t.Errorf("the second call asked git %d times, want 0: the remote list was already known", second)
+	}
+}
+
+// TestOneRemoteListPerRepository: the list is keyed by the repository, so a
+// project that has an origin does not inherit the empty answer of another one
+// that has none (0541).
+func TestOneRemoteListPerRepository(t *testing.T) {
+	withoutOrigin := remoteRepo(t)
+	withOrigin := remoteRepo(t)
+	for _, args := range [][]string{
+		{"remote", "add", "origin", "https://example.com/odachi.git"},
+		{"update-ref", "refs/remotes/origin/main", "HEAD"},
+		{"symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"},
+	} {
+		cmd := exec.Command(gitBinary(), append([]string{"-C", withOrigin}, args...)...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+	}
+
+	if _, err := RemoteBase(withoutOrigin); !errors.Is(err, ErrNoOrigin) {
+		t.Fatalf("RemoteBase(without origin) = %v, want ErrNoOrigin", err)
+	}
+	got, err := RemoteBase(withOrigin)
+	if err != nil {
+		t.Fatalf("RemoteBase(with origin): %v", err)
+	}
+	if got != "origin/main" {
+		t.Errorf("RemoteBase(with origin) = %q, want origin/main: one repository's answer was kept for another", got)
+	}
+}
