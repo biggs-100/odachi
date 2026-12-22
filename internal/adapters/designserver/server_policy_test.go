@@ -312,13 +312,15 @@ func TestEveryServedPageCarriesItsContentSecurityPolicy(t *testing.T) {
 	}
 	base := canvas(t, root)
 
+	origin := "http://" + strings.SplitN(strings.TrimPrefix(base, "http://"), "/", 2)[0]
+
 	cases := []struct {
 		name     string
 		path     string
 		contains []string
 	}{
 		{"the canvas page", "/", []string{"default-src 'none'", "frame-src 'self'", "127.0.0.1:*", "[::1]:*"}},
-		{"an artboard", "/artboard/pricing/01-a.html", []string{"default-src 'none'", "connect-src 'none'"}},
+		{"an artboard", "/artboard/pricing/01-a.html", []string{"default-src 'none'", "connect-src 'none'", "script-src 'unsafe-inline' " + origin}},
 		{"the system board", "/system", []string{"default-src 'none'", "connect-src 'none'"}},
 	}
 	for _, tc := range cases {
@@ -340,6 +342,28 @@ func TestEveryServedPageCarriesItsContentSecurityPolicy(t *testing.T) {
 				t.Errorf("%s policy %q lacks %q", tc.name, policy, want)
 			}
 		}
+	}
+}
+
+// The artboard is framed with sandbox="allow-scripts" and no allow-same-origin
+// (internal/assets/design/canvas.html), so its origin is opaque and 'self' can
+// never match. The policy must name the canvas origin itself: a host source is
+// matched against the request URL, and that is what lets a vendored library load.
+func TestTheArtboardPolicyNamesTheCanvasOriginNotSelf(t *testing.T) {
+	base := canvas(t, project(t))
+	response, err := http.Get(base + "/artboard/pricing/01-a.html")
+	if err != nil {
+		t.Fatalf("GET the artboard: %v", err)
+	}
+	_ = response.Body.Close()
+	policy := response.Header.Get("Content-Security-Policy")
+
+	if strings.Contains(policy, "'self'") {
+		t.Errorf("the artboard policy names 'self', which an opaque origin can never match: %q", policy)
+	}
+	origin := "http://" + strings.SplitN(strings.TrimPrefix(base, "http://"), "/", 2)[0]
+	if !strings.Contains(policy, "script-src 'unsafe-inline' "+origin) {
+		t.Errorf("the artboard policy does not name the canvas origin %s: %q", origin, policy)
 	}
 }
 

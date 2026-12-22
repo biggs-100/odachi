@@ -12,9 +12,11 @@ The human asks for a screen, mockup, landing page or visual directions, iterates
 ## Rules
 
 - **A design is a folder.** `design/<slug>/` holds the artboards, their screenshots, `design.json` and, when the canvas collected them, `comments.json`; `references/files.md` has every format. Never overwrite another design: a new brief is a new slug.
-- **Every artboard is one self-contained HTML file**: inline CSS, JS and SVG, system font stacks only. Never an external URL, CDN, remote font, image or script; it has to open offline.
+- **Every artboard is one self-contained HTML file**: inline CSS, JS and SVG, system font stacks only. Never an external URL, CDN, remote font, image or script; it has to open offline. The one exception is a vendored library, under its own rule.
 - **Motion and 3D stay inside the artboard**: inline script only, one turn then still, and `prefers-reduced-motion` renders one posed frame. A scene that needs the network is offered as a static direction instead.
 - **A 3D scene degrades**: hand-written WebGL with a CSS 3D fallback that also turns, and the price, labels and primary action readable with no scene at all.
+- **One vendored library at most, traced**: `design/<slug>/vendor/<name>.<version>.min.js` loaded by a relative path, with a `vendor/README.md` naming its version, source URL, `sha256` and license.
+- **A vendored library never fetches at runtime**: models, textures and data are embedded bytes, because `connect-src 'none'` blocks every request; a scene that needs one degrades instead.
 - **Every artboard carries the screenshot it was read against**: a file named in the manifest's `screenshot`, taken after the last change. A screen nobody looked at is a screen nobody checked; `odachi design list` names the ones without it.
 - **Before designing, ask the folder**: `odachi design list` says whether `design/system.md` is missing, stale or fresh. A stale source must be named and a re-sync offered; wait for the human's yes and never follow stale tokens silently.
 - **Open the canvas after changes**: `odachi design open <slug>` returns at once and leaves a detached canvas; a second call moves the open page. Report its URL unless the human said not to.

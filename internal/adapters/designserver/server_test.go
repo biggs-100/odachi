@@ -186,6 +186,82 @@ func TestAnArtboardSymlinkCannotEscapeTheDesign(t *testing.T) {
 	}
 }
 
+// A vendored library is the one file a design may load besides its artboards:
+// the canvas serves it from the design's own vendor folder, under the same
+// confinement as an artboard, and nothing else in the design is reachable.
+func TestAVendoredLibraryIsServedFromTheDesignsVendorFolder(t *testing.T) {
+	root := project(t)
+	vendor := filepath.Join(root, "design", "pricing", "vendor")
+	if err := os.MkdirAll(vendor, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	library := "window.chart = function () {};"
+	if err := os.WriteFile(filepath.Join(vendor, "chart.1.0.0.min.js"), []byte(library), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "design", "pricing", "notes.txt"), []byte("private"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	base := canvas(t, root)
+	response, err := http.Get(base + "/artboard/pricing/vendor/chart.1.0.0.min.js")
+	if err != nil {
+		t.Fatalf("GET the vendored library: %v", err)
+	}
+	body, _ := io.ReadAll(response.Body)
+	_ = response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("vendored library = %d, want 200", response.StatusCode)
+	}
+	if got := string(body); got != library {
+		t.Errorf("vendored library = %q, want %q", got, library)
+	}
+	if contentType := response.Header.Get("Content-Type"); !strings.HasPrefix(contentType, "text/javascript") {
+		t.Errorf("vendored library Content-Type = %q, want text/javascript", contentType)
+	}
+
+	for _, path := range []string{
+		"/artboard/pricing/notes.txt",
+		"/artboard/pricing/vendor/../notes.txt",
+	} {
+		response, err := http.Get(base + path)
+		if err != nil {
+			t.Fatalf("GET %s: %v", path, err)
+		}
+		_ = response.Body.Close()
+		if response.StatusCode != http.StatusNotFound {
+			t.Errorf("GET %s = %d, want 404", path, response.StatusCode)
+		}
+	}
+}
+
+// The vendor folder is inside the design, not a window out of it: a symlink
+// there that leaves the design is refused like a symlinked artboard.
+func TestAVendoredLibrarySymlinkCannotEscapeTheDesign(t *testing.T) {
+	root := project(t)
+	secret := filepath.Join(root, "secret.js")
+	if err := os.WriteFile(secret, []byte("window.secret = 1;"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	vendor := filepath.Join(root, "design", "pricing", "vendor")
+	if err := os.MkdirAll(vendor, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(secret, filepath.Join(vendor, "link.js")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+
+	base := canvas(t, root)
+	response, err := http.Get(base + "/artboard/pricing/vendor/link.js")
+	if err != nil {
+		t.Fatalf("GET the symlink: %v", err)
+	}
+	_ = response.Body.Close()
+	if response.StatusCode != http.StatusNotFound {
+		t.Errorf("a vendor symlink that leaves the design = %d, want 404", response.StatusCode)
+	}
+}
+
 // The system board is the first thing the canvas draws when the project has one:
 // the page reads its URL from the same payload as the designs.
 func TestTheCanvasServesTheSystemBoard(t *testing.T) {

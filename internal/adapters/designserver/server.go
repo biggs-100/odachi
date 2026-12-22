@@ -265,7 +265,7 @@ func (s *Server) system(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Content-Security-Policy", artboardCSP)
+	w.Header().Set("Content-Security-Policy", artboardCSP(s.host))
 	_, _ = w.Write(raw)
 }
 
@@ -598,12 +598,22 @@ func (s *Server) resolveComment(w http.ResponseWriter, r *http.Request, slug, id
 	writeJSON(w, http.StatusOK, map[string]string{"status": "resolved"})
 }
 
-// artboard serves one HTML file of one design. Only a file the manifest lists is
+// artboard serves one HTML file of one design, or one file of its vendor
+// folder. Only a file the manifest lists, or a library under vendor/, is
 // served: the canvas is not a file browser over the project.
 func (s *Server) artboard(w http.ResponseWriter, r *http.Request) {
 	rest := strings.TrimPrefix(r.URL.Path, "/artboard/")
 	parts := strings.SplitN(strings.Trim(rest, "/"), "/", 2)
-	if len(parts) != 2 || !isSlug(parts[0]) || parts[1] == "" || parts[1] != filepath.Base(parts[1]) {
+	if len(parts) != 2 || !isSlug(parts[0]) || parts[1] == "" {
+		http.NotFound(w, r)
+		return
+	}
+	name := parts[1]
+	vendored := strings.HasPrefix(name, "vendor/")
+	if vendored {
+		name = strings.TrimPrefix(name, "vendor/")
+	}
+	if name == "" || name != filepath.Base(name) {
 		http.NotFound(w, r)
 		return
 	}
@@ -620,31 +630,30 @@ func (s *Server) artboard(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 	}
-	if !listed {
+	if !listed && !vendored {
 		http.NotFound(w, r)
 		return
 	}
 
-	path := filepath.Join(s.opts.Dir, filepath.FromSlash(domain.Dir), parts[0], parts[1])
-	// A symlink inside the design folder can point anywhere: the served file must
-	// still resolve inside the design it belongs to, or it is not that artboard.
-	real, err := filepath.EvalSymlinks(path)
-	if err != nil {
+	raw, ok := s.readInsideDesign(parts[0], parts[1])
+	if !ok {
 		http.NotFound(w, r)
 		return
 	}
-	root, err := filepath.EvalSymlinks(filepath.Join(s.opts.Dir, filepath.FromSlash(domain.Dir), parts[0]))
-	if err != nil || !strings.HasPrefix(real, root+string(os.PathSeparator)) {
-		http.NotFound(w, r)
-		return
-	}
-	raw, err := os.ReadFile(real)
-	if err != nil {
-		http.NotFound(w, r)
+	if vendored {
+		contentType, known := assetContentType(name)
+		if !known {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", contentType)
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Content-Security-Policy", assetCSP)
+		_, _ = w.Write(raw)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Content-Security-Policy", artboardCSP)
+	w.Header().Set("Content-Security-Policy", artboardCSP(s.host))
 	_, _ = w.Write(injectInspector(raw))
 }
 
@@ -673,19 +682,8 @@ func (s *Server) exportArtboard(w http.ResponseWriter, r *http.Request, slug, fi
 		http.NotFound(w, r)
 		return
 	}
-	path := filepath.Join(s.opts.Dir, filepath.FromSlash(domain.Dir), slug, file)
-	real, err := filepath.EvalSymlinks(path)
-	if err != nil {
-		http.NotFound(w, r)
-		return
-	}
-	root, err := filepath.EvalSymlinks(filepath.Join(s.opts.Dir, filepath.FromSlash(domain.Dir), slug))
-	if err != nil || !strings.HasPrefix(real, root+string(os.PathSeparator)) {
-		http.NotFound(w, r)
-		return
-	}
-	raw, err := os.ReadFile(real)
-	if err != nil {
+	raw, ok := s.readInsideDesign(slug, file)
+	if !ok {
 		http.NotFound(w, r)
 		return
 	}
