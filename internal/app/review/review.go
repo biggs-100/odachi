@@ -1127,13 +1127,17 @@ func mergeVerdicts(existing, incoming domain.Verdict) domain.Verdict {
 	}
 
 	// A verdict written before the per-lens map carries one model for every lens
-	// it covers. When the halves disagree, that attribution has to survive for the
-	// old lenses or the identity gate loses what it is asked to check.
-	if existing.Model != "" {
-		for _, lens := range existing.Lenses {
+	// it covers. When the halves disagree, that attribution has to survive for
+	// their lenses or the identity gate loses what it is asked to check: each
+	// half speaks for the lenses it answered, and neither is the only one.
+	for _, half := range []domain.Verdict{existing, incoming} {
+		if half.Model == "" {
+			continue
+		}
+		for _, lens := range half.Lenses {
 			name := strings.ToLower(strings.TrimSpace(lens))
 			if _, ok := models[name]; !ok {
-				models[name] = existing.Model
+				models[name] = half.Model
 			}
 		}
 	}
