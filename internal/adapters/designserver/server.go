@@ -641,15 +641,9 @@ func (s *Server) artboard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if vendored {
-		contentType, known := assetContentType(name)
-		if !known {
+		if !writeVendored(w, name, raw) {
 			http.NotFound(w, r)
-			return
 		}
-		w.Header().Set("Content-Type", contentType)
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("Content-Security-Policy", assetCSP)
-		_, _ = w.Write(raw)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")

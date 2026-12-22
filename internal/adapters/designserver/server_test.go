@@ -235,6 +235,36 @@ func TestAVendoredLibraryIsServedFromTheDesignsVendorFolder(t *testing.T) {
 	}
 }
 
+// A font a vendored stylesheet loads is cross-origin for the sandboxed artboard:
+// its opaque origin sends Origin: null, so the file is served from the vendor
+// folder with the wildcard a font request needs, or the CSS silently falls back.
+func TestAVendoredFontIsServedWithTheOriginHeader(t *testing.T) {
+	root := project(t)
+	vendor := filepath.Join(root, "design", "pricing", "vendor")
+	if err := os.MkdirAll(vendor, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(vendor, "inter.4.0.0.woff2"), []byte("wOF2"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	base := canvas(t, root)
+	response, err := http.Get(base + "/artboard/pricing/vendor/inter.4.0.0.woff2")
+	if err != nil {
+		t.Fatalf("GET the vendored font: %v", err)
+	}
+	_ = response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("vendored font = %d, want 200", response.StatusCode)
+	}
+	if contentType := response.Header.Get("Content-Type"); !strings.HasPrefix(contentType, "font/woff2") {
+		t.Errorf("vendored font Content-Type = %q, want font/woff2", contentType)
+	}
+	if allow := response.Header.Get("Access-Control-Allow-Origin"); allow != "*" {
+		t.Errorf("vendored font Access-Control-Allow-Origin = %q, want *: a font from an opaque origin is CORS-checked", allow)
+	}
+}
+
 // The vendor folder is inside the design, not a window out of it: a symlink
 // there that leaves the design is refused like a symlinked artboard.
 func TestAVendoredLibrarySymlinkCannotEscapeTheDesign(t *testing.T) {
