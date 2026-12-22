@@ -273,3 +273,14 @@ func TestACorrectionSaysItIsOnePlacedAtTheTop(t *testing.T) {
 		t.Error("a review that is not a correction names one")
 	}
 }
+
+// TestThePromptSaysWhereTheCanaryLinesGo: the Access canary section asks for two
+// lines and the answer is one JSON object, so the prompt names the field that
+// carries them. A model left to guess invents a key the strict decoder refuses.
+func TestThePromptSaysWhereTheCanaryLinesGo(t *testing.T) {
+	prompt := review.Prompt(promptInput())
+
+	if !strings.Contains(prompt, `at the end of the "reviewer" string`) {
+		t.Errorf("the prompt does not say where the canary lines go")
+	}
+}
