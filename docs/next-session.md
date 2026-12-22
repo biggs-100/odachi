@@ -1,65 +1,70 @@
 # Next session
 
-Handover written on 2026-12-21. `main` carries through **v0.87.0** (release PR
-#938 merged as `28019aa3`, tag `v0.87.0` pushed, GitHub Release published and
-attested), and three features closed after it: 0527, 0528 and 0529, the last one
-merged as #943 (`1df97b34`). The installed binary on this machine is **0.87.0**;
-it predates those three. No feature branches remain.
+Handover written on 2026-12-22. `main` carries through **v0.87.1** (release PR
+#945 merged as `fa087d20`, tag `v0.87.1` pushed, GitHub Release published and
+attested), and four features closed after v0.87.0: 0530, 0532, 0533 and 0534.
+The installed binary on this machine is **0.87.1**, the released one. No
+feature branches remain.
 
-total: 526 features · 1323 steps done of 1353 · 0 open questions
+total: 530 features · 1327 steps done of 1357 · 0 open questions
 
 ## The decision that waits
 
-1. **Who judges, when there is one model.** The default now inherits the
-   agent's session model: `~/.odachi/review.toml` and this project's
-   `odd/review.toml` name no lens model, and `ResolveLensModel` is
-   flag → lens line → reviewer → session. `doctor` still marks the quorum as
-   "1 of 4" because one model answers all four lenses: that is honest, not
-   broken. A human who wants a real second opinion names another model per lens
-   or with one `reviewer = "<model>"` line.
-2. **What is measured next**: the probe's precision on the improved clean arm,
-   across more than one model and more than one draw. The paid models reached
-   their monthly limit this session, so this is a budget decision.
-3. **Next release**: owed again - 0527, 0528 and 0529 closed after v0.87.0 and
-   `Unreleased` carries them.
+1. **Batching the git calls.** The proof suite is slow because ~65 integration
+   tests spawn the CLI and each invocation pays dozens of git subprocesses on
+   Windows. Measured this session: `cmd/odachi` alone is ~407 s warm at
+   `-parallel 8` and ~426 s at `-parallel 16`, so the parallelism cap is not the
+   lever. This is its own large feature (the brief already knows the line:
+   0377/0378, fewer git calls), not a quick fix.
+2. **Vendored fonts and CSS.** The artboard CSP names the canvas origin, but a
+   font loaded from an opaque-origin frame is CORS-checked and the vendor route
+   sends no `Access-Control-Allow-Origin`. Either add it deliberately or keep the
+   vendor rule to JS/CSS.
+3. **A light lane cannot record a correction.** After a review finding,
+   `odachi plan --correction` is refused ("a second step is the signal to leave
+   the lane"). In 0533 the fix went into the same commit as the code and the task
+   doc's `tree:` line still names the pre-correction tree.
+4. **The nested verifier.** The wrapper that runs `odachi-verify` through
+   `opencode run` lives in `.git/odachi/scratch`, not in the repository. The
+   probe environment is an allowlist by design; the nested client chain is what
+   fails, so this is not an odachi defect to file.
 
-## The last three features
+## The last four features
 
-- **0529** the verdict has a `canary` field of its own, the schema is 17 and
-  `contracts/review/v17` is the published shape: a reviewer no longer has to
-  invent a field the strict decoder refuses.
-- **0528** the canary section says "in your answer", not "in your notes": the
-  review verdict has no notes field, only the verify answer does.
-- **0527** every lens inherits the agent's model by default; the project's table
-  is empty and the archtest keeps its intent (no lens resolves to nothing).
+- **0534** the merged verdict keeps each half's model for its lenses: the
+  identity gate no longer refuses a close whose review named nobody.
+- **0533** the canvas serves one vendored library from `design/<slug>/vendor/`
+  under the artboard CSP. The review found that `'self'` can never match in the
+  sandboxed frame (opaque origin); the policy now names the canvas origin as a
+  host source.
+- **0532** the design skill points at `ui-craft`'s decision gates, bounds motion
+  and 3D to the artboard, and documents resolving a comment without the CLI.
+- **0530** the design skill inventories the atoms before composing a screen.
 
 ## Measured this session, worth remembering
 
-- **The reviewer model is the bottleneck, not the prompt.** `subq/subq-savant-1.4`
-  timed out at 1200 s and 1800 s exploring without a verdict; the paid
-  `opencode-go` models answered "monthly usage limit reached";
-  `opencode-go/iceman-contributor-free` answered and finished most reviews. A
-  verdict is reusable per tree, and a partial run keeps the lenses it paid.
-- **The commit hook checks the staged tree, not the worktree.** A proof covers
-  the worktree, so everything the commit will carry - the task document included
-  - must be staged before it passes.
-- **The undo row is what catches a test that notices nothing.** CI refused 0528
-  because reverting the change kept the suite green; the fix was the missing
-  assertion, not a waiver.
-- **The size ratchet is a pin per file.** Any line added to a pinned file fails
-  the suite until its number rises in `size.baseline`, in the same commit.
-- **An over-budget PR is accepted with the label and the reason in the body.**
-  `size:exception` is the sanctioned path (ADR 0055); the workflow reads the
-  label, the reader reads the reason.
-- **A strict decoder plus a model that must answer is a field design problem.**
-  When the schema had no field for the canary, reviewers wrote `inspection.notes`
-  or a top-level array, and each malformed verdict had to be repaired by hand.
+- **The suite's cost is the processes, not the parallelism.** `cmd/odachi`:
+  ~617 s cold, ~407 s warm at `-parallel 8`, ~426 s at `-parallel 16`. Of 449
+  tests, 435 are fast and ~65 carry almost all the time.
+- **A sandboxed iframe with `allow-scripts` only has an opaque origin**, where
+  CSP `'self'` never matches; a host source does. The artboard CSP needed the
+  origin spelled out.
+- **`mergeVerdicts` carried the single model only from the existing half**, so a
+  verdict merged lens by lens lost every attribution. Fixed in 0534 with a test
+  that pins each half's model.
+- **The probe environment is an allowlist on purpose**: `PATH`, `SystemRoot`,
+  `COMSPEC`, `PATHEXT` and toolchain roots stay; `HOME`, `USERPROFILE` and
+  `TEMP` point at a private scratch.
+- **`size.baseline` pins both ways**: a file that shrinks fails until its number
+  is lowered too.
+- **The commit hook checks the staged tree, not the worktree.** The proof covers
+  the worktree, so the task document has to be staged before the proof passes.
+- **A light feature is one step**: a correction after a review leaves the lane.
 
 ## What is left
 
+- The git-call batching above.
+- The font/CORS question for vendored assets.
 - The probe's precision has not been re-measured on the improved clean arm.
-- Heterogeneous judges depend on the model decision above.
-- The 94% approval rate is still unexplained: the review research cannot tell
-  "the work arrives filtered" from "the review is a formality".
-- The installed binary is 0.87.0; the next install picks up 0527-0529 with the
-  next release.
+- The 94% approval rate is still unexplained: the research cannot tell "the work
+  arrives filtered" from "the review is a formality".
