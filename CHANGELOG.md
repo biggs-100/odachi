@@ -7,6 +7,10 @@ tomorrow. Every `## vX.Y.Z` heading here names a tag: a version with no tag is
 not a release (`docs/releases.md`). `## Unreleased` is the worklog, and it is
 not a version.
 
+## v0.87.2 - 2026-12-22
+
+- **The doctor reports the branches, stashes and worktrees git kept.** Check 22 reads the default branch, the local branches it does not carry, the stashes and the worktrees beyond this checkout, and reports them as a warning that deletes nothing: an unmerged branch may be the only copy of its work. It is four git reads, and a folder that is not a repository leaves the line ok because that is check 3's business. Patch (0535).
+
 ## v0.87.1 - 2026-12-21
 
 - **The design skill inventories the atoms before composing a screen.** The design skill now lists the primitive components a screen needs, each with its states and accessible markup, before any artboard is written: the inventory is the base every direction shares, and a direction that silently reinvents an atom is not a direction. Its output reports the inventory and which artboards reused each atom. Patch (0530).
