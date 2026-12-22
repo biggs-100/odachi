@@ -259,6 +259,8 @@ func Prompt(in PromptInput) string {
 	out.WriteString("The \"model\" is who judged: a command odachi ran names it for you, and an answer written by hand\n")
 	out.WriteString("names it here. The gate compares it with the proof, and an answer that says nothing leaves the\n")
 	out.WriteString("review unattributable.\n")
+	out.WriteString("When an Access canary section asks for two lines, they go at the end of the \"reviewer\" string:\n")
+	out.WriteString("the answer is one JSON object, and a field of its own is refused.\n")
 	out.WriteString("The verdict is derived from the findings: if there is a finding with \"causal\": true and\n")
 	out.WriteString("severity BLOCKER or CRITICAL, the verdict is " + ChangesRequested + "; if not, it is " + Approved + ".\n")
 	out.WriteString("Do not decide it yourself: the rule decides it.\n")
