@@ -258,7 +258,7 @@ func TestPlanJSONReportsTheSameContent(t *testing.T) {
 	if payload.Code != 0 {
 		t.Errorf("code = %d, want 0", payload.Code)
 	}
-	if want := "step T1 added to " + taskPath + " · mirror to odd/quiero-reservar-turnos/tasks"; payload.Message != want {
+	if want := "step T1 added to " + taskPath + " · mirror to odd/0001-quiero-reservar-turnos/tasks"; payload.Message != want {
 		t.Errorf("message = %q, want %q", payload.Message, want)
 	}
 	if payload.Task != taskPath {
@@ -462,7 +462,7 @@ func TestPlanInvalidSpecAtTheCLINamesTheValidOnes(t *testing.T) {
 func TestPlanAddAndDoneNameTheMirrorTopicEndToEnd(t *testing.T) {
 	t.Parallel()
 	dir, taskPath := startedProject(t)
-	topic := "odd/" + planDoc(t, dir, taskPath).Title + "/tasks"
+	topic := "odd/" + strings.TrimSuffix(filepath.Base(taskPath), ".md") + "/tasks"
 
 	code, stdout, stderr := runDir(t, dir, []string{"plan", "primer paso", "--req", "R1"}, "")
 	if code != 0 {

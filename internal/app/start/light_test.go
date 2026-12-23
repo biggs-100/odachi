@@ -183,3 +183,26 @@ func TestStartLightNeedsItsLine(t *testing.T) {
 		t.Errorf("message %q does not name the call that works", got.Message)
 	}
 }
+
+// TestStartLightNamesItsOwnMirror: a closed feature that opens with the same
+// three words is another feature's memory. The new document names the mirror
+// with its own identity, so saving it cannot replace the other feature's plan
+// in the memory server (0543).
+func TestStartLightNamesItsOwnMirror(t *testing.T) {
+	files := newFakeFiles(map[string]string{
+		"odd/tasks/0001-el-saludo-dice.md": "# el-saludo-dice\nMirror: odd/el-saludo-dice/tasks\n\n## Steps\n- [x] T1 · el saludo dice la versión   R1\n",
+	}, nil)
+
+	got := start.Run(start.Options{Light: true, Outcome: lightOutcome}, nil, files, nil)
+
+	if got.Code != start.CodeOK {
+		t.Fatalf("Code = %d, want %d (message: %s)", got.Code, start.CodeOK, got.Message)
+	}
+	doc := taskdoc.Parse(files.content(t, "odd/tasks/0002-el-saludo-dice.md"))
+	if topic := doc.MirrorTopic(); topic != "odd/0002-el-saludo-dice/tasks" {
+		t.Errorf("MirrorTopic = %q, want the document's own name: two features must never share one topic", topic)
+	}
+	if strings.Contains(got.Message, "odd/el-saludo-dice/tasks") {
+		t.Errorf("message %q names the other feature's topic", got.Message)
+	}
+}
