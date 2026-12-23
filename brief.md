@@ -4141,3 +4141,31 @@
 - It is used from the computer.
 - There is no sensitive data in the first version.
 - First usable version: this week.
+
+## 0547 · review-and-plan-guidance
+
+## What must exist
+- the review correction prompt and the attach gate agree on the inspection declaration, and both a moved-paths declaration and a whole-candidate declaration are accepted
+- odachi plan --done gives the light-feature correction lane instead of recommending odachi plan --correction, and the closed-feature commit refusal explains reviewing the staged tree before committing
+- odachi start --force is described as appending a new feature block to brief.md while keeping the previous ones (backed up first), and no message suggests deleting brief.md
+- the 120-character step limit is documented in odachi start --help, odachi plan --help and the drive skill
+- odachi review --show does not present an extra draw as the required next command once the verdict is complete and accepted
+
+## Done when
+- the correction prompt tells the reviewer to declare every path it read: the moved paths are the minimum and the whole candidate is accepted; attach accepts both a moved-paths declaration and a whole-candidate declaration
+- the correction declaration refusal names a runnable fill command that keeps --since instead of re-attaching the incomplete answer file
+- odachi plan --done on a light feature prints the re-record lane instead of odachi plan --correction; odachi plan --correction on a light feature explains the one-step correction lane; the feature-is-closed refusal says to review the staged tree before committing
+- odachi start with an existing brief names --force as an append with a backup and never suggests deleting brief.md; the help says the same
+- odachi start --help and odachi plan --help say the step text is at most 120 characters, and drive states the same limit
+- odachi review --show on an accepted complete verdict labels an extra draw as optional, never as next
+- go test ./... -timeout 30m is green and odachi check --run "go test ./... -timeout 30m" is green
+
+## Not included (first version)
+- no change to the review verdict schema, the proof format or the fingerprint rules
+- no new verb and no new flag: the fixes change messages, prompts and documented limits
+- the process-mining skill and its references are already released and stay untouched
+
+## Decisions taken
+- A correction on a light feature stays inside its one step: the step is re-recorded, never split into a second step
+- A correction declaration may name the moved paths or the whole candidate; both are validated against the candidate's full changed-path set
+- An extra draw after a complete verdict is optional, not the next required command
