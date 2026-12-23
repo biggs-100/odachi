@@ -7,6 +7,11 @@ tomorrow. Every `## vX.Y.Z` heading here names a tag: a version with no tag is
 not a release (`docs/releases.md`). `## Unreleased` is the worklog, and it is
 not a version.
 
+## v0.87.5 - 2026-12-23
+
+- **`data-analyst` teaches the analyst's craft.** The bundled catalog gains a door of 54 body lines and seven references -the method, the numbers, SQL, communication, tools, ethics and the catalogue of failures- so an agent states the decision before the query, writes a metric contract, profiles before aggregating and reports every number with its n, window and uncertainty. Patch (0545).
+- **`process-mining` teaches the process miner's craft.** The bundled catalog gains a door of 54 body lines and eight references -foundations, event log engineering and the 11 imperfection patterns, discovery and conformance, performance and KPIs, methodology and governance, object-centric process mining and predictive monitoring, tools with PM4Py and SQL patterns, and the failure catalogue- so an agent treats the event log as an audited contract and ends every finding in an owned action. Patch (0546).
+
 ## v0.87.4 - 2026-12-23
 
 - **The memory mirror is named by its task document.** `odachi start` writes `Mirror: odd/<NNNN>-<slug>/tasks` instead of `Mirror: odd/<slug>/tasks`, so two features that open with the same three words never share one memory topic; a document that already exists keeps the topic its header records. Patch (0543).
