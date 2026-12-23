@@ -5,9 +5,9 @@
 - The estimate, its **n**, its **time window**, its **definition**, its **source** and
   the **comparison baseline**.
 - An interval or a stated uncertainty when the data is a sample of anything.
-- The denominator whenever a percentage is printed. A percentage from a tiny
-  denominator is either suppressed or printed with its numerator and denominator:
-  "100% (3 of 3)" is a lie by omission.
+- The denominator whenever a percentage is printed. A tiny denominator is never a
+  bare percentage: print `X% (n=...), 95% CI a-b` (with the numerator and
+  denominator), or suppress it per policy. "100% (3 of 3)" is a lie by omission.
 
 **Never report**: a bare percentage from a tiny denominator, "statistically
 significant" without direction and magnitude, a p-value alone, an unlabeled partial

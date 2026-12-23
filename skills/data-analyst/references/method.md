@@ -109,3 +109,5 @@ duplicate rows differing only in a timestamp, a category that vanishes in a filt
 - Before delivery: re-run end to end from raw; get a second person (or a blinded
   re-run) to reproduce the headline numbers (peer review that asks "can I generate
   the same outputs?"); log assumptions, decisions and who signed them off.
+- Shared data follows FAIR: Findable, Accessible, Interoperable, Reusable
+  (Wilkinson et al., 2016).

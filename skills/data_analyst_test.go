@@ -39,9 +39,10 @@ func TestDataAnalystTakesTheRulesThatCostDecisions(t *testing.T) {
 	}
 }
 
-// TestDataAnalystCarriesItsDepth: every reference is reachable from a gate and
-// listed, and the key page of each says what makes it worth reading: the traps,
-// the rules, the numbers and the pages that decide a failure (0545).
+// TestDataAnalystCarriesItsDepth: the key page of each reference says what makes
+// it worth reading: the traps, the rules, the numbers and the pages that decide a
+// failure. Routing from the gates is pinned by
+// TestDataAnalystTakesTheRulesThatCostDecisions (0545).
 func TestDataAnalystCarriesItsDepth(t *testing.T) {
 	skill := mustSkill(t, "data-analyst")
 
@@ -57,7 +58,7 @@ func TestDataAnalystCarriesItsDepth(t *testing.T) {
 		},
 		"references/sql.md": {
 			"fan-out", "NOT IN", "LEFT JOIN", "AT TIME ZONE", "HAVING",
-			"HyperLogLog", "k-anonymity", "DS 016-2024-JUS", "dbt tests",
+			"HyperLogLog", "references/ethics.md", "dbt tests",
 			"Investigating a number that looks wrong",
 		},
 		"references/communication.md": {
@@ -97,8 +98,8 @@ func TestDataAnalystCarriesItsDepth(t *testing.T) {
 }
 
 // TestDataAnalystAndDataAreDifferentDoors: `data` decides what is kept and for
-// how long; `data-analyst` answers questions from the numbers. Each one points
-// at the other instead of repeating it (0545).
+// how long; `data-analyst` answers questions from the numbers. data-analyst points
+// at both doors instead of repeating their rules (0545).
 func TestDataAnalystAndDataAreDifferentDoors(t *testing.T) {
 	analyst := mustSkill(t, "data-analyst")
 	body := strings.Join(strings.Fields(string(analyst.Main())), " ")

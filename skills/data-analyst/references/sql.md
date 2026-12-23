@@ -3,8 +3,9 @@
 ## The grain comes first
 
 - Say what one row of the result means ("one row per user per day in Lima").
-- A join with a 1:N relationship repeats the parent row: aggregate the many side to
-  the join grain first, or you double every sum and average.
+- A join with a 1:N relationship is a fan-out: it repeats the parent row, so
+  aggregate the many side to the join grain first, or you double every sum and
+  average.
 - Check before and after every join: `COUNT(*)` vs `COUNT(DISTINCT key)` and the sum
   of the measure. If they moved unexpectedly, the join fanned out.
 - `DISTINCT` is not a fix for duplicates: it hides a broken join instead of proving
@@ -80,24 +81,8 @@ A query is not trusted because it returned rows. Assert known invariants:
 Tools: dbt tests, Great Expectations, Soda; a data contract (e.g. Open Data Contract
 Standard) states grain, owner, filters, time zone, PII class and refresh lag.
 
-## Personal data
-
-- Identify direct identifiers (name, email, id document) and quasi-identifiers
-  (date of birth, city, job, sex, income) before reading or exporting.
-- Minimise: select only the columns the question needs, aggregate before export,
-  drop identifiers as early as possible. GDPR Art. 5(1)(c); Peru's Ley 29733 Art. 7
-  ("adecuado, relevante y no excesivo").
-- Pseudonymised or hashed data is still personal data: keep the mapping key
-  separate and never call it anonymous.
-- Aggregated output: k-anonymity (each person indistinguishable from k-1 others),
-  l-diversity for sensitive attributes, primary and complementary suppression so
-  totals cannot reveal a suppressed cell.
-- Suppression thresholds vary by authority (CDC WONDER 1-9; U.S. Cancer Statistics
-  < 16; NCHS denominator < 30; CDPH < 5 numerator / < 100 denominator): use the one
-  the data-sharing agreement or regulator requires.
-- Logs and access: least privilege, documented access review, retention of local
-  extracts as the regulation requires (Peru DS 016-2024-JUS asks for access logs
-  kept at least two years).
+Personal data is its own page: classify identifiers, minimise, aggregate and
+suppress as `references/ethics.md` says before reading or exporting anything.
 
 ## The pitfalls list
 

@@ -31,20 +31,13 @@ Source: DuckDB "Why DuckDB", docs, 2026-12. Source: Polars "Lazy API" and
 - **Dashboards only as a maintained product**: repeated audience, frequent automated
   updates, someone responsible for it. A one-off finding is a report.
 
-## The reproducibility floor
+## Reproducibility and escalation
 
-- Raw input is kept untouched and is named (file, version, extract date).
-- Every transformation is code, in version control; no manual edits in a sheet.
-- The environment is locked: interpreter version, packages, and a lockfile
-  (`uv.lock`, `renv.lock`, etc.) committed with the code.
-- The exact command is recorded, and the seeds of any randomness.
-- Intermediates are kept so a later reader can inspect each layer.
-- Every output can be traced to the run that produced it: who decided what, when,
-  with what evidence.
-- Before delivery: rerun from raw, dual-run (another tool or a blinded rerun), and a
-  peer review that asks "can I generate the same outputs?".
-- FAIR for shared data: Findable, Accessible, Interoperable, Reusable (Wilkinson et
-  al., 2016).
+- The reproducibility floor -raw untouched, code versioned, environment locked
+  (`uv.lock`, `renv.lock`), exact command and seeds, intermediates kept, rerun from
+  raw, dual-run and peer review, FAIR for shared data- is in `references/method.md`.
+- When to call a statistician, and when the data cannot answer, is in
+  `references/the-numbers.md`.
 
 ## Simple statistics before ML
 
@@ -56,18 +49,6 @@ Source: DuckDB "Why DuckDB", docs, 2026-12. Source: Polars "Lazy API" and
   trusting a complex model, and validate on untouched future data.
 - For rare events, report precision, recall and the confusion matrix/PR curve, not
   accuracy or ROC alone.
-
-## When to call a statistician or methodologist
-
-Sampling and weighting; inference and confidence intervals for complex estimates;
-causal claims; survival or time-series modelling; small-subgroup estimates;
-disclosure control; anything published as official or legal evidence.
-
-## When the data cannot answer
-
-Say it plainly and name what would answer it: a missing outcome, a missing
-denominator, no comparison group, no identifying variation, or a period too short.
-Do not substitute an explanation for the missing design.
 
 ## Authoritative reading
 
