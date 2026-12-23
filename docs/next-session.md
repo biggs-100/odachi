@@ -16,8 +16,11 @@ total: 538 features · 1335 steps done of 1365 · 0 open questions
    changes_requested, so **74%**, not 94% - the old number was a sample of 16
    verdicts that retention kept. That erases the alarm but not the question: 74%
    cannot tell "the work arrives filtered" from "the lenses catch little". The
-   measurement that distinguishes them is the probe with planted defects on
-   control trees, run on a cheap model.
+   probe was then re-run on the improved fixture (2026-12-22, one draw, a free
+   model): the clean arm claimed no defect and the seeded arm matched 6 of 6
+   planted ones, recorded in `docs/probe-precision.md`. What it still cannot say:
+   the 7 seeded noise rows are unclassified by the tool, and one draw of a free
+   model is not a trend.
 
 ## The last features
 
@@ -53,6 +56,10 @@ total: 538 features · 1335 steps done of 1365 · 0 open questions
   `HEAD^{commit}`. A compiled `git.exe` shim that logs argv and delegates does.
 - **The 94% approval rate was a 16-verdict sample.** The whole store says 74%
   over 572 trees.
+- **The probe on the improved fixture (2026-12-22, one draw, free model):**
+  clean arm 0 noise, seeded arm 6 of 6 planted defects matched. The 7 seeded
+  noise rows, read by hand, are real defects or one defect claimed by a second
+  lens - `docs/probe-precision.md` has the table and the limits.
 - **A sandboxed iframe with `allow-scripts` only has an opaque origin**, where
   CSP `'self'` never matches; a host source does. Artboards are framed that way,
   so their policy must name the canvas origin.
@@ -81,6 +88,8 @@ total: 538 features · 1335 steps done of 1365 · 0 open questions
   `docs/handover-peru-research`, `feature/design-skill-parity`,
   `fix/doctor-clean`) and three stashes (`0371`, `0394`+schema, the `0364` task
   doc): read each diff before dropping anything.
-- The probe's precision has not been re-measured on the improved clean arm.
+- The probe was re-measured once on the improved clean arm; it wants a second
+  draw, and a per-row classification of its 7 seeded noise rows.
 - Whether the 74% approval rate means the work arrives filtered or the lenses
-  catch little: it wants the probe with planted defects on control trees.
+  catch little: the probe says the lenses catch what is planted, not that a real
+  tree's defects are the planted kind.
