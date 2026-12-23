@@ -2453,6 +2453,7 @@ func (r *runner) requireReview(base string) *Result {
 				problem.Message,
 				"next: " + next,
 				"why: the closing commit only carries the document; the verdict judges the diff the feature merges",
+				"staged tree or fix: run the review above on this staged tree, seal it with odachi review --ack <token>, then commit - the commit hook judges the staged tree",
 			}
 		}
 		// A tree without a verdict may be a correction of one that has it: the

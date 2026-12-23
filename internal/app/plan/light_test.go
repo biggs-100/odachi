@@ -68,6 +68,50 @@ func TestPlanReRecordsALightFeaturesStep(t *testing.T) {
 	}
 }
 
+// TestPlanRefusesACorrectionStepOnALightFeatureNamingTheOneStepLane: --correction
+// cannot add a second step to a light feature. The refusal must name the lane that
+// does work -re-record the one step, then correct the review- instead of only
+// telling the human to leave the lane.
+func TestPlanRefusesACorrectionStepOnALightFeatureNamingTheOneStepLane(t *testing.T) {
+	files := lightSeed(t)
+	before := files.content(t)
+
+	res := plan.Run(plan.Options{Dir: "raiz", Text: "arreglar el hallazgo", Requirement: "R1", Correction: true}, files)
+
+	if res.Code != plan.CodeBlocked {
+		t.Fatalf("code = %d, want blocked (%s)", res.Code, res.Message)
+	}
+	for _, want := range []string{"light", "one step", "odachi plan --done T1 --commit", "odachi review --since"} {
+		if !strings.Contains(res.Message, want) {
+			t.Errorf("message %q does not name %q", res.Message, want)
+		}
+	}
+	if after := files.content(t); after != before {
+		t.Errorf("a refused correction step changed the document:\n%s", after)
+	}
+}
+
+// TestPlanDoneOnALightFeatureNamesTheReRecordLane: the close guidance is what an
+// agent reads after closing a light feature. It must not send the agent to
+// odachi plan --correction, which the light lane refuses (0547).
+func TestPlanDoneOnALightFeatureNamesTheReRecordLane(t *testing.T) {
+	files := lightSeed(t)
+
+	res := plan.Run(plan.Options{Dir: "raiz", Done: "T1", Commit: "cafe123", Git: fakeGit{head: "aaa", worktree: "aaa"}}, files)
+
+	if res.Code != plan.CodeOK {
+		t.Fatalf("Code = %d, want %d (message: %s)", res.Code, plan.CodeOK, res.Message)
+	}
+	for _, want := range []string{"odachi plan --done T1 --commit", "odachi review --since", "odachi review --ack"} {
+		if !strings.Contains(res.Message, want) {
+			t.Errorf("message %q does not name %q", res.Message, want)
+		}
+	}
+	if strings.Contains(res.Message, `odachi plan "<fix>" --req <req> --correction`) {
+		t.Errorf("message %q still recommends --correction on a light feature", res.Message)
+	}
+}
+
 // TestPlanStillClosesALightFeature: the refusal is about opening a second step.
 // Closing the only one is how the lane ships.
 func TestPlanStillClosesALightFeature(t *testing.T) {

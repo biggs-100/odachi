@@ -230,6 +230,23 @@ var (
 	sinceT2 = sinceT0.Add(2 * time.Hour)
 )
 
+// TestTheClosingRefusalExplainsTheStagedTreeSequence: after the closing document
+// is staged, the commit hook asks for a verdict on the staged tree. The refusal
+// must say that sequence -review the staged tree, acknowledge it, then commit-
+// instead of only naming the review command (0547).
+func TestTheClosingRefusalExplainsTheStagedTreeSequence(t *testing.T) {
+	closing := newClosingSince(t)
+
+	got := closing.run(t, []string{currentTree}, nil, nil)
+
+	lines := strings.Join(got.Lines, "\n")
+	for _, want := range []string{"staged tree", "odachi review --ack <token>", "then commit"} {
+		if !strings.Contains(lines, want) {
+			t.Errorf("the closing refusal does not say %q:\n%s", want, lines)
+		}
+	}
+}
+
 // TestTheClosingRefusalSuggestsThisFeaturesVerdictNeverAnOlderOne: the
 // store's newest verdict belongs to an older feature and covers this one,
 // while this feature's own verdict predates the sealing fix - it sealed
