@@ -66,6 +66,11 @@ type Options struct {
 	// Artifact names one document: the path `--list` prints, or its bare file
 	// name. It is what makes a project with several task documents answerable.
 	Artifact string
+	// Remove deletes the artifact --artifact names, keeping its bytes as a
+	// version first. It is the answer for a document odachi created, whose
+	// previous version is "nothing": undo keeps no version to restore, and
+	// deleting by hand loses the bytes.
+	Remove bool
 }
 
 // Files is the disk port: enough to find the backups, learn when they were
@@ -134,8 +139,8 @@ func Collect(project, store string, files Files) Result {
 // run does the work once the lock is held.
 func run(opts Options, files Files) Result {
 	if opts.Collect {
-		if opts.List || opts.File != "" || strings.TrimSpace(opts.Artifact) != "" {
-			return blocked("--collect moves every old backup at once: it does not go with --list, --file or --artifact")
+		if opts.List || opts.File != "" || strings.TrimSpace(opts.Artifact) != "" || opts.Remove {
+			return blocked("--collect moves every old backup at once: it does not go with --list, --file, --artifact or --remove")
 		}
 		if opts.Store == "" {
 			return blocked("--collect moves versions into the clone's store, and this folder is not a git repository; run it inside one")
@@ -172,9 +177,27 @@ func run(opts Options, files Files) Result {
 		kinds = []undodomain.Kind{kind}
 	}
 
+	if opts.Remove {
+		if artifact == "" {
+			return blocked("--remove deletes the document you name: pass --artifact <path>")
+		}
+		if opts.List {
+			return blocked("--remove deletes one document: it does not go with --list")
+		}
+	}
+
 	found, err := discover(opts.Dir, opts.Store, kinds, files)
 	if err != nil {
 		return blocked(err.Error())
+	}
+	if opts.Remove {
+		named := ofArtifact(found, artifact)
+		if len(named) > 0 {
+			newest, _ := undodomain.Latest(named)
+			return blocked(fmt.Sprintf("there is a version of %s (%s); undo restores it, so --remove is not needed: run undo --artifact %s",
+				artifact, relativeBackup(opts.Dir, filepath.Join(newest.Root, filepath.FromSlash(newest.Path))), artifact))
+		}
+		return removeArtifact(opts.Dir, artifact, files)
 	}
 	if len(found) == 0 {
 		return blocked(nothingToUndo(kind))
@@ -441,6 +464,39 @@ func restore(dir string, found []undodomain.Backup, files Files) Result {
 // target keeps the bytes and the date, so the next `undo` still restores the
 // same version. A target that already exists is compared first; a different file
 // is never overwritten.
+// removeArtifact deletes the document the human named, and keeps its bytes as a
+// version first: undo's one rule is that nothing is lost, so the removal it
+// performs is itself undoable. It is the answer for a document odachi created,
+// whose previous version is "nothing".
+func removeArtifact(dir, artifact string, files Files) Result {
+	rel := artifact
+	if kind, ok := undodomain.KindOf(artifact); ok && !strings.Contains(artifact, "/") {
+		rel = path.Join(kind.Dir(), artifact)
+	}
+	artifactPath := filepath.Join(dir, filepath.FromSlash(rel))
+
+	exists, err := files.Exists(artifactPath)
+	if err != nil {
+		return blocked(fmt.Sprintf("could not check %s: %s; check the permissions and try again", rel, oneLine(err.Error())))
+	}
+	if !exists {
+		message := fmt.Sprintf("no changes: %s is already gone", rel)
+		return Result{Code: CodeOK, Message: message, Lines: []string{message, codeHint}}
+	}
+
+	made, err := files.Backup(artifactPath)
+	if err != nil {
+		return blocked(fmt.Sprintf("could not back up %s before removing it: %s; check the permissions and try again", rel, oneLine(err.Error())))
+	}
+	if err := files.Remove(artifactPath); err != nil {
+		return blocked(fmt.Sprintf("could not remove %s: %s; check the permissions and try again", rel, oneLine(err.Error())))
+	}
+
+	label := relativeBackup(dir, made)
+	message := fmt.Sprintf("removed %s; its bytes are kept in %s", rel, label)
+	return Result{Code: CodeOK, Message: message, Lines: []string{message, codeHint}, Files: []string{rel, label}}
+}
+
 func collect(dir, store string, files Files) Result {
 	found, err := discover(dir, store, undodomain.Kinds(), files)
 	if err != nil {

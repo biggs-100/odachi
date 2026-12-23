@@ -66,6 +66,58 @@ func backupProject(t *testing.T) (dir, written string) {
 	return dir, written
 }
 
+// TestUndoRemovesAnArtifactOdachiCreated: a brand new document has no previous
+// version, so undo keeps nothing to restore and used to answer exactly that.
+// --remove deletes it and keeps its bytes as a version first, so the removal is
+// itself undoable. The artifact is named by its bare file name, which is how a
+// human copies it out of a message.
+func TestUndoRemovesAnArtifactOdachiCreated(t *testing.T) {
+	dir := t.TempDir()
+	initRepoWithCommit(t, dir)
+
+	if code, _, stderr := runDir(t, dir, []string{"start", "--light", "el saludo dice la versión"}, ""); code != 0 {
+		t.Fatalf("start --light: exit %d, stderr=%s", code, stderr)
+	}
+	rel := "odd/tasks/0001-el-saludo-dice.md"
+	path := filepath.Join(dir, filepath.FromSlash(rel))
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("the document was not written: %v", err)
+	}
+
+	code, stdout, stderr := runDir(t, dir, []string{"undo", "--artifact", filepath.Base(rel), "--remove"}, "")
+	if code != 0 {
+		t.Fatalf("undo --remove: exit %d, stderr=%s", code, stderr)
+	}
+	if !strings.Contains(stdout, "removed "+rel) {
+		t.Errorf("stdout %q does not say the artifact was removed", stdout)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Errorf("the artifact is still there after undo --remove: %v", err)
+	}
+	kept, err := filepath.Glob(filepath.Join(dir, ".git", "odachi", "backups", filepath.FromSlash(rel)) + ".bak-*")
+	if err != nil || len(kept) == 0 {
+		t.Errorf("undo --remove removed the artifact without keeping its bytes: %v (%v)", kept, err)
+	}
+}
+
+// TestUndoRemoveRefusesWhenAVersionExists: with something to restore, removing
+// would throw away the restore the human can have; the answer names it instead.
+func TestUndoRemoveRefusesWhenAVersionExists(t *testing.T) {
+	dir, _ := backupProject(t)
+
+	code, _, stderr := runDir(t, dir, []string{"undo", "--artifact", briefRel, "--remove"}, "")
+
+	if code == 0 {
+		t.Fatalf("--remove with a version to restore succeeded")
+	}
+	if !strings.Contains(stderr, "--remove is not needed") {
+		t.Errorf("stderr %q does not say the version can be restored instead", stderr)
+	}
+	if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(briefRel))); err != nil {
+		t.Errorf("the refused run touched %s: %v", briefRel, err)
+	}
+}
+
 // TestUndoRestoresTheLastArtifactOdachiWrote is the CLI contract for T16:
 // restore the newest backup, keep the state that was replaced as a new backup,
 // and let a second undo undo the undo.

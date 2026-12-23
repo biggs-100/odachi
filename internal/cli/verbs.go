@@ -96,7 +96,7 @@ var VerbCatalog = []verb{
 	{
 		Name: "undo",
 		Usage: []string{
-			`  odachi undo [--list | --collect] [--file brief] [--artifact <path>]`,
+			`  odachi undo [--list | --collect] [--file brief] [--artifact <path>] [--remove]`,
 		},
 		example: "odachi undo",
 	},
