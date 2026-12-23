@@ -23,6 +23,7 @@ R1 · "the review correction prompt and the attach gate agree on the inspection 
 - [x] T4 · Document the 120-character step limit in help and drive   R1 · S4 · route:inline · tree:0b58cc3973b33727bbb714bf8885219d8b1b8cff
 - [x] T5 · review --show labels an extra draw optional, not next   R1 · S5 · route:inline · tree:3be833f570b0ccd00ebddc12c11226678be52d4d
 - [x] T6 · Fix the correction inspection allowed set and fill continuations   R1 · correction · tree:817f18c6b92bd615223622c284b53322d3d2d2a7
+- [ ] T7 · Fix stoppedWith continuation commands to keep the correction context   R1 · correction
 
 ## History
 L1 · "the review correction prompt and the attach gate agree on the inspection declaration, and both a moved-paths declaration and a whole-candidate declaration are accepted"
