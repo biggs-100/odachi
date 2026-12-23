@@ -51,7 +51,10 @@ func (r *runner) fill() (result Result) {
 	if kept == nil {
 		return r.noKeptAnswer(cand.tree)
 	}
-	fault := r.correctionDeclarationFaultFor(*kept, work.paths)
+	fault, problem := r.correctionDeclarationFaultFor(*kept, work.paths)
+	if problem != nil {
+		return *problem
+	}
 	if len(gaps) == 0 && fault == nil {
 		message := fmt.Sprintf("the kept answer in %s already covers every row for this tree (%s): there is no missing row to fill", keptRel, cand.tree)
 		return Result{
@@ -129,7 +132,11 @@ func (r *runner) fillFromStored(cand candidate, work *worktree, stored domain.Ve
 	if problem != nil {
 		return *problem
 	}
-	if len(storedGaps) == 0 && r.correctionDeclarationFaultFor(stored, work.paths) == nil {
+	storedFault, problem := r.correctionDeclarationFaultFor(stored, work.paths)
+	if problem != nil {
+		return *problem
+	}
+	if len(storedGaps) == 0 && storedFault == nil {
 		next := "next: there is nothing to fill for this tree"
 		if asked := domain.Add(required, stored.Lenses); len(asked) > 0 {
 			next = fmt.Sprintf("next: odachi review --lens %s --exec \"<command>\" re-pays that lens; --fill only completes what is missing", asked[0])
@@ -157,7 +164,10 @@ func (r *runner) fillFromStored(cand candidate, work *worktree, stored domain.Ve
 	if problem != nil {
 		return *problem
 	}
-	fault := r.correctionDeclarationFaultFor(base, work.paths)
+	fault, problem := r.correctionDeclarationFaultFor(base, work.paths)
+	if problem != nil {
+		return *problem
+	}
 	if len(gaps) == 0 && fault == nil {
 		// The stored verdict and the refused draft together already
 		// answer every row. Nothing is left to re-ask: the exec form

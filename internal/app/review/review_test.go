@@ -352,6 +352,9 @@ type fakeGit struct {
 	// root range from the feature's base, and a test needs those two answers to
 	// differ. A tree with no entry keeps the single-candidate fixture's changed.
 	correctionPaths map[string][]string
+	// correctionErr fails Correction for one named tree only, so a test can
+	// make the root-range read fail while the delta read succeeds.
+	correctionErr map[string]error
 	// onCorrection changes the fake worktree after the correction delta is read,
 	// exposing any caller that asks for the tree in a second read.
 	onCorrection func()
@@ -475,6 +478,9 @@ func (g *fakeGit) Correction(root, tree string) (string, []string, string, error
 	g.corrections = append(g.corrections, tree)
 	if g.err != nil {
 		return "", nil, "", g.err
+	}
+	if err := g.correctionErr[strings.TrimSpace(tree)]; err != nil {
+		return "", nil, "", err
 	}
 	candidateTree := g.tree
 	if g.onCorrection != nil {

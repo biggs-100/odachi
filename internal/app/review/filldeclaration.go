@@ -52,15 +52,21 @@ func declarationFaultFor(verdict domain.Verdict, changed, allowed []string) *dec
 
 // correctionDeclarationFaultFor is declarationFaultFor with the correction lane's
 // allowed set: a correction declaration may name the root range, the moved delta
-// or the predecessor's declaration, the same set storeIn validates against.
-func (r *runner) correctionDeclarationFaultFor(verdict domain.Verdict, changed []string) *declarationFault {
+// or the predecessor's declaration, the same set storeIn validates against. A
+// failure to read that set is returned, never swallowed: falling back to the
+// delta would misjudge a whole-candidate declaration and could spend a reviewer.
+func (r *runner) correctionDeclarationFaultFor(verdict domain.Verdict, changed []string) (*declarationFault, *Result) {
 	allowed := changed
 	if r.sinceNextTree() != "" {
-		if paths, problem := r.correctionInspectionPaths(changed); problem == nil && len(paths) > 0 {
+		paths, problem := r.correctionInspectionPaths(changed)
+		if problem != nil {
+			return nil, problem
+		}
+		if len(paths) > 0 {
 			allowed = paths
 		}
 	}
-	return declarationFaultFor(verdict, changed, allowed)
+	return declarationFaultFor(verdict, changed, allowed), nil
 }
 
 // fillGroups is the lens groups a fill pays for, plus the one declaration-only
@@ -228,7 +234,11 @@ func (r *runner) finishFillStore(result Result, merged domain.Verdict, changed [
 		return result
 	}
 
-	fault := r.correctionDeclarationFaultFor(merged, changed)
+	fault, problem := r.correctionDeclarationFaultFor(merged, changed)
+	if problem != nil {
+		result.Lines = append(result.Lines, problem.Message)
+		return result
+	}
 	if fault == nil || result.inspectionKind == inspectionOK {
 		return result
 	}

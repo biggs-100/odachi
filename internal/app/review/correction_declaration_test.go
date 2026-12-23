@@ -1,6 +1,7 @@
 package review_test
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -152,7 +153,47 @@ func TestACorrectionAcceptsADeclarationWhenAFixRevertsAPath(t *testing.T) {
 		[]string{"reliability"},
 		domainreview.Pass{Path: "a.go", Blob: gitBlob, Lens: "reliability"},
 		domainreview.Pass{Path: "c.go", Blob: gitBlob, Lens: "reliability"}))
-	p.files.files[fullPath("veredicto.json")] = []byte(`{"reviewer":"agente","inspection":{"status":"completed","paths":["a.go"]},"findings":[],"passes":[{"path":"a.go","lens":"reliability"}]}`)
+	p.files.files[fullPath("veredicto.json")] = []byte(`{"reviewer":"agente","inspection":{"status":"completed","paths":["a.go","c.go"]},"findings":[],"passes":[{"path":"a.go","lens":"reliability"},{"path":"c.go","lens":"reliability"}]}`)
+
+	result := p.run(review.Options{Attach: "veredicto.json", Since: correctedTree})
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+}
+
+// TestACorrectionAcceptsADeclarationFromItsPredecessor: a correction's stored
+// verdict is the union with its predecessor, so a path the predecessor declared
+// is legitimate in the declaration even when the current root range and delta no
+// longer name it (0547).
+func TestACorrectionAcceptsADeclarationFromItsPredecessor(t *testing.T) {
+	p := newProject()
+	p.host.model = "host/default"
+	p.git.changed = []string{"a.go", "c.go"}
+	p.git.diff = "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -1 +1 @@\n-viejo\n+nuevo\n"
+	p.git.correctionPaths = map[string][]string{
+		correctedTree: {"a.go"},
+		"abc1234":     {"c.go"},
+	}
+	p.git.blobs = map[string]string{"a.go": gitBlob, "c.go": gitBlob, "old.go": gitBlob}
+	predecessor, err := domainreview.Seal(domainreview.Verdict{
+		Reviewer: "before",
+		Model:    "other/model",
+		Lenses:   []string{"reliability"},
+		Passes: []domainreview.Pass{
+			{Path: "a.go", Blob: gitBlob, Lens: "reliability"},
+			{Path: "c.go", Blob: gitBlob, Lens: "reliability"},
+			{Path: "old.go", Blob: gitBlob, Lens: "reliability"},
+		},
+		Inspection: &domainreview.Inspection{
+			Status: domainreview.InspectionCompleted,
+			Paths:  []string{"a.go", "old.go"},
+		},
+	}, correctedTree, "abc1234", now)
+	if err != nil {
+		t.Fatalf("sealing the predecessor: %v", err)
+	}
+	p.files.files[storePath(correctedTree)] = domainreview.Render(predecessor)
+	p.files.files[fullPath("veredicto.json")] = []byte(`{"reviewer":"agente","inspection":{"status":"completed","paths":["a.go","c.go","old.go"]},"findings":[],"passes":[{"path":"a.go","lens":"reliability"}]}`)
 
 	result := p.run(review.Options{Attach: "veredicto.json", Since: correctedTree})
 	if result.Code != review.CodeOK {
@@ -250,6 +291,32 @@ func TestACorrectionPartialRunKeepsSinceInTheNextReview(t *testing.T) {
 	lines := strings.Join(result.Lines, "\n")
 	if !strings.Contains(lines, "--since "+correctedTree) {
 		t.Errorf("the continuation lost --since %s:\n%s", correctedTree, lines)
+	}
+}
+
+// TestACorrectionFillPropagatesARootPathFailureBeforePaying: when reading the
+// correction's root range fails, --fill refuses with that error before starting
+// the reviewer; a silent fallback to the delta would misjudge a whole-candidate
+// declaration and spend an answer (0547).
+func TestACorrectionFillPropagatesARootPathFailureBeforePaying(t *testing.T) {
+	p := correctionDeclarationProject(t)
+	p.files.files[fullPath("veredicto.json")] = []byte(`{"reviewer":"agente","inspection":{"status":"completed","paths":["b.go"]},"findings":[],"passes":[]}`)
+	if refused := p.run(review.Options{Attach: "veredicto.json", Since: correctedTree}); refused.Code != review.CodeBlocked {
+		t.Fatalf("the seed answer was not refused for its missing row: %d (%s)", refused.Code, refused.Message)
+	}
+
+	p.git.correctionErr = map[string]error{"abc1234": errors.New("root base unreadable")}
+	p.shell.output = `{"inspection":{"status":"completed","paths":["b.go"]},"findings":[]}`
+	result := p.run(review.Options{Fill: true, Exec: "revisor", Since: correctedTree})
+
+	if result.Code != review.CodeBlocked {
+		t.Fatalf("fill = %d, want blocked (%s)", result.Code, result.Message)
+	}
+	if len(p.shell.commands) != 0 {
+		t.Errorf("the fill started a reviewer despite the root-range failure: %v", p.shell.commands)
+	}
+	if !strings.Contains(result.Message, "root base unreadable") {
+		t.Errorf("the refusal does not name the root-range failure: %q", result.Message)
 	}
 }
 
