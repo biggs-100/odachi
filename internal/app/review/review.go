@@ -2948,15 +2948,17 @@ func (r *runner) show() Result {
 	// A complete verdict also names the command that pays another draw, next
 	// to the lens and model lines: --show is where a human decides whether
 	// to pay again, and the amount is one more than the smallest count held.
+	// It is an optional extra, never the required next command: the verdict
+	// already answers this tree (0547).
 	if assessed && len(required) > 0 && len(missing) == 0 {
 		held := leastPaid(parsed, required)
 		switch {
 		case held >= 0 && held < MaxRuns:
-			lines = append(lines, "next: "+r.payingNext(nil, held))
+			lines = append(lines, "optional: one more draw: "+r.payingNext(nil, held))
 		case held >= MaxRuns && r.baseDiffersFromStored(&parsed, work.base):
 			// At the ceiling the --runs form pays nothing at this base, but a
 			// different base is a new question the lens form pays (0488 T4).
-			lines = append(lines, "next: "+r.payingNext([]string{required[0]}, 0))
+			lines = append(lines, "optional: judge this base: "+r.payingNext([]string{required[0]}, 0))
 		}
 	}
 	// The human's judgments are part of what this tree's review says: a row they
