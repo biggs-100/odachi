@@ -2,12 +2,13 @@
 
 Handover written on 2026-12-22. `main` carries through **v0.87.3** (release PR
 #953 merged as `84588cf3`, tag `v0.87.3` pushed, GitHub Release published and
-attested), and seven features closed after v0.87.2: 0536 through 0542.
-The installed binary on this machine is **0.87.3**, the released one. Four older
-branches carry unproven work, three stashes are kept, and no extra worktree
-remains.
+attested), and nine features closed after v0.87.2: 0536 through 0544.
+The installed binary on this machine is **0.87.3**, the released one: the
+features closed after it are in `main`, not in the installed binary.
+No extra worktree remains, and the four old branches and three stashes were
+pruned after reading their diffs: every change they carried is already on `main`.
 
-total: 538 features · 1335 steps done of 1365 · 0 open questions
+total: 540 features · 1337 steps done of 1367 · 0 open questions
 
 ## The decision that waits
 
@@ -18,12 +19,20 @@ total: 538 features · 1335 steps done of 1365 · 0 open questions
    cannot tell "the work arrives filtered" from "the lenses catch little". The
    probe was then re-run on the improved fixture (2026-12-22, one draw, a free
    model): the clean arm claimed no defect and the seeded arm matched 6 of 6
-   planted ones, recorded in `docs/probe-precision.md`. What it still cannot say:
-   the 7 seeded noise rows are unclassified by the tool, and one draw of a free
-   model is not a trend.
+   planted ones, on one draw and again on three draws, recorded in
+   `docs/probe-precision.md`. What it still cannot say: the 7 seeded noise rows
+   are unclassified by the tool, and free-model draws are not a trend.
 
 ## The last features
 
+- **0544** `odachi undo --artifact <path> --remove` deletes the artifact it
+  names after saving its bytes as a version, so removing a document odachi
+  created is itself undoable. With a version to restore, it refuses and names
+  it. (A first design with an automatic "did not exist" record was reverted: it
+  left a permanent version per artifact and broke seven tests.)
+- **0543** the memory mirror topic is named after the task document
+  (`odd/<NNNN>-<slug>/tasks`), so two features that open with the same three
+  words never share one. Reused documents keep the topic their header records.
 - **0542** a snapshot of the worktree with a commit reads HEAD into its index
   with one `read-tree` instead of asking `rev-parse` first: three git processes
   per snapshot, not four.
@@ -56,8 +65,9 @@ total: 538 features · 1335 steps done of 1365 · 0 open questions
   `HEAD^{commit}`. A compiled `git.exe` shim that logs argv and delegates does.
 - **The 94% approval rate was a 16-verdict sample.** The whole store says 74%
   over 572 trees.
-- **The probe on the improved fixture (2026-12-22, one draw, free model):**
-  clean arm 0 noise, seeded arm 6 of 6 planted defects matched. The 7 seeded
+- **The probe on the improved fixture (free model, one draw then three):**
+  clean arm 0 noise, seeded arm 6 of 6 planted defects matched, seeded noise 7
+  (4..7). The 7 seeded
   noise rows, read by hand, are real defects or one defect claimed by a second
   lens - `docs/probe-precision.md` has the table and the limits.
 - **A sandboxed iframe with `allow-scripts` only has an opaque origin**, where
@@ -84,12 +94,9 @@ total: 538 features · 1335 steps done of 1365 · 0 open questions
   of a second diff (~12 processes), and caching `merge-base` and the `go.mod`
   probe (~9). Diminishing returns: the snapshot itself now needs a design idea,
   not a tweak.
-- Four branches with unproven work (`docs/0364-delivery-handover`,
-  `docs/handover-peru-research`, `feature/design-skill-parity`,
-  `fix/doctor-clean`) and three stashes (`0371`, `0394`+schema, the `0364` task
-  doc): read each diff before dropping anything.
-- The probe was re-measured once on the improved clean arm; it wants a second
-  draw, and a per-row classification of its 7 seeded noise rows.
+- The probe was re-measured on the improved clean arm (one draw and three
+  draws): it holds, and still wants a per-row classification of its 7 seeded
+  noise rows.
 - Whether the 74% approval rate means the work arrives filtered or the lenses
   catch little: the probe says the lenses catch what is planted, not that a real
   tree's defects are the planted kind.
