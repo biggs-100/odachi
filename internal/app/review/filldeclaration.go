@@ -221,6 +221,8 @@ func (r *runner) finishFillStore(result Result, merged domain.Verdict, changed [
 		case strings.HasPrefix(line, "next: odachi review --attach "):
 			result.Lines[i] = `next: odachi review --fill --exec "<command>"`
 			named = true
+		case strings.HasPrefix(line, "next: odachi review") && strings.Contains(line, "--fill --exec"):
+			named = true
 		case strings.Contains(line, "and attach the answer again"):
 			result.Lines[i] = strings.Replace(line, "and attach the answer again", `with odachi review --fill --exec "<command>"`, 1)
 		}

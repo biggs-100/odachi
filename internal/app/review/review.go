@@ -453,15 +453,11 @@ func Run(opts Options, files Files, git Git, shell Shell, lenses Lenses, host Ho
 
 	// A fill answers the kept answer's missing rows exactly once per lens:
 	// a draw count would be accepted and silently unpaid, which is the lie
-	// the --runs guard above refuses. And a fill belongs to the tree its
-	// kept answer judged -- a --since correction reads a different
-	// candidate and would merge into the predecessor, not into the kept
-	// answer -- so the two forms never combine.
+	// the --runs guard above refuses. With --since the fill completes the kept
+	// answer of the correction's delta and storeIn applies the correction merge,
+	// so the two forms compose.
 	if opts.Fill && opts.Runs > 1 {
 		return blocked("--runs " + strconv.Itoa(opts.Runs) + " has nothing to count with --fill: a fill re-asks each missing lens once")
-	}
-	if opts.Fill && strings.TrimSpace(opts.Since) != "" {
-		return blocked("--fill completes the kept answer for this tree; it does not go with --since: a correction is answered with a new review of the delta, and that review's own refusal keeps its answer for the tree it judged")
 	}
 	if opts.Fill && (opts.Attach != "" || opts.Show || opts.All || opts.Refute != "" || opts.Dismiss != "") {
 		return blocked("--fill completes the kept answer with --exec, or prints what to ask without it; it does not go with --attach, --show, --all, --refute or --dismiss")
@@ -671,6 +667,9 @@ func (r *runner) prompt() Result {
 	}
 	path := r.storePath(rel)
 	lines := r.sizeNote(text)
+	if since := r.sinceNextTree(); since != "" {
+		lines = append(lines, "attach the answer with odachi review --since "+since+" --attach <file>")
+	}
 	if err := r.publish(path, []byte(text)); err != nil {
 		if !errors.Is(err, ErrAlreadyPublished) {
 			problem := blocked("could not write the prompt into the clone's store (" + r.storeLabel(rel) + "): " +
@@ -3758,6 +3757,18 @@ func (r *runner) storeIn(parsed domain.Verdict, work *worktree, base string, jud
 		if len(allowed) == 0 {
 			allowed = work.paths
 		}
+		// A correction judges a delta but the verdict speaks for the whole
+		// candidate: the paths the feature changed at its root base are
+		// legitimate paths to declare, alongside the moved ones.
+		if r.sinceNextTree() != "" {
+			roots, problem := r.rootPaths()
+			if problem != nil {
+				return *problem
+			}
+			if len(roots) > 0 {
+				allowed = roots
+			}
+		}
 		if outcome, ok := inspectionRefusal(stamped, work.paths, allowed); !ok {
 			return r.refuseInspection(stamped, rel, outcome)
 		}
@@ -4273,7 +4284,7 @@ func (r *runner) refuseKept(sealed domain.Verdict, reason, hint, rel string) Res
 		Lines: []string{
 			reason,
 			"the answer is kept in " + kept + ": " + hint + " - a verdict is not edited to pass the gate",
-			"next: odachi review --attach " + kept,
+			"next: " + r.attachNext(kept),
 		},
 	}
 }
@@ -4309,9 +4320,9 @@ func (r *runner) refuse(sealed domain.Verdict, gaps []domain.Gap, rel string) Re
 		Lines: []string{
 			message,
 			"rows missing: " + strings.Join(rows, ", "),
-			"the answer is kept in " + kept + ": ask the reviewer for these rows with odachi review --fill --exec \"<command>\" - a verdict is not edited to pass the gate",
-			"next: odachi review --fill --exec \"<command>\"",
-			"or attach a completed answer by hand: odachi review --attach " + kept,
+			"the answer is kept in " + kept + ": ask the reviewer for these rows with " + r.fillNext() + " - a verdict is not edited to pass the gate",
+			"next: " + r.fillNext(),
+			"or attach a completed answer by hand: " + r.attachNext(kept),
 		},
 	}
 }
@@ -4440,8 +4451,8 @@ func (r *runner) refuseInspection(sealed domain.Verdict, rel string, outcome ins
 
 	lines := append([]string{message}, outcome.detail...)
 	lines = append(lines,
-		"the answer is kept in "+kept+": ask the reviewer for the declaration and attach the answer again - a verdict is not edited to pass the gate",
-		"next: odachi review --attach "+kept)
+		"the answer is kept in "+kept+": ask the reviewer for the declaration with "+r.fillNext()+" - a verdict is not edited to pass the gate",
+		"next: "+r.fillNext())
 	return Result{
 		Code:           CodeBlocked,
 		Message:        message,
@@ -7064,6 +7075,42 @@ func (r *runner) payingNext(missing []string, held int) string {
 		line += " --timeout " + strconv.Itoa(r.opts.Timeout)
 	}
 	return line + ` --exec "<your reviewer command>"`
+}
+
+// sinceNextTree is the predecessor tree a correction is bound to: the resolved
+// tree once the verdict was read, the typed spelling otherwise.
+func (r *runner) sinceNextTree() string {
+	if r.correction != nil && strings.TrimSpace(r.correction.Tree) != "" {
+		return strings.TrimSpace(r.correction.Tree)
+	}
+	return strings.TrimSpace(r.opts.Since)
+}
+
+// contextNext keeps the invocation context a follow-up review must carry: a
+// correction keeps --since (--base is refused beside it), and any other run keeps
+// an explicitly typed base.
+func (r *runner) contextNext() string {
+	if since := r.sinceNextTree(); since != "" {
+		return " --since " + since
+	}
+	if base := r.explicitFeatureBase(); base != "" {
+		return " --base " + base
+	}
+	if r.opts.BaseExplicit && strings.TrimSpace(r.opts.Base) == "" {
+		return ` --base ""`
+	}
+	return ""
+}
+
+// attachNext is the command that re-attaches an answer for this run's context.
+func (r *runner) attachNext(path string) string {
+	return "odachi review" + r.contextNext() + " --attach " + path
+}
+
+// fillNext is the command that asks the kept answer's missing rows or declaration
+// again; a correction keeps --since so the fill completes that correction's record.
+func (r *runner) fillNext() string {
+	return "odachi review" + r.contextNext() + ` --fill --exec "<command>"`
 }
 
 // alreadyStored says the tree is already judged. The store is immutable, so the
