@@ -447,6 +447,7 @@ func RunUndo(dir string, args []string, stdout, stderr io.Writer) int {
 	flags.BoolVar(&opts.Collect, "collect", false, "move old backups into the clone's store")
 	flags.StringVar(&opts.File, "file", "", "only that artifact: brief | profile | fence | task")
 	flags.StringVar(&opts.Artifact, "artifact", "", "the one document to restore: the path --list prints, or its file name")
+	flags.BoolVar(&opts.Remove, "remove", false, "delete the artifact --artifact names, keeping its bytes as a version")
 	flags.BoolVar(&asJSON, "json", false, "machine output")
 
 	if err := flags.Parse(args); err != nil {
