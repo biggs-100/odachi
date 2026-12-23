@@ -97,6 +97,7 @@ verify flags:
   --timeout n     seconds the verifier may take (default 1800)
 
 plan flags:
+  the step text   one line of at most 120 characters; summarize it when it does not fit
   --req R<n>      requirement the new step is tied to
   --spec S<n>     spec of this feature's brief block the new step answers (repeatable
                   or comma-separated, e.g. --spec S1,S3); the step cites the number
@@ -277,6 +278,7 @@ flags:
                   --because "<why>" is its reason, and without it the run is refused
   --light         open a feature that fits one line: no brief, one step with the same words,
                   and the fence and the voice untouched; the line is the requirement
+                  (at most 120 characters)
   --json          machine output
 
 delegate:

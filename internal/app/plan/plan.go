@@ -274,19 +274,7 @@ func add(current tasks.Document, files Files, opts Options) Result {
 	// out is a brief, not a quieter lie (0166). A correction cannot open a second
 	// step either: it stays in the one step and points at the re-record lane (0547).
 	if current.Doc.Light {
-		stepID := "T1"
-		if len(current.Doc.Steps) > 0 && strings.TrimSpace(current.Doc.Steps[0].ID) != "" {
-			stepID = current.Doc.Steps[0].ID
-		}
-		if opts.Correction {
-			return blocked("this is a light feature: it has one step, so a correction stays in " + stepID +
-				" - fix the code, re-record it with odachi plan --done " + stepID +
-				" --commit <sha>, then run odachi review --since <tree> and odachi review --ack <token> before committing; " +
-				"to leave the lane write a brief and run odachi start again")
-		}
-		return blocked("this is a light feature: a second step is the signal to leave the lane; a correction re-records " +
-			stepID + " with odachi plan --done " + stepID + " --commit <sha> and odachi review --since <tree>; " +
-			"to write a brief and leave the lane run odachi start again")
+		return blocked(lightStepRefusal(current, opts.Correction))
 	}
 
 	// The base this run weighs against is resolved before the step exists
@@ -670,9 +658,7 @@ func closeGuidance(current tasks.Document, id string, opts Options) string {
 	}
 	correction := " · if review finds a finding after all steps closed: odachi plan \"<fix>\" --req <req> --correction, commit the code as fix(NNNN) with its own proof and review, and keep this docs commit separate"
 	if current.Doc.Light {
-		correction = " · if review finds a finding after all steps closed: stay in " + id +
-			" - fix the code, re-record it with odachi plan --done " + id +
-			" --commit <sha>, run the correction review with odachi review --since <tree> and odachi review --ack <token> before committing, and keep this docs commit separate"
+		correction = lightCorrectionGuidance(id)
 	}
 	return " · the task doc is staged, so one proof run on this tree suffices · " + nextProof +
 		" · then odachi review --show, odachi review --exec \"<command>\" and odachi review --ack <token> when review mode is on" +

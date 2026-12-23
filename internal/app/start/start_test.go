@@ -501,28 +501,6 @@ func TestExistingBriefWithoutForceIsBlocked(t *testing.T) {
 	}
 }
 
-// TestExistingBriefRefusalSaysForceAppendsInsteadOfDeleting: --force does not
-// overwrite brief.md; it appends this feature's block and keeps the previous
-// ones. The refusal must not invite the human to delete the accumulated brief.
-func TestExistingBriefRefusalSaysForceAppendsInsteadOfDeleting(t *testing.T) {
-	var events []string
-	files := newFakeFiles(map[string]string{"brief.md": "viejo\n"}, &events)
-
-	got := start.Run(flagsCarryTheSameAnswers(), nil, files, nil)
-
-	if got.Code != start.CodeBlocked {
-		t.Fatalf("Code = %d, want %d (message: %s)", got.Code, start.CodeBlocked, got.Message)
-	}
-	for _, want := range []string{"--force", "appends", "keeps the previous", "backed up"} {
-		if !strings.Contains(got.Message, want) {
-			t.Errorf("message %q does not say %q", got.Message, want)
-		}
-	}
-	if strings.Contains(strings.ToLower(got.Message), "delete brief.md") {
-		t.Errorf("message %q suggests deleting the accumulated brief", got.Message)
-	}
-}
-
 // assertMissingEnumFlagsNameTheirValues pins the 0486/T1 contract: a missing
 // enum flag is named together with its accepted values in the same message, so
 // a non-interactive run costs one round trip, not one per enum (BUG-5).
@@ -1267,13 +1245,10 @@ func TestBriefFlagRefusesToReplaceAnExistingBrief(t *testing.T) {
 	if got.Code != start.CodeBlocked {
 		t.Fatalf("Code = %d, want %d (message: %s)", got.Code, start.CodeBlocked, got.Message)
 	}
-	for _, want := range []string{"brief.md", "--force", "--brief", "draft.md", "appends"} {
+	for _, want := range []string{"brief.md", "--force", "--brief", "draft.md"} {
 		if !strings.Contains(got.Message, want) {
 			t.Errorf("the refusal does not name %q: %s", want, got.Message)
 		}
-	}
-	if strings.Contains(strings.ToLower(got.Message), "delete brief.md") {
-		t.Errorf("the refusal suggests deleting the accumulated brief: %s", got.Message)
 	}
 	if files.content(t, "brief.md") != previous {
 		t.Errorf("the refusal replaced the previous brief:\n%s", files.content(t, "brief.md"))

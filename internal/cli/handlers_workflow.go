@@ -46,7 +46,7 @@ func RunStart(dir string, args []string, stdin io.Reader, stdout, stderr io.Writ
 	flags.BoolVar(&opts.WaiveReview, "waive-review", false, "record that this feature lands without a review verdict (the proof and the fence still apply)")
 	flags.BoolVar(&opts.WaiveUndo, "waive-undo", false, "record that this feature lands without the row that reverts the change, and why: --because is its reason")
 	flags.StringVar(&opts.WaiveUndoReason, "because", "", "the reason a waiver carries; --waive-undo without it is refused")
-	flags.BoolVar(&opts.Light, "light", false, "open a feature that fits one line: no brief, one step with the same words")
+	flags.BoolVar(&opts.Light, "light", false, "open a feature that fits one line: no brief, one step with the same words (at most 120 characters)")
 	flags.BoolVar(&asJSON, "json", false, "machine output")
 
 	if err := flags.Parse(args); err != nil {

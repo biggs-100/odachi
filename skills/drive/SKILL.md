@@ -29,6 +29,7 @@ You are inside an odachi project: there is `brief.md`, `odd/tasks/` and the odac
 - If the request does not fit in one reading, load `shape` before `start`: it ends in `odachi start --brief`.
 - Once the work is understood, load `slices` before splitting: a writer only for real parallelism or a long session, never for size.
 - A change that fits one line opens with `odachi start --light "<requirement>"`: one quoted requirement, one step with the same words, no brief, and the fence and voice untouched.
+- `odachi start --light` and `odachi plan` take one line of at most 120 characters: summarize longer text; a step past the limit is refused.
 - A change whose diff is the whole record writes `Odachi-Change: <line>` in its commit instead: `check` and `review` read it from the merge-base, the proof is named after the line, and no document is written.
 - That lane lives on a branch and reads the remote's default branch, or the `--base` the human names; a second step, a vision decision, or anything the fence protects means you left it.
 
