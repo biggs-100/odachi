@@ -3,8 +3,8 @@
 Handover written on 2026-12-22, updated after **v0.87.4** (release PR #965 merged
 as `c227c397`, tag `v0.87.4` pushed, GitHub Release published and attested): the
 six features after v0.87.3 are 0539 through 0544. The installed binary on this
-machine is still **0.87.3**; the features after it are in `main` and in the
-v0.87.4 release, not in the installed binary.
+machine is **0.87.4**, the released one; it was installed with
+`scripts/install.ps1` after the tag, so it knows every feature in `main`.
 No extra worktree remains, and the four old branches and three stashes were
 pruned after reading their diffs: every change they carried is already on `main`.
 
