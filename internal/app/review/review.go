@@ -3760,15 +3760,20 @@ func (r *runner) storeIn(parsed domain.Verdict, work *worktree, base string, jud
 			allowed = work.paths
 		}
 		// A correction judges a delta but the verdict speaks for the whole
-		// candidate: the paths the feature changed at its root base are
-		// legitimate paths to declare, alongside the moved ones.
+		// candidate: the paths the feature changed at its root base, the
+		// moved ones, and the predecessor's declared paths are all legitimate
+		// paths to declare.
 		if r.sinceNextTree() != "" {
-			roots, problem := r.rootPaths()
+			moved := work.paths
+			if r.work != nil {
+				moved = r.work.paths
+			}
+			paths, problem := r.correctionInspectionPaths(moved)
 			if problem != nil {
 				return *problem
 			}
-			if len(roots) > 0 {
-				allowed = roots
+			if len(paths) > 0 {
+				allowed = paths
 			}
 		}
 		if outcome, ok := inspectionRefusal(stamped, work.paths, allowed); !ok {
@@ -4090,9 +4095,9 @@ func (r *runner) stampAttachModel(verdict domain.Verdict) (domain.Verdict, *Resu
 		return domain.Verdict{}, &problem
 	}
 	if checked == "" {
-		remedy := fmt.Sprintf("run odachi review --attach %s --model <id> to stamp the model that judged it", r.opts.Attach)
+		remedy := fmt.Sprintf("run %s --model <id> to stamp the model that judged it", r.attachNext(r.opts.Attach))
 		if r.opts.Fill {
-			remedy = fmt.Sprintf("run odachi review --fill --exec %q --model <id> to stamp the model that judged it", r.opts.Exec)
+			remedy = fmt.Sprintf("run %s --model <id> to stamp the model that judged it", r.fillNext())
 		}
 		problem := refused(r.opts.Attach, fmt.Sprintf("the answer for %s does not say who judged it, and no model can be named to stamp: pass --model <provider/model> or let the session name one (ODACHI_MODEL or the session would also fill it): %s",
 			strings.Join(omitted, ", "), remedy))
@@ -6235,6 +6240,41 @@ func (r *runner) rootPaths() ([]string, *Result) {
 	}
 	r.roots = paths
 	return r.roots, nil
+}
+
+// correctionInspectionPaths is the set of paths a correction declaration may
+// name: every path in the feature's root range, every path this correction
+// moved (a reverted path is no longer in the root range but was still judged),
+// and every path the predecessor's own declaration covered (its union is
+// carried into the stored correction verdict).
+func (r *runner) correctionInspectionPaths(moved []string) ([]string, *Result) {
+	roots, problem := r.rootPaths()
+	if problem != nil {
+		return nil, problem
+	}
+	predecessor, problem := r.sinceVerdict()
+	if problem != nil {
+		return nil, problem
+	}
+
+	seen := make(map[string]bool, len(roots)+len(moved))
+	out := make([]string, 0, len(roots)+len(moved))
+	add := func(paths []string) {
+		for _, path := range paths {
+			key := domain.RowPath(path)
+			if key == "" || seen[key] {
+				continue
+			}
+			seen[key] = true
+			out = append(out, path)
+		}
+	}
+	add(roots)
+	add(moved)
+	if predecessor.Inspection != nil {
+		add(predecessor.Inspection.Paths)
+	}
+	return out, nil
 }
 
 // rootedIn answers whether a finding's path is one the feature's root range

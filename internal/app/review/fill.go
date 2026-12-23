@@ -51,7 +51,7 @@ func (r *runner) fill() (result Result) {
 	if kept == nil {
 		return r.noKeptAnswer(cand.tree)
 	}
-	fault := declarationFaultFor(*kept, work.paths)
+	fault := r.correctionDeclarationFaultFor(*kept, work.paths)
 	if len(gaps) == 0 && fault == nil {
 		message := fmt.Sprintf("the kept answer in %s already covers every row for this tree (%s): there is no missing row to fill", keptRel, cand.tree)
 		return Result{
@@ -59,7 +59,7 @@ func (r *runner) fill() (result Result) {
 			Message: message,
 			Lines: []string{
 				message,
-				"next: odachi review --attach " + keptRel,
+				"next: " + r.attachNext(keptRel),
 			},
 		}
 	}
@@ -129,7 +129,7 @@ func (r *runner) fillFromStored(cand candidate, work *worktree, stored domain.Ve
 	if problem != nil {
 		return *problem
 	}
-	if len(storedGaps) == 0 && declarationFaultFor(stored, work.paths) == nil {
+	if len(storedGaps) == 0 && r.correctionDeclarationFaultFor(stored, work.paths) == nil {
 		next := "next: there is nothing to fill for this tree"
 		if asked := domain.Add(required, stored.Lenses); len(asked) > 0 {
 			next = fmt.Sprintf("next: odachi review --lens %s --exec \"<command>\" re-pays that lens; --fill only completes what is missing", asked[0])
@@ -157,7 +157,7 @@ func (r *runner) fillFromStored(cand candidate, work *worktree, stored domain.Ve
 	if problem != nil {
 		return *problem
 	}
-	fault := declarationFaultFor(base, work.paths)
+	fault := r.correctionDeclarationFaultFor(base, work.paths)
 	if len(gaps) == 0 && fault == nil {
 		// The stored verdict and the refused draft together already
 		// answer every row. Nothing is left to re-ask: the exec form
@@ -170,7 +170,7 @@ func (r *runner) fillFromStored(cand candidate, work *worktree, stored domain.Ve
 				Message: message,
 				Lines: []string{
 					message,
-					"next: odachi review --fill --exec \"<command>\" saves the completed verdict",
+					"next: " + r.fillNext() + " saves the completed verdict",
 				},
 			}
 		}
@@ -302,7 +302,7 @@ func (r *runner) noKeptAnswer(tree string) Result {
 		Message: message,
 		Lines: []string{
 			message,
-			"next: run odachi review --exec \"<command>\" to judge this tree, or odachi review --attach <file> to save an answer already written; an answer refused for missing rows is kept for --fill",
+			"next: run odachi review" + r.contextNext() + " --exec \"<command>\" to judge this tree, or " + r.attachNext("<file>") + " to save an answer already written; an answer refused for missing rows is kept for --fill",
 		},
 	}
 }
@@ -328,7 +328,7 @@ func (r *runner) plainFill(cand candidate, kept domain.Verdict, keptRel string, 
 	message := fillPlainMessage(cand.tree, len(gaps), fault)
 	lines := []string{
 		message,
-		"printing the fill prompt replaces nothing until the answer arrives: run odachi review --fill --exec \"<command>\" to merge it into the kept answer in " + keptRel,
+		"printing the fill prompt replaces nothing until the answer arrives: run " + r.fillNext() + " to merge it into the kept answer in " + keptRel,
 	}
 	lines = append(lines, r.sizeNote(text)...)
 	return Result{
@@ -571,8 +571,8 @@ func (r *runner) execFill(cand candidate, work *worktree, kept domain.Verdict, k
 			return *problem
 		}
 		if live != cand.tree {
-			return blocked(fmt.Sprintf("%s changed the worktree: the fill answer was for tree %s and the tree now holds %s; no verdict was stored: run odachi review --fill --exec again",
-				call.command, cand.tree, live))
+			return blocked(fmt.Sprintf("%s changed the worktree: the fill answer was for tree %s and the tree now holds %s; no verdict was stored: run odachi review%s --fill --exec again",
+				call.command, cand.tree, live, r.contextNext()))
 		}
 	}
 
@@ -730,8 +730,8 @@ func (r *runner) fillModelFor(partial domain.Verdict, lens, groupModel string) (
 		return "", &problem
 	}
 	if checked == "" {
-		message := fmt.Sprintf("the fill answer for %s does not say who judged it, and no model can be named to stamp: pass --model <provider/model> or let the session name one (ODACHI_MODEL or the session would also fill it): run odachi review --fill --exec %q --model <id> to stamp the model that judged it",
-			lens, r.opts.Exec)
+		message := fmt.Sprintf("the fill answer for %s does not say who judged it, and no model can be named to stamp: pass --model <provider/model> or let the session name one (ODACHI_MODEL or the session would also fill it): run %s --model <id> to stamp the model that judged it",
+			lens, r.fillNext())
 		problem := Result{Code: CodeBlocked, Message: message, Lines: []string{message}}
 		return "", &problem
 	}
@@ -766,7 +766,7 @@ func (r *runner) fillStop(reason, diagnosis string, merged domain.Verdict, joine
 			Lines: []string{
 				message,
 				"the kept answer stays in " + keptRel + ": no fill answer was merged",
-				"next: odachi review --fill --exec \"<command>\"",
+				"next: " + r.fillNext(),
 			},
 			Output: diagnosis,
 		}
@@ -790,7 +790,7 @@ func (r *runner) fillStop(reason, diagnosis string, merged domain.Verdict, joine
 			Lines: []string{
 				message + "; the fill rows answered so far could not be kept: " + oneLine(err.Error()),
 				"the kept answer stays in " + keptRel + ": no fill rows were merged into it",
-				"next: odachi review --fill --exec \"<command>\"",
+				"next: " + r.fillNext(),
 			},
 			Output: diagnosis,
 		}
@@ -809,7 +809,7 @@ func (r *runner) fillStop(reason, diagnosis string, merged domain.Verdict, joine
 	}
 	lines := []string{
 		message,
-		"the fill rows answered so far are kept in " + keptNew + ": ask the reviewer for the rows still missing with odachi review --fill --exec \"<command>\" - a verdict is not edited to pass the gate",
+		"the fill rows answered so far are kept in " + keptNew + ": ask the reviewer for the rows still missing with " + r.fillNext() + " - a verdict is not edited to pass the gate",
 	}
 	if gaps, problem := r.uncoveredBy(sealed, work, sealed.Lenses, true); problem == nil && len(gaps) > 0 {
 		rows := make([]string, 0, len(gaps))
@@ -818,7 +818,7 @@ func (r *runner) fillStop(reason, diagnosis string, merged domain.Verdict, joine
 		}
 		lines = append(lines, "rows missing: "+strings.Join(rows, ", "))
 	}
-	lines = append(lines, "next: odachi review --fill --exec \"<command>\"")
+	lines = append(lines, "next: "+r.fillNext())
 	return Result{
 		Code:    CodeBlocked,
 		Message: message,

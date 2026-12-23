@@ -133,6 +133,78 @@ func TestFillCompletesACorrectionDeclaration(t *testing.T) {
 	}
 }
 
+// TestACorrectionAcceptsADeclarationWhenAFixRevertsAPath: a path that was
+// changed before and is reverted by the fix no longer appears in the candidate's
+// diff against its root base, but it is exactly what the correction judged. The
+// allowed set is the union of the root range, the moved delta and the predecessor
+// declaration, so a valid declaration exists.
+func TestACorrectionAcceptsADeclarationWhenAFixRevertsAPath(t *testing.T) {
+	p := newProject()
+	p.host.model = "host/default"
+	p.git.changed = []string{"a.go", "c.go"}
+	p.git.diff = "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -1 +1 @@\n-viejo\n+nuevo\n"
+	p.git.correctionPaths = map[string][]string{
+		correctedTree: {"a.go"},
+		"abc1234":     {"c.go"},
+	}
+	p.git.blobs = map[string]string{"a.go": gitBlob, "c.go": gitBlob}
+	p.files.files[storePath(correctedTree)] = []byte(verdictFor(t, correctedTree, "abc1234",
+		[]string{"reliability"},
+		domainreview.Pass{Path: "a.go", Blob: gitBlob, Lens: "reliability"},
+		domainreview.Pass{Path: "c.go", Blob: gitBlob, Lens: "reliability"}))
+	p.files.files[fullPath("veredicto.json")] = []byte(`{"reviewer":"agente","inspection":{"status":"completed","paths":["a.go"]},"findings":[],"passes":[{"path":"a.go","lens":"reliability"}]}`)
+
+	result := p.run(review.Options{Attach: "veredicto.json", Since: correctedTree})
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+}
+
+// TestACorrectionFillKeepsTheWholeCandidateDeclarationAccepted: a kept
+// correction answer that declares the whole candidate must not be told its
+// declaration is foreign. The fill lane validates declarations with the same
+// allowed set as storeIn, so it asks only for the missing row.
+func TestACorrectionFillKeepsTheWholeCandidateDeclarationAccepted(t *testing.T) {
+	p := correctionDeclarationProject(t)
+	p.files.files[fullPath("veredicto.json")] = []byte(`{"reviewer":"agente","inspection":{"status":"completed","paths":["a.go","b.go"]},"findings":[],"passes":[]}`)
+	if refused := p.run(review.Options{Attach: "veredicto.json", Since: correctedTree}); refused.Code != review.CodeBlocked {
+		t.Fatalf("the seed answer was not refused for its missing row: %d (%s)", refused.Code, refused.Message)
+	}
+
+	result := p.run(review.Options{Fill: true, Since: correctedTree})
+	if result.Code != review.CodeOK {
+		t.Fatalf("fill = %d, want 0 (%s)", result.Code, result.Message)
+	}
+	if !strings.Contains(result.Prompt, "b.go (reliability)") {
+		t.Errorf("the fill prompt does not ask for the missing row:\n%s", result.Prompt)
+	}
+	if strings.Contains(result.Prompt, "## The inspection declaration") {
+		t.Errorf("the fill prompt re-asks a declaration that already describes the correction:\n%s", result.Prompt)
+	}
+}
+
+// TestACorrectionFillRefusalKeepsSinceInTheNextCommand: a fill that runs on
+// the correction lane and is refused again must print a next command that still
+// carries --since; otherwise copying it silently leaves the correction lane.
+func TestACorrectionFillRefusalKeepsSinceInTheNextCommand(t *testing.T) {
+	p := correctionDeclarationProject(t)
+	p.files.files[fullPath("veredicto.json")] = []byte(`{"reviewer":"agente","inspection":{"status":"completed","paths":["b.go"]},"findings":[],"passes":[]}`)
+	if refused := p.run(review.Options{Attach: "veredicto.json", Since: correctedTree}); refused.Code != review.CodeBlocked {
+		t.Fatalf("the seed answer was not refused for its missing row: %d (%s)", refused.Code, refused.Message)
+	}
+
+	p.shell.output = `{"inspection":{"status":"completed","paths":["b.go"]},"findings":[]}`
+	result := p.run(review.Options{Fill: true, Exec: "revisor", Since: correctedTree})
+	if result.Code != review.CodeBlocked {
+		t.Fatalf("fill = %d, want blocked for the still-missing row (%s)", result.Code, result.Message)
+	}
+	lines := strings.Join(result.Lines, "\n")
+	want := `next: odachi review --since ` + correctedTree + ` --fill --exec "<command>"`
+	if !strings.Contains(lines, want) {
+		t.Errorf("the refusal does not keep --since in %q:\n%s", want, lines)
+	}
+}
+
 // TestACorrectionPromptTellsHowToAttachInCorrectionMode: the prompt is printed
 // by odachi review --since and attached later by the human. Its own notes must
 // say to keep --since on attach; otherwise the gate compares the delta

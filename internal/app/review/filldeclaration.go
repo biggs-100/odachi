@@ -37,13 +37,30 @@ type declarationFault struct {
 }
 
 // declarationFaultFor is the declaration half of a fill gap, or nil when the
-// declaration already describes the candidate exactly.
-func declarationFaultFor(verdict domain.Verdict, changed []string) *declarationFault {
-	outcome, ok := inspectionRefusal(verdict, changed, changed)
+// declaration already describes the candidate exactly. allowed is the set of
+// paths the declaration may name; empty means the changed paths themselves.
+func declarationFaultFor(verdict domain.Verdict, changed, allowed []string) *declarationFault {
+	if len(allowed) == 0 {
+		allowed = changed
+	}
+	outcome, ok := inspectionRefusal(verdict, changed, allowed)
 	if ok {
 		return nil
 	}
 	return &declarationFault{kind: outcome.kind, message: outcome.message, core: outcome.core, detail: outcome.detail}
+}
+
+// correctionDeclarationFaultFor is declarationFaultFor with the correction lane's
+// allowed set: a correction declaration may name the root range, the moved delta
+// or the predecessor's declaration, the same set storeIn validates against.
+func (r *runner) correctionDeclarationFaultFor(verdict domain.Verdict, changed []string) *declarationFault {
+	allowed := changed
+	if r.sinceNextTree() != "" {
+		if paths, problem := r.correctionInspectionPaths(changed); problem == nil && len(paths) > 0 {
+			allowed = paths
+		}
+	}
+	return declarationFaultFor(verdict, changed, allowed)
 }
 
 // fillGroups is the lens groups a fill pays for, plus the one declaration-only
@@ -211,7 +228,7 @@ func (r *runner) finishFillStore(result Result, merged domain.Verdict, changed [
 		return result
 	}
 
-	fault := declarationFaultFor(merged, changed)
+	fault := r.correctionDeclarationFaultFor(merged, changed)
 	if fault == nil || result.inspectionKind == inspectionOK {
 		return result
 	}
@@ -219,16 +236,16 @@ func (r *runner) finishFillStore(result Result, merged domain.Verdict, changed [
 	for i, line := range result.Lines {
 		switch {
 		case strings.HasPrefix(line, "next: odachi review --attach "):
-			result.Lines[i] = `next: odachi review --fill --exec "<command>"`
+			result.Lines[i] = "next: " + r.fillNext()
 			named = true
 		case strings.HasPrefix(line, "next: odachi review") && strings.Contains(line, "--fill --exec"):
 			named = true
 		case strings.Contains(line, "and attach the answer again"):
-			result.Lines[i] = strings.Replace(line, "and attach the answer again", `with odachi review --fill --exec "<command>"`, 1)
+			result.Lines[i] = strings.Replace(line, "and attach the answer again", "with "+r.fillNext(), 1)
 		}
 	}
 	if !named {
-		result.Lines = append(result.Lines, `next: odachi review --fill --exec "<command>"`)
+		result.Lines = append(result.Lines, "next: "+r.fillNext())
 	}
 	return result
 }
