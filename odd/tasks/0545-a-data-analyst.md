@@ -10,9 +10,10 @@ R1 · "a data-analyst skill teaches method, statistics, SQL, visualisation and s
 ## Done when
 
 ## Steps
-- [x] T1 · a data-analyst skill teaches method, statistics, SQL, visualisation and senior judgment   R1 · S1 · tree:4cadf8c4aaea25f1d0664e5b44e5f2945d5f28a0
+- [x] T1 · a data-analyst skill teaches method, statistics, SQL, visualisation and senior judgment   R1 · S1 · tree:32a76d7f704267a73c8d55ec517d81ea85563962
 
 ## History
 L1 · "a data-analyst skill teaches method, statistics, SQL, visualisation and senior judgment"
 L2 · OFICIO · "one owner page per rule: personal data lives in ethics.md, the reproducibility floor in method.md, the statistician gate in the-numbers.md, and the other pages point to them" (porque the review found the same rule copied in two pages of the skill, already drifted; a second copy is the defect)
 L3 · OFICIO · "a tiny denominator never prints a bare percentage: it prints X% (n=...), 95% CI a-b or is suppressed per policy" (porque the door and its references said different rules for the same figure; one rule now)
+L4 · T1 corrected from tree:4cadf8c to tree:32a76d7
