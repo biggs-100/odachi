@@ -1,10 +1,10 @@
 # Next session
 
-Handover written on 2026-12-22. `main` carries through **v0.87.3** (release PR
-#953 merged as `84588cf3`, tag `v0.87.3` pushed, GitHub Release published and
-attested), and nine features closed after v0.87.2: 0536 through 0544.
-The installed binary on this machine is **0.87.3**, the released one: the
-features closed after it are in `main`, not in the installed binary.
+Handover written on 2026-12-22, updated after **v0.87.4** (release PR #965 merged
+as `c227c397`, tag `v0.87.4` pushed, GitHub Release published and attested): the
+six features after v0.87.3 are 0539 through 0544. The installed binary on this
+machine is still **0.87.3**; the features after it are in `main` and in the
+v0.87.4 release, not in the installed binary.
 No extra worktree remains, and the four old branches and three stashes were
 pruned after reading their diffs: every change they carried is already on `main`.
 
@@ -17,11 +17,11 @@ total: 540 features · 1337 steps done of 1367 · 0 open questions
    changes_requested, so **74%**, not 94% - the old number was a sample of 16
    verdicts that retention kept. That erases the alarm but not the question: 74%
    cannot tell "the work arrives filtered" from "the lenses catch little". The
-   probe was then re-run on the improved fixture (2026-12-22, one draw, a free
-   model): the clean arm claimed no defect and the seeded arm matched 6 of 6
-   planted ones, on one draw and again on three draws, recorded in
-   `docs/probe-precision.md`. What it still cannot say: the 7 seeded noise rows
-   are unclassified by the tool, and free-model draws are not a trend.
+   probe was then re-run on the improved fixture with a free model: the clean
+   arm claimed no defect and the seeded arm matched 6 of 6 planted ones, on one
+   draw and again on three draws, recorded in `docs/probe-precision.md`. What it
+   still cannot say: the 7 seeded noise rows are unclassified by the tool, and
+   free-model draws are not a trend.
 
 ## The last features
 
