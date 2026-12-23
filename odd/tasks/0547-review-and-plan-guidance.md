@@ -15,6 +15,11 @@ R1 · "the review correction prompt and the attach gate agree on the inspection 
 - go test ./... -timeout 30m is green and odachi check --run "go test ./... -timeout 30m" is green
 
 ## Steps
+- [x] T1 · Correction prompt and attach gate agree on inspection paths   R1 · S1 · route:inline · tree:e1f34ba6741ff08af9d8b1264ce053628f564988
+- [ ] T2 · Light-feature correction lane and staged-tree refusal guidance   R1 · S2 · route:inline
+- [ ] T3 · start --force appends a new brief block and says so   R1 · S3 · route:inline
+- [ ] T4 · Document the 120-character step limit in help and drive   R1 · S4 · route:inline
+- [ ] T5 · review --show labels an extra draw optional, not next   R1 · S5 · route:inline
 
 ## History
 L1 · "the review correction prompt and the attach gate agree on the inspection declaration, and both a moved-paths declaration and a whole-candidate declaration are accepted"
