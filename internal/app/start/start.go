@@ -281,8 +281,8 @@ type runner struct {
 func (r *runner) runFromInterview() Result {
 	if r.briefExists() && !r.opts.Force {
 		return blocked(fmt.Sprintf(
-			"there is already %s and I do not want to overwrite it without permission; run odachi start --force again (or delete %s)",
-			briefFile, briefFile))
+			"there is already %s; --force appends this feature as a new block and keeps the previous ones (the file is backed up first): run odachi start --force again",
+			briefFile))
 	}
 
 	resolved, problem := r.resolveProfile()
@@ -306,7 +306,7 @@ func (r *runner) runFromInterview() Result {
 // runFromBrief uses an existing brief instead of asking, and records it as
 // brief.md when the draft lives somewhere else: a run that read the vision is the
 // one that leaves it written. A draft that is already brief.md is the human's file
-// and is never rewritten, and a brief.md the run would replace needs --force.
+// and is never rewritten, and appending a new block to an existing brief.md needs --force.
 func (r *runner) runFromBrief() Result {
 	if r.hasAnswerFlags() {
 		return blocked("do not mix --brief with --outcome, --audience, --done, --exclude, --sensitive, --deadline or --learn; use one of the two (odachi start --brief <file>)")
@@ -357,7 +357,7 @@ func (r *runner) runFromBrief() Result {
 
 // recordBrief answers whether this run writes brief.md from the draft it read: a
 // draft that is already the artifact is never rewritten, whatever shape the human
-// wrote it in, and a brief.md it would replace is the human's and needs --force.
+// wrote it in, and a brief.md it would append to is the human's and needs --force.
 // A draft that lives anywhere else is recorded, because the run that read the
 // vision is the one that leaves it written (0186). The second answer is that
 // same briefIsTheDraft verdict, returned so the caller threads one filesystem
@@ -382,8 +382,8 @@ func (r *runner) recordBrief() (record bool, namedBrief bool, problem *Result) {
 	}
 	if exists && !r.opts.Force {
 		problem := blocked(fmt.Sprintf(
-			"there is already %s and I do not want to overwrite it without permission; run odachi start --force --brief %s again (or delete %s)",
-			briefFile, r.opts.BriefPath, briefFile))
+			"there is already %s; --force appends this brief as a new block and keeps the previous ones (the file is backed up first): run odachi start --force --brief %s again",
+			briefFile, r.opts.BriefPath))
 		return false, false, &problem
 	}
 	return true, false, nil

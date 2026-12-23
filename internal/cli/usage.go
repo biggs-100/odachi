@@ -270,7 +270,8 @@ flags:
   --deadline s    answer 6: today | week | relaxed
   --learn s       answer 7 (repeatable): what you want to learn
   --brief path    read the brief this path carries instead of asking, and record it as brief.md
-  --force         rewrite an existing brief.md (it is backed up first)
+  --force         append this feature to an existing brief.md as a new block,
+                  keeping the previous ones (the file is backed up first)
   --waive-review  record that this feature lands without a review verdict (the proof and the fence still apply)
   --waive-undo    record that this feature lands without the row that reverts the change;
                   --because "<why>" is its reason, and without it the run is refused

@@ -42,7 +42,7 @@ func RunStart(dir string, args []string, stdin io.Reader, stdout, stderr io.Writ
 	flags.StringVar(&opts.Deadline, "deadline", "", "answer 6: today | week | relaxed")
 	flags.Var(&learn, "learn", "answer 7: what you want to learn (repeatable)")
 	flags.StringVar(&brief, "brief", "", "read the brief this path carries instead of asking, and record it as brief.md")
-	flags.BoolVar(&force, "force", false, "rewrite an existing brief.md")
+	flags.BoolVar(&force, "force", false, "append this feature to an existing brief.md as a new block, keeping the previous ones (backed up first)")
 	flags.BoolVar(&opts.WaiveReview, "waive-review", false, "record that this feature lands without a review verdict (the proof and the fence still apply)")
 	flags.BoolVar(&opts.WaiveUndo, "waive-undo", false, "record that this feature lands without the row that reverts the change, and why: --because is its reason")
 	flags.StringVar(&opts.WaiveUndoReason, "because", "", "the reason a waiver carries; --waive-undo without it is refused")
