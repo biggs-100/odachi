@@ -114,7 +114,7 @@ func TestStartLightNamesItsMirrorTopicEndToEnd(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("start --light: exit %d, stderr=%s", code, stderr)
 	}
-	if !strings.Contains(stdout, "mirror to odd/el-saludo-dice/tasks") {
+	if !strings.Contains(stdout, "mirror to odd/0001-el-saludo-dice/tasks") {
 		t.Errorf("stdout %q does not name the mirror topic", stdout)
 	}
 
@@ -126,7 +126,7 @@ func TestStartLightNamesItsMirrorTopicEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if doc := taskdoc.Parse(string(data)); doc.Mirror != "odd/el-saludo-dice/tasks" {
+	if doc := taskdoc.Parse(string(data)); doc.Mirror != "odd/0001-el-saludo-dice/tasks" {
 		t.Errorf("Mirror = %q, want the locator in the header", doc.Mirror)
 	}
 }
