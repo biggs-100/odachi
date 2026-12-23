@@ -281,6 +281,7 @@ not do. Each one is triggered by a situation, not by a command:
 | `measure` | when a number is about to be taken, or when a document claims one: write the criterion before the run |
 | `motion-graphics` | a title card, a stat, a chart, a logo sting, kinetic type, or a short video where the movement carries the message |
 | `office-peru` | when a public servant in Peru writes a document, research or report with AI and needs the rule, the evidence and the version history to hold |
+| `process-mining` | discovering, checking or improving a process from event logs: variants, bottlenecks, rework, conformance, XES/OCEL |
 | `pull-request` | a change goes to a PR or the diff passes 400 lines |
 | `role-craft` | a new professional: interview, sources and a probe |
 | `security` | input, permissions, a secret, a dependency, a log or a failure |
