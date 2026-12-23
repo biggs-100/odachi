@@ -17,7 +17,7 @@ R1 · "the review correction prompt and the attach gate agree on the inspection 
 ## Steps
 - [x] T1 · Correction prompt and attach gate agree on inspection paths   R1 · S1 · route:inline · tree:e1f34ba6741ff08af9d8b1264ce053628f564988
 - [x] T2 · Light-feature correction lane and staged-tree refusal guidance   R1 · S2 · route:inline · tree:53b839b83b66aaf4d7761a490f1b0a716952dd30
-- [ ] T3 · start --force appends a new brief block and says so   R1 · S3 · route:inline
+- [x] T3 · start --force appends a new brief block and says so   R1 · S3 · route:inline · tree:81317b717f0328f2595020581ce156a84a01291c
 - [ ] T4 · Document the 120-character step limit in help and drive   R1 · S4 · route:inline
 - [ ] T5 · review --show labels an extra draw optional, not next   R1 · S5 · route:inline
 
