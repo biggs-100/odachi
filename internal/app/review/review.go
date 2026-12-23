@@ -2632,7 +2632,7 @@ func (r *runner) stoppedWith(reason, output, rel string, savedBefore int, select
 		lines := []string{
 			message,
 			"the answer is kept in " + kept + ": repair it and attach it again",
-			"next: odachi review --attach " + kept,
+			"next: " + r.attachNext(kept),
 		}
 		return Result{
 			Code:    CodeBlocked,
@@ -6794,7 +6794,7 @@ func lensLine(required []string, verdict domain.Verdict) string {
 // the caller asked for, and the placeholder for the reviewer, because which model
 // judges is the human's decision at the keyboard and odachi never remembers it.
 func (r *runner) nextReview(missing []string) string {
-	line := "odachi review"
+	line := "odachi review" + r.contextNext()
 	if r.opts.Runs > 1 {
 		line += " --runs " + strconv.Itoa(r.opts.Runs)
 	}

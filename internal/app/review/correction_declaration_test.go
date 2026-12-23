@@ -205,6 +205,54 @@ func TestACorrectionFillRefusalKeepsSinceInTheNextCommand(t *testing.T) {
 	}
 }
 
+// TestACorrectionUnreadableAnswerKeepsSinceInAttachCommand: when a correction's
+// reviewer returns bytes odachi cannot parse, the kept answer is named with an
+// attach command that keeps --since; otherwise the next declaration is compared
+// against the whole candidate and the correction loop returns (0547).
+func TestACorrectionUnreadableAnswerKeepsSinceInAttachCommand(t *testing.T) {
+	p := correctionDeclarationProject(t)
+	p.shell.output = "no json here"
+
+	result := p.run(review.Options{Exec: "revisor", Since: correctedTree})
+	if result.Code != review.CodeBlocked {
+		t.Fatalf("code = %d, want blocked for an unreadable answer (%s)", result.Code, result.Message)
+	}
+	lines := strings.Join(result.Lines, "\n")
+	want := "odachi review --since " + correctedTree + " --attach "
+	if !strings.Contains(lines, want) {
+		t.Errorf("the kept answer's attach command does not keep --since %q:\n%s", want, lines)
+	}
+	if strings.Contains(lines, "next: odachi review --attach ") {
+		t.Errorf("the correction lane lost --since in the attach command:\n%s", lines)
+	}
+}
+
+// TestACorrectionPartialRunKeepsSinceInTheNextReview: when a correction lands
+// one lens and another does not answer, the continuation must still carry
+// --since; a copied bare command would re-judge the whole candidate and lose
+// the correction merge (0547).
+func TestACorrectionPartialRunKeepsSinceInTheNextReview(t *testing.T) {
+	p := correctionDeclarationProject(t)
+	p.shell.perLens = map[string]fakeAnswer{
+		"risk":        {output: `{"findings":[],"passes":[{"path":"b.go","lens":"risk"}],"inspection":{"status":"completed","paths":["b.go"]}}`},
+		"reliability": {output: "no json here"},
+	}
+
+	result := p.run(review.Options{
+		Exec:    "revisor",
+		Since:   correctedTree,
+		Lens:    "risk,reliability",
+		Because: "the test asks both lenses",
+	})
+	if result.Code != review.CodeBlocked {
+		t.Fatalf("code = %d, want blocked (%s)", result.Code, result.Message)
+	}
+	lines := strings.Join(result.Lines, "\n")
+	if !strings.Contains(lines, "--since "+correctedTree) {
+		t.Errorf("the continuation lost --since %s:\n%s", correctedTree, lines)
+	}
+}
+
 // TestACorrectionPromptTellsHowToAttachInCorrectionMode: the prompt is printed
 // by odachi review --since and attached later by the human. Its own notes must
 // say to keep --since on attach; otherwise the gate compares the delta
