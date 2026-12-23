@@ -7,6 +7,13 @@ tomorrow. Every `## vX.Y.Z` heading here names a tag: a version with no tag is
 not a release (`docs/releases.md`). `## Unreleased` is the worklog, and it is
 not a version.
 
+## v0.87.4 - 2026-12-23
+
+- **The memory mirror is named by its task document.** `odachi start` writes `Mirror: odd/<NNNN>-<slug>/tasks` instead of `Mirror: odd/<slug>/tasks`, so two features that open with the same three words never share one memory topic; a document that already exists keeps the topic its header records. Patch (0543).
+- **`odachi undo --artifact <path> --remove` deletes a document odachi created.** It saves the bytes as a version first, so the removal is itself undoable; when a version exists to restore it refuses and names it. Patch (0544).
+- **The common directory and the remote list are asked of git once per repository.** `CommonDir` and the remote list are remembered per repository for the life of the process instead of running git on every operation, and a worktree snapshot reads HEAD into its index with one `read-tree` instead of `rev-parse` plus `read-tree`. Patch (0540, 0541, 0542).
+- **A correction re-records a light feature's step.** Marking a one-line feature's already-done step with the corrected commit now moves the step's tree mark to it and keeps the old one in the history, instead of refusing a second step. Patch (0539).
+
 ## v0.87.3 - 2026-12-22
 
 - **A named environment crosses to the verifier.** `odachi verify --pass-env NAME` hands the names a verifier may inherit to the probe's clean environment; a name the probe sets itself (`HOME`, `USERPROFILE`, `TEMP`) wins with the passed value, and every other variable stays out. Patch (0536).
