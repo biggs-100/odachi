@@ -120,12 +120,18 @@ func TreeHash(root string) (string, error) {
 // and a machine-local edit to that file moved the verdict's id. HEAD is the only
 // parent that agrees with TreeHash, so every verb names the same bytes.
 func stageWorktree(root string, env []string) error {
-	if _, err := runEnv(root, env, "rev-parse", "--verify", "HEAD"); err != nil {
+	// HEAD's tree first, and nothing at all when there is no commit. One
+	// read-tree answers both: it fails exactly when HEAD names no commit, so
+	// the rev-parse guard in front of it bought a second process for every
+	// snapshot (0542). A failure while HEAD does exist is a real error, so the
+	// empty tree is read only after HEAD itself failed to resolve.
+	if _, err := runEnv(root, env, "read-tree", "HEAD"); err != nil {
+		if _, headErr := runEnv(root, env, "rev-parse", "--verify", "HEAD"); headErr == nil {
+			return err
+		}
 		if _, err := runEnv(root, env, "read-tree", "--empty"); err != nil {
 			return err
 		}
-	} else if _, err := runEnv(root, env, "read-tree", "HEAD"); err != nil {
-		return err
 	}
 
 	_, err := runEnv(root, env, "add", "--all", "--", ".")
