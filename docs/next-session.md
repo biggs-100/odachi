@@ -2,25 +2,32 @@
 
 Handover written on 2026-12-22. `main` carries through **v0.87.3** (release PR
 #953 merged as `84588cf3`, tag `v0.87.3` pushed, GitHub Release published and
-attested), and four features closed after v0.87.2: 0536, 0537, 0538 and 0539.
+attested), and seven features closed after v0.87.2: 0536 through 0542.
 The installed binary on this machine is **0.87.3**, the released one. Four older
 branches carry unproven work, three stashes are kept, and no extra worktree
 remains.
 
-total: 535 features · 1332 steps done of 1362 · 0 open questions
+total: 538 features · 1335 steps done of 1365 · 0 open questions
 
 ## The decision that waits
 
-1. **Batching the git calls.** This is the one open backlog item and it wants a
-   session of its own. Measured: `cmd/odachi` alone is ~407 s warm at
-   `-parallel 8` and ~426 s at `-parallel 16`, so the parallelism cap is not the
-   lever; 435 of 449 tests are fast and ~65 integration tests carry almost all
-   the time, each spawning the CLI and paying dozens of git subprocesses on
-   Windows. A first bounded slice: profile one slow test with `-cpuprofile` to
-   see whether git spawn or the test's own work dominates.
+1. **What the review actually catches.** The 94% approval rate was re-measured
+   over the whole store: 572 distinct trees, 425 approved and 147
+   changes_requested, so **74%**, not 94% - the old number was a sample of 16
+   verdicts that retention kept. That erases the alarm but not the question: 74%
+   cannot tell "the work arrives filtered" from "the lenses catch little". The
+   measurement that distinguishes them is the probe with planted defects on
+   control trees, run on a cheap model.
 
-## The last five features
+## The last features
 
+- **0542** a snapshot of the worktree with a commit reads HEAD into its index
+  with one `read-tree` instead of asking `rev-parse` first: three git processes
+  per snapshot, not four.
+- **0541** the list of remotes is asked of git once per process, keyed by
+  repository: odachi never adds or removes a remote.
+- **0540** the clone's common directory is remembered per repository instead of
+  being asked on every store operation.
 - **0539** a correction re-records a light feature's step instead of refusing a
   second one: the mark moves to the corrected tree and the history keeps the old
   one.
@@ -38,6 +45,14 @@ total: 535 features · 1332 steps done of 1362 · 0 open questions
 
 - **The suite's cost is the processes, not the parallelism.** `cmd/odachi`:
   ~617 s cold, ~407 s warm at `-parallel 8`, ~426 s at `-parallel 16`.
+- **One slow test spawned 179 git processes** (`TestRefutedBlockerStopsBlockingEndToEnd`).
+  Three slices brought it to **123**: the common directory 28 → 1, the remote
+  list 10 → 1, and the snapshot's HEAD read 4 → 3 processes. The CPU profile
+  showed the cost is spawn and pipe I/O (`runtime.cgocall`), not Go logic.
+- **A `.cmd` shim cannot count git calls**: batch eats the caret in
+  `HEAD^{commit}`. A compiled `git.exe` shim that logs argv and delegates does.
+- **The 94% approval rate was a 16-verdict sample.** The whole store says 74%
+  over 572 trees.
 - **A sandboxed iframe with `allow-scripts` only has an opaque origin**, where
   CSP `'self'` never matches; a host source does. Artboards are framed that way,
   so their policy must name the canvas origin.
@@ -57,11 +72,15 @@ total: 535 features · 1332 steps done of 1362 · 0 open questions
 
 ## What is left
 
-- The git-call batching above, with its profiling slice.
+- The batching line stopped after three slices (179 → 123 processes). What the
+  map still names, if it is resumed: reading the names off the full diff instead
+  of a second diff (~12 processes), and caching `merge-base` and the `go.mod`
+  probe (~9). Diminishing returns: the snapshot itself now needs a design idea,
+  not a tweak.
 - Four branches with unproven work (`docs/0364-delivery-handover`,
   `docs/handover-peru-research`, `feature/design-skill-parity`,
   `fix/doctor-clean`) and three stashes (`0371`, `0394`+schema, the `0364` task
   doc): read each diff before dropping anything.
 - The probe's precision has not been re-measured on the improved clean arm.
-- The 94% approval rate is still unexplained: the research cannot tell "the work
-  arrives filtered" from "the review is a formality".
+- Whether the 74% approval rate means the work arrives filtered or the lenses
+  catch little: it wants the probe with planted defects on control trees.
