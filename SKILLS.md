@@ -8,6 +8,7 @@
 | commits | when deciding what goes into a commit, how to split the work, or what the message and PR description say. | skills/commits/SKILL.md |
 | container-craft | a Dockerfile, a compose file, a `docker run` or `podman` command, an image tag or a registry, a container that died at 3 a.m. Decisions a senior makes, and the version behind each rule. | skills/container-craft/SKILL.md |
 | data | when data has to be saved, read or deleted. Decide owner, lifetime and backup before the first row; a schema or a migration is db-craft. | skills/data/SKILL.md |
+| data-analyst | a dataset has to be analysed, a metric defined, a SQL question answered, a result read, or a finding reported to a decision. The question, then the number with its n and its uncertainty. | skills/data-analyst/SKILL.md |
 | db-craft | a schema, a migration, a query or a transaction on a SQL database. Postgres first -locks, expand and contract, indexes with evidence-, and what changes on another engine. | skills/db-craft/SKILL.md |
 | design | design a screen, mockup, landing page or UI directions; iterate artboards; what a person asked on one; design system sync. HTML under design/<slug>/. | skills/design/SKILL.md |
 | drive | when you work inside an odachi project: which verb goes at each moment, what each block means and how a feature closes. To start from zero, use bootstrap. | skills/drive/SKILL.md |

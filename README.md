@@ -273,6 +273,7 @@ not do. Each one is triggered by a situation, not by a command:
 | `commits` | what goes into a commit, how to split it, what the message says |
 | `container-craft` | a Dockerfile, a compose file, `docker run`, an image tag or registry, a container that died at 3 a.m. |
 | `data` | saving, migrating, reading or deleting data: owner, lifetime and backup |
+| `data-analyst` | analysing a dataset, defining a metric, a SQL question, reading a result or reporting a finding |
 | `db-craft` | a schema, a migration, a query or a transaction on a SQL database: Postgres first |
 | `design` | designing a screen, iterating artboards, syncing the design system |
 | `drive` | working inside an odachi project: which verb at each moment and how to close a feature |
