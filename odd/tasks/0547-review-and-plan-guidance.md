@@ -1,6 +1,8 @@
 # review-and-plan-guidance
 Base: c7f93d355b6540849f91dcc3df59889713fb8dea
 Mirror: odd/0547-review-and-plan-guidance/tasks
+Exam: waived - the drive change is one documentation rule for the existing 120-character step limit; no behavior the drive exam measures changed, and the full suite covers it
+Authored: 621
 
 ## Requirements (verbatim, from the user)
 R1 · "the review correction prompt and the attach gate agree on the inspection declaration, and both a moved-paths declaration and a whole-candidate declaration are accepted"
@@ -19,7 +21,8 @@ R1 · "the review correction prompt and the attach gate agree on the inspection 
 - [x] T2 · Light-feature correction lane and staged-tree refusal guidance   R1 · S2 · route:inline · tree:53b839b83b66aaf4d7761a490f1b0a716952dd30
 - [x] T3 · start --force appends a new brief block and says so   R1 · S3 · route:inline · tree:81317b717f0328f2595020581ce156a84a01291c
 - [x] T4 · Document the 120-character step limit in help and drive   R1 · S4 · route:inline · tree:0b58cc3973b33727bbb714bf8885219d8b1b8cff
-- [ ] T5 · review --show labels an extra draw optional, not next   R1 · S5 · route:inline
+- [x] T5 · review --show labels an extra draw optional, not next   R1 · S5 · route:inline · tree:3be833f570b0ccd00ebddc12c11226678be52d4d
+- [ ] T6 · Fix the correction inspection allowed set and fill continuations   R1 · correction
 
 ## History
 L1 · "the review correction prompt and the attach gate agree on the inspection declaration, and both a moved-paths declaration and a whole-candidate declaration are accepted"
