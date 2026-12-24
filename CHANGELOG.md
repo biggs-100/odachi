@@ -7,6 +7,10 @@ tomorrow. Every `## vX.Y.Z` heading here names a tag: a version with no tag is
 not a release (`docs/releases.md`). `## Unreleased` is the worklog, and it is
 not a version.
 
+## Unreleased
+
+- **WSL has its own home and its own PATH.** The README documents how odachi runs on WSL, and `scripts/install.sh` names WSL when it runs inside it: the binary and `odachi setup` live in the Linux home, not the Windows one, and the PATH hint points at `~/.profile` for login shells or `~/.bashrc` for interactive ones. Patch (0548).
+
 ## v0.87.6 - 2026-12-23
 
 - **A correction declaration and the attach gate agree.** The correction prompt now says every moved path is required and that declaring the whole candidate tree is also accepted, and `odachi review --attach` accepts both a moved-paths and a whole-candidate declaration; the fill prompt lists the same allowed set (root range, moved delta and the predecessor's declaration) and keeps the whole moved delta as the changed paths even when only rows are missing. Every fill continuation and refusal keeps `--since`, and a failure reading the correction's root range is reported before a reviewer is paid. Patch (0547).
