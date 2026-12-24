@@ -433,3 +433,46 @@ func TestInstallScriptRefusesASignatureThatDoesNotVerify(t *testing.T) {
 		t.Errorf("%s is not empty after a failed signature: %v", binDir, entries)
 	}
 }
+
+// TestInstallScriptNamesWSLInsideWSL: WSL reports Linux, so the Linux binary
+// runs, but its home and PATH are the distro's, not Windows'. When the
+// installer runs inside WSL it says so, names the distro, and points at the
+// profile that reaches login and interactive shells; outside WSL none of that
+// is printed.
+func TestInstallScriptNamesWSLInsideWSL(t *testing.T) {
+	t.Parallel()
+	bash := requireBash(t)
+	fixture := buildRelease(t)
+
+	wslBinDir := filepath.Join(t.TempDir(), "bin")
+	wslCode, wslOutput := runInstallerWith(t, bash, fixture, wslBinDir, map[string]string{
+		"ODACHI_COSIGN":   cosignShim(t, 0),
+		"ODACHI_NO_SETUP": "1",
+		"WSL_DISTRO_NAME": "Ubuntu-24.04",
+		"WSL_INTEROP":     "/run/WSL/1_interop",
+	})
+	if wslCode != 0 {
+		t.Fatalf("installer inside WSL exit = %d, want 0:\n%s", wslCode, wslOutput)
+	}
+	for _, want := range []string{"WSL", "Ubuntu-24.04", "home de Linux", "no en el de Windows", "~/.profile"} {
+		if !strings.Contains(wslOutput, want) {
+			t.Errorf("installer inside WSL does not name %q:\n%s", want, wslOutput)
+		}
+	}
+
+	plainBinDir := filepath.Join(t.TempDir(), "bin")
+	plainCode, plainOutput := runInstallerWith(t, bash, fixture, plainBinDir, map[string]string{
+		"ODACHI_COSIGN":   cosignShim(t, 0),
+		"ODACHI_NO_SETUP": "1",
+		"WSL_DISTRO_NAME": "",
+		"WSL_INTEROP":     "",
+	})
+	if plainCode != 0 {
+		t.Fatalf("installer outside WSL exit = %d, want 0:\n%s", plainCode, plainOutput)
+	}
+	for _, unwanted := range []string{"WSL detectado", "home de Linux", "no en el de Windows", "~/.profile"} {
+		if strings.Contains(plainOutput, unwanted) {
+			t.Errorf("installer outside WSL mentions %q:\n%s", unwanted, plainOutput)
+		}
+	}
+}

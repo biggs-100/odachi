@@ -165,11 +165,26 @@ chmod +x "$dest"
 # 6 · qué quedó instalado, y cómo usarlo desde cualquier carpeta.
 printf 'odachi %s instalado en %s\n' "$version" "$dest"
 
+# WSL da Linux para el binario, pero no para el entorno: este odachi y el que
+# corre `odachi setup` viven en el home de la distro, no en el de Windows. Un
+# agente que corre en Windows lee C:\Users\<usuario> y no encuentra ninguno de
+# los dos. Se detecta con las variables que exporta WSL.
+wsl=no
+if [ -n "${WSL_DISTRO_NAME:-}" ] || [ -n "${WSL_INTEROP:-}" ]; then
+	wsl=yes
+	printf 'odachi: WSL detectado (%s): este binario y `odachi setup` viven en el home de Linux (%s), no en el de Windows.\n' "${WSL_DISTRO_NAME:-WSL}" "${HOME:-$bin_dir}" >&2
+	printf 'odachi: si tu agente corre en Windows, instala odachi en Windows y corre `odachi setup` allí también.\n' >&2
+fi
+
 if [ "$dest" = "$bin_dir/odachi" ]; then
 	case ":${PATH:-}:" in
 		*":$bin_dir:"*) ;;
 		*)
-			printf 'odachi: %s no está en tu PATH; pegá esto en tu ~/.bashrc (o ~/.zshrc) y abrí una terminal nueva:\n  export PATH="%s:$PATH"\n' "$bin_dir" "$bin_dir" >&2
+			if [ "$wsl" = yes ]; then
+				printf 'odachi: %s no está en tu PATH; en WSL agrega esto a ~/.profile (shells de login) o a ~/.bashrc (shells interactivos) y abre una terminal nueva:\n  export PATH="%s:$PATH"\n' "$bin_dir" "$bin_dir" >&2
+			else
+				printf 'odachi: %s no está en tu PATH; pegá esto en tu ~/.bashrc (o ~/.zshrc) y abrí una terminal nueva:\n  export PATH="%s:$PATH"\n' "$bin_dir" "$bin_dir" >&2
+			fi
 			;;
 	esac
 fi

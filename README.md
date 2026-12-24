@@ -59,6 +59,33 @@ The installer also runs `odachi setup`: the bootstrap skill in
 `odachi init` and `odachi start` itself, and asks permission before writing in a
 repository that is not yours. You never type those verbs.
 
+### WSL
+
+WSL reports Linux, so use the Linux installer above **inside the distribution**,
+not PowerShell on Windows. It installs the Linux binary in the distro's own home
+(`~/.local/bin/odachi`, for example `/home/<user>/.local/bin/odachi`) and runs
+that home's `odachi setup`. The Windows installer writes into
+`C:\Users\<user>` and the Windows `PATH`: the two installations share no binary,
+skills, agent configuration or `odachi setup` state. If your agent runs inside
+WSL, configure WSL; if it runs on Windows, configure Windows too. The Windows
+`odachi.exe` is reachable from WSL as `odachi.exe` through interop, but it is a
+Windows process with Windows paths and the Windows home.
+
+- `~/.local/bin` reaches login shells (Ubuntu's `~/.profile` adds it when the
+  folder exists) and interactive shells; non-interactive shells such as
+  `bash -c` read neither. If an agent or the commit-msg hook starts without that
+  folder on `PATH`, add `export PATH="$HOME/.local/bin:$PATH"` to the profile
+  that shell reads or link the binary into `/usr/local/bin`.
+- A repository on `/mnt/c` works, but it crosses the 9p mount to Windows: it is
+  slower, and `chmod` does not persist unless DrvFS was mounted with the
+  `metadata` option, so executable bits and private modes are not reliable
+  there. Prefer a repository in the Linux filesystem (`~/...`).
+- `odachi design open` uses `xdg-open` on Linux: with WSLg it opens the Windows
+  browser, and without it the command still prints the URL.
+- `install.sh` needs `cosign` inside the distro too, the same as on Linux. When
+  it detects WSL it says so, and names the Linux home that receives the binary
+  and `odachi setup`.
+
 If you prefer a screen to the flags, `odachi tui` opens the installation and
 configuration wizard: it detects the project, chooses the clients, the skills
 scope, the voice and the review, and applies each choice with the verbs above.
