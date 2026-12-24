@@ -13,7 +13,7 @@ R1 · "los ítems de borde de WSL (aviso de sesión WSL en install.ps1, fallback
 - ## Unreleased names it, patch (0551)
 
 ## Steps
-- [ ] T1 · Name a WSL session in the install.ps1 busy-file message   R1 · S1 · route:inline
+- [x] T1 · Name a WSL session in the install.ps1 busy-file message   R1 · S1 · route:inline · tree:69add817f4e1d7c8ac163a9c61df4ccf81ac365c
 - [ ] T2 · Fall back to Windows openers for design open without xdg-open   R1 · S1 · route:inline
 - [ ] T3 · Resolve Git Bash explicitly in the Windows install tests   R1 · S1 · route:inline
 
