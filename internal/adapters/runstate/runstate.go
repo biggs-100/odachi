@@ -114,5 +114,10 @@ func ensurePrivateDir(store, dir string) error {
 			return fmt.Errorf("run status: %s is not a directory", path)
 		}
 	}
+	// The status folder is private: if the filesystem ignored chmod (WSL DrvFS
+	// without metadata), every status file inside it would be readable by others.
+	if err := fsx.VerifyPrivateMode(dir, 0o700); err != nil {
+		return err
+	}
 	return nil
 }

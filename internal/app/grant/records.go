@@ -8,7 +8,15 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path/filepath"
+
+	"github.com/biggs-100/odachi/internal/adapters/fsx"
 )
+
+// verifyPrivate checks that a record or its namespace was stored owner-only.
+// It is a variable so a test can simulate a filesystem that accepts chmod and
+// ignores it, the way WSL's DrvFS does without the metadata option.
+var verifyPrivate = fsx.VerifyPrivateMode
 
 const (
 	// stagingSuffix marks a record whose bytes are not yet durable and published.
@@ -94,6 +102,11 @@ func publishRecordWith(ctx context.Context, root *os.Root, name string, payload 
 			_ = root.Remove(staging)
 		}
 	}()
+	// The staging bytes are verified under their temporary name: a private
+	// mode the filesystem ignored never becomes a published record.
+	if err := verifyPrivate(filepath.Join(root.Name(), staging), 0o600); err != nil {
+		return fmt.Errorf("%w: %w", ErrStorageFailure, err)
+	}
 
 	written, err := file.Write(payload)
 	if err != nil {
