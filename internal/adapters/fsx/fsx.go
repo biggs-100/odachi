@@ -55,8 +55,13 @@ func WriteAtomic(path string, data []byte, perm fs.FileMode) error {
 	if err := tmp.Close(); err != nil {
 		return fmt.Errorf("fsx: could not close %s: %w", tmpName, err)
 	}
-	if err := os.Chmod(tmpName, perm); err != nil {
+	if err := applyMode(tmpName, perm); err != nil {
 		return fmt.Errorf("fsx: could not apply the permissions to %s: %w", tmpName, err)
+	}
+	// A private mode that the filesystem ignored is refused before the bytes
+	// take their final name: publishing them world-readable is the defect.
+	if err := verifyPrivateMode(path, tmpName, perm); err != nil {
+		return err
 	}
 	if err := os.Rename(tmpName, path); err != nil {
 		return fmt.Errorf("fsx: could not replace %s: %w", path, err)
