@@ -14,7 +14,7 @@ R1 · "los ítems de borde de WSL (aviso de sesión WSL en install.ps1, fallback
 
 ## Steps
 - [x] T1 · Name a WSL session in the install.ps1 busy-file message   R1 · S1 · route:inline · tree:69add817f4e1d7c8ac163a9c61df4ccf81ac365c
-- [ ] T2 · Fall back to Windows openers for design open without xdg-open   R1 · S1 · route:inline
+- [x] T2 · Fall back to Windows openers for design open without xdg-open   R1 · S1 · route:inline · tree:e84d80833ef3d4f6dbe3b68c3654c084d9aecb5e
 - [ ] T3 · Resolve Git Bash explicitly in the Windows install tests   R1 · S1 · route:inline
 
 ## History
