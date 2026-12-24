@@ -55,7 +55,9 @@ func TestPowerShellInstallerNamesTheProcessThatHoldsTheBinary(t *testing.T) {
 	if code != 1 {
 		t.Fatalf("install.ps1 exit = %d while %s is running, want 1:\n%s", code, target, output)
 	}
-	for _, want := range []string{"PID " + strconv.Itoa(holder.Process.Pid), "ODACHI_BIN_DIR"} {
+	// The WSL hint is checked by ASCII fragments because Windows PowerShell 5.1
+	// reads the BOM-less script as ANSI and mangles its accents.
+	for _, want := range []string{"PID " + strconv.Itoa(holder.Process.Pid), "ODACHI_BIN_DIR", "sesi", "WSL"} {
 		if !strings.Contains(output, want) {
 			t.Errorf("the refusal does not name %q:\n%s", want, output)
 		}
@@ -94,7 +96,7 @@ func TestPowerShellInstallerSaysWhatToDoWhenNothingHoldsTheFile(t *testing.T) {
 	if code != 1 {
 		t.Fatalf("install.ps1 exit = %d with an unshareable target, want 1:\n%s", code, output)
 	}
-	for _, want := range []string{canonicalPath(t, target), "no pude reemplazar"} {
+	for _, want := range []string{canonicalPath(t, target), "no pude reemplazar", "sesi", "WSL"} {
 		if !strings.Contains(output, want) {
 			t.Errorf("the refusal does not name %q:\n%s", want, output)
 		}

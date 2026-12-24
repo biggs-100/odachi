@@ -244,11 +244,15 @@ try {
         # odachi.exe. Decir "el proceso no puede obtener acceso al archivo" no le
         # sirve a nadie; el PID y la salida, sí.
         $holders = @(Get-Holders $target)
+        # Get-Holders only sees Windows processes by image path. A WSL session
+        # can still hold the binary through interop or have the folder open,
+        # and Windows reports the sharing violation without naming it.
+        $wslHint = "Una sesión de WSL también puede tenerlo tomado (si corre odachi.exe desde /mnt/c o tiene abierta esa carpeta): cerrala y volvé a intentar."
         if ($holders.Count -gt 0) {
             $who = ($holders | ForEach-Object { "PID $($_.Id)" }) -join ', '
-            Fail "no pude reemplazar $target porque el binario está en uso ($who): cerrá esa terminal o ese commit -el hook de otro proyecto corre odachi.exe- y volvé a correr el instalador, o instalá en otra carpeta con ODACHI_BIN_DIR=<ruta>. No instalé nada."
+            Fail "no pude reemplazar $target porque el binario está en uso ($who): cerrá esa terminal o ese commit -el hook de otro proyecto corre odachi.exe- y volvé a correr el instalador, o instalá en otra carpeta con ODACHI_BIN_DIR=<ruta>. $wslHint No instalé nada."
         }
-        Fail "no pude reemplazar $target ($($_.Exception.Message)); cerrá cualquier odachi que esté corriendo y volvé a correr el instalador. No instalé nada."
+        Fail "no pude reemplazar $target ($($_.Exception.Message)); cerrá cualquier odachi que esté corriendo y volvé a correr el instalador. $wslHint No instalé nada."
     }
 
     # 6 · qué quedó instalado, y el PATH del usuario si falta esa carpeta.
