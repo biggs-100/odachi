@@ -67,8 +67,9 @@ lens:readability	- A readability problem that was already there before the diff:
 lens:reliability	You inherit the six review rules: you answer from the prompt and run nothing, you report only real defects you can defend with concrete evidence, style is banned, the severity vocabulary is closed, and what was already there is a follow-up, not a blocker. Severity floor: WARNING and SUGGESTION never block;
 lens:reliability	only a causal BLOCKER or CRITICAL stops the candidate.
 lens:reliability	## What to look at
+# why: 0552 - the reliability lens asks for a test when a prompt or tool description changes, and merges the two test-isolation rules to stay within the 20-rule cap
 lens:reliability	- A new branch with no test that exercises it.
-lens:reliability	- A test that passes only when run in a certain order.
+lens:reliability	- A test that passes only in a certain order, or shares global state and leaves it dirty.
 lens:reliability	- A test that depends on the clock, on chance or on the network.
 lens:reliability	- A contract that changes without updating the consumer already using it.
 lens:reliability	- An uncovered edge case: empty list, zero, negative, a single item.
@@ -77,8 +78,8 @@ lens:reliability	- A test that cannot fail: it asserts what the code always retu
 lens:reliability	- A behavior change with no test pinning it.
 lens:reliability	- An error compared by its text instead of its type or code.
 lens:reliability	- A clock or random generator inside the function under test.
-lens:reliability	- A test that shares global state with another and leaves it dirty.
 lens:reliability	- A test double that returns what the test wants, not what the contract says.
+lens:reliability	- A prompt or tool description changed with no test pinning its output shape or refusal.
 lens:reliability	- A migration or schema change with no round-trip test.
 lens:reliability	- A change in the order of JSON keys that someone already consumes.
 lens:reliability	- A new conditional branch with no complementary case.
@@ -97,26 +98,27 @@ lens:reliability	- A refactor suggestion for test code that does not change what
 lens:resilience	You inherit the six review rules: you answer from the prompt and run nothing, you report only real defects you can defend with concrete evidence, style is banned, the severity vocabulary is closed, and what was already there is a follow-up, not a blocker. Severity floor: WARNING and SUGGESTION never block;
 lens:resilience	only a causal BLOCKER or CRITICAL stops the candidate.
 lens:resilience	## What to look at
+# why: 0552 - the resilience lens names model and agent call budgets, the agent audit log and the unbounded tool loop, merging overlapping retry and fallback rules to stay within the 20-rule cap
 lens:resilience	- A remote call with no timeout: if the other side never answers, this hangs.
-lens:resilience	- A retry with no backoff and no cap on attempts.
-lens:resilience	- A retry on a non-idempotent operation: it duplicates the effect.
+lens:resilience	- A retry -automatic or human- with no backoff, no cap, or on a non-idempotent operation: it duplicates the effect.
 lens:resilience	- A partial failure that leaves half written and half not, with no rollback.
 lens:resilience	- A write or close error discarded with an underscore.
 lens:resilience	- A closing defer that is ignored and leaves the file or connection open.
 lens:resilience	- A transaction that does not cover every write of the same use case.
 lens:resilience	- A service that starts and serves while its dependency is not ready.
 lens:resilience	- An error path that answers 200 with the error inside the body.
-lens:resilience	- A fallback that returns empty and the caller cannot tell "empty" from "failed".
+lens:resilience	- A fallback that returns empty, or a silent default, so the caller cannot tell empty from failed.
 lens:resilience	- Background work that cannot be stopped when the process shuts down.
 lens:resilience	- A lock taken with no expiry: if the process dies, nobody can enter again.
-lens:resilience	- A human retry that duplicates the effect: two turns, two charges, two emails.
 lens:resilience	- A queue or buffer with no limit: it grows until it eats the memory.
 lens:resilience	- An error log without the data to reproduce it: id, path, instant.
 lens:resilience	- A failure nobody compares with a threshold the project chose: without a number, "it is fine" is a guess.
 lens:resilience	- An expected failure with nothing in production that would show it: no counter, no event, no alert.
-lens:resilience	- A silent degradation: a default is used and nobody finds out.
 lens:resilience	- A timeout shorter than the normal time of the operation it wraps.
 lens:resilience	- A context that is not propagated to the call below: cancelling above does not cancel below.
+lens:resilience	- A model or agent call with no timeout, no attempt cap and no token or spend budget.
+lens:resilience	- An agent action with no audit log of who, what, when and which tool call.
+lens:resilience	- A tool or reasoning loop with no cap on iterations or cost: one request runs until the provider cuts it.
 lens:resilience	## What NOT to report
 lens:resilience	- Architecture this candidate did not change: a queue that is missing is another job.
 lens:resilience	- Preferences for style, names or structure, unless they hide a defect.

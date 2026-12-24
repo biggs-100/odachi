@@ -230,6 +230,33 @@ func TestTheResilienceLensAsksForAThresholdAndAVisibility(t *testing.T) {
 	}
 }
 
+// TestTheAIEraLensesAskAboutBudgetsAuditAndPromptTests: a model call spends
+// money and can run forever if nothing caps it, an agent's action needs a trail,
+// and a prompt or tool description is behavior that needs its test.
+func TestTheAIEraLensesAskAboutBudgetsAuditAndPromptTests(t *testing.T) {
+	resilience, err := assets.Lens(domainreview.Resilience)
+	if err != nil {
+		t.Fatalf("Lens(%q) = %v", domainreview.Resilience, err)
+	}
+	for _, want := range []string{
+		"model or agent call with no timeout, no attempt cap and no token or spend budget",
+		"agent action with no audit log of who, what, when and which tool call",
+		"tool or reasoning loop with no cap on iterations or cost",
+	} {
+		if !strings.Contains(resilience, want) {
+			t.Errorf("the resilience lens does not name %q:\n%s", want, resilience)
+		}
+	}
+
+	reliability, err := assets.Lens(domainreview.Reliability)
+	if err != nil {
+		t.Fatalf("Lens(%q) = %v", domainreview.Reliability, err)
+	}
+	if want := "prompt or tool description changed with no test pinning its output shape or refusal"; !strings.Contains(reliability, want) {
+		t.Errorf("the reliability lens does not name %q:\n%s", want, reliability)
+	}
+}
+
 // TestTheReadabilityLensNamesBehaviourTheBriefDidNotAskFor: the fourth gap the
 // comparison left. A diff that changes what the project does and a document that
 // never asked for it is a defect a reader has to find with two artefacts in hand.

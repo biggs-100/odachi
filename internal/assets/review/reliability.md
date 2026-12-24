@@ -9,7 +9,7 @@ only a causal BLOCKER or CRITICAL stops the candidate.
 ## What to look at
 
 - A new branch with no test that exercises it.
-- A test that passes only when run in a certain order.
+- A test that passes only in a certain order, or shares global state and leaves it dirty.
 - A test that depends on the clock, on chance or on the network.
 - A contract that changes without updating the consumer already using it.
 - An uncovered edge case: empty list, zero, negative, a single item.
@@ -18,8 +18,8 @@ only a causal BLOCKER or CRITICAL stops the candidate.
 - A behavior change with no test pinning it.
 - An error compared by its text instead of its type or code.
 - A clock or random generator inside the function under test.
-- A test that shares global state with another and leaves it dirty.
 - A test double that returns what the test wants, not what the contract says.
+- A prompt or tool description changed with no test pinning its output shape or refusal.
 - A migration or schema change with no round-trip test.
 - A change in the order of JSON keys that someone already consumes.
 - A new conditional branch with no complementary case.
