@@ -1,17 +1,18 @@
 # Next session
 
-Handover written on 2026-12-23 after **v0.87.6**: feature PR #972 merged as
-`4d0e10c4`, release PR #973 merged as `d59e731e`, tag `v0.87.6` pushed, GitHub
-Release published and attested (workflow run `51500316184`, success). Updated on
-2026-12-24 after the WSL support features landed on `main`: PR #974 (0548) merged
-as `436c8de9`, PR #975 (0549) as `3adb717a`, PR #976 (0550) as `366180e7`; the
-open handover PRs #969 and #866 merged too as `9fd134f8` and `abb65c3c`. Every
-merged branch was cleaned: only `main` remains locally and in `origin`. The
-newest feature is **0550**. The installed binary on this machine is **0.87.6**,
-the released one: it does not carry 0548-0550 yet, so the next release is what
-ships them.
+Handover written on 2026-12-23 after **v0.87.6** (release PR #973 merged as
+`d59e731e`, workflow run `51500316184`, success) and updated on 2026-12-24 after
+**v0.88.0**: release PR #979 merged as `a3934fa3`, tag `v0.88.0` pushed, GitHub
+Release published and attested (workflow run `51668837272`, success). The
+release carries the WSL work: PR #974 (0548) merged as `436c8de9`, PR #975
+(0549) as `3adb717a`, PR #976 (0550) as `366180e7`, and PR #978 (0551) as
+`05e44e9e`. The open handover PRs #969 and #866 merged too as `9fd134f8` and
+`abb65c3c`. The newest feature is **0551**. The installed binary on this machine
+is **0.88.0**, installed from the release with `scripts/install.ps1`; it knows
+every feature in `main`. Every merged branch was cleaned: only `main` remains
+locally and in `origin`.
 
-total: 546 features · 1353 steps done of 1383 · 0 open questions
+total: 547 features · 1356 steps done of 1386 · 0 open questions
 
 ## The decision that waits
 
@@ -25,14 +26,22 @@ total: 546 features · 1353 steps done of 1383 · 0 open questions
    draw and again on three draws, recorded in `docs/probe-precision.md`. What it
    still cannot say: the 7 seeded noise rows are unclassified by the tool, and
    free-model draws are not a trend.
-2. **A release is pending.** v0.87.6 is published and installed, and 0548-0550
-   landed on `main` after it: WSL support (installer note and README), PATH
-   persistence in `odachi setup` with doctor check 23, and private mode
-   verification with the WSL DrvFS refusal. The installed binary does not carry
-   them until they are released and reinstalled.
+2. **No release is pending.** v0.88.0 is published and installed, and it
+   carries all the WSL work: WSL support (0548), PATH persistence in
+   `odachi setup` with doctor check 23 (0549), private mode verification with
+   the WSL DrvFS refusal (0550) and the WSL edge items (0551). The next release
+   is owed only when another person-visible change lands.
 
 ## The last features
 
+- **0551** WSL edge items: `scripts/install.ps1` names a WSL session as a
+  possible holder in both busy-file messages; `odachi design open` falls back
+  from `xdg-open` to `wslview`, `cmd.exe` or `powershell.exe` inside WSL
+  (PowerShell receives the URL base64-encoded and `cmd.exe` is used only for a
+  literal-safe URL) and prints the URL when no opener works; on Windows the
+  `install.sh` tests resolve Git Bash explicitly (`git --exec-path`, the git on
+  PATH and the standard Git for Windows folders), classify candidates as
+  usable, WSL or unusable, and run instead of skipping when Git Bash exists.
 - **0550** Private modes are verified before private state is written:
   `fsx.WriteAtomic`, `fsx.PublishRecord` and `fsx.EnsureDir` check the stored
   `0700`/`0600` mode after `chmod` and before `rename`/`link`; the grant store
@@ -100,6 +109,18 @@ total: 546 features · 1353 steps done of 1383 · 0 open questions
 
 ## Measured this session, worth remembering
 
+- **The canvas URL carries the raw `--slug`, so it is data, never shell code.**
+  The WSL browser fallback gives PowerShell the URL base64-encoded and only
+  uses `cmd.exe` when the URL is inside its literal alphabet; tests pin the
+  skip and the encoding. The brief's fence keeps the canvas server, URL and
+  token unchanged.
+- **`cmd.exe` is not an argv program.** Embedding quotes in an argv element
+  arrives backslash-escaped through the Windows command line (and WSL
+  interop), so the URL is restricted to a literal-safe alphabet instead of
+  quoted.
+- **Windows PowerShell 5.1 reads the BOM-less `install.ps1` as ANSI**, so its
+  Spanish accents arrive mojibake; the Windows installer tests assert ASCII
+  fragments (`sesi`, `WSL`) for that reason.
 - **A filesystem can accept `chmod` and store `0777`.** On WSL's DrvFS mounted
   without `metadata` (`/mnt/c`), `chmod 0600` returns no error and `stat` still
   reports `0777`. odachi verifies the mode on the temp/staging file after
@@ -184,15 +205,7 @@ total: 546 features · 1353 steps done of 1383 · 0 open questions
 - Whether the 74% approval rate means the work arrives filtered or the lenses
   catch little: the probe says the lenses catch what is planted, not that a real
   tree's defects are the planted kind.
-- Release 0548-0550 and reinstall the binary: the installed `odachi` is still
-  0.87.6 and does not carry WSL support, PATH persistence or DrvFS private mode
-  verification. `docs/releases.md` owns the release.
-- Optional WSL edge items not included in 0548-0550: a WSL session hint in the
-  `scripts/install.ps1` busy-file message; an `odachi design open` browser
-  fallback when `xdg-open` is missing (WSL without WSLg); explicit Git Bash
-  resolution in the Windows tests instead of skipping when only WSL `bash` is
-  found.
-- `odachi doctor` check 21 reports stale status files under
-  `.git/odachi/status` (pids 24152, 24448, 6528 and 19864); they were not
-  removed. Every merged branch was cleaned; `main` is the only local and remote
-  branch.
+- The WSL edge items and the stale status files are resolved: 0551 shipped the
+  `install.ps1` WSL hint, the `design open` fallback and explicit Git Bash
+  resolution; the old status files under `.git/odachi/status` were removed and
+  every merged branch was cleaned. `main` is the only local and remote branch.
