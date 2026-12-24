@@ -1,15 +1,17 @@
 # Next session
 
-Handover written on 2026-12-22, updated after **v0.87.4** (release PR #965 merged
-as `c227c397`, tag `v0.87.4` pushed, GitHub Release published and attested) and
-after feature 0545. The six features after v0.87.3 were 0539 through 0544;
-0545 added the `data-analyst` skill on top of v0.87.4. The installed binary on
-this machine is **0.87.4**, the released one: it does not carry 0545 yet, so the
-next release (or building this tree) is what ships the skill.
-No extra worktree remains, and the four old branches and three stashes were
-pruned after reading their diffs: every change they carried is already on `main`.
+Handover written on 2026-12-23 after **v0.87.6**: feature PR #972 merged as
+`4d0e10c4`, release PR #973 merged as `d59e731e`, tag `v0.87.6` pushed, GitHub
+Release published and attested (workflow run `51500316184`, success). Updated on
+2026-12-24 after the WSL support features landed on `main`: PR #974 (0548) merged
+as `436c8de9`, PR #975 (0549) as `3adb717a`, PR #976 (0550) as `366180e7`; the
+open handover PRs #969 and #866 merged too as `9fd134f8` and `abb65c3c`. Every
+merged branch was cleaned: only `main` remains locally and in `origin`. The
+newest feature is **0550**. The installed binary on this machine is **0.87.6**,
+the released one: it does not carry 0548-0550 yet, so the next release is what
+ships them.
 
-total: 541 features · 1338 steps done of 1368 · 0 open questions
+total: 546 features · 1353 steps done of 1383 · 0 open questions
 
 ## The decision that waits
 
@@ -23,15 +25,51 @@ total: 541 features · 1338 steps done of 1368 · 0 open questions
    draw and again on three draws, recorded in `docs/probe-precision.md`. What it
    still cannot say: the 7 seeded noise rows are unclassified by the tool, and
    free-model draws are not a trend.
+2. **A release is pending.** v0.87.6 is published and installed, and 0548-0550
+   landed on `main` after it: WSL support (installer note and README), PATH
+   persistence in `odachi setup` with doctor check 23, and private mode
+   verification with the WSL DrvFS refusal. The installed binary does not carry
+   them until they are released and reinstalled.
 
 ## The last features
 
-- **0545** the bundled `data-analyst` skill: a 55-line door and seven references
-  (method, the numbers, SQL, communication, tools, ethics, the failures), backed
-  by `docs/data-analyst-research.md` with primary sources. A review of the first
-  draft asked for changes (rules duplicated across pages, two conflicting
-  small-denominator rules, test comments overstating); fixed and approved 4 of 4
-  lenses.
+- **0550** Private modes are verified before private state is written:
+  `fsx.WriteAtomic`, `fsx.PublishRecord` and `fsx.EnsureDir` check the stored
+  `0700`/`0600` mode after `chmod` and before `rename`/`link`; the grant store
+  and run status folder verify theirs too. When the filesystem ignores `chmod`
+  (WSL DrvFS without `metadata`), odachi refuses before publishing with
+  `fsx.ErrPrivateMode`, naming the path, the observed and wanted modes, the
+  `[automount]` `metadata` option in `/etc/wsl.conf` with `wsl --shutdown`, or
+  moving the repository to the Linux filesystem. Tests cover the simulated
+  refusal and the real POSIX modes; the real DrvFS refusal was observed in WSL.
+- **0549** `odachi setup` persists the binary folder on `PATH` with a marked
+  block in the startup file the shell reads (bash login profile, zsh
+  `.zprofile`, fish `conf.d/odachi.fish`, sh `.profile`), backing up the file
+  and preserving its mode, refusing symlinks, non-regular, read-only and
+  malformed-marker files, and staying idempotent. `odachi doctor` gains check
+  23 (`the login profile keeps odachi on PATH`) and warns with the exact export
+  line. Windows keeps its user PATH.
+- **0548** WSL support documentation in README and a WSL note in
+  `scripts/install.sh`: the Linux binary and `odachi setup` live in the distro's
+  home, not the Windows one, and the PATH hint names `~/.profile`/`~/.bashrc`.
+  A test pins the WSL note inside WSL and its absence outside.
+- **0547** The review correction prompt and the `--attach` gate now agree on the
+  inspection declaration: every moved path is required, and declaring either the
+  whole candidate or only the moved paths is accepted. The correction fill
+  prompt lists the same allowed set (root range, moved delta, predecessor
+  declaration), keeps `## The changed paths` as the full moved delta even when
+  only rows are missing, and every fill continuation and refusal keeps
+  `--since`; a root-range read failure is reported before a reviewer is paid.
+  Also: light-feature `plan --done` prints the re-record lane instead of
+  recommending `plan --correction`, `plan --correction` explains the one-step
+  lane, the closed-feature refusal explains reviewing the staged tree,
+  `start --force` is described as appending a brief block after a backup (never
+  deleting `brief.md`), the 120-character step limit is documented in help and
+  `drive`, and `review --show` labels an extra draw as optional.
+- **0546** `process-mining` bundled skill: a 54-body-line door and eight routed
+  references, backed by `docs/process-mining-research.md`.
+- **0545** `data-analyst` bundled skill: a 54-body-line door and seven
+  references.
 - **0544** `odachi undo --artifact <path> --remove` deletes the artifact it
   names after saving its bytes as a version, so removing a document odachi
   created is itself undoable. With a version to restore, it refuses and names
@@ -62,6 +100,45 @@ total: 541 features · 1338 steps done of 1368 · 0 open questions
 
 ## Measured this session, worth remembering
 
+- **A filesystem can accept `chmod` and store `0777`.** On WSL's DrvFS mounted
+  without `metadata` (`/mnt/c`), `chmod 0600` returns no error and `stat` still
+  reports `0777`. odachi verifies the mode on the temp/staging file after
+  `chmod` and before `rename`/`link`, so the refusal happens before a private
+  file takes its name. Real check: in WSL, running the fsx test with `TMPDIR` on
+  `/mnt/c` printed `fsx: private permissions are not honored: ... has mode
+  0777, wanted 0600`.
+- **`odachi check --run` hashes the worktree, not just the index.** An unrelated
+  uncommitted `docs/next-session.md` became part of the candidate tree and its
+  diff. Save that file, restore `HEAD` while running the final proof and review,
+  then restore the modified copy after the closing commit, so the proof tree
+  equals the commit tree.
+- **Test file modes created by `os.Mkdir` can be changed by umask.** Tests that
+  simulate a widened mode call `os.Chmod` after creating the directory; without
+  it, a `umask 077` turns `0755` into `0700` and the refusal test would not
+  exercise what it claims.
+- **The WSL pipeline was a stack of three PRs.** Each feature keeps its own
+  proof and native verdict, and each PR targets the previous feature branch
+  until the earlier one merges; retarget to `main` before merging the next.
+- **A close on this repo runs the full suite twice.** `odachi check --run
+  "go test ./... -timeout 30m"` runs it for the proof and again on the reverted
+  copy for the undo row; on this machine `cmd/odachi` took ~304-405 s and the
+  whole proof+undo run exceeded 10 minutes. A 600 s foreground timeout killed a
+  run after the proof was written but before the undo row; run it in the
+  background without a short timeout. Delete `.git/odachi/lock` by hand only
+  when its pid is gone.
+- **Correction declaration invariants (0547):** `storeIn` validates with
+  `mustCover = work.paths` (the moved delta) and
+  `allowed = correctionInspectionPaths(moved)` = root range ∪ moved delta ∪
+  predecessor declaration. The correction fill prompt must keep
+  `## The changed paths` as the full moved delta even when only rows are
+  missing; a missing-rows subset contradicts the prompt's accepted-list
+  sentence.
+- **A review answer's `model` field is a normalized identifier**
+  (`subq/subq-savant-1.5#high`); the display name is refused.
+- **Managed verification needs the two access canary lines** from the frozen
+  `--exec` prompt: `canary: # el-requisito-con-guion` and
+  `canary: odd/.canary-absent is absent`. The bare `odachi verify` prompt does
+  not show them.
 - **The suite's cost is the processes, not the parallelism.** `cmd/odachi`:
   ~617 s cold, ~407 s warm at `-parallel 8`, ~426 s at `-parallel 16`.
 - **One slow test spawned 179 git processes** (`TestRefutedBlockerStopsBlockingEndToEnd`).
@@ -74,9 +151,9 @@ total: 541 features · 1338 steps done of 1368 · 0 open questions
   over 572 trees.
 - **The probe on the improved fixture (free model, one draw then three):**
   clean arm 0 noise, seeded arm 6 of 6 planted defects matched, seeded noise 7
-  (4..7). The 7 seeded
-  noise rows, read by hand, are real defects or one defect claimed by a second
-  lens - `docs/probe-precision.md` has the table and the limits.
+  (4..7). The 7 seeded noise rows, read by hand, are real defects or one
+  defect claimed by a second lens - `docs/probe-precision.md` has the table and
+  the limits.
 - **A sandboxed iframe with `allow-scripts` only has an opaque origin**, where
   CSP `'self'` never matches; a host source does. Artboards are framed that way,
   so their policy must name the canvas origin.
@@ -93,33 +170,9 @@ total: 541 features · 1338 steps done of 1368 · 0 open questions
   is lowered too.
 - **The commit hook checks the staged tree, not the worktree**, so the task
   document has to be staged before the proof passes.
-- **Peru AI norms, researched against official sources.** Ley 31814 (2023) and
-  its Reglamento DS 115-2025-PCM (phased in force from January 2026) run the
-  regime today: prohibited uses, high-risk uses under controls, and acceptable
-  uses under principles, with algorithmic transparency (art. 25), entity duties
-  (institutional AI policy, NTP-ISO/IEC 42001:2025, human oversight, impact
-  assessment), the ENIA 2026-2030 plan, and Directiva 002-2026-PCM/SGTD
-  creating the AI Officer (OIA) in each entity. Ley 32314 (2025) adds the penal
-  side: AI use as an aggravating circumstance and deepfake offenses. Personal
-  data duties run through Ley 29733 and DS 016-2024-JUS (in force 2025-03-31):
-  no solely automated decisions with legal effects, a data protection officer,
-  48-hour breach notice, fines up to 100 UIT. Still bills, not law: a
-  digital-violence-with-AI dictamen approved in commission on 2026-12-01 and a
-  transparency and algorithmic-impact bill from the 2026-2031 period; three
-  2021-2026 bills were archived. No AI-specific ANPD sanction and no
-  Contraloria guide for public servants were found; do not cite one.
-- **The `office-peru` workflow, walked through with a printing office in
-  mind.** The agent prepares the full evidence package (intent in the
-  requester's words, draft, per-claim primary sources with excerpts and dates,
-  version trail in a local notebook); a named human reviews with authority to
-  stop, correct, or invalidate; only the approved version is printed, signed,
-  and handed over with its cargo, and corrections after printing start a new
-  reviewed version. Printing is the delivery, never the review.
 
 ## What is left
 
-- The `data-analyst` skill is on `main` (PR #968) but not in the installed
-  0.87.4 binary: release it, or run the skill from this tree.
 - The batching line stopped after three slices (179 → 123 processes). What the
   map still names, if it is resumed: reading the names off the full diff instead
   of a second diff (~12 processes), and caching `merge-base` and the `go.mod`
@@ -131,3 +184,15 @@ total: 541 features · 1338 steps done of 1368 · 0 open questions
 - Whether the 74% approval rate means the work arrives filtered or the lenses
   catch little: the probe says the lenses catch what is planted, not that a real
   tree's defects are the planted kind.
+- Release 0548-0550 and reinstall the binary: the installed `odachi` is still
+  0.87.6 and does not carry WSL support, PATH persistence or DrvFS private mode
+  verification. `docs/releases.md` owns the release.
+- Optional WSL edge items not included in 0548-0550: a WSL session hint in the
+  `scripts/install.ps1` busy-file message; an `odachi design open` browser
+  fallback when `xdg-open` is missing (WSL without WSLg); explicit Git Bash
+  resolution in the Windows tests instead of skipping when only WSL `bash` is
+  found.
+- `odachi doctor` check 21 reports stale status files under
+  `.git/odachi/status` (pids 24152, 24448, 6528 and 19864); they were not
+  removed. Every merged branch was cleaned; `main` is the only local and remote
+  branch.
