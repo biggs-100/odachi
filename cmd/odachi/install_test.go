@@ -51,24 +51,143 @@ func installerTarget(t *testing.T) (osName, unameS, unameM string) {
 }
 
 // requireBash returns the bash to run the installer with, or skips: the
-// installer is a shell script and cannot be exercised without a shell.
+// installer is a shell script and cannot be exercised without a shell. On
+// Windows the first `bash` on PATH is usually WSL's, which lives in another
+// filesystem namespace and sees the script only under /mnt/c, so Git Bash is
+// resolved explicitly instead.
 func requireBash(t *testing.T) string {
 	t.Helper()
+
+	if runtime.GOOS == "windows" {
+		path, tried := findGitBash()
+		if path == "" {
+			t.Skipf("no usable Git Bash was found on this Windows machine (looked in %s): the installer is a shell script and WSL bash does not share the Windows paths", strings.Join(tried, ", "))
+		}
+		return path
+	}
 
 	path, err := exec.LookPath("bash")
 	if err != nil {
 		t.Skipf("bash is not available on this machine (%v): the installer is a shell script and cannot be tested without a shell", err)
 	}
+	return path
+}
 
-	// Git Bash reads C:/paths; WSL bash lives in another filesystem namespace
-	// and sees the script only under /mnt/c. The suite skips here instead of
-	// pretending the failure is the installer's.
-	if runtime.GOOS == "windows" {
-		if out, err := exec.Command(path, "-c", "uname -s").Output(); err == nil && strings.Contains(string(out), "Linux") {
-			t.Skip("bash is WSL and does not share the Windows paths; the installer is tested with Git Bash or in CI")
+// findGitBash resolves Git Bash on Windows and reports every candidate it
+// tried. A candidate that is not a regular file, whose `uname -s` answers
+// Linux (WSL's bash) or that cannot run is never returned.
+func findGitBash() (string, []string) {
+	execPaths := []string{}
+	if out, err := exec.Command("git", "--exec-path").Output(); err == nil {
+		if path := strings.TrimSpace(string(out)); path != "" {
+			execPaths = append(execPaths, path)
 		}
 	}
-	return path
+	candidates := gitBashCandidates(execPaths, exec.LookPath, os.Getenv)
+	isFile := func(path string) bool {
+		info, err := os.Stat(path)
+		return err == nil && !info.IsDir()
+	}
+	return chooseGitBash(candidates, isFile, classifyBash)
+}
+
+// bashKind is what a candidate bash turned out to be.
+type bashKind int
+
+const (
+	bashUsable bashKind = iota
+	bashWSL
+	bashUnusable
+)
+
+// classifyBashOutput names a candidate from `uname -s`: Linux is WSL (it lives
+// in another filesystem namespace and cannot see Windows paths), an execution
+// error is unusable, and anything else is a bash that shares the Windows paths.
+func classifyBashOutput(out string, err error) bashKind {
+	if err != nil {
+		return bashUnusable
+	}
+	if strings.Contains(out, "Linux") {
+		return bashWSL
+	}
+	return bashUsable
+}
+
+func classifyBash(path string) bashKind {
+	out, err := exec.Command(path, "-c", "uname -s").Output()
+	return classifyBashOutput(string(out), err)
+}
+
+// chooseGitBash picks the first candidate that exists and is a usable, non-WSL
+// bash, and reports every candidate it inspected in order.
+func chooseGitBash(candidates []string, isFile func(string) bool, classify func(string) bashKind) (string, []string) {
+	tried := make([]string, 0, len(candidates))
+	for _, candidate := range candidates {
+		tried = append(tried, candidate)
+		if !isFile(candidate) {
+			continue
+		}
+		if classify(candidate) != bashUsable {
+			continue
+		}
+		return candidate, tried
+	}
+	return "", tried
+}
+
+// gitBashCandidates is the ordered list of places Git for Windows may keep its
+// bash.exe: from each git --exec-path or git executable, walking up to the
+// installation root, then the standard install folders. It is pure over its
+// inputs so the order is testable on every OS.
+func gitBashCandidates(execPaths []string, lookPath func(string) (string, error), getenv func(string) string) []string {
+	var candidates []string
+	seen := map[string]bool{}
+	add := func(path string) {
+		if path == "" {
+			return
+		}
+		clean := filepath.Clean(path)
+		key := strings.ToLower(clean)
+		if seen[key] {
+			return
+		}
+		seen[key] = true
+		candidates = append(candidates, clean)
+	}
+	addRoot := func(dir string) {
+		add(filepath.Join(dir, "bin", "bash.exe"))
+		add(filepath.Join(dir, "usr", "bin", "bash.exe"))
+	}
+	addFrom := func(dir string) {
+		for depth := 0; depth < 4; depth++ {
+			addRoot(dir)
+			parent := filepath.Dir(dir)
+			if parent == dir {
+				return
+			}
+			dir = parent
+		}
+	}
+	for _, execPath := range execPaths {
+		if execPath != "" {
+			addFrom(execPath)
+		}
+	}
+	if gitExe, err := lookPath("git"); err == nil && gitExe != "" {
+		addFrom(filepath.Dir(gitExe))
+	}
+	for _, envName := range []string{"ProgramFiles", "ProgramFiles(x86)", "LocalAppData"} {
+		base := strings.TrimSpace(getenv(envName))
+		if base == "" {
+			continue
+		}
+		if envName == "LocalAppData" {
+			addRoot(filepath.Join(base, "Programs", "Git"))
+		} else {
+			addRoot(filepath.Join(base, "Git"))
+		}
+	}
+	return candidates
 }
 
 // unameShim writes a uname(1) that answers like the target platform, and returns

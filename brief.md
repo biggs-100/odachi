@@ -4235,3 +4235,26 @@
 - There is no sensitive data in the first version.
 - First usable version: this week.
 - Wants to learn: how a filesystem can accept chmod and still refuse to store POSIX permission bits.
+
+## 0551 · los-items-de
+
+## What must exist
+- los ítems de borde de WSL (aviso de sesión WSL en install.ps1, fallback de odachi design open sin xdg-open, resolución explícita de Git Bash en tests de Windows)
+
+## Done when
+- scripts/install.ps1 names a WSL session as a possible holder in both busy-file messages, and the Windows installer tests assert it
+- odachi design open falls back from xdg-open to wslview, cmd.exe or powershell.exe when xdg-open is missing or fails, and prints the URL when no opener works; tests pin the order and the fallback
+- on Windows the install.sh tests resolve Git Bash explicitly (git --exec-path and standard install folders), never WSL bash, and run instead of skipping when Git Bash exists
+- go test ./... is green and odachi check --run "go test ./..." is green
+- ## Unreleased names it, patch (0551)
+
+## Not included (first version)
+- no change to the WSL support, PATH block or private mode verification from 0548-0550
+- no new verb or flag; the canvas server, URL and token stay the same
+- no automatic removal of stale status files (that cleanup was done by hand)
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
+- Wants to learn: how a test runner chooses Git Bash over WSL bash on Windows and how a browser opener falls back across WSL interop.
