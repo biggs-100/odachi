@@ -453,15 +453,11 @@ func Run(opts Options, files Files, git Git, shell Shell, lenses Lenses, host Ho
 
 	// A fill answers the kept answer's missing rows exactly once per lens:
 	// a draw count would be accepted and silently unpaid, which is the lie
-	// the --runs guard above refuses. And a fill belongs to the tree its
-	// kept answer judged -- a --since correction reads a different
-	// candidate and would merge into the predecessor, not into the kept
-	// answer -- so the two forms never combine.
+	// the --runs guard above refuses. With --since the fill completes the kept
+	// answer of the correction's delta and storeIn applies the correction merge,
+	// so the two forms compose.
 	if opts.Fill && opts.Runs > 1 {
 		return blocked("--runs " + strconv.Itoa(opts.Runs) + " has nothing to count with --fill: a fill re-asks each missing lens once")
-	}
-	if opts.Fill && strings.TrimSpace(opts.Since) != "" {
-		return blocked("--fill completes the kept answer for this tree; it does not go with --since: a correction is answered with a new review of the delta, and that review's own refusal keeps its answer for the tree it judged")
 	}
 	if opts.Fill && (opts.Attach != "" || opts.Show || opts.All || opts.Refute != "" || opts.Dismiss != "") {
 		return blocked("--fill completes the kept answer with --exec, or prints what to ask without it; it does not go with --attach, --show, --all, --refute or --dismiss")
@@ -671,6 +667,9 @@ func (r *runner) prompt() Result {
 	}
 	path := r.storePath(rel)
 	lines := r.sizeNote(text)
+	if since := r.sinceNextTree(); since != "" {
+		lines = append(lines, "attach the answer with odachi review --since "+since+" --attach <file>")
+	}
 	if err := r.publish(path, []byte(text)); err != nil {
 		if !errors.Is(err, ErrAlreadyPublished) {
 			problem := blocked("could not write the prompt into the clone's store (" + r.storeLabel(rel) + "): " +
@@ -925,14 +924,14 @@ func (r *runner) storedVerdict(tree string) (*domain.Verdict, *Result) {
 	if err != nil {
 		// A verdict that exists but cannot be read is not "no verdict": starting
 		// paid reviewers and failing at the write would charge for nothing.
-		problem := blocked(fmt.Sprintf("could not read the review of this tree (%s): %s; fix the permissions and run odachi review again",
-			rel, oneLine(err.Error())))
+		problem := blocked(fmt.Sprintf("could not read the review of this tree (%s): %s; fix the permissions and run odachi review%s again",
+			rel, oneLine(err.Error()), r.contextNext()))
 		return nil, &problem
 	}
 	verdict, err := domain.Parse(data)
 	if err != nil {
-		problem := blocked(fmt.Sprintf("the review of this tree cannot be read (%s): %s; write it again with odachi review --attach <file>",
-			rel, oneLine(err.Error())))
+		problem := blocked(fmt.Sprintf("the review of this tree cannot be read (%s): %s; write it again with odachi review%s --attach <file>",
+			rel, oneLine(err.Error()), r.contextNext()))
 		return nil, &problem
 	}
 	verdict, _, note := r.effectiveStoredVerdict(tree, verdict)
@@ -1294,7 +1293,7 @@ func (r *runner) refute() Result {
 // tool guessing from the file name.
 func (r *runner) attach() Result {
 	if sensitive.Path(filepath.ToSlash(r.opts.Attach)) {
-		return blocked(fmt.Sprintf("the attach path %s is sensitive; choose another file and run odachi review --attach <path> again", r.opts.Attach))
+		return blocked(fmt.Sprintf("the attach path %s is sensitive; choose another file and run odachi review%s --attach <path> again", r.opts.Attach, r.contextNext()))
 	}
 	data, err := r.files.Read(explicitPath(r.opts.Dir, r.opts.Attach))
 	if err != nil {
@@ -1304,30 +1303,30 @@ func (r *runner) attach() Result {
 	if domain.Sniff(data) == domain.KindRefutation {
 		refutation, err := domain.ParseRefutation(data)
 		if err != nil {
-			return refused(r.opts.Attach, err.Error())
+			return r.refused(r.opts.Attach, err.Error())
 		}
 		return r.storeRefutation(refutation, "")
 	}
 
 	parsed, err := domain.Parse(data)
 	if err != nil {
-		return refused(r.opts.Attach, err.Error())
+		return r.refused(r.opts.Attach, err.Error())
 	}
 	if err := parsed.Validate(); err != nil {
-		return refused(r.opts.Attach, err.Error())
+		return r.refused(r.opts.Attach, err.Error())
 	}
 	// A model is an identifier: it replaces {model} inside a reviewer command, and
 	// a correction merges it into the lens table, which refuses a display name
 	// later -when the verdict is stored and nothing can be done about it-. The
 	// attach refuses it here, before the write (0184).
 	if _, err := domain.NormalizeModel(parsed.Model); err != nil {
-		return refused(r.opts.Attach, err.Error())
+		return r.refused(r.opts.Attach, err.Error())
 	}
 	// The --model flag beside --attach is checked the same way, before the
 	// write: it is stamped into the verdict, so a display name with spaces
 	// would be stored as an identity nobody can compare.
 	if _, err := domain.NormalizeModel(r.opts.Model); err != nil {
-		return refused(r.opts.Attach, err.Error())
+		return r.refused(r.opts.Attach, err.Error())
 	}
 
 	invokedBase, problem := r.invocationBase()
@@ -2633,7 +2632,7 @@ func (r *runner) stoppedWith(reason, output, rel string, savedBefore int, select
 		lines := []string{
 			message,
 			"the answer is kept in " + kept + ": repair it and attach it again",
-			"next: odachi review --attach " + kept,
+			"next: " + r.attachNext(kept),
 		}
 		return Result{
 			Code:    CodeBlocked,
@@ -2949,15 +2948,17 @@ func (r *runner) show() Result {
 	// A complete verdict also names the command that pays another draw, next
 	// to the lens and model lines: --show is where a human decides whether
 	// to pay again, and the amount is one more than the smallest count held.
+	// It is an optional extra, never the required next command: the verdict
+	// already answers this tree (0547).
 	if assessed && len(required) > 0 && len(missing) == 0 {
 		held := leastPaid(parsed, required)
 		switch {
 		case held >= 0 && held < MaxRuns:
-			lines = append(lines, "next: "+r.payingNext(nil, held))
+			lines = append(lines, "optional: one more draw: "+r.payingNext(nil, held))
 		case held >= MaxRuns && r.baseDiffersFromStored(&parsed, work.base):
 			// At the ceiling the --runs form pays nothing at this base, but a
 			// different base is a new question the lens form pays (0488 T4).
-			lines = append(lines, "next: "+r.payingNext([]string{required[0]}, 0))
+			lines = append(lines, "optional: judge this base: "+r.payingNext([]string{required[0]}, 0))
 		}
 	}
 	// The human's judgments are part of what this tree's review says: a row they
@@ -3758,6 +3759,23 @@ func (r *runner) storeIn(parsed domain.Verdict, work *worktree, base string, jud
 		if len(allowed) == 0 {
 			allowed = work.paths
 		}
+		// A correction judges a delta but the verdict speaks for the whole
+		// candidate: the paths the feature changed at its root base, the
+		// moved ones, and the predecessor's declared paths are all legitimate
+		// paths to declare.
+		if r.sinceNextTree() != "" {
+			moved := work.paths
+			if r.work != nil {
+				moved = r.work.paths
+			}
+			paths, problem := r.correctionInspectionPaths(moved)
+			if problem != nil {
+				return *problem
+			}
+			if len(paths) > 0 {
+				allowed = paths
+			}
+		}
 		if outcome, ok := inspectionRefusal(stamped, work.paths, allowed); !ok {
 			return r.refuseInspection(stamped, rel, outcome)
 		}
@@ -3825,15 +3843,15 @@ func (r *runner) storeIn(parsed domain.Verdict, work *worktree, base string, jud
 	rendered := domain.Render(sealed)
 	if exists {
 		if err := r.files.Write(target, rendered); err != nil {
-			return blocked(fmt.Sprintf("could not write the verdict %s: %s; check the permissions and run odachi review --attach <file> again",
-				rel, oneLine(err.Error())))
+			return blocked(fmt.Sprintf("could not write the verdict %s: %s; check the permissions and run odachi review%s --attach <file> again",
+				rel, oneLine(err.Error()), r.contextNext()))
 		}
 	} else if err := r.publish(target, rendered); err != nil {
 		if errors.Is(err, ErrAlreadyPublished) {
 			return r.alreadyStored(r.storeLabel(rel), nil, -1)
 		}
-		return blocked(fmt.Sprintf("could not write the verdict %s: %s; check the permissions and run odachi review --attach <file> again",
-			rel, oneLine(err.Error())))
+		return blocked(fmt.Sprintf("could not write the verdict %s: %s; check the permissions and run odachi review%s --attach <file> again",
+			rel, oneLine(err.Error()), r.contextNext()))
 	}
 	r.dropRefused(tree)
 	// The verdict is the evidence and the question is not: the moment it lands,
@@ -4073,15 +4091,15 @@ func (r *runner) stampAttachModel(verdict domain.Verdict) (domain.Verdict, *Resu
 	}
 	checked, err := domain.NormalizeModel(stamp)
 	if err != nil {
-		problem := refused(r.opts.Attach, err.Error())
+		problem := r.refused(r.opts.Attach, err.Error())
 		return domain.Verdict{}, &problem
 	}
 	if checked == "" {
-		remedy := fmt.Sprintf("run odachi review --attach %s --model <id> to stamp the model that judged it", r.opts.Attach)
+		remedy := fmt.Sprintf("run %s --model <id> to stamp the model that judged it", r.attachNext(r.opts.Attach))
 		if r.opts.Fill {
-			remedy = fmt.Sprintf("run odachi review --fill --exec %q --model <id> to stamp the model that judged it", r.opts.Exec)
+			remedy = fmt.Sprintf("run %s --model <id> to stamp the model that judged it", r.fillNext())
 		}
-		problem := refused(r.opts.Attach, fmt.Sprintf("the answer for %s does not say who judged it, and no model can be named to stamp: pass --model <provider/model> or let the session name one (ODACHI_MODEL or the session would also fill it): %s",
+		problem := r.refused(r.opts.Attach, fmt.Sprintf("the answer for %s does not say who judged it, and no model can be named to stamp: pass --model <provider/model> or let the session name one (ODACHI_MODEL or the session would also fill it): %s",
 			strings.Join(omitted, ", "), remedy))
 		return domain.Verdict{}, &problem
 	}
@@ -4273,7 +4291,7 @@ func (r *runner) refuseKept(sealed domain.Verdict, reason, hint, rel string) Res
 		Lines: []string{
 			reason,
 			"the answer is kept in " + kept + ": " + hint + " - a verdict is not edited to pass the gate",
-			"next: odachi review --attach " + kept,
+			"next: " + r.attachNext(kept),
 		},
 	}
 }
@@ -4309,9 +4327,9 @@ func (r *runner) refuse(sealed domain.Verdict, gaps []domain.Gap, rel string) Re
 		Lines: []string{
 			message,
 			"rows missing: " + strings.Join(rows, ", "),
-			"the answer is kept in " + kept + ": ask the reviewer for these rows with odachi review --fill --exec \"<command>\" - a verdict is not edited to pass the gate",
-			"next: odachi review --fill --exec \"<command>\"",
-			"or attach a completed answer by hand: odachi review --attach " + kept,
+			"the answer is kept in " + kept + ": ask the reviewer for these rows with " + r.fillNext() + " - a verdict is not edited to pass the gate",
+			"next: " + r.fillNext(),
+			"or attach a completed answer by hand: " + r.attachNext(kept),
 		},
 	}
 }
@@ -4440,8 +4458,8 @@ func (r *runner) refuseInspection(sealed domain.Verdict, rel string, outcome ins
 
 	lines := append([]string{message}, outcome.detail...)
 	lines = append(lines,
-		"the answer is kept in "+kept+": ask the reviewer for the declaration and attach the answer again - a verdict is not edited to pass the gate",
-		"next: odachi review --attach "+kept)
+		"the answer is kept in "+kept+": ask the reviewer for the declaration with "+r.fillNext()+" - a verdict is not edited to pass the gate",
+		"next: "+r.fillNext())
 	return Result{
 		Code:           CodeBlocked,
 		Message:        message,
@@ -5640,8 +5658,8 @@ func (r *runner) storedVerdictFor(tree string) (domain.Verdict, *Result) {
 
 	parsed, err := domain.Parse(data)
 	if err != nil {
-		problem := blocked(fmt.Sprintf("the review of this tree cannot be read (%s): %s; write it again with odachi review --attach <file>",
-			rel, oneLine(err.Error())))
+		problem := blocked(fmt.Sprintf("the review of this tree cannot be read (%s): %s; write it again with odachi review%s --attach <file>",
+			rel, oneLine(err.Error()), r.contextNext()))
 		return domain.Verdict{}, &problem
 	}
 	parsed, _, note := r.effectiveStoredVerdict(tree, parsed)
@@ -5696,11 +5714,11 @@ func (r *runner) namedVerdict(path, tree string) (domain.Verdict, *Result) {
 
 	parsed, err := domain.Parse(data)
 	if err != nil {
-		problem := refused(path, err.Error())
+		problem := r.refused(path, err.Error())
 		return domain.Verdict{}, &problem
 	}
 	if err := parsed.Validate(); err != nil {
-		problem := refused(path, err.Error())
+		problem := r.refused(path, err.Error())
 		return domain.Verdict{}, &problem
 	}
 
@@ -6224,6 +6242,41 @@ func (r *runner) rootPaths() ([]string, *Result) {
 	return r.roots, nil
 }
 
+// correctionInspectionPaths is the set of paths a correction declaration may
+// name: every path in the feature's root range, every path this correction
+// moved (a reverted path is no longer in the root range but was still judged),
+// and every path the predecessor's own declaration covered (its union is
+// carried into the stored correction verdict).
+func (r *runner) correctionInspectionPaths(moved []string) ([]string, *Result) {
+	roots, problem := r.rootPaths()
+	if problem != nil {
+		return nil, problem
+	}
+	predecessor, problem := r.sinceVerdict()
+	if problem != nil {
+		return nil, problem
+	}
+
+	seen := make(map[string]bool, len(roots)+len(moved))
+	out := make([]string, 0, len(roots)+len(moved))
+	add := func(paths []string) {
+		for _, path := range paths {
+			key := domain.RowPath(path)
+			if key == "" || seen[key] {
+				continue
+			}
+			seen[key] = true
+			out = append(out, path)
+		}
+	}
+	add(roots)
+	add(moved)
+	if predecessor.Inspection != nil {
+		add(predecessor.Inspection.Paths)
+	}
+	return out, nil
+}
+
 // rootedIn answers whether a finding's path is one the feature's root range
 // introduced. A pathless row keeps what it has, so it is never rooted: nothing
 // measured it, and a row nobody can place cannot be said to be outside.
@@ -6741,7 +6794,7 @@ func lensLine(required []string, verdict domain.Verdict) string {
 // the caller asked for, and the placeholder for the reviewer, because which model
 // judges is the human's decision at the keyboard and odachi never remembers it.
 func (r *runner) nextReview(missing []string) string {
-	line := "odachi review"
+	line := "odachi review" + r.contextNext()
 	if r.opts.Runs > 1 {
 		line += " --runs " + strconv.Itoa(r.opts.Runs)
 	}
@@ -7066,6 +7119,48 @@ func (r *runner) payingNext(missing []string, held int) string {
 	return line + ` --exec "<your reviewer command>"`
 }
 
+// sinceNextTree is the predecessor tree a correction is bound to: the resolved
+// tree once the verdict was read, the typed spelling otherwise.
+func (r *runner) sinceNextTree() string {
+	if r.correction != nil && strings.TrimSpace(r.correction.Tree) != "" {
+		return strings.TrimSpace(r.correction.Tree)
+	}
+	return strings.TrimSpace(r.opts.Since)
+}
+
+// contextNext keeps the invocation context a follow-up review must carry: a
+// correction keeps --since (--base is refused beside it), and any other run keeps
+// an explicitly typed base.
+func (r *runner) contextNext() string {
+	if since := r.sinceNextTree(); since != "" {
+		return " --since " + since
+	}
+	if base := r.explicitFeatureBase(); base != "" {
+		return " --base " + base
+	}
+	if r.opts.BaseExplicit && strings.TrimSpace(r.opts.Base) == "" {
+		return ` --base ""`
+	}
+	return ""
+}
+
+// attachNext is the command that re-attaches an answer for this run's context.
+func (r *runner) attachNext(path string) string {
+	return "odachi review" + r.contextNext() + " --attach " + path
+}
+
+// fillNext is the command that asks the kept answer's missing rows or declaration
+// again; a correction keeps --since so the fill completes that correction's record.
+func (r *runner) fillNext() string {
+	return "odachi review" + r.contextNext() + ` --fill --exec "<command>"`
+}
+
+// fillAgain is the retry form for a fill that could not reach the store yet; it
+// keeps the same invocation context as fillNext.
+func (r *runner) fillAgain() string {
+	return "odachi review" + r.contextNext() + " --fill again"
+}
+
 // alreadyStored says the tree is already judged. The store is immutable, so the
 // second verdict is reported and dropped; the next line names the command
 // that pays the next lens or draw instead of a bare --show.
@@ -7108,9 +7203,9 @@ func (r *runner) nothingOwed(rel string, selected []string, stored *domain.Verdi
 
 // refused is an attached verdict the tool will not store: one line, and nothing
 // written.
-func refused(path, reason string) Result {
-	message := fmt.Sprintf("the verdict %s is no good: %s; fix the file and run odachi review --attach %s again",
-		path, oneLine(reason), path)
+func (r *runner) refused(path, reason string) Result {
+	message := fmt.Sprintf("the verdict %s is no good: %s; fix the file and run %s again",
+		path, oneLine(reason), r.attachNext(path))
 	return Result{
 		Code:    CodeBlocked,
 		Message: message,

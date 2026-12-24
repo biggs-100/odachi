@@ -97,6 +97,7 @@ verify flags:
   --timeout n     seconds the verifier may take (default 1800)
 
 plan flags:
+  the step text   one line of at most 120 characters; summarize it when it does not fit
   --req R<n>      requirement the new step is tied to
   --spec S<n>     spec of this feature's brief block the new step answers (repeatable
                   or comma-separated, e.g. --spec S1,S3); the step cites the number
@@ -270,12 +271,14 @@ flags:
   --deadline s    answer 6: today | week | relaxed
   --learn s       answer 7 (repeatable): what you want to learn
   --brief path    read the brief this path carries instead of asking, and record it as brief.md
-  --force         rewrite an existing brief.md (it is backed up first)
+  --force         append this feature to an existing brief.md as a new block,
+                  keeping the previous ones (the file is backed up first)
   --waive-review  record that this feature lands without a review verdict (the proof and the fence still apply)
   --waive-undo    record that this feature lands without the row that reverts the change;
                   --because "<why>" is its reason, and without it the run is refused
   --light         open a feature that fits one line: no brief, one step with the same words,
                   and the fence and the voice untouched; the line is the requirement
+                  (at most 120 characters)
   --json          machine output
 
 delegate:

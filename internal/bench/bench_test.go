@@ -103,7 +103,7 @@ func TestCommandFindsTheContinuation(t *testing.T) {
 		},
 		{
 			name:    "a sentence, not a line",
-			message: "odachi: brief.md already exists and I will not overwrite it without permission; run odachi start --force again (or delete brief.md)\n",
+			message: "odachi: there is already brief.md; --force appends this feature as a new block and keeps the previous ones (the file is backed up first): run odachi start --force again\n",
 			want:    []string{"odachi", "start", "--force"},
 		},
 		{

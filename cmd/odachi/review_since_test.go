@@ -27,6 +27,22 @@ func TestSinceDoesNotGoWithTheReadOnlyForms(t *testing.T) {
 	}
 }
 
+// TestSinceComposesWithFill: a refused correction answer is kept under its own
+// tree, so the fill lane can re-ask its declaration while --since keeps the run on
+// the correction lane. The CLI must not refuse the combination before the app sees
+// it (0547).
+func TestSinceComposesWithFill(t *testing.T) {
+	code, _, errOut := runDir(t, t.TempDir(),
+		[]string{"review", "--since", "1111111111111111111111111111111111111111", "--fill"}, "")
+
+	if code == 0 {
+		t.Log("the empty folder answered without blocking; the guard is what this test checks")
+	}
+	if strings.Contains(errOut, "does not go with") {
+		t.Fatalf("--since --fill was refused by the CLI guard: %s", errOut)
+	}
+}
+
 // TestSinceRefusesABaseItWouldSilentlyReplace: a correction keeps the base of the
 // verdict it completes. Accepting --base beside it would let the flag do nothing and
 // say nothing, which is a lie about what the run obeyed.

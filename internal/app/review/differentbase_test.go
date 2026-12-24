@@ -362,7 +362,7 @@ func TestShowAtMaxRunsUnderADifferentBaseNamesTheLensRepay(t *testing.T) {
 	if result.Code != review.CodeOK {
 		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
 	}
-	want := `next: odachi review --base ` + repayBaseTwo + ` --lens reliability --exec "<your reviewer command>"`
+	want := `optional: judge this base: odachi review --base ` + repayBaseTwo + ` --lens reliability --exec "<your reviewer command>"`
 	if !slices.Contains(result.Lines, want) {
 		t.Errorf("lines %v do not carry %q", result.Lines, want)
 	}

@@ -89,8 +89,9 @@ func TestAlreadyStoredWithAMissingLensNextNamesThatLens(t *testing.T) {
 }
 
 // TestShowOnACompleteVerdictNamesTheRepayCommand: --show on a tree whose
-// verdict is complete ends by naming the exact command that pays another
-// draw, next to the lens and model lines a reader is already looking at.
+// verdict is complete offers the exact command that pays another draw, but as
+// an optional line, never as the required next command: the verdict already
+// answers the tree (0547).
 func TestShowOnACompleteVerdictNamesTheRepayCommand(t *testing.T) {
 	p := newProject()
 	p.files.files[storePath(currentTree)] = domainreview.Render(drawsVerdict(t, 1))
@@ -100,9 +101,14 @@ func TestShowOnACompleteVerdictNamesTheRepayCommand(t *testing.T) {
 	if result.Code != review.CodeOK {
 		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
 	}
-	want := `next: odachi review --runs 2 --exec "<your reviewer command>"`
+	want := `optional: one more draw: odachi review --runs 2 --exec "<your reviewer command>"`
 	if !slices.Contains(result.Lines, want) {
-		t.Errorf("lines %v do not carry the re-pay command %q", result.Lines, want)
+		t.Errorf("lines %v do not carry the optional re-pay command %q", result.Lines, want)
+	}
+	for _, line := range result.Lines {
+		if strings.HasPrefix(line, "next: odachi review --runs") {
+			t.Errorf("a complete verdict still presents another draw as next: %q", line)
+		}
 	}
 }
 
@@ -172,13 +178,13 @@ func TestShowOnACompleteVerdictCarriesTheInvokedBaseAndTimeout(t *testing.T) {
 	if result.Code != review.CodeOK {
 		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
 	}
-	want := `next: odachi review --base abc1234 --runs 2 --timeout 42 --exec "<your reviewer command>"`
+	want := `optional: one more draw: odachi review --base abc1234 --runs 2 --timeout 42 --exec "<your reviewer command>"`
 	if !slices.Contains(result.Lines, want) {
 		t.Errorf("lines %v do not carry %q", result.Lines, want)
 	}
 
 	defaulted := p.run(review.Options{Show: true, Base: "HEAD"})
-	plain := `next: odachi review --runs 2 --exec "<your reviewer command>"`
+	plain := `optional: one more draw: odachi review --runs 2 --exec "<your reviewer command>"`
 	if !slices.Contains(defaulted.Lines, plain) {
 		t.Errorf("lines %v do not carry the unadorned %q for a default base", defaulted.Lines, plain)
 	}

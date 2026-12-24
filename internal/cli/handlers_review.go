@@ -128,9 +128,11 @@ func RunReview(dir string, args []string, stdout, stderr io.Writer) int {
 	}
 
 	// --since corrects a verdict, so it belongs to the forms that produce one: a
-	// correction of a read-only form would be a flag nobody reads.
-	if opts.Since != "" && (opts.Show || opts.All || opts.Refute != "" || opts.Dismiss != "" || opts.Fill || opts.Ack != "") {
-		_, _ = fmt.Fprintln(stderr, "odachi: --since corrects a verdict; it does not go with --show, --all, --refute, --dismiss, --fill or --ack")
+	// correction of a read-only form would be a flag nobody reads. --fill is a
+	// modifier of --exec, not a rival form, and it composes with --since to
+	// complete the declaration of the correction's kept answer.
+	if opts.Since != "" && (opts.Show || opts.All || opts.Refute != "" || opts.Dismiss != "" || opts.Ack != "") {
+		_, _ = fmt.Fprintln(stderr, "odachi: --since corrects a verdict; it does not go with --show, --all, --refute, --dismiss or --ack")
 		return start.CodeBlocked
 	}
 	// The base of a correction is the one its predecessor judged: a --base beside

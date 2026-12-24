@@ -37,13 +37,36 @@ type declarationFault struct {
 }
 
 // declarationFaultFor is the declaration half of a fill gap, or nil when the
-// declaration already describes the candidate exactly.
-func declarationFaultFor(verdict domain.Verdict, changed []string) *declarationFault {
-	outcome, ok := inspectionRefusal(verdict, changed, changed)
+// declaration already describes the candidate exactly. allowed is the set of
+// paths the declaration may name; empty means the changed paths themselves.
+func declarationFaultFor(verdict domain.Verdict, changed, allowed []string) *declarationFault {
+	if len(allowed) == 0 {
+		allowed = changed
+	}
+	outcome, ok := inspectionRefusal(verdict, changed, allowed)
 	if ok {
 		return nil
 	}
 	return &declarationFault{kind: outcome.kind, message: outcome.message, core: outcome.core, detail: outcome.detail}
+}
+
+// correctionDeclarationFaultFor is declarationFaultFor with the correction lane's
+// allowed set: a correction declaration may name the root range, the moved delta
+// or the predecessor's declaration, the same set storeIn validates against. A
+// failure to read that set is returned, never swallowed: falling back to the
+// delta would misjudge a whole-candidate declaration and could spend a reviewer.
+func (r *runner) correctionDeclarationFaultFor(verdict domain.Verdict, changed []string) (*declarationFault, *Result) {
+	allowed := changed
+	if r.sinceNextTree() != "" {
+		paths, problem := r.correctionInspectionPaths(changed)
+		if problem != nil {
+			return nil, problem
+		}
+		if len(paths) > 0 {
+			allowed = paths
+		}
+	}
+	return declarationFaultFor(verdict, changed, allowed), nil
 }
 
 // fillGroups is the lens groups a fill pays for, plus the one declaration-only
@@ -158,7 +181,13 @@ func fillPreamble(fault *declarationFault, hasRows bool) string {
 // are any, and the declaration with exactly the paths it must name when the
 // kept declaration is wrong. One section shape serves both gaps, so a prompt
 // that asks for rows and declaration together is still the one prompt.
-func fillAskSection(gaps []domain.Gap, fault *declarationFault, changed []string) string {
+//
+// allowed is the correction lane's wider allowed set (root range, moved delta
+// and the predecessor's declaration), empty outside a correction. When it is
+// set the section says what the gate enforces: every moved path is required,
+// the whole allowed set is accepted, and moved-only is accepted too -- the
+// same rule the correction paragraph in domain.Prompt states.
+func fillAskSection(gaps []domain.Gap, fault *declarationFault, changed, allowed []string) string {
 	var out strings.Builder
 	if len(gaps) > 0 {
 		out.WriteString("## Rows still missing\n")
@@ -173,9 +202,16 @@ func fillAskSection(gaps []domain.Gap, fault *declarationFault, changed []string
 		for _, line := range fault.detail {
 			out.WriteString(line + "\n")
 		}
-		out.WriteString("Answer the \"inspection\" declaration with status \"completed\" and exactly the paths this candidate changes -- every changed path, and no other path:\n")
-		for _, path := range changed {
-			out.WriteString("- " + path + "\n")
+		if len(allowed) > 0 {
+			out.WriteString("Answer the \"inspection\" declaration with status \"completed\" and the paths this candidate changes, and no other path. Every path under \"The changed paths\" must be listed; listing the whole candidate's changed paths is also accepted, because the predecessor verdict already answers the unchanged ones. Allowed paths:\n")
+			for _, path := range allowed {
+				out.WriteString("- " + path + "\n")
+			}
+		} else {
+			out.WriteString("Answer the \"inspection\" declaration with status \"completed\" and exactly the paths this candidate changes -- every changed path, and no other path:\n")
+			for _, path := range changed {
+				out.WriteString("- " + path + "\n")
+			}
 		}
 		out.WriteString("\n")
 	}
@@ -211,7 +247,11 @@ func (r *runner) finishFillStore(result Result, merged domain.Verdict, changed [
 		return result
 	}
 
-	fault := declarationFaultFor(merged, changed)
+	fault, problem := r.correctionDeclarationFaultFor(merged, changed)
+	if problem != nil {
+		result.Lines = append(result.Lines, problem.Message)
+		return result
+	}
 	if fault == nil || result.inspectionKind == inspectionOK {
 		return result
 	}
@@ -219,14 +259,16 @@ func (r *runner) finishFillStore(result Result, merged domain.Verdict, changed [
 	for i, line := range result.Lines {
 		switch {
 		case strings.HasPrefix(line, "next: odachi review --attach "):
-			result.Lines[i] = `next: odachi review --fill --exec "<command>"`
+			result.Lines[i] = "next: " + r.fillNext()
+			named = true
+		case strings.HasPrefix(line, "next: odachi review") && strings.Contains(line, "--fill --exec"):
 			named = true
 		case strings.Contains(line, "and attach the answer again"):
-			result.Lines[i] = strings.Replace(line, "and attach the answer again", `with odachi review --fill --exec "<command>"`, 1)
+			result.Lines[i] = strings.Replace(line, "and attach the answer again", "with "+r.fillNext(), 1)
 		}
 	}
 	if !named {
-		result.Lines = append(result.Lines, `next: odachi review --fill --exec "<command>"`)
+		result.Lines = append(result.Lines, "next: "+r.fillNext())
 	}
 	return result
 }

@@ -175,6 +175,10 @@ func Prompt(in PromptInput) string {
 		out.WriteString("paths below are only what moved since those bytes, and every other path of the\n")
 		out.WriteString("tree is already answered by that verdict and carried into this one. Judge what\n")
 		out.WriteString("moved, and do not report the rest of the candidate as missing.\n")
+		out.WriteString("For \"inspection.paths\", list every changed path of the candidate tree, not only the\n")
+		out.WriteString("paths that moved: the predecessor verdict already answers the unchanged ones, and\n")
+		out.WriteString("the gate validates the declaration against the whole candidate. Listing only the\n")
+		out.WriteString("paths under \"The changed paths\" is also accepted.\n")
 		if len(in.CorrectionFindings) > 0 {
 			out.WriteString("\nActive findings from that verdict to re-verify:\n")
 			for _, row := range in.CorrectionFindings {

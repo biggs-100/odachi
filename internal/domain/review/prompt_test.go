@@ -264,6 +264,11 @@ func TestACorrectionSaysItIsOnePlacedAtTheTop(t *testing.T) {
 		"only what moved since those bytes",
 		"already answered by that verdict",
 		"do not report the rest of the candidate as missing",
+		`For "inspection.paths", list every changed path of the candidate tree, not only the`,
+		"the predecessor verdict already answers the unchanged ones",
+		"the gate validates the declaration against the whole candidate",
+		`Listing only the`,
+		`paths under "The changed paths" is also accepted`,
 	} {
 		if !strings.Contains(prompt, want) {
 			t.Errorf("the prompt does not carry %q", want)
