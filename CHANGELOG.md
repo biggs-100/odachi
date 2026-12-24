@@ -9,6 +9,7 @@ not a version.
 
 ## Unreleased
 
+- **`odachi setup` persists the PATH block and `odachi doctor` checks it.** On Linux, macOS and WSL, `odachi setup` writes one marked block (`# >>> odachi managed PATH >>>` … `# <<< odachi managed PATH <<<`) with `export PATH='<binary folder>':"$PATH"` into the startup file your shell reads when the folder is not already named there: the first existing of `~/.bash_profile`, `~/.bash_login` and `~/.profile` for bash, `~/.zprofile` for zsh, `~/.config/fish/conf.d/odachi.fish` for fish, and `~/.profile` for sh/dash/ksh. It preserves every other byte, is idempotent, and refuses symlinked, non-regular, read-only or malformed-marker profiles, printing the manual export line instead. `odachi doctor` gains check 23, which reports whether the login profile keeps the binary folder on PATH (or whether the profile already names it, such as Ubuntu's default `$HOME/.local/bin` line) and warns with the exact line when it does not; Windows keeps its user PATH as before. Minor (0549).
 - **WSL has its own home and its own PATH.** The README documents how odachi runs on WSL, and `scripts/install.sh` names WSL when it runs inside it: the binary and `odachi setup` live in the Linux home, not the Windows one, and the PATH hint points at `~/.profile` for login shells or `~/.bashrc` for interactive ones. Patch (0548).
 
 ## v0.87.6 - 2026-12-23

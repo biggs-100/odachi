@@ -194,10 +194,13 @@ role: a role's skill goes to the folder every client reads, in the scope the pro
 setup flags:
   odachi setup    the global half only, from any folder: the bootstrap skill in
                   ~/.agents/skills, the door for the clients found in the home,
-                  and OpenCode's default agent. It writes nothing here. The
-                  installer runs it, so the user only installs odachi and talks.
-                  After an upgrade it is the one command that refreshes the
-                  machine: run it twice and the second run changes nothing.
+                  OpenCode's default agent and, on POSIX, a marked PATH block in
+                  the startup file your shell reads (bash login profile, zsh
+                  .zprofile, fish conf.d/odachi.fish, sh .profile). It writes
+                  nothing here. The installer runs it, so the user only installs
+                  odachi and talks. After an upgrade it is the one command that
+                  refreshes the machine: run it twice and the second run changes
+                  nothing.
   --agents s      opencode | claude | commandcode | both (default: the clients installed in the home)
   --model s       <client>=<model>, repeatable: opencode, claude and commandcode are the
                   clients. The value goes where that client reads it -the root "model" of
@@ -378,8 +381,10 @@ after start:
                                                  + the agent door in the home, the one that runs in
                                                  every folder, + the craft by the one skills default
                                                  (stored choice, copy here, then home; --skills names it)
-  odachi setup                                  the home half alone: the door, the subagents and the
-                                                 craft; writes nothing in the current folder
+  odachi setup                                  the home half alone: the door, the subagents, the
+                                                 craft and, on POSIX, the PATH block in your
+                                                 shell startup file; writes nothing in the
+                                                 current folder
   odachi tui                                    the wizard: detects the state, chooses clients, skills,
                                                  voice and review, and applies each with the verbs above
   odachi skills                                 the project's skills and their trigger

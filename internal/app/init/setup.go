@@ -7,6 +7,7 @@ import (
 
 	"github.com/biggs-100/odachi/internal/domain/persona"
 	"github.com/biggs-100/odachi/internal/domain/review"
+	"github.com/biggs-100/odachi/internal/domain/shellpath"
 )
 
 // RunSetup installs the half a machine needs before a project exists: the
@@ -50,6 +51,7 @@ func RunSetup(opts Options, files Files, skills Skills) Result {
 	r.installOpenCodeDefault()
 	r.installClientModels(models)
 	r.installSkills()
+	r.installPathBlock(opts)
 
 	// The clients detection did not find are named after the work: they are the
 	// one thing a machine refresh leaves alone, and silence about them reads as an
@@ -141,4 +143,100 @@ func (r *runner) setupClients(requested string) (string, []persona.Client, *Resu
 		selection = persona.SelectionBoth
 	}
 	return selection, found, nil
+}
+
+// installPathBlock puts the binary's folder on the PATH a new shell builds.
+// It writes one marked block in the startup file the shell reads, and only
+// when the file does not already name that folder. A profile it may not edit
+// is never forced: setup keeps going and prints the exact export line to add
+// by hand.
+func (r *runner) installPathBlock(opts Options) {
+	if strings.TrimSpace(opts.BinDir) == "" || opts.GOOS == "windows" {
+		return
+	}
+	home, err := r.home.Home()
+	if err != nil || strings.TrimSpace(home) == "" {
+		return // RunSetup already refuses a missing home before this
+	}
+	binDir := filepath.ToSlash(filepath.Clean(opts.BinDir))
+	target, reason := shellpath.Plan(home, opts.Shell, opts.ZDotDir, opts.XDGConfigHome, func(path string) bool {
+		exists, err := r.files.Exists(path)
+		return err == nil && exists
+	})
+	if reason != "" {
+		r.lines = append(r.lines, "PATH: "+reason+"; add this line to the startup file your shell reads: "+
+			shellpath.ExportLine(shellpath.POSIX, binDir))
+		return
+	}
+	manual := shellpath.ExportLine(target.Kind, binDir)
+
+	state, err := r.files.ProfileState(target.Path)
+	if err != nil {
+		r.lines = append(r.lines, target.Display+": could not check the startup file ("+oneLine(err.Error())+
+			"); I did not edit it; add this line by hand: "+manual)
+		return
+	}
+	switch state {
+	case "absent":
+		// nothing to read yet; the block is the whole file
+	case "file":
+	default:
+		r.lines = append(r.lines, target.Display+": it is "+state+
+			", so I did not edit it; add this line by hand: "+manual)
+		return
+	}
+
+	var existing []byte
+	if state == "file" {
+		existing, err = r.files.Read(target.Path)
+		if err != nil {
+			r.lines = append(r.lines, target.Display+": could not read the startup file ("+oneLine(err.Error())+
+				"); I did not edit it; add this line by hand: "+manual)
+			return
+		}
+	}
+
+	foundDir, found, err := shellpath.Inspect(existing, target.Kind)
+	if err != nil {
+		r.lines = append(r.lines, target.Display+": "+oneLine(err.Error())+
+			"; fix or remove that block and run odachi setup again; by hand: "+manual)
+		return
+	}
+	if found {
+		if foundDir == binDir {
+			r.lines = append(r.lines, target.Display+": the odachi PATH block already puts "+binDir+" on PATH")
+			return
+		}
+	} else if shellpath.NamesDir(existing, home, binDir) {
+		r.lines = append(r.lines, target.Display+": already names "+binDir+" on PATH, so there is nothing to write")
+		return
+	}
+
+	updated, changed, err := shellpath.Update(existing, target.Kind, binDir)
+	if err != nil {
+		r.lines = append(r.lines, target.Display+": "+oneLine(err.Error())+"; add this line by hand: "+manual)
+		return
+	}
+	if !changed {
+		r.lines = append(r.lines, target.Display+": the odachi PATH block is up to date")
+		return
+	}
+	if state == "file" {
+		if _, err := r.files.Backup(target.Path); err != nil {
+			r.lines = append(r.lines, target.Display+": could not back up the startup file before editing it ("+oneLine(err.Error())+
+				"); I did not edit it; add this line by hand: "+manual)
+			return
+		}
+	}
+	if err := r.files.WriteProfile(target.Path, updated); err != nil {
+		r.lines = append(r.lines, target.Display+": could not write the PATH block ("+oneLine(err.Error())+
+			"); add this line by hand: "+manual)
+		return
+	}
+	r.changed = append(r.changed, target.Display)
+	if r.dryRun {
+		r.lines = append(r.lines, target.Display+": would write the odachi PATH block for "+binDir)
+	} else {
+		r.lines = append(r.lines, target.Display+": PATH block installed for "+binDir+"; open a new terminal")
+	}
 }

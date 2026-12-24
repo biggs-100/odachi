@@ -15,6 +15,7 @@ import (
 	"github.com/biggs-100/odachi/internal/app/start"
 	"github.com/biggs-100/odachi/internal/cli"
 	"github.com/biggs-100/odachi/internal/domain/persona"
+	"github.com/biggs-100/odachi/internal/domain/shellpath"
 	bundledskills "github.com/biggs-100/odachi/skills"
 )
 
@@ -56,6 +57,20 @@ func TestMain(m *testing.M) {
 	}
 	previous := cli.HomeDir
 	cli.HomeDir = func() (string, error) { return home, nil }
+	// The login profile of the shared test home carries the PATH block for the
+	// running test binary, so `odachi doctor` is clean on Unix no matter which
+	// SHELL the runner has. Tests that need their own home override HomeDir.
+	if exe, exeErr := os.Executable(); exeErr == nil {
+		profile := filepath.Join(home, ".profile")
+		if writeErr := os.WriteFile(profile, []byte(shellpath.Render(shellpath.POSIX, filepath.Dir(exe))), 0o644); writeErr != nil {
+			fmt.Fprintln(os.Stderr, "could not write the test login profile: "+writeErr.Error())
+			os.Exit(1)
+		}
+	}
+	if err := os.Setenv("SHELL", "/bin/bash"); err != nil {
+		fmt.Fprintln(os.Stderr, "could not pin SHELL for the test home: "+err.Error())
+		os.Exit(1)
+	}
 	previousODACHIHome, hadODACHIHome := os.LookupEnv("ODACHI_HOME")
 	if err := os.Setenv("ODACHI_HOME", filepath.Join(home, ".odachi")); err != nil {
 		fmt.Fprintln(os.Stderr, "could not pin ODACHI_HOME for the test home: "+err.Error())

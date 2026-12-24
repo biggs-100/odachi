@@ -20,6 +20,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 )
 
@@ -244,6 +245,10 @@ func RunSetup(args []string, stdout, stderr io.Writer) int {
 		return start.CodeBlocked
 	}
 
+	binDir := ""
+	if exe, err := os.Executable(); err == nil {
+		binDir = filepath.Dir(exe)
+	}
 	result := initapp.RunSetup(initapp.Options{
 		Profiles:       WrittenProfile{},
 		Agents:         agents,
@@ -251,6 +256,11 @@ func RunSetup(args []string, stdout, stderr io.Writer) int {
 		SubagentModels: flaggedSubagents,
 		Home:           Home{},
 		DryRun:         dryRun,
+		BinDir:         binDir,
+		GOOS:           runtime.GOOS,
+		Shell:          os.Getenv("SHELL"),
+		ZDotDir:        os.Getenv("ZDOTDIR"),
+		XDGConfigHome:  os.Getenv("XDG_CONFIG_HOME"),
 	}, SetupFiles(dryRun), &InitSkills{dir: ".", verb: "odachi setup"})
 	// setup is a different verb; only init, start and level are translated (0359).
 	return ReportInit(result, "", asJSON, stdout, stderr)
@@ -282,7 +292,14 @@ func (f *DryRunFiles) Backup(path string) (string, error) {
 	return path + ".bak", nil
 }
 func (f *DryRunFiles) MakeExecutable(string) error { return nil }
-func (f *DryRunFiles) Remove(string) error         { return nil }
+func (f *DryRunFiles) ProfileState(path string) (string, error) {
+	return f.real.ProfileState(path)
+}
+
+func (f *DryRunFiles) WriteProfile(string, []byte) error {
+	return nil
+}
+func (f *DryRunFiles) Remove(string) error { return nil }
 
 // InitSkills is the join between `odachi init` and `odachi pack`. init decides
 // where the skills go — the project's cross-client directory, or the human's home

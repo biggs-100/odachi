@@ -4190,3 +4190,25 @@
 - It is used from the computer.
 - There is no sensitive data in the first version.
 - First usable version: this week.
+
+## 0549 · path-persistence-odachi
+
+## What must exist
+- PATH persistence: odachi setup writes a managed PATH block in the login profile and doctor verifies it
+
+## Done when
+- odachi setup writes a marked PATH block into the startup file the shell reads (bash login profile, zsh .zprofile, fish conf.d, sh .profile), only when the folder is not already named there, preserving every other byte and staying idempotent
+- unsafe profiles or edited markers are left untouched and setup names the export line by hand; unsupported shells and Windows are handled without breaking setup
+- odachi doctor reports whether the login profile keeps the binary folder on PATH, warning with the exact line when it does not
+- tests pin bash, zsh, fish and sh profile selection, marker safety, idempotence and the doctor statuses
+- go test ./... is green and odachi check --run "go test ./..." is green
+
+## Not included (first version)
+- no full shell startup replay: doctor reads the chosen startup file and the odachi block, it does not model arbitrary PATH logic
+- no new verb and no new flag
+- the Windows installer keeps managing the user PATH and no shell profile is edited on Windows
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
