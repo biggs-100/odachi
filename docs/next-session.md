@@ -1,14 +1,15 @@
 # Next session
 
 Handover written on 2026-12-22, updated after **v0.87.4** (release PR #965 merged
-as `c227c397`, tag `v0.87.4` pushed, GitHub Release published and attested): the
-six features after v0.87.3 are 0539 through 0544. The installed binary on this
-machine is **0.87.4**, the released one; it was installed with
-`scripts/install.ps1` after the tag, so it knows every feature in `main`.
+as `c227c397`, tag `v0.87.4` pushed, GitHub Release published and attested) and
+after feature 0545. The six features after v0.87.3 were 0539 through 0544;
+0545 added the `data-analyst` skill on top of v0.87.4. The installed binary on
+this machine is **0.87.4**, the released one: it does not carry 0545 yet, so the
+next release (or building this tree) is what ships the skill.
 No extra worktree remains, and the four old branches and three stashes were
 pruned after reading their diffs: every change they carried is already on `main`.
 
-total: 540 features · 1337 steps done of 1367 · 0 open questions
+total: 541 features · 1338 steps done of 1368 · 0 open questions
 
 ## The decision that waits
 
@@ -25,6 +26,12 @@ total: 540 features · 1337 steps done of 1367 · 0 open questions
 
 ## The last features
 
+- **0545** the bundled `data-analyst` skill: a 55-line door and seven references
+  (method, the numbers, SQL, communication, tools, ethics, the failures), backed
+  by `docs/data-analyst-research.md` with primary sources. A review of the first
+  draft asked for changes (rules duplicated across pages, two conflicting
+  small-denominator rules, test comments overstating); fixed and approved 4 of 4
+  lenses.
 - **0544** `odachi undo --artifact <path> --remove` deletes the artifact it
   names after saving its bytes as a version, so removing a document odachi
   created is itself undoable. With a version to restore, it refuses and names
@@ -89,6 +96,8 @@ total: 540 features · 1337 steps done of 1367 · 0 open questions
 
 ## What is left
 
+- The `data-analyst` skill is on `main` (PR #968) but not in the installed
+  0.87.4 binary: release it, or run the skill from this tree.
 - The batching line stopped after three slices (179 → 123 processes). What the
   map still names, if it is resumed: reading the names off the full diff instead
   of a second diff (~12 processes), and caching `merge-base` and the `go.mod`
