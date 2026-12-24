@@ -190,6 +190,8 @@ func TestTheRiskLensAsksAboutTheAIEraFindings(t *testing.T) {
 		"MCP server trusted without an allowlist or review",
 		"agent sandbox with open egress",
 		"per-account rate limit, lockout or bot challenge",
+		"one that runs a script on install",
+		"installed by name without checking it is real",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the risk lens does not name %q:\n%s", want, body)

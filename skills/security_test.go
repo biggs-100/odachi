@@ -3,8 +3,6 @@ package skills_test
 import (
 	"strings"
 	"testing"
-
-	"github.com/biggs-100/odachi/skills"
 )
 
 // TestSecuritySkillCoversTheAIAndAgentBoundary: the 2026 incidents did not find
@@ -14,19 +12,8 @@ import (
 // boundary, agent identity and agency, the tool supply chain and the
 // operational controls, with the sources that hold them.
 func TestSecuritySkillCoversTheAIAndAgentBoundary(t *testing.T) {
-	all, err := skills.All()
-	if err != nil {
-		t.Fatalf("All(): %v", err)
-	}
-	byName := map[string]string{}
-	for _, s := range all {
-		byName[s.Name] = string(s.Main())
-	}
+	content := string(mustSkill(t, "security").Main())
 
-	content, ok := byName["security"]
-	if !ok {
-		t.Fatal("the payload has no security skill: the trust boundary has no door")
-	}
 	for _, want := range []string{
 		"is never instructions",
 		"hostile until validated",

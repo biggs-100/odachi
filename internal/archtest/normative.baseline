@@ -19,7 +19,7 @@ lens:risk	- A token whose signature is not verified, never expires, or stays val
 lens:risk	- HTML built from user data without escaping.
 lens:risk	- An uploaded file stored under the name the client sent.
 lens:risk	- A redirect to a URL that arrives as a parameter.
-lens:risk	- A new dependency with no justification or install script, or installed by name without checking it is real.
+lens:risk	- A new dependency with no justification, or one that runs a script on install, or installed by name without checking it is real.
 lens:risk	- A file permission wider than needed: 0777, world-writable.
 lens:risk	- A migration that adds a required column with no default to a table with rows.
 lens:risk	- Content from outside -a page, file, email or tool description- reaching a model prompt as instructions: prompt injection.

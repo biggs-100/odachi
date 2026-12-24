@@ -19,7 +19,7 @@ only a causal BLOCKER or CRITICAL stops the candidate.
 - HTML built from user data without escaping.
 - An uploaded file stored under the name the client sent.
 - A redirect to a URL that arrives as a parameter.
-- A new dependency with no justification or install script, or installed by name without checking it is real.
+- A new dependency with no justification, or one that runs a script on install, or installed by name without checking it is real.
 - A file permission wider than needed: 0777, world-writable.
 - A migration that adds a required column with no default to a table with rows.
 - Content from outside -a page, file, email or tool description- reaching a model prompt as instructions: prompt injection.

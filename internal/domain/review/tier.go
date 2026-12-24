@@ -38,10 +38,11 @@ const (
 // bytes and two runs are comparable.
 var order = []string{Risk, Readability, Reliability, Resilience}
 
-// signals are the paths that make a candidate full: the same list the fence
-// already knows, not a second taxonomy invented here. Each signal matches the
-// START of a path segment, case-insensitively, so `migrat` catches `migrations/`
-// and `ci` catches `ci.yml` without catching `decision.md`.
+// signals are the paths that make a candidate full: the list the fence already
+// knows plus the AI and agent trust boundaries (mcp, llm, prompt, agent,
+// embedding, rag). Each signal matches the START of a path segment,
+// case-insensitively, so `migrat` catches `migrations/` and `ci` catches
+// `ci.yml` without catching `decision.md`.
 var signals = []string{
 	// Identity and money: a defect here can hurt a person.
 	"auth", "login", "session", "token", "password", "secret",
