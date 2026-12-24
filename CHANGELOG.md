@@ -7,6 +7,14 @@ tomorrow. Every `## vX.Y.Z` heading here names a tag: a version with no tag is
 not a release (`docs/releases.md`). `## Unreleased` is the worklog, and it is
 not a version.
 
+## v0.87.6 - 2026-12-23
+
+- **A correction declaration and the attach gate agree.** The correction prompt now says every moved path is required and that declaring the whole candidate tree is also accepted, and `odachi review --attach` accepts both a moved-paths and a whole-candidate declaration; the fill prompt lists the same allowed set (root range, moved delta and the predecessor's declaration) and keeps the whole moved delta as the changed paths even when only rows are missing. Every fill continuation and refusal keeps `--since`, and a failure reading the correction's root range is reported before a reviewer is paid. Patch (0547).
+- **A light feature teaches its one-step correction lane.** `odachi plan --done` on a light feature prints the re-record lane instead of recommending `odachi plan --correction`, `odachi plan --correction` explains the one-step lane, and the closed-feature refusal says to review the staged tree before committing. Patch (0547).
+- **`odachi start --force` is described as an append.** With an existing `brief.md`, `odachi start` names `--force` as appending a new feature block after a backup instead of suggesting deleting `brief.md`; the help and `--brief` refusal say the same. Patch (0547).
+- **The step limit is documented.** `odachi start --help`, `odachi plan --help` and the `drive` skill state that a step is one line of at most 120 characters. Patch (0547).
+- **`odachi review --show` labels an extra draw optional.** On an accepted complete verdict, one more draw is printed as optional, never as the required next command. Patch (0547).
+
 ## v0.87.5 - 2026-12-23
 
 - **`data-analyst` teaches the analyst's craft.** The bundled catalog gains a door of 54 body lines and seven references -the method, the numbers, SQL, communication, tools, ethics and the catalogue of failures- so an agent states the decision before the query, writes a metric contract, profiles before aggregating and reports every number with its n, window and uncertainty. Patch (0545).
