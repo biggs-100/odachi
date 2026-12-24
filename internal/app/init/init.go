@@ -161,6 +161,18 @@ type Options struct {
 	// reads from git, never a guess: a folder with no history still gets the full
 	// install, because there the project is starting now.
 	Existing bool
+	// BinDir is the folder holding this binary, which `odachi setup` may put
+	// on PATH in the shell startup file. Empty skips that write.
+	BinDir string
+	// GOOS is the platform that decides whether a shell startup file exists:
+	// Windows keeps PATH in the user environment and install.ps1 owns it.
+	GOOS string
+	// Shell, ZDotDir and XDGConfigHome are the shell facts that choose the
+	// startup file: SHELL, ZDOTDIR and XDG_CONFIG_HOME. They travel as values
+	// so tests can pin every shell on every OS.
+	Shell         string
+	ZDotDir       string
+	XDGConfigHome string
 }
 
 // AgentSelection is the selection port: the choice a project recorded, when
@@ -219,6 +231,10 @@ type Files interface {
 	Backup(path string) (string, error)
 	Remove(path string) error
 	MakeExecutable(path string) error
+	// ProfileState says whether a shell startup file may be edited safely:
+	// "absent" or "file", or the reason it must not be touched ("symlink",
+	// "not a regular file", "read-only").
+	ProfileState(path string) (string, error)
 }
 
 // Result is what the CLI prints and exits with. It has the same shape as the

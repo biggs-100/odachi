@@ -26,6 +26,9 @@ type fakeFiles struct {
 	// existsErr makes one path unreadable, the way a home with a permission
 	// problem answers: the call fails and the truth is unknown.
 	existsErr map[string]error
+	// profileState overrides what ProfileState answers for one path: a symlink
+	// or a read-only profile is a state the double has to be able to produce.
+	profileState map[string]string
 }
 
 func newFakeFiles(seed map[string]string) *fakeFiles {
@@ -99,6 +102,16 @@ func (f *fakeFiles) MakeExecutable(path string) error {
 	f.events = append(f.events, "chmod "+slashed(dir, path))
 	f.modes[path] = "0755"
 	return nil
+}
+
+func (f *fakeFiles) ProfileState(path string) (string, error) {
+	if state, ok := f.profileState[path]; ok {
+		return state, nil
+	}
+	if _, ok := f.files[path]; ok {
+		return "file", nil
+	}
+	return "absent", nil
 }
 
 func slashed(root, path string) string {

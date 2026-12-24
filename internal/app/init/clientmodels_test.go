@@ -28,6 +28,9 @@ func (f *dryFiles) Backup(path string) (string, error) {
 }
 func (f *dryFiles) Remove(string) error         { return nil }
 func (f *dryFiles) MakeExecutable(string) error { return nil }
+func (f *dryFiles) ProfileState(path string) (string, error) {
+	return f.real.ProfileState(path)
+}
 
 const (
 	opencodeConfig      = ".config/opencode/opencode.json"

@@ -284,6 +284,27 @@ func (Files) MakeExecutable(path string) error {
 	return os.Chmod(path, 0o755)
 }
 
+// ProfileState answers whether a shell startup file may be edited safely: a
+// symlink is never followed, a non-regular file is never replaced, and a
+// read-only file is never chmodded. "absent" is a file that can be created.
+func (Files) ProfileState(path string) (string, error) {
+	info, err := os.Lstat(path)
+	switch {
+	case os.IsNotExist(err):
+		return "absent", nil
+	case err != nil:
+		return "", err
+	case info.Mode()&os.ModeSymlink != 0:
+		return "a symlink", nil
+	case !info.Mode().IsRegular():
+		return "not a regular file", nil
+	case info.Mode().Perm()&0o200 == 0:
+		return "read-only", nil
+	default:
+		return "file", nil
+	}
+}
+
 func (Files) Write(path string, data []byte) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return fmt.Errorf("could not create the directory of %s: %w", path, err)
