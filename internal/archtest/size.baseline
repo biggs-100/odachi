@@ -8,11 +8,11 @@ internal/app/check/check.go 4584
 internal/app/check/review_test.go 2371
 internal/app/check/verify_test.go 865
 internal/app/clean/clean.go 968
-internal/app/doctor/doctor_test.go 1905
-internal/app/doctor/doctor.go 1920
+internal/app/doctor/doctor_test.go 1911
+internal/app/doctor/doctor.go 1996
 internal/app/evidence/evidence.go 936
-internal/app/init/init_test.go 870
-internal/app/init/init.go 1052
+internal/app/init/init_test.go 887
+internal/app/init/init.go 1072
 internal/app/lease/recover_test.go 1625
 internal/app/pack/pack_test.go 1247
 internal/app/plan/plan_test.go 1055
@@ -26,7 +26,7 @@ internal/app/review/vision_test.go 849
 internal/app/skilleval/eval_test.go 1274
 internal/app/start/start_test.go 1714
 internal/app/verify/managed_test.go 910
-internal/cli/files.go 825
+internal/cli/files.go 860
 internal/domain/gate/gate_test.go 896
 internal/domain/review/refute_test.go 837
 internal/domain/review/review.go 826

@@ -356,13 +356,13 @@ func (r *runner) shellPath() domaindoctor.Check {
 	switch {
 	case malformed != nil:
 		return domaindoctor.Warning(domaindoctor.CheckShellPath,
-			target.Display+" carries "+oneLine(malformed.Error())+"; fix or remove that block and run odachi setup")
+			target.Display+" carries "+oneLine(malformed.Error())+"; fix or remove that block and run odachi setup; the line it should carry is: "+manual)
 	case found && foundDir == dir:
 		return domaindoctor.OK(domaindoctor.CheckShellPath,
 			"a new login shell reads "+dir+" from the odachi block in "+target.Display)
 	case found:
 		return domaindoctor.Warning(domaindoctor.CheckShellPath,
-			target.Display+" puts "+foundDir+" on PATH, not "+dir+"; run odachi setup")
+			target.Display+" puts "+foundDir+" on PATH, not "+dir+"; run odachi setup to replace the block with: "+manual)
 	case shellpath.NamesDir(content, r.opts.Home, dir):
 		return domaindoctor.OK(domaindoctor.CheckShellPath,
 			target.Display+" already puts "+dir+" on PATH for a new login shell")

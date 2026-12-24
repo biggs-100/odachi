@@ -295,6 +295,10 @@ func (f *DryRunFiles) MakeExecutable(string) error { return nil }
 func (f *DryRunFiles) ProfileState(path string) (string, error) {
 	return f.real.ProfileState(path)
 }
+
+func (f *DryRunFiles) WriteProfile(string, []byte) error {
+	return nil
+}
 func (f *DryRunFiles) Remove(string) error { return nil }
 
 // InitSkills is the join between `odachi init` and `odachi pack`. init decides

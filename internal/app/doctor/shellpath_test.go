@@ -63,7 +63,7 @@ func TestDoctorShellPathBlockAnswersForANewLoginShell(t *testing.T) {
 		if got.Status != domaindoctor.StatusWarning {
 			t.Fatalf("status = %v, want warning: %s", got.Status, domaindoctor.Line(got))
 		}
-		for _, want := range []string{"/home/ana/bin", "/opt/other/bin", "run odachi setup"} {
+		for _, want := range []string{"/home/ana/bin", "/opt/other/bin", "run odachi setup", shellpath.ExportLine(shellpath.POSIX, "/opt/other/bin")} {
 			if !strings.Contains(got.Detail, want) {
 				t.Errorf("detail %q does not name %q", got.Detail, want)
 			}
@@ -77,8 +77,9 @@ func TestDoctorShellPathBlockAnswersForANewLoginShell(t *testing.T) {
 		if got.Status != domaindoctor.StatusWarning {
 			t.Fatalf("status = %v, want warning: %s", got.Status, domaindoctor.Line(got))
 		}
-		if !strings.Contains(got.Detail, "malformed") || !strings.Contains(got.Detail, "odachi setup") {
-			t.Errorf("detail = %q, want the malformed block and the command", got.Detail)
+		if !strings.Contains(got.Detail, "malformed") || !strings.Contains(got.Detail, "odachi setup") ||
+			!strings.Contains(got.Detail, shellpath.ExportLine(shellpath.POSIX, binDir)) {
+			t.Errorf("detail = %q, want the malformed block, the command and the export line", got.Detail)
 		}
 	})
 

@@ -1,6 +1,7 @@
 # path-persistence-odachi
 Base: 455fbae7bfde41ece00c984cc751c05fac18e5bf
 Mirror: odd/0549-path-persistence-odachi/tasks
+Authored: 1404
 
 ## Requirements (verbatim, from the user)
 R1 · "PATH persistence: odachi setup writes a managed PATH block in the login profile and doctor verifies it"
@@ -14,7 +15,7 @@ R1 · "PATH persistence: odachi setup writes a managed PATH block in the login p
 
 ## Steps
 - [x] T1 · Write the managed PATH block from setup   R1 · S1 · route:inline · tree:0371302e4ccd21641dcb3b6c140fb36e484defa5
-- [ ] T2 · Report the PATH block in doctor as check 23   R1 · S1 · route:inline
+- [x] T2 · Report the PATH block in doctor as check 23   R1 · S1 · route:inline · tree:fe36c7cd94a3b7f72c8c61e21af0ba4b59f7fe10
 
 ## History
 L1 · "PATH persistence: odachi setup writes a managed PATH block in the login profile and doctor verifies it"

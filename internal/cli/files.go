@@ -295,7 +295,7 @@ func (Files) ProfileState(path string) (string, error) {
 	case err != nil:
 		return "", err
 	case info.Mode()&os.ModeSymlink != 0:
-		return "a symlink", nil
+		return "symlink", nil
 	case !info.Mode().IsRegular():
 		return "not a regular file", nil
 	case info.Mode().Perm()&0o200 == 0:
@@ -310,6 +310,20 @@ func (Files) Write(path string, data []byte) error {
 		return fmt.Errorf("could not create the directory of %s: %w", path, err)
 	}
 	return fsx.WriteAtomic(path, data, 0o644)
+}
+
+// WriteProfile replaces a shell startup file keeping the mode an existing file
+// already has: a profile that is 0600 because it exports a secret is never
+// widened to 0644. A file that does not exist yet is created 0644.
+func (Files) WriteProfile(path string, data []byte) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return fmt.Errorf("could not create the directory of %s: %w", path, err)
+	}
+	mode := os.FileMode(0o644)
+	if info, err := os.Lstat(path); err == nil && info.Mode().IsRegular() {
+		mode = info.Mode().Perm()
+	}
+	return fsx.WriteAtomic(path, data, mode)
 }
 
 // AgentSelection is the store adapter for init's --agents and for the verbs that

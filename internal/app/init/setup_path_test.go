@@ -38,6 +38,18 @@ func TestSetupPersistsThePathBlockInTheLoginProfile(t *testing.T) {
 	if joined := strings.Join(got.Lines, "\n"); !strings.Contains(joined, "~/.profile: PATH block installed for "+pathTestBinDir) {
 		t.Errorf("the report does not say the block was installed:\n%s", joined)
 	}
+	backupAt, writeAt := -1, -1
+	for i, event := range files.events {
+		if strings.HasPrefix(event, "backup ") && strings.HasSuffix(event, ".profile") {
+			backupAt = i
+		}
+		if strings.HasPrefix(event, "write ") && strings.HasSuffix(event, ".profile") {
+			writeAt = i
+		}
+	}
+	if backupAt < 0 || writeAt < 0 || backupAt > writeAt {
+		t.Errorf("the existing profile was not backed up before writing: events = %v", files.events)
+	}
 
 	second := initapp.RunSetup(opts, files, &fakeSkills{})
 	if second.Code != 0 {
@@ -181,7 +193,7 @@ func TestSetupRefusesAnUnsafeProfileAndNamesTheLine(t *testing.T) {
 		state string
 		want  string
 	}{
-		{"symlink", "a symlink", "a symlink"},
+		{"symlink", "symlink", "symlink"},
 		{"read-only", "read-only", "read-only"},
 		{"not a regular file", "not a regular file", "not a regular file"},
 	}

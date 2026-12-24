@@ -221,7 +221,14 @@ func (r *runner) installPathBlock(opts Options) {
 		r.lines = append(r.lines, target.Display+": the odachi PATH block is up to date")
 		return
 	}
-	if err := r.files.Write(target.Path, updated); err != nil {
+	if state == "file" {
+		if _, err := r.files.Backup(target.Path); err != nil {
+			r.lines = append(r.lines, target.Display+": could not back up the startup file before editing it ("+oneLine(err.Error())+
+				"); I did not edit it; add this line by hand: "+manual)
+			return
+		}
+	}
+	if err := r.files.WriteProfile(target.Path, updated); err != nil {
 		r.lines = append(r.lines, target.Display+": could not write the PATH block ("+oneLine(err.Error())+
 			"); add this line by hand: "+manual)
 		return

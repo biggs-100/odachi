@@ -114,6 +114,10 @@ func (f *fakeFiles) ProfileState(path string) (string, error) {
 	return "absent", nil
 }
 
+func (f *fakeFiles) WriteProfile(path string, data []byte) error {
+	return f.Write(path, data)
+}
+
 func slashed(root, path string) string {
 	rel, err := filepath.Rel(root, path)
 	if err != nil {

@@ -235,6 +235,10 @@ type Files interface {
 	// "absent" or "file", or the reason it must not be touched ("symlink",
 	// "not a regular file", "read-only").
 	ProfileState(path string) (string, error)
+	// WriteProfile replaces a shell startup file keeping the mode an existing
+	// file already has, so a private profile is never widened; a new file is
+	// created with the adapter's default mode.
+	WriteProfile(path string, data []byte) error
 }
 
 // Result is what the CLI prints and exits with. It has the same shape as the
