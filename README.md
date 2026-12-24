@@ -94,8 +94,10 @@ Windows process with Windows paths and the Windows home.
   `options = "metadata,umask=22,fmask=11"`), run `wsl --shutdown` from
   Windows, or move the repository to the Linux filesystem (`~/...`), which is
   the recommended place anyway.
-- `odachi design open` uses `xdg-open` on Linux: with WSLg it opens the Windows
-  browser, and without it the command still prints the URL.
+- `odachi design open` opens the browser with `xdg-open` on Linux and, inside
+  WSL when `xdg-open` is missing or exits non-zero, falls back to `wslview`,
+  `cmd.exe` or `powershell.exe`; when no opener works the command still prints
+  the URL.
 - `install.sh` needs `cosign` inside the distro too, the same as on Linux. When
   it detects WSL it says so, and names the Linux home that receives the binary
   and `odachi setup`.

@@ -11,7 +11,6 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -285,7 +284,7 @@ func runCanvas(action, dir string, args []string, stdout, stderr io.Writer) int 
 	_, _ = fmt.Fprintln(stdout, "canvas at "+running.URL)
 	_, _ = fmt.Fprintln(stdout, "odachi design stop closes it")
 	if !noBrowser {
-		openBrowser(running.URL)
+		openBrowser(running.URL, stderr)
 	}
 	return start.CodeOK
 }
@@ -394,21 +393,6 @@ func tailLines(path string, n int) []string {
 		lines = lines[len(lines)-n:]
 	}
 	return lines
-}
-
-// openBrowser is best effort: a machine with no browser is a machine where the URL
-// is the answer, and failing to open one must not fail the canvas.
-func openBrowser(url string) {
-	var command *exec.Cmd
-	switch runtime.GOOS {
-	case "windows":
-		command = exec.Command("cmd", "/c", "start", "", url)
-	case "darwin":
-		command = exec.Command("open", url)
-	default:
-		command = exec.Command("xdg-open", url)
-	}
-	_ = command.Start()
 }
 
 // runDesignSync reads the project's stylesheets and writes the system the skill
