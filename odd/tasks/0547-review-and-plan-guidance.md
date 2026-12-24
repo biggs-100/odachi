@@ -25,7 +25,7 @@ R1 · "the review correction prompt and the attach gate agree on the inspection 
 - [x] T6 · Fix the correction inspection allowed set and fill continuations   R1 · correction · tree:817f18c6b92bd615223622c284b53322d3d2d2a7
 - [x] T7 · Fix stoppedWith continuation commands to keep the correction context   R1 · correction · tree:30d82ca69171d94167047574598dca79f0f8e3e9
 - [x] T8 · Propagate the correction root-range error and pin the union tests   R1 · correction · tree:b0015e431ee015bd55b8b309649b6d2ed55608b1
-- [ ] T9 · Keep --since in every fill-lane continuation and refusal   R1 · correction
+- [x] T9 · Keep --since in every fill-lane continuation and refusal   R1 · correction · tree:cf3e1d04a45e3d7680155c50539b985d98ca908a
 
 ## History
 L1 · "the review correction prompt and the attach gate agree on the inspection declaration, and both a moved-paths declaration and a whole-candidate declaration are accepted"
