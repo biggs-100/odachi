@@ -13,7 +13,7 @@ R1 · "PATH persistence: odachi setup writes a managed PATH block in the login p
 - go test ./... is green and odachi check --run "go test ./..." is green
 
 ## Steps
-- [ ] T1 · Write the managed PATH block from setup   R1 · S1 · route:inline
+- [x] T1 · Write the managed PATH block from setup   R1 · S1 · route:inline · tree:0371302e4ccd21641dcb3b6c140fb36e484defa5
 - [ ] T2 · Report the PATH block in doctor as check 23   R1 · S1 · route:inline
 
 ## History
