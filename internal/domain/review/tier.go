@@ -53,6 +53,9 @@ var signals = []string{
 	// Delivery: the change decides what reaches a machine.
 	".env", "docker", "ci", ".github", "deploy", "release", "goreleaser", ".goreleaser",
 	"makefile", "go.mod", "terraform", "helm", "k8s", "pipeline",
+	// AI and agents: prompts, models, tools and MCP servers are a trust boundary
+	// and decide what an agent may do.
+	"mcp", "llm", "prompt", "agent", "embedding", "rag",
 }
 
 // Classify decides the tier from the changed paths alone. It is pure,
@@ -428,9 +431,14 @@ func touchesSignal(path string) bool {
 
 // matchedSignal names the signal a path carries, or nothing. Case does not
 // decide, and the first match in the fixed order is the one Reason reports.
+// A nested AGENTS.md is a document written for a human to read, not agent code:
+// its file name does not match the "agent" signal, so it stays a document.
 func matchedSignal(path string) (string, bool) {
 	lower := normalizePath(path)
 	for _, segment := range strings.Split(lower, "/") {
+		if segment == "agents.md" {
+			continue
+		}
 		for _, signal := range signals {
 			if strings.HasPrefix(segment, signal) {
 				return signal, true
