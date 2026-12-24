@@ -45,11 +45,33 @@ func TestNewFileStoreRefusesAWorldReadableGrantNamespace(t *testing.T) {
 func TestNewFileStoreRefusesANamespaceCreatedWithAnIgnoredMode(t *testing.T) {
 	skipUnlessPOSIX(t)
 	root := t.TempDir()
-	ensure := func(_ context.Context, path string) error { return os.MkdirAll(path, 0o755) }
+	ensure := func(_ context.Context, path string) error {
+		if err := os.MkdirAll(path, 0o755); err != nil {
+			return err
+		}
+		return os.Chmod(path, 0o755)
+	}
 
 	_, err := newFileStore(root, ensure)
 	if !errors.Is(err, ErrStorageFailure) || !errors.Is(err, fsx.ErrPrivateMode) {
 		t.Fatalf("newFileStore error = %v, want ErrStorageFailure wrapping fsx.ErrPrivateMode", err)
+	}
+}
+
+func TestNewFileStoreRemovesTheNamespaceItCreatedWhenPrivateModeIsIgnored(t *testing.T) {
+	root := t.TempDir()
+	previous := verifyPrivate
+	verifyPrivate = func(string, fs.FileMode) error {
+		return fmt.Errorf("%w: simulated DrvFS", fsx.ErrPrivateMode)
+	}
+	t.Cleanup(func() { verifyPrivate = previous })
+
+	_, err := newFileStore(root, ensureDurableDirectory)
+	if !errors.Is(err, ErrStorageFailure) || !errors.Is(err, fsx.ErrPrivateMode) {
+		t.Fatalf("newFileStore error = %v, want ErrStorageFailure wrapping fsx.ErrPrivateMode", err)
+	}
+	if _, statErr := os.Lstat(filepath.Join(root, namespaceName)); !os.IsNotExist(statErr) {
+		t.Fatalf("grant namespace left behind: %v", statErr)
 	}
 }
 

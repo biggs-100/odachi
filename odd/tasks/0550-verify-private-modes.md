@@ -1,6 +1,7 @@
 # verify-private-modes
 Base: 851be24ab5713cbdf2fa9a44385f74b058ac0739
 Mirror: odd/0550-verify-private-modes/tasks
+Authored: 660
 
 ## Requirements (verbatim, from the user)
 R1 · "verify private modes (0o700/0o600) are honored on WSL DrvFS without metadata: probe the same filesystem and refuse with a typed error naming the metadata mount option or moving the repo to the Linux filesystem"
@@ -14,7 +15,7 @@ R1 · "verify private modes (0o700/0o600) are honored on WSL DrvFS without metad
 
 ## Steps
 - [x] T1 · Verify private modes in fsx writes and directories before publishing   R1 · S1 · route:inline · tree:1a039db5e93f573f10c247d74ad7ec8e7e597e89
-- [ ] T2 · Verify private grant and run-status writes and document the WSL DrvFS refusal   R1 · S1 · route:inline
+- [x] T2 · Verify private grant and run-status writes and document the WSL DrvFS refusal   R1 · S1 · route:inline · tree:504d037ede5370cefbc8f7d170dd5377b5acd676
 
 ## History
 L1 · "verify private modes (0o700/0o600) are honored on WSL DrvFS without metadata: probe the same filesystem and refuse with a typed error naming the metadata mount option or moving the repo to the Linux filesystem"

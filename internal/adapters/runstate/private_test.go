@@ -1,7 +1,9 @@
-package runstate_test
+package runstate
 
 import (
 	"errors"
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -9,7 +11,6 @@ import (
 	"testing"
 
 	"github.com/biggs-100/odachi/internal/adapters/fsx"
-	"github.com/biggs-100/odachi/internal/adapters/runstate"
 	domain "github.com/biggs-100/odachi/internal/domain/runstate"
 )
 
@@ -31,7 +32,7 @@ func TestBeginRefusesAStatusDirectoryWithWiderMode(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, err := runstate.Begin(runstate.Options{Store: store, Purpose: "review", Command: "revisor", PID: 9})
+	_, err := Begin(Options{Store: store, Purpose: "review", Command: "revisor", PID: 9})
 	if !errors.Is(err, fsx.ErrPrivateMode) {
 		t.Fatalf("Begin error = %v, want fsx.ErrPrivateMode", err)
 	}
@@ -44,10 +45,27 @@ func TestBeginRefusesAStatusDirectoryWithWiderMode(t *testing.T) {
 	}
 }
 
+func TestBeginRemovesTheStatusDirectoryItCreatedWhenPrivateModeIsIgnored(t *testing.T) {
+	previous := verifyPrivate
+	verifyPrivate = func(string, fs.FileMode) error {
+		return fmt.Errorf("%w: simulated DrvFS", fsx.ErrPrivateMode)
+	}
+	t.Cleanup(func() { verifyPrivate = previous })
+
+	store := filepath.Join(t.TempDir(), "store")
+	_, err := Begin(Options{Store: store, Purpose: "review", Command: "revisor", PID: 9})
+	if !errors.Is(err, fsx.ErrPrivateMode) {
+		t.Fatalf("Begin error = %v, want fsx.ErrPrivateMode", err)
+	}
+	if _, statErr := os.Lstat(store); !os.IsNotExist(statErr) {
+		t.Fatalf("store directory left behind: %v", statErr)
+	}
+}
+
 func TestBeginStoresPrivateStatusOnANormalFilesystem(t *testing.T) {
 	skipUnlessPOSIX(t)
 	store := filepath.Join(t.TempDir(), "store")
-	stop, err := runstate.Begin(runstate.Options{Store: store, Purpose: "verify", Command: "x", PID: 4242})
+	stop, err := Begin(Options{Store: store, Purpose: "verify", Command: "x", PID: 4242})
 	if err != nil {
 		t.Fatalf("Begin: %v", err)
 	}

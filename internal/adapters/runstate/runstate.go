@@ -95,29 +95,48 @@ func Begin(opts Options) (func(), error) {
 	return stop, nil
 }
 
+// verifyPrivate checks that the status folder was stored owner-only. It is a
+// variable so a test can simulate a filesystem that accepts chmod and ignores
+// it, the way WSL's DrvFS does without the metadata option.
+var verifyPrivate = fsx.VerifyPrivateMode
+
 func ensurePrivateDir(store, dir string) error {
+	created := make([]string, 0, 2)
+	fail := func(err error) error {
+		removeCreatedDirs(created)
+		return err
+	}
 	for _, path := range []string{store, dir} {
 		info, err := os.Lstat(path)
 		if os.IsNotExist(err) {
 			if err := os.MkdirAll(path, 0o700); err != nil {
-				return fmt.Errorf("run status: could not create %s: %w", path, err)
+				return fail(fmt.Errorf("run status: could not create %s: %w", path, err))
 			}
+			created = append(created, path)
 			info, err = os.Lstat(path)
 		}
 		if err != nil {
-			return fmt.Errorf("run status: could not read %s: %w", path, err)
+			return fail(fmt.Errorf("run status: could not read %s: %w", path, err))
 		}
 		if info.Mode()&os.ModeSymlink != 0 {
-			return fmt.Errorf("run status: refusing symlink %s", path)
+			return fail(fmt.Errorf("run status: refusing symlink %s", path))
 		}
 		if !info.IsDir() {
-			return fmt.Errorf("run status: %s is not a directory", path)
+			return fail(fmt.Errorf("run status: %s is not a directory", path))
 		}
 	}
 	// The status folder is private: if the filesystem ignored chmod (WSL DrvFS
 	// without metadata), every status file inside it would be readable by others.
-	if err := fsx.VerifyPrivateMode(dir, 0o700); err != nil {
-		return err
+	if err := verifyPrivate(dir, 0o700); err != nil {
+		return fail(err)
 	}
 	return nil
+}
+
+// removeCreatedDirs removes the empty directories this call created, newest
+// first. It is best effort: the refusal is what the caller needs to see.
+func removeCreatedDirs(dirs []string) {
+	for i := len(dirs) - 1; i >= 0; i-- {
+		_ = os.Remove(dirs[i])
+	}
 }

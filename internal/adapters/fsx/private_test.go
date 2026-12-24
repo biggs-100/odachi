@@ -135,7 +135,7 @@ func TestWriteAtomicPublishesNothingWhenPrivateModeIsIgnored(t *testing.T) {
 func TestWriteAtomicDoesNotVerifyNonPrivateModes(t *testing.T) {
 	stubHook(t, &hostGOOS, "linux")
 	stubHook(t, &applyMode, func(name string, mode fs.FileMode) error {
-		return os.Chmod(name, mode|0o044)
+		return os.Chmod(name, mode|0o066)
 	})
 	path := filepath.Join(t.TempDir(), "public.txt")
 
@@ -168,7 +168,10 @@ func TestPublishRecordRefusesAPrivateModeTheFilesystemIgnores(t *testing.T) {
 func TestEnsureDirRefusesAPrivateDirectoryTheFilesystemIgnores(t *testing.T) {
 	stubHook(t, &hostGOOS, "linux")
 	stubHook(t, &dirMkdir, func(path string, _ fs.FileMode) error {
-		return os.Mkdir(path, 0o777)
+		if err := os.Mkdir(path, 0o777); err != nil {
+			return err
+		}
+		return os.Chmod(path, 0o777)
 	})
 	dir := filepath.Join(t.TempDir(), "private")
 
