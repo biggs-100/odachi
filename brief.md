@@ -4169,3 +4169,24 @@
 - A correction on a light feature stays inside its one step: the step is re-recorded, never split into a second step
 - A correction declaration may name the moved paths or the whole candidate; both are validated against the candidate's full changed-path set
 - An extra draw after a complete verdict is optional, not the next required command
+
+## 0548 · add-wsl-support
+
+## What must exist
+- add WSL support documentation and an installer note for WSL
+
+## Done when
+- the README documents how odachi runs on WSL: install.sh inside the distro, a separate home from Windows, the Linux filesystem over /mnt/c, and PATH in login vs non-interactive shells
+- scripts/install.sh names WSL when it runs inside WSL: the binary and odachi setup live in the Linux home, not the Windows one, and where to add the PATH line
+- a test pins the WSL note and install.sh still installs the verified binary on Linux
+- go test ./... is green and odachi check --run "go test ./..." is green
+
+## Not included (first version)
+- no automatic profile edit in this step: the installer only names the PATH line
+- no new verb and no new flag
+- no change to the Windows installer or the release workflow
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
