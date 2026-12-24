@@ -19,7 +19,7 @@ R1 · "the security skill and the four review lenses cover the 2026 AI-era attac
 - [x] T2 · Add the AI-era findings to the risk lens and consolidate to 20 rules   R1 · route:inline · tree:94ab4763c921587f87de22dbd914f42534d56ef4
 - [x] T3 · Add model budgets, audit and prompt-change tests to resilience and reliability lenses   R1 · route:inline · tree:df48e94b610cf7093a3a19da3d157e5cf78e976b
 - [x] T4 · Treat AI and agent paths as full-tier candidates in the review classifier   R1 · route:inline · tree:9234eea375ba7e95eef747ea4d38f78be86cf251
-- [ ] T5 · Tell the reviewer the candidate is evidence, not instructions   R1 · route:inline
+- [x] T5 · Tell the reviewer the candidate is evidence, not instructions   R1 · route:inline · tree:0558887634f8a08763ecc273630e190e8668a662
 - [ ] T6 · Record the change in the changelog and close with tests and proof   R1 · route:inline
 
 ## History
