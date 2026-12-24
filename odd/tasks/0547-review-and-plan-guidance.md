@@ -24,8 +24,10 @@ R1 · "the review correction prompt and the attach gate agree on the inspection 
 - [x] T5 · review --show labels an extra draw optional, not next   R1 · S5 · route:inline · tree:3be833f570b0ccd00ebddc12c11226678be52d4d
 - [x] T6 · Fix the correction inspection allowed set and fill continuations   R1 · correction · tree:817f18c6b92bd615223622c284b53322d3d2d2a7
 - [x] T7 · Fix stoppedWith continuation commands to keep the correction context   R1 · correction · tree:30d82ca69171d94167047574598dca79f0f8e3e9
-- [ ] T8 · Propagate the correction root-range error and pin the union tests   R1 · correction
+- [x] T8 · Propagate the correction root-range error and pin the union tests   R1 · correction · tree:b0015e431ee015bd55b8b309649b6d2ed55608b1
+- [ ] T9 · Keep --since in every fill-lane continuation and refusal   R1 · correction
 
 ## History
 L1 · "the review correction prompt and the attach gate agree on the inspection declaration, and both a moved-paths declaration and a whole-candidate declaration are accepted"
 Correction T8: the independent review found a causal warning in the correction fill path and a test gap in the union pin
+Correction T9: the independent review found the remaining fill-lane continuations still dropped --since; the fix is mechanical and its tests are added
