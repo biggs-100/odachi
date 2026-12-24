@@ -1,6 +1,7 @@
 # add-wsl-support
 Base: d59e731e35c80db073e13b66e47afde18c97ca86
 Mirror: odd/0548-add-wsl-support/tasks
+Authored: 196
 
 ## Requirements (verbatim, from the user)
 R1 · "add WSL support documentation and an installer note for WSL"
@@ -12,7 +13,7 @@ R1 · "add WSL support documentation and an installer note for WSL"
 - go test ./... is green and odachi check --run "go test ./..." is green
 
 ## Steps
-- [ ] T1 · Document WSL in README and name WSL in scripts/install.sh   R1 · S1 · route:inline
+- [x] T1 · Document WSL in README and name WSL in scripts/install.sh   R1 · S1 · route:inline · tree:1836d66be32f8c1f3d5e67ccfc3d11353afb603c
 
 ## History
 L1 · "add WSL support documentation and an installer note for WSL"
