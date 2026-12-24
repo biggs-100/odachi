@@ -74,8 +74,21 @@ func ensureDurableDirectoryWith(ctx context.Context, path string, syncDirectory 
 			return err
 		}
 		directory := missing[i]
-		if err := os.Mkdir(directory, storeMode); err != nil && !errors.Is(err, fs.ErrExist) {
-			return fmt.Errorf("%w: create directory %q: %w", ErrStorageFailure, directory, err)
+		created := false
+		if err := os.Mkdir(directory, storeMode); err != nil {
+			if !errors.Is(err, fs.ErrExist) {
+				return fmt.Errorf("%w: create directory %q: %w", ErrStorageFailure, directory, err)
+			}
+		} else {
+			created = true
+		}
+		// A private directory whose mode was not stored is refused and removed
+		// while it is still empty: no grant namespace stays world-readable.
+		if err := verifyPrivate(directory, storeMode); err != nil {
+			if created {
+				_ = os.Remove(directory)
+			}
+			return fmt.Errorf("%w: %w", ErrStorageFailure, err)
 		}
 		// The directory itself and the parent that now carries its entry are both
 		// made durable, or a crash loses the namespace we just reported.

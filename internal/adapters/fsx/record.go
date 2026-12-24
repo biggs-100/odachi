@@ -132,8 +132,13 @@ func PublishRecord(path string, data []byte, perm fs.FileMode) (err error) {
 	if err := closeStage(); err != nil {
 		return fmt.Errorf("fsx: could not close the staged record beside %s: %w", path, err)
 	}
-	if err := os.Chmod(stagePath, perm); err != nil {
+	if err := applyMode(stagePath, perm); err != nil {
 		return fmt.Errorf("fsx: could not apply the permissions to the staged record %s: %w", stagePath, err)
+	}
+	// The staged bytes are verified under their temporary name: a private mode
+	// the filesystem ignored never becomes visible under the record's name.
+	if err := verifyPrivateMode(path, stagePath, perm); err != nil {
+		return err
 	}
 
 	if err := recordLink(stagePath, path); err != nil {
@@ -387,6 +392,7 @@ func EnsureDir(path string, perm fs.FileMode) error {
 	}
 	slices.Reverse(missing)
 
+	created := make([]string, 0, len(missing))
 	for _, dir := range missing {
 		if err := dirMkdir(dir, perm); err != nil {
 			if !errors.Is(err, fs.ErrExist) {
@@ -396,10 +402,32 @@ func EnsureDir(path string, perm fs.FileMode) error {
 			if statErr != nil || !info.IsDir() {
 				return fmt.Errorf("fsx: could not create the directory %s: %w", dir, err)
 			}
+		} else {
+			created = append(created, dir)
+		}
+		// A private directory whose mode was not stored is refused and removed
+		// while it is still empty: no private container stays world-readable.
+		if err := verifyPrivateMode(dir, dir, perm); err != nil {
+			removeCreatedDirs(created)
+			return err
 		}
 		if err := dirSync(filepath.Dir(dir)); err != nil {
 			return fmt.Errorf("fsx: could not sync the parent of the new directory %s: %w", dir, err)
 		}
 	}
+	// An existing target is checked too: a directory created by an older
+	// build on a filesystem that ignored its mode is already widened.
+	if len(missing) == 0 {
+		return verifyPrivateMode(clean, clean, perm)
+	}
 	return nil
+}
+
+// removeCreatedDirs removes the empty directories one EnsureDir call created,
+// newest first. It is best effort: the permission error is what the caller
+// needs to see.
+func removeCreatedDirs(dirs []string) {
+	for i := len(dirs) - 1; i >= 0; i-- {
+		_ = os.Remove(dirs[i])
+	}
 }

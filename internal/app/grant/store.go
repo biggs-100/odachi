@@ -72,7 +72,13 @@ func newFileStore(root string, ensureDirectory func(context.Context, string) err
 	if err := ensureDirectory(ctx, absolute); err != nil {
 		return nil, fmt.Errorf("%w: prepare runtime store root: %w", ErrStorageFailure, err)
 	}
-	if err := ensureDirectory(ctx, filepath.Join(absolute, namespaceName)); err != nil {
+	namespace := filepath.Join(absolute, namespaceName)
+	if err := ensureDirectory(ctx, namespace); err != nil {
+		return nil, fmt.Errorf("%w: prepare grant namespace: %w", ErrStorageFailure, err)
+	}
+	// An existing namespace created on a filesystem that ignored its mode is
+	// already widened: refuse before any record is written inside it.
+	if err := verifyPrivate(namespace, storeMode); err != nil {
 		return nil, fmt.Errorf("%w: prepare grant namespace: %w", ErrStorageFailure, err)
 	}
 	store := &FileStore{root: absolute}

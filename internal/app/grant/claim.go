@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path/filepath"
 
 	domain "github.com/biggs-100/odachi/internal/domain/grant"
 )
@@ -104,6 +105,15 @@ func createClaimMarker(ctx context.Context, root *os.Root, name string) error {
 			_ = file.Close()
 		}
 	}()
+	// The marker is authority once kept, so a mode the filesystem ignored is
+	// refused before anything is synced and the just-created name is removed:
+	// a refused claim leaves no authority behind.
+	if err := verifyPrivate(filepath.Join(root.Name(), name), 0o600); err != nil {
+		_ = file.Close()
+		closed = true
+		_ = root.Remove(name)
+		return fmt.Errorf("%w: %w", ErrStorageFailure, err)
+	}
 	// The marker exists as soon as the create returns. Make it durable even if
 	// the caller cancels, and never delete it: a cancellation must not hand the
 	// same authority to a later claimant.

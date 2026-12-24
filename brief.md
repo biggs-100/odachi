@@ -4212,3 +4212,26 @@
 - It is used from the computer.
 - There is no sensitive data in the first version.
 - First usable version: this week.
+
+## 0550 · verify-private-modes
+
+## What must exist
+- verify private modes (0o700/0o600) are honored on WSL DrvFS without metadata: probe the same filesystem and refuse with a typed error naming the metadata mount option or moving the repo to the Linux filesystem
+
+## Done when
+- a private write whose chmod is ignored refuses before publishing and leaves no file behind under the final name
+- fsx.WriteAtomic, fsx.PublishRecord, fsx.EnsureDir, the grant store and the run status folder refuse with fsx.ErrPrivateMode
+- the error names the path, the observed and wanted modes, the WSL metadata mount option and moving the repository to the Linux filesystem
+- non-private modes and Windows behavior are unchanged, and 0600/0700 work on a normal filesystem
+- go test ./... is green and odachi check --run "go test ./..." is green
+
+## Not included (first version)
+- no change to the Windows installer or the shell PATH block
+- no new verb and no new flag
+- no change to the private modes themselves (still 0700/0600)
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
+- Wants to learn: how a filesystem can accept chmod and still refuse to store POSIX permission bits.

@@ -86,8 +86,14 @@ Windows process with Windows paths and the Windows home.
   the environment that launches the agent or link the binary into `/usr/local/bin`.
 - A repository on `/mnt/c` works, but it crosses the 9p mount to Windows: it is
   slower, and `chmod` does not persist unless DrvFS was mounted with the
-  `metadata` option, so executable bits and private modes are not reliable
-  there. Prefer a repository in the Linux filesystem (`~/...`).
+  `metadata` option. odachi asks for private modes (`0700` folders, `0600`
+  files) on its run status, leases, run records and grants, so on DrvFS without
+  `metadata` a write that needs one is refused before anything is published,
+  naming the path and both fixes: add
+  `metadata` to the `[automount]` options in `/etc/wsl.conf` (for example
+  `options = "metadata,umask=22,fmask=11"`), run `wsl --shutdown` from
+  Windows, or move the repository to the Linux filesystem (`~/...`), which is
+  the recommended place anyway.
 - `odachi design open` uses `xdg-open` on Linux: with WSLg it opens the Windows
   browser, and without it the command still prints the URL.
 - `install.sh` needs `cosign` inside the distro too, the same as on Linux. When
