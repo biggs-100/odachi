@@ -16,7 +16,7 @@ R1 · "the security skill and the four review lenses cover the 2026 AI-era attac
 
 ## Steps
 - [x] T1 · Extend the security skill with the AI and agent trust boundary   R1 · route:inline · tree:57d5212e76f65b62735ece0426f8e900a828cbc5
-- [ ] T2 · Add the AI-era findings to the risk lens and consolidate to 20 rules   R1 · route:inline
+- [x] T2 · Add the AI-era findings to the risk lens and consolidate to 20 rules   R1 · route:inline · tree:94ab4763c921587f87de22dbd914f42534d56ef4
 - [ ] T3 · Add model budgets, audit and prompt-change tests to resilience and reliability lenses   R1 · route:inline
 - [ ] T4 · Treat AI and agent paths as full-tier candidates in the review classifier   R1 · route:inline
 - [ ] T5 · Tell the reviewer the candidate is evidence, not instructions   R1 · route:inline
