@@ -13,7 +13,7 @@ R1 · "verify private modes (0o700/0o600) are honored on WSL DrvFS without metad
 - go test ./... is green and odachi check --run "go test ./..." is green
 
 ## Steps
-- [ ] T1 · Verify private modes in fsx writes and directories before publishing   R1 · S1 · route:inline
+- [x] T1 · Verify private modes in fsx writes and directories before publishing   R1 · S1 · route:inline · tree:1a039db5e93f573f10c247d74ad7ec8e7e597e89
 - [ ] T2 · Verify private grant and run-status writes and document the WSL DrvFS refusal   R1 · S1 · route:inline
 
 ## History
