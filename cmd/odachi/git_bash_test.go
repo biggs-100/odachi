@@ -4,6 +4,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -104,7 +105,64 @@ func TestGitBashCandidatesDeduplicatesTheSameGitRoot(t *testing.T) {
 	}
 }
 
-func TestFindGitBashOnWindowsDoesNotReturnWSLBash(t *testing.T) {
+func TestClassifyBashOutputDistinguishesWSLUsableAndUnusable(t *testing.T) {
+	cases := []struct {
+		name string
+		out  string
+		err  error
+		want bashKind
+	}{
+		{"git bash", "MINGW64_NT-10.0-22631\n", nil, bashUsable},
+		{"wsl bash", "Linux\n", nil, bashWSL},
+		{"cannot run", "", exec.ErrNotFound, bashUnusable},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := classifyBashOutput(tc.out, tc.err); got != tc.want {
+				t.Fatalf("classifyBashOutput(%q, %v) = %v, want %v", tc.out, tc.err, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestChooseGitBashSkipsWSLAndUnusableCandidates(t *testing.T) {
+	root := t.TempDir()
+	wsl := filepath.Join(root, "System32", "bash.exe")
+	broken := filepath.Join(root, "broken", "bash.exe")
+	git := filepath.Join(root, "Git", "bin", "bash.exe")
+	kinds := map[string]bashKind{wsl: bashWSL, broken: bashUnusable, git: bashUsable}
+
+	chosen, tried := chooseGitBash(
+		[]string{wsl, broken, git},
+		func(string) bool { return true },
+		func(path string) bashKind { return kinds[path] },
+	)
+	if chosen != git {
+		t.Fatalf("chooseGitBash = %q, want %q", chosen, git)
+	}
+	if !slices.Equal(tried, []string{wsl, broken, git}) {
+		t.Fatalf("tried = %v, want every candidate in order", tried)
+	}
+}
+
+func TestChooseGitBashSkipsAMissingCandidate(t *testing.T) {
+	first := filepath.Join(t.TempDir(), "missing", "bash.exe")
+	second := filepath.Join(t.TempDir(), "Git", "bin", "bash.exe")
+
+	chosen, tried := chooseGitBash(
+		[]string{first, second},
+		func(path string) bool { return path == second },
+		func(string) bashKind { return bashUsable },
+	)
+	if chosen != second {
+		t.Fatalf("chooseGitBash = %q, want %q", chosen, second)
+	}
+	if !slices.Equal(tried, []string{first, second}) {
+		t.Fatalf("tried = %v, want both candidates", tried)
+	}
+}
+
+func TestFindGitBashOnWindowsFindsAGitBash(t *testing.T) {
 	if runtime.GOOS != "windows" {
 		t.Skip("Git Bash resolution is Windows-only; the candidate order runs everywhere")
 	}
@@ -112,8 +170,8 @@ func TestFindGitBashOnWindowsDoesNotReturnWSLBash(t *testing.T) {
 	if path == "" {
 		t.Skipf("no Git Bash installed on this Windows machine (tried %s)", strings.Join(tried, ", "))
 	}
-	if isWSLBash(path) {
-		t.Fatalf("findGitBash returned WSL bash %s", path)
+	if classifyBash(path) != bashUsable {
+		t.Fatalf("findGitBash returned %s, which is not a usable Git Bash", path)
 	}
 	if strings.ToLower(filepath.Base(path)) != "bash.exe" {
 		t.Fatalf("findGitBash = %q, want a bash.exe", path)

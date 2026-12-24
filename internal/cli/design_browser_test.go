@@ -2,11 +2,11 @@ package cli
 
 import (
 	"bytes"
+	"encoding/base64"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -59,8 +59,33 @@ func TestBrowserCommandsAddsWindowsInteropOpenersOnWSL(t *testing.T) {
 		t.Fatalf("cmd.exe args = %v", cmd)
 	}
 	ps := commands[3].Args
-	if len(ps) != 4 || ps[1] != "-NoProfile" || ps[3] != "Start-Process '"+url+"'" {
+	if len(ps) != 4 || ps[1] != "-NoProfile" {
 		t.Fatalf("powershell.exe args = %v", ps)
+	}
+	encoded := base64.StdEncoding.EncodeToString([]byte(url))
+	if !strings.Contains(ps[3], encoded) || strings.Contains(ps[3], url) {
+		t.Fatalf("powershell excerpt = %q, want the base64-encoded URL and never the raw URL", ps[3])
+	}
+}
+
+func TestBrowserCommandsNeverInterpolatesAnUnsafeURLIntoAShell(t *testing.T) {
+	url := "http://127.0.0.1:4321/abcd/?design=R%26D%27%3Bcalc%3B%27"
+	commands := browserCommands("linux", url, true, fakeLookup("xdg-open", "wslview", "cmd.exe", "powershell.exe"))
+
+	got := commandNames(commands)
+	if slices.Contains(got, "cmd") {
+		t.Fatalf("commands = %v: cmd.exe must be skipped for a URL outside its literal alphabet", got)
+	}
+	powershell := commands[len(commands)-1]
+	if commandNames([]*exec.Cmd{powershell})[0] != "powershell" {
+		t.Fatalf("last command = %v, want powershell.exe", powershell.Args)
+	}
+	if strings.Contains(powershell.Args[3], url) {
+		t.Fatalf("powershell command = %q, must not interpolate the raw URL", powershell.Args[3])
+	}
+	encoded := base64.StdEncoding.EncodeToString([]byte(url))
+	if !strings.Contains(powershell.Args[3], encoded) {
+		t.Fatalf("powershell command = %q, want the base64-encoded URL", powershell.Args[3])
 	}
 }
 
@@ -145,8 +170,8 @@ func TestOpenBrowserCommandUsesTheExitStatus(t *testing.T) {
 	if !openBrowserCommand(run("0")) {
 		t.Fatal("openBrowserCommand(exit 0) = false, want true")
 	}
-	if openBrowserCommand(run("3")) {
-		t.Fatal("openBrowserCommand(exit 3) = true, want false: xdg-open exits non-zero when no browser exists")
+	if openBrowserCommand(run("fail")) {
+		t.Fatal("openBrowserCommand(non-zero) = true, want false: xdg-open exits non-zero when no browser exists")
 	}
 	if openBrowserCommand(exec.Command(filepath.Join(t.TempDir(), "no-such-browser"))) {
 		t.Fatal("openBrowserCommand(missing) = true, want false")
@@ -161,18 +186,17 @@ func TestOpenBrowserCommandUsesTheExitStatus(t *testing.T) {
 }
 
 // TestBrowserHelperProcess is the child half of TestOpenBrowserCommandUsesTheExitStatus.
+// It returns or fails through the test framework, never os.Exit, so TestMain's
+// cleanup removes the child's temporary home before the child dies.
 func TestBrowserHelperProcess(t *testing.T) {
-	mode := os.Getenv("ODACHI_BROWSER_HELPER")
-	if mode == "" {
+	switch os.Getenv("ODACHI_BROWSER_HELPER") {
+	case "", "0":
 		return
-	}
-	if mode == "sleep" {
+	case "fail":
+		t.Fatal("simulated browser opener failure")
+	case "sleep":
 		time.Sleep(300 * time.Millisecond)
-		os.Exit(0)
+	default:
+		t.Fatalf("unknown browser helper mode %q", os.Getenv("ODACHI_BROWSER_HELPER"))
 	}
-	code, err := strconv.Atoi(mode)
-	if err != nil {
-		os.Exit(2)
-	}
-	os.Exit(code)
 }

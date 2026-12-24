@@ -1,11 +1,13 @@
 package cli
 
 import (
+	"encoding/base64"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"runtime"
+	"strings"
 	"time"
 )
 
@@ -62,9 +64,39 @@ func browserCommands(goos, url string, wsl bool, lookPath func(string) (string, 
 		return commands
 	}
 	add("wslview", url)
-	add("cmd.exe", "/c", "start", "", url)
-	add("powershell.exe", "-NoProfile", "-Command", "Start-Process '"+url+"'")
+	if args, safe := cmdStartArgs(url); safe {
+		add("cmd.exe", args...)
+	}
+	add("powershell.exe", "-NoProfile", "-Command", powershellOpenCommand(url))
 	return commands
+}
+
+// cmdStartArgs builds cmd.exe /c start arguments only for a URL made of
+// characters cmd.exe and the Windows command line pass through literally.
+// cmd.exe is not an argv program: embedded quotes would arrive backslash-
+// escaped and metacharacters would be parsed as commands, so anything outside
+// the URL-safe alphabet skips cmd.exe and the PowerShell fallback handles it.
+func cmdStartArgs(url string) ([]string, bool) {
+	if url == "" {
+		return nil, false
+	}
+	for _, r := range url {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9':
+		case strings.ContainsRune("-._~:/?=", r):
+		default:
+			return nil, false
+		}
+	}
+	return []string{"/c", "start", "", url}, true
+}
+
+// powershellOpenCommand opens url through Windows' default handler. The URL
+// travels base64-encoded so no character of it is ever parsed as PowerShell
+// code or closes a quote of the command line.
+func powershellOpenCommand(url string) string {
+	encoded := base64.StdEncoding.EncodeToString([]byte(url))
+	return "Start-Process ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('" + encoded + "')))"
 }
 
 // inWSL reports whether the process runs inside WSL, which sets WSL_DISTRO_NAME

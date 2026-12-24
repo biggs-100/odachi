@@ -61,7 +61,7 @@ func requireBash(t *testing.T) string {
 	if runtime.GOOS == "windows" {
 		path, tried := findGitBash()
 		if path == "" {
-			t.Skipf("no Git Bash was found on this Windows machine (looked in %s): the installer is a shell script and WSL bash does not share the Windows paths", strings.Join(tried, ", "))
+			t.Skipf("no usable Git Bash was found on this Windows machine (looked in %s): the installer is a shell script and WSL bash does not share the Windows paths", strings.Join(tried, ", "))
 		}
 		return path
 	}
@@ -74,8 +74,8 @@ func requireBash(t *testing.T) string {
 }
 
 // findGitBash resolves Git Bash on Windows and reports every candidate it
-// tried. WSL's bash is never returned: a candidate whose `uname -s` answers
-// Linux is skipped, which is exactly the case this resolver exists for.
+// tried. A candidate that is not a regular file, whose `uname -s` answers
+// Linux (WSL's bash) or that cannot run is never returned.
 func findGitBash() (string, []string) {
 	execPaths := []string{}
 	if out, err := exec.Command("git", "--exec-path").Output(); err == nil {
@@ -84,14 +84,50 @@ func findGitBash() (string, []string) {
 		}
 	}
 	candidates := gitBashCandidates(execPaths, exec.LookPath, os.Getenv)
+	isFile := func(path string) bool {
+		info, err := os.Stat(path)
+		return err == nil && !info.IsDir()
+	}
+	return chooseGitBash(candidates, isFile, classifyBash)
+}
+
+// bashKind is what a candidate bash turned out to be.
+type bashKind int
+
+const (
+	bashUsable bashKind = iota
+	bashWSL
+	bashUnusable
+)
+
+// classifyBashOutput names a candidate from `uname -s`: Linux is WSL (it lives
+// in another filesystem namespace and cannot see Windows paths), an execution
+// error is unusable, and anything else is a bash that shares the Windows paths.
+func classifyBashOutput(out string, err error) bashKind {
+	if err != nil {
+		return bashUnusable
+	}
+	if strings.Contains(out, "Linux") {
+		return bashWSL
+	}
+	return bashUsable
+}
+
+func classifyBash(path string) bashKind {
+	out, err := exec.Command(path, "-c", "uname -s").Output()
+	return classifyBashOutput(string(out), err)
+}
+
+// chooseGitBash picks the first candidate that exists and is a usable, non-WSL
+// bash, and reports every candidate it inspected in order.
+func chooseGitBash(candidates []string, isFile func(string) bool, classify func(string) bashKind) (string, []string) {
 	tried := make([]string, 0, len(candidates))
 	for _, candidate := range candidates {
 		tried = append(tried, candidate)
-		info, err := os.Stat(candidate)
-		if err != nil || info.IsDir() {
+		if !isFile(candidate) {
 			continue
 		}
-		if isWSLBash(candidate) {
+		if classify(candidate) != bashUsable {
 			continue
 		}
 		return candidate, tried
@@ -152,17 +188,6 @@ func gitBashCandidates(execPaths []string, lookPath func(string) (string, error)
 		}
 	}
 	return candidates
-}
-
-// isWSLBash reports whether path is WSL's bash: `uname -s` answers Linux,
-// while Git Bash answers MINGW64_NT... A candidate that cannot run is not
-// trusted either.
-func isWSLBash(path string) bool {
-	out, err := exec.Command(path, "-c", "uname -s").Output()
-	if err != nil {
-		return true
-	}
-	return strings.Contains(string(out), "Linux")
 }
 
 // unameShim writes a uname(1) that answers like the target platform, and returns
