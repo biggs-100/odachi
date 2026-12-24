@@ -93,6 +93,28 @@ total: 541 features · 1338 steps done of 1368 · 0 open questions
   is lowered too.
 - **The commit hook checks the staged tree, not the worktree**, so the task
   document has to be staged before the proof passes.
+- **Peru AI norms, researched against official sources.** Ley 31814 (2023) and
+  its Reglamento DS 115-2025-PCM (phased in force from January 2026) run the
+  regime today: prohibited uses, high-risk uses under controls, and acceptable
+  uses under principles, with algorithmic transparency (art. 25), entity duties
+  (institutional AI policy, NTP-ISO/IEC 42001:2025, human oversight, impact
+  assessment), the ENIA 2026-2030 plan, and Directiva 002-2026-PCM/SGTD
+  creating the AI Officer (OIA) in each entity. Ley 32314 (2025) adds the penal
+  side: AI use as an aggravating circumstance and deepfake offenses. Personal
+  data duties run through Ley 29733 and DS 016-2024-JUS (in force 2025-03-31):
+  no solely automated decisions with legal effects, a data protection officer,
+  48-hour breach notice, fines up to 100 UIT. Still bills, not law: a
+  digital-violence-with-AI dictamen approved in commission on 2026-12-01 and a
+  transparency and algorithmic-impact bill from the 2026-2031 period; three
+  2021-2026 bills were archived. No AI-specific ANPD sanction and no
+  Contraloria guide for public servants were found; do not cite one.
+- **The `office-peru` workflow, walked through with a printing office in
+  mind.** The agent prepares the full evidence package (intent in the
+  requester's words, draft, per-claim primary sources with excerpts and dates,
+  version trail in a local notebook); a named human reviews with authority to
+  stop, correct, or invalidate; only the approved version is printed, signed,
+  and handed over with its cargo, and corrections after printing start a new
+  reviewed version. Printing is the delivery, never the review.
 
 ## What is left
 
