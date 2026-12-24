@@ -110,11 +110,17 @@ const (
 	// is broken, and a branch nobody merged may be the only copy of its work, so
 	// the check names them and deletes nothing.
 	CheckGitLeftovers
+	// CheckShellPath asks whether the shell startup file keeps the binary's
+	// folder on PATH for a new shell. Check 2 answers whether this process can
+	// resolve odachi now; this one answers whether the next login shell will,
+	// which is the difference a non-interactive agent or a fresh WSL session
+	// sees. Appended so no number moves.
+	CheckShellPath
 )
 
 // CheckCount is how many checks a complete report has. A test asserts it, so a
 // report can never quietly grow or shrink.
-const CheckCount = 22
+const CheckCount = 23
 
 // MaxChildPath is the longest PATH cmd passes to a child, in characters. The
 // session that opened this check carried 13,888 and the child saw an empty PATH;
@@ -292,6 +298,8 @@ func title(number int) string {
 		return "long runs have a live, stale or orphan status"
 	case CheckGitLeftovers:
 		return "the branches, stashes and worktrees git kept"
+	case CheckShellPath:
+		return "the login profile keeps odachi on PATH"
 	default:
 		return ""
 	}

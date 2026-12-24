@@ -31,8 +31,8 @@ func TestAMissingReviewFileResolvesOnByDefault(t *testing.T) {
 	}
 	// The newest check is appended last, so the report's order stays the
 	// numbering's order: this guard moves with each appended check.
-	if last := result.Checks[len(result.Checks)-1]; last.Number != domaindoctor.CheckGitLeftovers {
-		t.Errorf("the git-leftovers check is not appended last: check %d sits at the end", last.Number)
+	if last := result.Checks[len(result.Checks)-1]; last.Number != domaindoctor.CheckShellPath {
+		t.Errorf("the shell PATH check is not appended last: check %d sits at the end", last.Number)
 	}
 }
 

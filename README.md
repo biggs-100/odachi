@@ -71,11 +71,19 @@ WSL, configure WSL; if it runs on Windows, configure Windows too. The Windows
 `odachi.exe` is reachable from WSL as `odachi.exe` through interop, but it is a
 Windows process with Windows paths and the Windows home.
 
-- `~/.local/bin` reaches login shells (Ubuntu's `~/.profile` adds it when the
-  folder exists) and interactive shells; non-interactive shells such as
-  `bash -c` read neither. If an agent or the commit-msg hook starts without that
-  folder on `PATH`, add `export PATH="$HOME/.local/bin:$PATH"` to the profile
-  that shell reads or link the binary into `/usr/local/bin`.
+- `odachi setup` (which `install.sh` runs) keeps the binary's folder on `PATH`
+  for new shells: when your startup file does not already name it, it writes one
+  marked block (`# >>> odachi managed PATH >>>` … `# <<< odachi managed PATH <<<`)
+  into the file your shell reads — the first existing of `~/.bash_profile`,
+  `~/.bash_login` and `~/.profile` for bash (creating `~/.profile` when none
+  exists), `~/.zprofile` for zsh, `~/.config/fish/conf.d/odachi.fish` for fish
+  and `~/.profile` for sh/dash/ksh. It preserves every other byte, never edits a
+  symlink, a non-regular file, a read-only file or a malformed block, and prints
+  the exact `export PATH=...` line to add by hand when it cannot edit the file.
+  `odachi doctor` (check 23) reports whether a new login shell keeps odachi on
+  `PATH`. Non-interactive shells such as `bash -c` read no startup file; if an
+  agent or the commit-msg hook starts without that folder on `PATH`, export it in
+  the environment that launches the agent or link the binary into `/usr/local/bin`.
 - A repository on `/mnt/c` works, but it crosses the 9p mount to Windows: it is
   slower, and `chmod` does not persist unless DrvFS was mounted with the
   `metadata` option, so executable bits and private modes are not reliable
@@ -95,7 +103,10 @@ odachi.
 After an upgrade, `odachi setup` is the one command that brings the machine
 current -and `odachi setup --dry-run` first shows every file it would write and
 writes none. A second run changes nothing, and the report names the clients it did
-not find instead of skipping them in silence.
+not find instead of skipping them in silence. On Linux, macOS and WSL, `setup`
+also persists the binary's folder on `PATH` in the startup file your shell reads
+when it is not named there yet, and `odachi doctor` reports whether a new login
+shell will keep it on `PATH`.
 
 If you prefer to build: `go build ./cmd/odachi` (you need Go 1.26.11 or newer), and
 the binary says `odachi dev`, because the release injects the version, not the

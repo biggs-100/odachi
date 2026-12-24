@@ -40,6 +40,7 @@ import (
 	"github.com/biggs-100/odachi/internal/domain/persona"
 	reviewdomain "github.com/biggs-100/odachi/internal/domain/review"
 	"github.com/biggs-100/odachi/internal/domain/rules"
+	"github.com/biggs-100/odachi/internal/domain/shellpath"
 	"github.com/biggs-100/odachi/internal/domain/skill"
 	"github.com/biggs-100/odachi/internal/domain/store"
 	"github.com/biggs-100/odachi/internal/domain/units"
@@ -92,6 +93,12 @@ type Options struct {
 	// branches are tested on any machine (0210).
 	Path string
 	GOOS string
+	// Shell, ZDotDir and XDGConfigHome are the shell facts check 23 uses to
+	// choose the startup file a new login shell reads. They travel as values
+	// so a test can pin every shell on every OS.
+	Shell         string
+	ZDotDir       string
+	XDGConfigHome string
 	// Home is the human's home, where the global door lives. Empty means the
 	// caller could not resolve it; the check skips the door instead of guessing.
 	Home string
@@ -219,6 +226,7 @@ func Run(opts Options, files Files, lookup Lookup, profiles Profiles) Result {
 		r.reviewMode(),
 		r.runs(),
 		r.gitLeftovers(),
+		r.shellPath(),
 	}
 
 	lines := make([]string, 0, len(checks)+1)
@@ -307,6 +315,74 @@ func (r *runner) onPath() domaindoctor.Check {
 			domaindoctor.PathFix(r.opts.Exe))
 	}
 	return domaindoctor.OK(domaindoctor.CheckOnPath, "yes: "+filepath.ToSlash(path))
+}
+
+// shellPath is check 23: whether the startup file a new login shell reads
+// keeps the binary's folder on PATH. Check 2 answers for this process; this
+// one answers for the next shell. It reads only the chosen profile and never
+// runs a shell, so doctor stays read-only.
+func (r *runner) shellPath() domaindoctor.Check {
+	if r.opts.GOOS == "windows" {
+		return domaindoctor.OK(domaindoctor.CheckShellPath, "Windows keeps PATH in the user environment; install.ps1 adds the binary folder there")
+	}
+	exe := strings.TrimSpace(r.opts.Exe)
+	dir := ""
+	if exe != "" {
+		if d := filepath.Dir(filepath.FromSlash(exe)); d != "." && d != string(filepath.Separator) && d != "" {
+			dir = filepath.ToSlash(d)
+		}
+	}
+	if dir == "" {
+		return domaindoctor.Warning(domaindoctor.CheckShellPath,
+			"the running binary path is unknown, so I cannot tell which folder a new shell needs on PATH; add the folder where odachi lives to the PATH in the startup file your shell reads")
+	}
+
+	target, reason := shellpath.Plan(r.opts.Home, r.opts.Shell, r.opts.ZDotDir, r.opts.XDGConfigHome, func(path string) bool {
+		found, err := r.files.Exists(path)
+		return err == nil && found
+	})
+	if reason != "" {
+		return domaindoctor.Warning(domaindoctor.CheckShellPath,
+			reason+"; add this line to the startup file your shell reads: "+shellpath.ExportLine(shellpath.POSIX, dir))
+	}
+
+	manual := shellpath.ExportLine(target.Kind, dir)
+	content, err := r.readProfile(target.Path)
+	if err != nil {
+		return domaindoctor.Warning(domaindoctor.CheckShellPath,
+			"could not read "+target.Display+": "+oneLine(err.Error())+"; add this line by hand: "+manual)
+	}
+	foundDir, found, malformed := shellpath.Inspect(content, target.Kind)
+	switch {
+	case malformed != nil:
+		return domaindoctor.Warning(domaindoctor.CheckShellPath,
+			target.Display+" carries "+oneLine(malformed.Error())+"; fix or remove that block and run odachi setup")
+	case found && foundDir == dir:
+		return domaindoctor.OK(domaindoctor.CheckShellPath,
+			"a new login shell reads "+dir+" from the odachi block in "+target.Display)
+	case found:
+		return domaindoctor.Warning(domaindoctor.CheckShellPath,
+			target.Display+" puts "+foundDir+" on PATH, not "+dir+"; run odachi setup")
+	case shellpath.NamesDir(content, r.opts.Home, dir):
+		return domaindoctor.OK(domaindoctor.CheckShellPath,
+			target.Display+" already puts "+dir+" on PATH for a new login shell")
+	default:
+		return domaindoctor.Warning(domaindoctor.CheckShellPath,
+			target.Display+" does not put "+dir+" on PATH for a new login shell; run odachi setup or add this line: "+manual)
+	}
+}
+
+// readProfile reads the login profile, treating a missing one as empty and not
+// an error: a shell with no startup file is exactly a shell that needs the block.
+func (r *runner) readProfile(path string) ([]byte, error) {
+	exists, err := r.files.Exists(path)
+	if err != nil {
+		return nil, err
+	}
+	if !exists {
+		return nil, nil
+	}
+	return r.files.Read(path)
 }
 
 // repository: without .git there is nowhere to install the hook.

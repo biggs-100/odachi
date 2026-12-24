@@ -49,9 +49,12 @@ func RunDoctor(dir string, args []string, stdout, stderr io.Writer) int {
 		// What a command this run starts would inherit, and whether the platform
 		// cuts it: the check that explains a proof failing for an invisible
 		// reason (0210).
-		Path:   os.Getenv("PATH"),
-		GOOS:   runtime.GOOS,
-		Agents: AgentSelection{},
+		Path:          os.Getenv("PATH"),
+		GOOS:          runtime.GOOS,
+		Shell:         os.Getenv("SHELL"),
+		ZDotDir:       os.Getenv("ZDOTDIR"),
+		XDGConfigHome: os.Getenv("XDG_CONFIG_HOME"),
+		Agents:        AgentSelection{},
 		// The adoption's one repository fact: doctor reads it and writes nothing.
 		Git: Git{},
 		// The third home copy the binary installs: the doctor compares it with the

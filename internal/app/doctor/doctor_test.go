@@ -10,6 +10,7 @@ import (
 	domaindoctor "github.com/biggs-100/odachi/internal/domain/doctor"
 	"github.com/biggs-100/odachi/internal/domain/persona"
 	"github.com/biggs-100/odachi/internal/domain/rules"
+	"github.com/biggs-100/odachi/internal/domain/shellpath"
 	"github.com/biggs-100/odachi/internal/domain/skill"
 	bundledskills "github.com/biggs-100/odachi/skills"
 )
@@ -207,6 +208,7 @@ func configured() *fakeFiles {
 	}
 	files.put("brief.md", briefComplete)
 	files.put("odd/profile.toml", "name = \"novato\"\n")
+	files.putHome(".profile", shellpath.Render(shellpath.POSIX, "/home/ana/bin"))
 	files.put("skills/acceptance/SKILL.md", skill.Template("acceptance"))
 	files.put(skill.RegistryFile, skill.Registry([]skill.Skill{
 		skill.Parse("acceptance", "skills/acceptance/SKILL.md", skill.Template("acceptance")),
@@ -256,14 +258,18 @@ func run(files *fakeFiles, lookup *fakeLookup, profiles *fakeProfiles, exe strin
 
 // runSelected is the same run with a stored client selection.
 func runSelected(files *fakeFiles, lookup *fakeLookup, profiles *fakeProfiles, exe string, agents fakeAgentSelection) Result {
-	return Run(Options{Dir: root, Home: homeRoot, Version: "0.5.0", Exe: exe, Agents: agents}, files, lookup, profiles)
+	return Run(Options{
+		Dir: root, Home: homeRoot, Version: "0.5.0", Exe: exe, GOOS: "linux", Shell: "/bin/bash", Agents: agents,
+	}, files, lookup, profiles)
 }
 
 // runWithStore is the run with a store to read and a repository that answers: the two
 // facts a scope needs, so a test can make one of them the one that fails.
 func runWithStore(files *fakeFiles, agents fakeAgentSelection) Result {
-	return Run(Options{Dir: root, Home: homeRoot, Version: "0.5.0", Exe: "/home/ana/bin/odachi", Agents: agents, Git: fakeGit{}},
-		files, cleanLookup(), cleanProfiles())
+	return Run(Options{
+		Dir: root, Home: homeRoot, Version: "0.5.0", Exe: "/home/ana/bin/odachi",
+		GOOS: "linux", Shell: "/bin/bash", Agents: agents, Git: fakeGit{},
+	}, files, cleanLookup(), cleanProfiles())
 }
 
 // checkOf returns one check by number, failing when the report does not have it.

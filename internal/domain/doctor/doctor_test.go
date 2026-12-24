@@ -10,7 +10,7 @@ import (
 // appended after the ones already numbered, because inserting one in the middle
 // would silently rename every check after it.
 func TestEveryCheckHasATitle(t *testing.T) {
-	last := CheckGitLeftovers
+	last := CheckShellPath
 	for number := CheckVersion; number <= last; number++ {
 		if title(number) == "" {
 			t.Errorf("check %d has no title", number)
@@ -19,8 +19,8 @@ func TestEveryCheckHasATitle(t *testing.T) {
 	if last != CheckVersion+CheckCount-1 {
 		t.Fatalf("the %d checks are numbered %d..%d, got %d", CheckCount, CheckVersion, last, CheckVersion+CheckCount-1)
 	}
-	if CheckCount != 22 {
-		t.Fatalf("ten from Contract XV plus the voice, the task docs, the leftovers one, the session file, the environment, the rules table, the quorum, the store, the exams, the review mode file, the run status check and the git leftovers check, got %d", CheckCount)
+	if CheckCount != 23 {
+		t.Fatalf("ten from Contract XV plus the voice, the task docs, the leftovers one, the session file, the environment, the rules table, the quorum, the store, the exams, the review mode file, the run status check, the git leftovers check and the shell PATH check, got %d", CheckCount)
 	}
 }
 
