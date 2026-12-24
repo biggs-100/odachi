@@ -7,7 +7,7 @@ tomorrow. Every `## vX.Y.Z` heading here names a tag: a version with no tag is
 not a release (`docs/releases.md`). `## Unreleased` is the worklog, and it is
 not a version.
 
-## Unreleased
+## v0.88.0 - 2026-12-24
 
 - **The WSL edge items.** `scripts/install.ps1` names a WSL session as a possible holder in both busy-file messages. `odachi design open` falls back from `xdg-open` to `wslview`, `cmd.exe` or `powershell.exe` when `xdg-open` is missing or exits non-zero inside WSL, and prints the URL when no opener works. On Windows, the `install.sh` tests resolve Git Bash explicitly instead of skipping when WSL's `bash` is first on PATH. Patch (0551).
 - **Private modes are verified before private state is written.** `fsx.WriteAtomic`, `fsx.PublishRecord` and `fsx.EnsureDir` (used by leases, run records and run status files), the grant store and the run status folder check that the requested owner-only mode (`0700` directories, `0600` files) was actually stored, and refuse with `fsx.ErrPrivateMode` before publishing anything when the filesystem ignores `chmod`. The refusal names the path, the observed and wanted modes, and on WSL the DrvFS cause and both fixes: add `metadata` to the `[automount]` options in `/etc/wsl.conf` and run `wsl --shutdown`, or move the repository to the Linux filesystem. Non-private modes and Windows are unchanged. Patch (0550).
