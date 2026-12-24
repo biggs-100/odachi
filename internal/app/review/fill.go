@@ -87,8 +87,8 @@ func (r *runner) storedRawVerdict(tree string) (*domain.Verdict, *Result) {
 	path := r.storePath(rel)
 	exists, err := r.files.Exists(path)
 	if err != nil {
-		problem := blocked(fmt.Sprintf("could not check the review of this tree (%s): %s; fix the permissions and run odachi review --fill again",
-			rel, oneLine(err.Error())))
+		problem := blocked(fmt.Sprintf("could not check the review of this tree (%s): %s; fix the permissions and run odachi review%s --fill again",
+			rel, oneLine(err.Error()), r.contextNext()))
 		return nil, &problem
 	}
 	if !exists {
@@ -96,14 +96,14 @@ func (r *runner) storedRawVerdict(tree string) (*domain.Verdict, *Result) {
 	}
 	data, err := r.files.Read(path)
 	if err != nil {
-		problem := blocked(fmt.Sprintf("could not read the review of this tree (%s): %s; fix the permissions and run odachi review --fill again",
-			rel, oneLine(err.Error())))
+		problem := blocked(fmt.Sprintf("could not read the review of this tree (%s): %s; fix the permissions and run odachi review%s --fill again",
+			rel, oneLine(err.Error()), r.contextNext()))
 		return nil, &problem
 	}
 	parsed, err := domain.Parse(data)
 	if err != nil {
-		problem := blocked(fmt.Sprintf("the review of this tree cannot be read (%s): %s; write it again with odachi review --attach <file>",
-			rel, oneLine(err.Error())))
+		problem := blocked(fmt.Sprintf("the review of this tree cannot be read (%s): %s; write it again with odachi review%s --attach <file>",
+			rel, oneLine(err.Error()), r.contextNext()))
 		return nil, &problem
 	}
 	return &parsed, nil
@@ -123,7 +123,7 @@ func (r *runner) storedRawVerdict(tree string) (*domain.Verdict, *Result) {
 func (r *runner) fillFromStored(cand candidate, work *worktree, stored domain.Verdict, refused *domain.Verdict, refusedRel string) Result {
 	rel, err := domain.Path(cand.tree)
 	if err != nil {
-		return blocked(oneLine(err.Error()) + "; I wrote nothing: run odachi review --fill again")
+		return blocked(oneLine(err.Error()) + "; I wrote nothing: run odachi review" + r.contextNext() + " --fill again")
 	}
 	label := r.storeLabel(rel)
 	required := r.requiredLenses(work)
@@ -139,13 +139,17 @@ func (r *runner) fillFromStored(cand candidate, work *worktree, stored domain.Ve
 	if len(storedGaps) == 0 && storedFault == nil {
 		next := "next: there is nothing to fill for this tree"
 		if asked := domain.Add(required, stored.Lenses); len(asked) > 0 {
-			next = fmt.Sprintf("next: odachi review --lens %s --exec \"<command>\" re-pays that lens; --fill only completes what is missing", asked[0])
+			next = fmt.Sprintf("next: odachi review%s --lens %s --exec \"<command>\" re-pays that lens; --fill only completes what is missing", r.contextNext(), asked[0])
 			if r.baseDiffersFromStored(&stored, cand.base) {
-				base := r.explicitFeatureBase()
-				if base == "" {
-					base = strings.TrimSpace(cand.base)
+				if r.sinceNextTree() != "" {
+					next = fmt.Sprintf("next: odachi review%s --lens %s --exec \"<command>\" re-pays that lens at that base; --fill only completes what is missing", r.contextNext(), asked[0])
+				} else {
+					base := r.explicitFeatureBase()
+					if base == "" {
+						base = strings.TrimSpace(cand.base)
+					}
+					next = fmt.Sprintf("next: odachi review --base %s --lens %s --exec \"<command>\" re-pays that lens at that base; --fill only completes what is missing", base, asked[0])
 				}
-				next = fmt.Sprintf("next: odachi review --base %s --lens %s --exec \"<command>\" re-pays that lens at that base; --fill only completes what is missing", base, asked[0])
 			}
 		}
 		message := fmt.Sprintf("this tree already has a complete verdict in %s: every required lens and coverage row is answered, so there is nothing to fill", label)
@@ -234,8 +238,8 @@ func mergeStoredWithRefused(stored, refused domain.Verdict) domain.Verdict {
 func (r *runner) keptAnswerFor(work *worktree) (*domain.Verdict, string, []domain.Gap, *Result) {
 	names, err := r.files.List(r.storePath(domain.Dir))
 	if err != nil {
-		problem := blocked(fmt.Sprintf("could not look for a kept answer for this tree (%s): %s; check the permissions and run odachi review --fill again",
-			r.storeLabel(domain.Dir), oneLine(err.Error())))
+		problem := blocked(fmt.Sprintf("could not look for a kept answer for this tree (%s): %s; check the permissions and run odachi review%s --fill again",
+			r.storeLabel(domain.Dir), oneLine(err.Error()), r.contextNext()))
 		return nil, "", nil, &problem
 	}
 	sort.Strings(names)
@@ -252,8 +256,8 @@ func (r *runner) keptAnswerFor(work *worktree) (*domain.Verdict, string, []domai
 		rel := domain.Dir + "/" + name
 		data, err := r.files.Read(r.storePath(rel))
 		if err != nil {
-			problem := blocked(fmt.Sprintf("could not read the kept answer %s: %s; check the permissions and run odachi review --fill again",
-				r.storeLabel(rel), oneLine(err.Error())))
+			problem := blocked(fmt.Sprintf("could not read the kept answer %s: %s; check the permissions and run odachi review%s --fill again",
+				r.storeLabel(rel), oneLine(err.Error()), r.contextNext()))
 			return nil, "", nil, &problem
 		}
 		parsed, err := domain.Parse(data)
@@ -424,7 +428,7 @@ func (r *runner) execFill(cand candidate, work *worktree, kept domain.Verdict, k
 
 	rel, err := domain.Path(cand.tree)
 	if err != nil {
-		return blocked(oneLine(err.Error()) + "; I wrote nothing: run odachi review --fill again")
+		return blocked(oneLine(err.Error()) + "; I wrote nothing: run odachi review" + r.contextNext() + " --fill again")
 	}
 
 	// The sweep and its naming are the exec lane's — once, before the
@@ -438,7 +442,7 @@ func (r *runner) execFill(cand candidate, work *worktree, kept domain.Verdict, k
 	run, frozen, err := r.git.ArchiveRun(r.opts.Dir, cand.tree)
 	if err != nil {
 		return blocked("could not freeze the candidate for the reviewer: " + oneLine(err.Error()) +
-			"; check the permissions and run odachi review --fill again")
+			"; check the permissions and run odachi review" + r.contextNext() + " --fill again")
 	}
 	defer func() {
 		if line := discardLeftover(run, r.git.Discard(run)); line != "" {
@@ -447,15 +451,15 @@ func (r *runner) execFill(cand candidate, work *worktree, kept domain.Verdict, k
 	}()
 	if carried, carriedErr := scope.CarriesOwnRule(frozen, r.files.Exists); carriedErr != nil {
 		return blocked("could not check the frozen candidate for its own client configuration: " + oneLine(carriedErr.Error()) +
-			"; the reviewer was not started: run odachi review --fill again")
+			"; the reviewer was not started: run odachi review" + r.contextNext() + " --fill again")
 	} else if carried != "" {
 		return blocked("the candidate carries its own " + scope.FileName + " at " + carried +
 			": the client reads the nearest configuration, so the candidate's is discovered after the rule written beside it and wins" +
-			"; the reviewer was not started: remove it from the candidate and run odachi review --fill again")
+			"; the reviewer was not started: remove it from the candidate and run odachi review" + r.contextNext() + " --fill again")
 	}
 	if err := r.files.Write(filepath.Join(run, scope.FileName), scope.Render()); err != nil {
 		return blocked("could not write the rule that confines the reviewer: " + oneLine(err.Error()) +
-			"; the reviewer was not started: run odachi review --fill again")
+			"; the reviewer was not started: run odachi review" + r.contextNext() + " --fill again")
 	}
 	r.frozen = frozen
 	if problem := r.measureFrozen(); problem != nil {
@@ -493,12 +497,12 @@ func (r *runner) execFill(cand candidate, work *worktree, kept domain.Verdict, k
 		if strings.Contains(command, answerToken) {
 			answerRel, err := domain.UnitAnswerPath(cand.tree, group.lenses, 1, 1)
 			if err != nil {
-				return blocked(oneLine(err.Error()) + "; the reviewer was not started: run odachi review --fill again")
+				return blocked(oneLine(err.Error()) + "; the reviewer was not started: run odachi review" + r.contextNext() + " --fill again")
 			}
 			answerPath := r.storePath(answerRel)
 			if err := r.files.Write(answerPath, nil); err != nil {
 				return blocked("could not prepare " + r.storeLabel(answerRel) + " for the reviewer's answer: " +
-					oneLine(err.Error()) + "; the reviewer was not started: run odachi review --fill again")
+					oneLine(err.Error()) + "; the reviewer was not started: run odachi review" + r.contextNext() + " --fill again")
 			}
 			call.answerRel, call.answerPth = answerRel, answerPath
 			call.command = strings.ReplaceAll(command, answerToken, r.shell.Quote(answerPath))
@@ -721,7 +725,7 @@ func (r *runner) fillModelFor(partial domain.Verdict, lens, groupModel string) (
 	if strings.TrimSpace(declared) != "" {
 		checked, err := domain.NormalizeModel(declared)
 		if err != nil {
-			problem := blocked(oneLine(err.Error()) + "; no verdict was stored: run odachi review --fill again")
+			problem := blocked(oneLine(err.Error()) + "; no verdict was stored: run odachi review" + r.contextNext() + " --fill again")
 			return "", &problem
 		}
 		return checked, nil
@@ -736,7 +740,7 @@ func (r *runner) fillModelFor(partial domain.Verdict, lens, groupModel string) (
 	}
 	checked, err := domain.NormalizeModel(stamp)
 	if err != nil {
-		problem := blocked(oneLine(err.Error()) + "; no verdict was stored: run odachi review --fill again")
+		problem := blocked(oneLine(err.Error()) + "; no verdict was stored: run odachi review" + r.contextNext() + " --fill again")
 		return "", &problem
 	}
 	if checked == "" {
@@ -812,7 +816,7 @@ func (r *runner) fillStop(reason, diagnosis string, merged domain.Verdict, joine
 			Message: message + "; I could not keep the fill rows answered so far: " + problem.Message,
 			Lines: []string{
 				message + "; I could not keep the fill rows answered so far: " + problem.Message,
-				"next: run odachi review again",
+				"next: run " + r.fillAgain(),
 			},
 			Output: diagnosis,
 		}

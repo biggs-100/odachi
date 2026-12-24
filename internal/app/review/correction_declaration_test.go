@@ -320,6 +320,65 @@ func TestACorrectionFillPropagatesARootPathFailureBeforePaying(t *testing.T) {
 	}
 }
 
+// TestACorrectionFillNamesTheRepayAtTheCorrectionDelta: fillFromStored's
+// re-pay hint for a stored verdict judged at another base must stay on the
+// correction lane: it names --since, and never adds --base, which the CLI
+// refuses beside --since (0547).
+func TestACorrectionFillNamesTheRepayAtTheCorrectionDelta(t *testing.T) {
+	p := correctionDeclarationProject(t)
+	stored, err := domainreview.Seal(domainreview.Verdict{
+		Reviewer: "agente",
+		Model:    "host/default",
+		Lenses:   []string{"reliability"},
+		Passes: []domainreview.Pass{
+			{Path: "a.go", Blob: gitBlob, Lens: "reliability"},
+			{Path: "b.go", Blob: gitBlob, Lens: "reliability"},
+		},
+		Inspection: &domainreview.Inspection{
+			Status: domainreview.InspectionCompleted,
+			Paths:  []string{"a.go", "b.go"},
+		},
+	}, currentTree, "oldbase", now)
+	if err != nil {
+		t.Fatalf("sealing the stored verdict: %v", err)
+	}
+	p.files.files[storePath(currentTree)] = domainreview.Render(stored)
+
+	result := p.run(review.Options{Fill: true, Since: correctedTree})
+	if result.Code != review.CodeBlocked {
+		t.Fatalf("fill = %d, want blocked with nothing to fill (%s)", result.Code, result.Message)
+	}
+	lines := strings.Join(result.Lines, "\n")
+	want := `next: odachi review --since ` + correctedTree + ` --lens reliability --exec "<command>"`
+	if !strings.Contains(lines, want) {
+		t.Errorf("the re-pay hint does not keep the correction context %q:\n%s", want, lines)
+	}
+	if strings.Contains(lines, "odachi review --base ") {
+		t.Errorf("the re-pay hint adds --base beside --since:\n%s", lines)
+	}
+}
+
+// TestACorrectionFillWithoutKeptAnswerKeepsSince: when there is no kept answer
+// to fill, the two suggested doors -review again and attach- both keep --since
+// on a correction (0547).
+func TestACorrectionFillWithoutKeptAnswerKeepsSince(t *testing.T) {
+	p := correctionDeclarationProject(t)
+
+	result := p.run(review.Options{Fill: true, Since: correctedTree})
+	if result.Code != review.CodeBlocked {
+		t.Fatalf("fill = %d, want blocked with no kept answer (%s)", result.Code, result.Message)
+	}
+	lines := strings.Join(result.Lines, "\n")
+	for _, want := range []string{
+		"odachi review --since " + correctedTree + ` --exec "<command>"`,
+		"odachi review --since " + correctedTree + " --attach <file>",
+	} {
+		if !strings.Contains(lines, want) {
+			t.Errorf("the no-kept-answer refusal does not name %q:\n%s", want, lines)
+		}
+	}
+}
+
 // TestACorrectionPromptTellsHowToAttachInCorrectionMode: the prompt is printed
 // by odachi review --since and attached later by the human. Its own notes must
 // say to keep --since on attach; otherwise the gate compares the delta
