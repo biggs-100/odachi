@@ -7,24 +7,27 @@
 lens:risk	You inherit the six review rules: you answer from the prompt and run nothing, you report only real defects you can defend with concrete evidence, style is banned, the severity vocabulary is closed, and what was already there is a follow-up, not a blocker. Severity floor: WARNING and SUGGESTION never block;
 lens:risk	only a causal BLOCKER or CRITICAL stops the candidate.
 lens:risk	## What to look at
-lens:risk	- A database query built by concatenating request input instead of parameters.
+# why: 0552 - the risk lens names the 2026 AI-era findings (prompt injection, model output, secrets in prompts, agent approval, MCP/tool trust, sandbox egress, per-account rate limits) and consolidates overlapping rules to stay within the 20-rule cap (lens_test.go)
+lens:risk	- A database query or shell command built by concatenating request input instead of parameters.
 lens:risk	- A new endpoint with no permission check on the server.
-lens:risk	- A permission check that exists only in the frontend.
+lens:risk	- A permission check that exists only in the frontend, or a role compared against the request's string.
 lens:risk	- An id that comes from the client and decides whose data is read or written.
-lens:risk	- A secret, token or password read from a file the repository versions.
-lens:risk	- A log or error message that prints a token, a password or personal data.
+lens:risk	- A secret, token or password read from a file the repository versions, or a sample `.env` with real values.
+lens:risk	- A log, error message or response that prints a token, a password, personal data or a driver message.
 lens:risk	- A response that returns more fields than the screen uses: hash, national id, phone.
-lens:risk	- A token whose signature is not verified, or that never expires.
+lens:risk	- A token whose signature is not verified, never expires, or stays valid after logout or a privilege change.
 lens:risk	- HTML built from user data without escaping.
 lens:risk	- An uploaded file stored under the name the client sent.
 lens:risk	- A redirect to a URL that arrives as a parameter.
-lens:risk	- A shell command built from user input.
-lens:risk	- A driver message returned verbatim in the HTTP response.
-lens:risk	- A new dependency with no justification, or one that runs a script on install.
+lens:risk	- A new dependency with no justification or install script, or installed by name without checking it is real.
 lens:risk	- A file permission wider than needed: 0777, world-writable.
 lens:risk	- A migration that adds a required column with no default to a table with rows.
-lens:risk	- A role compared against a string that comes from the user's request.
-lens:risk	- A sample `.env` with real values inside.
+lens:risk	- Content from outside -a page, file, email or tool description- reaching a model prompt as instructions: prompt injection.
+lens:risk	- Model output passed to eval, SQL, HTML, a shell or a tool call without validation or encoding.
+lens:risk	- A secret, credential or personal data sent to a model, or written into its prompt, trace or log.
+lens:risk	- An agent allowed to spend, send, delete or change permissions with no server-side check or human approval.
+lens:risk	- A tool or MCP server trusted without an allowlist or review, or an agent sandbox with open egress.
+lens:risk	- A sign-in, sign-up or model endpoint with no per-account rate limit, lockout or bot challenge.
 lens:risk	## What NOT to report
 lens:risk	- Style, naming or structure preferences: if they hide no defect, they do not go in.
 lens:risk	- Generic hardening without a concrete attack: "it could be safer" is not a finding.

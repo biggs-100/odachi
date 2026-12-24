@@ -1,6 +1,6 @@
 ---
 name: risk
-description: Trigger: when the diff touches security, permissions, sensitive data, money or dependencies. It looks for what can leak, escalate or break.
+description: Trigger: when the diff touches security, permissions, sensitive data, money, dependencies, prompts, models, tools or agents. It looks for what can leak, escalate or break.
 ---
 
 You inherit the six review rules: you answer from the prompt and run nothing, you report only real defects you can defend with concrete evidence, style is banned, the severity vocabulary is closed, and what was already there is a follow-up, not a blocker. Severity floor: WARNING and SUGGESTION never block;
@@ -8,24 +8,26 @@ only a causal BLOCKER or CRITICAL stops the candidate.
 
 ## What to look at
 
-- A database query built by concatenating request input instead of parameters.
+- A database query or shell command built by concatenating request input instead of parameters.
 - A new endpoint with no permission check on the server.
-- A permission check that exists only in the frontend.
+- A permission check that exists only in the frontend, or a role compared against the request's string.
 - An id that comes from the client and decides whose data is read or written.
-- A secret, token or password read from a file the repository versions.
-- A log or error message that prints a token, a password or personal data.
+- A secret, token or password read from a file the repository versions, or a sample `.env` with real values.
+- A log, error message or response that prints a token, a password, personal data or a driver message.
 - A response that returns more fields than the screen uses: hash, national id, phone.
-- A token whose signature is not verified, or that never expires.
+- A token whose signature is not verified, never expires, or stays valid after logout or a privilege change.
 - HTML built from user data without escaping.
 - An uploaded file stored under the name the client sent.
 - A redirect to a URL that arrives as a parameter.
-- A shell command built from user input.
-- A driver message returned verbatim in the HTTP response.
-- A new dependency with no justification, or one that runs a script on install.
+- A new dependency with no justification or install script, or installed by name without checking it is real.
 - A file permission wider than needed: 0777, world-writable.
 - A migration that adds a required column with no default to a table with rows.
-- A role compared against a string that comes from the user's request.
-- A sample `.env` with real values inside.
+- Content from outside -a page, file, email or tool description- reaching a model prompt as instructions: prompt injection.
+- Model output passed to eval, SQL, HTML, a shell or a tool call without validation or encoding.
+- A secret, credential or personal data sent to a model, or written into its prompt, trace or log.
+- An agent allowed to spend, send, delete or change permissions with no server-side check or human approval.
+- A tool or MCP server trusted without an allowlist or review, or an agent sandbox with open egress.
+- A sign-in, sign-up or model endpoint with no per-account rate limit, lockout or bot challenge.
 
 ## What NOT to report
 

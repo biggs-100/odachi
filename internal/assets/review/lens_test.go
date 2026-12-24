@@ -169,6 +169,34 @@ func TestLensesDoNotInventTheirOwnSeverityVocabulary(t *testing.T) {
 	}
 }
 
+// TestTheRiskLensAsksAboutTheAIEraFindings: the 2026 incident wave added a
+// trust boundary around models, tools and agents. The risk lens is the one that
+// looks at what can leak, escalate or break, so it has to ask about untrusted
+// content reaching a prompt, model output reaching a sink, secrets reaching a
+// model, agent actions without a server-side check, unreviewed tools or MCP
+// servers, open egress and missing per-account rate limits.
+func TestTheRiskLensAsksAboutTheAIEraFindings(t *testing.T) {
+	body, err := assets.Lens(domainreview.Risk)
+	if err != nil {
+		t.Fatalf("Lens(%q) = %v", domainreview.Risk, err)
+	}
+
+	for _, want := range []string{
+		"prompt injection",
+		"reaching a model prompt as instructions",
+		"Model output passed to eval, SQL, HTML, a shell or a tool call",
+		"sent to a model, or written into its prompt, trace or log",
+		"no server-side check or human approval",
+		"MCP server trusted without an allowlist or review",
+		"agent sandbox with open egress",
+		"per-account rate limit, lockout or bot challenge",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the risk lens does not name %q:\n%s", want, body)
+		}
+	}
+}
+
 // TestTheReliabilityLensNamesASuiteThatShrank: the comparison with gentle-ai's
 // lenses found two defects missing from this one. A focused or skipped test makes
 // CI pass by shrinking the suite, and a test that proves a function through a whole
