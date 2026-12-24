@@ -382,12 +382,32 @@ func (r *runner) fillPrompt(cand candidate, kept domain.Verdict, gaps []domain.G
 			}
 		}
 	}
-	input.Paths = fillPromptPaths(ordered, paths, cand.paths, fault)
+	// A correction's prompt says the paths under "The changed paths" are an
+	// accepted declaration, so that list must stay the whole moved delta even
+	// when only rows are missing -- a subset there would promise a declaration
+	// the gate refuses. Outside a correction the list narrows to the rows.
+	if r.sinceNextTree() != "" {
+		input.Paths = cand.paths
+	} else {
+		input.Paths = fillPromptPaths(ordered, paths, cand.paths, fault)
+	}
+
+	// In a correction the declaration may name the whole allowed set, not only
+	// the moved delta: resolve that set once so the fill declaration section
+	// asks for the same paths the gate accepts.
+	var allowed []string
+	if fault != nil && r.sinceNextTree() != "" {
+		paths, problem := r.correctionInspectionPaths(cand.paths)
+		if problem != nil {
+			return "", problem
+		}
+		allowed = paths
+	}
 
 	var out strings.Builder
 	out.WriteString("# odachi review --fill · tree " + cand.tree + " · base " + cand.base + "\n\n")
 	out.WriteString(fillPreamble(fault, len(gaps) > 0))
-	out.WriteString(fillAskSection(gaps, fault, cand.paths))
+	out.WriteString(fillAskSection(gaps, fault, cand.paths, allowed))
 	out.WriteString("\n## The kept answer\n\n")
 	out.WriteString(string(domain.Render(kept)))
 	out.WriteString("\n")

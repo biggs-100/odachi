@@ -181,7 +181,13 @@ func fillPreamble(fault *declarationFault, hasRows bool) string {
 // are any, and the declaration with exactly the paths it must name when the
 // kept declaration is wrong. One section shape serves both gaps, so a prompt
 // that asks for rows and declaration together is still the one prompt.
-func fillAskSection(gaps []domain.Gap, fault *declarationFault, changed []string) string {
+//
+// allowed is the correction lane's wider allowed set (root range, moved delta
+// and the predecessor's declaration), empty outside a correction. When it is
+// set the section says what the gate enforces: every moved path is required,
+// the whole allowed set is accepted, and moved-only is accepted too -- the
+// same rule the correction paragraph in domain.Prompt states.
+func fillAskSection(gaps []domain.Gap, fault *declarationFault, changed, allowed []string) string {
 	var out strings.Builder
 	if len(gaps) > 0 {
 		out.WriteString("## Rows still missing\n")
@@ -196,9 +202,16 @@ func fillAskSection(gaps []domain.Gap, fault *declarationFault, changed []string
 		for _, line := range fault.detail {
 			out.WriteString(line + "\n")
 		}
-		out.WriteString("Answer the \"inspection\" declaration with status \"completed\" and exactly the paths this candidate changes -- every changed path, and no other path:\n")
-		for _, path := range changed {
-			out.WriteString("- " + path + "\n")
+		if len(allowed) > 0 {
+			out.WriteString("Answer the \"inspection\" declaration with status \"completed\" and the paths this candidate changes, and no other path. Every path under \"The changed paths\" must be listed; listing the whole candidate's changed paths is also accepted, because the predecessor verdict already answers the unchanged ones. Allowed paths:\n")
+			for _, path := range allowed {
+				out.WriteString("- " + path + "\n")
+			}
+		} else {
+			out.WriteString("Answer the \"inspection\" declaration with status \"completed\" and exactly the paths this candidate changes -- every changed path, and no other path:\n")
+			for _, path := range changed {
+				out.WriteString("- " + path + "\n")
+			}
 		}
 		out.WriteString("\n")
 	}

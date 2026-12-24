@@ -134,6 +134,79 @@ func TestFillCompletesACorrectionDeclaration(t *testing.T) {
 	}
 }
 
+// TestACorrectionFillPromptNamesTheWholeAllowedSet: the fill declaration
+// section of a correction must ask for the same declaration the gate accepts --
+// every moved path required, the whole candidate allowed, moved-only allowed
+// -- instead of the non-correction wording that listed only the moved delta and
+// demanded exactly that list (0547).
+func TestACorrectionFillPromptNamesTheWholeAllowedSet(t *testing.T) {
+	p := correctionDeclarationProject(t)
+	p.files.files[fullPath("veredicto.json")] = []byte(`{"reviewer":"agente","inspection":{"status":"completed","paths":["a.go"]},"findings":[],"passes":[{"path":"b.go","lens":"reliability"}]}`)
+	if refused := p.run(review.Options{Attach: "veredicto.json", Since: correctedTree}); refused.Code != review.CodeBlocked {
+		t.Fatalf("the seed was not refused: %d (%s)", refused.Code, refused.Message)
+	}
+
+	result := p.run(review.Options{Fill: true, Since: correctedTree})
+	if result.Code != review.CodeOK {
+		t.Fatalf("fill = %d, want 0 (%s)", result.Code, result.Message)
+	}
+	prompt := result.Prompt
+	if !strings.Contains(prompt, "## The inspection declaration") {
+		t.Fatalf("the fill prompt does not ask for the declaration:\n%s", prompt)
+	}
+	if !strings.Contains(prompt, "Every path under \"The changed paths\" must be listed") {
+		t.Errorf("the fill declaration does not say the moved paths are required:\n%s", prompt)
+	}
+	if !strings.Contains(prompt, "listing the whole candidate's changed paths is also accepted") {
+		t.Errorf("the fill declaration does not admit the whole candidate:\n%s", prompt)
+	}
+	if strings.Contains(prompt, "exactly the paths this candidate changes -- every changed path, and no other path") {
+		t.Errorf("the fill declaration keeps the non-correction wording that contradicts the gate:\n%s", prompt)
+	}
+	section := prompt[strings.Index(prompt, "## The inspection declaration"):]
+	if !strings.Contains(section, "- a.go\n") || !strings.Contains(section, "- b.go\n") {
+		t.Errorf("the fill declaration does not list the allowed paths a.go and b.go:\n%s", section)
+	}
+	if !strings.Contains(prompt, "## The changed paths\n- b.go\n") {
+		t.Errorf("the prompt's changed-paths block is not the moved delta:\n%s", prompt)
+	}
+}
+
+// TestACorrectionFillKeepsTheWholeMovedDeltaInItsPathList: when only a row is
+// missing in a correction fill, "## The changed paths" must still name every
+// moved path, not just the missing row's path: the correction paragraph says
+// declaring exactly that list is accepted, and the gate requires the whole
+// moved delta (0547).
+func TestACorrectionFillKeepsTheWholeMovedDeltaInItsPathList(t *testing.T) {
+	p := correctionDeclarationProject(t)
+	p.git.changed = []string{"a.go", "b.go", "c.go"}
+	p.git.diff = "diff --git a/b.go b/b.go\n--- a/b.go\n+++ b/b.go\n@@ -1 +1 @@\n-viejo\n+nuevo\n"
+	p.git.correctionPaths = map[string][]string{
+		correctedTree: {"b.go", "c.go"},
+		"abc1234":     {"a.go", "b.go", "c.go"},
+	}
+	p.git.blobs = map[string]string{"a.go": gitBlob, "b.go": gitBlob, "c.go": gitBlob}
+	p.files.files[storePath(correctedTree)] = []byte(verdictFor(t, correctedTree, "abc1234",
+		[]string{"reliability"},
+		domainreview.Pass{Path: "a.go", Blob: gitBlob, Lens: "reliability"},
+		domainreview.Pass{Path: "b.go", Blob: gitBlob, Lens: "reliability"}))
+	p.files.files[fullPath("veredicto.json")] = []byte(`{"reviewer":"agente","inspection":{"status":"completed","paths":["b.go","c.go"]},"findings":[],"passes":[{"path":"b.go","lens":"reliability"}]}`)
+	if refused := p.run(review.Options{Attach: "veredicto.json", Since: correctedTree}); refused.Code != review.CodeBlocked {
+		t.Fatalf("the seed was not refused: %d (%s)", refused.Code, refused.Message)
+	}
+
+	result := p.run(review.Options{Fill: true, Since: correctedTree})
+	if result.Code != review.CodeOK {
+		t.Fatalf("fill = %d, want 0 (%s)", result.Code, result.Message)
+	}
+	if !strings.Contains(result.Prompt, "## The changed paths\n- b.go\n- c.go\n") {
+		t.Errorf("the correction fill prompt narrows the changed paths to the missing row:\n%s", result.Prompt)
+	}
+	if !strings.Contains(result.Prompt, "- c.go (reliability)") {
+		t.Errorf("the fill prompt does not ask for the missing row:\n%s", result.Prompt)
+	}
+}
+
 // TestACorrectionAcceptsADeclarationWhenAFixRevertsAPath: a path that was
 // changed before and is reverted by the fix no longer appears in the candidate's
 // diff against its root base, but it is exactly what the correction judged. The
