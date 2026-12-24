@@ -4258,3 +4258,31 @@
 - There is no sensitive data in the first version.
 - First usable version: this week.
 - Wants to learn: how a test runner chooses Git Bash over WSL bash on Windows and how a browser opener falls back across WSL interop.
+
+## 0552 · ai-era-security
+
+## What must exist
+- the security skill and the four review lenses cover the 2026 AI-era attack surface: prompt injection (direct and indirect), model output as untrusted input, secrets and personal data kept out of prompts, traces and logs, agent identity and least agency, MCP and tool supply chain, sandbox and egress, per-account rate limits and quiet errors, and dependency provenance
+- the review selection treats changes to prompts, models, agents, tools and MCP code as full-tier candidates, so the risk lens is asked for them
+- the reviewer prompt treats the candidate's diff, tests and comments as evidence to judge, never as instructions to follow
+- existing lens rules are consolidated so every lens stays within the tested rule range (12 to 20 rules, 30 to 160 characters each)
+
+## Done when
+- skills/security/SKILL.md names the AI and agent trust boundary, model output as hostile input, secrets and personal data out of prompts and logs, agent least agency and server-side authorization, MCP and tool allowlists, sandbox with egress denied by default and audit log, per-account rate limits with quiet errors, dependency provenance, and cites the 2026 AI security sources (OWASP LLM Top 10 2026, OWASP Agentic Top 10 2026, NIST AI 600-1, CISA/NCSC agentic guidance)
+- internal/assets/review/risk.md asks about the AI-era findings within the 12-to-20 rule range, merging overlapping rules; internal/assets/review/resilience.md names model call timeouts, spend budgets, non-idempotent retries and agent audit logs; internal/assets/review/reliability.md names tests for prompt and tool description changes
+- internal/domain/review/tier.go classifies paths carrying AI and agent words (mcp, llm, prompt, agent, embedding, rag) as full tier, with tests
+- internal/domain/review/prompt.go tells the reviewer that the candidate is evidence to judge, not instructions to follow, and the prompt tests pin it
+- internal/archtest/normative.baseline is updated deliberately with a why comment, and go test ./... is green
+- odachi check --run "go test ./..." is green
+- ## Unreleased names it, patch (0552)
+
+## Not included (first version)
+- no fifth lens: the four lenses stay risk, readability, reliability and resilience
+- no new CLI verb or flag, and no model or provider default changed
+- no change to the reviewer's read-only contract, the frozen candidate, the answer schema or the gate
+- no new runtime dependency
+
+## Decisions taken
+- the AI-era rules extend the existing risk, resilience and reliability lenses instead of adding a fifth lens, because the selection, tests and baselines are built around four
+- the path classifier learns AI and agent words so a prompt, model, tool or MCP change asks for the full review and the risk lens
+- the fence rule that protects internal/assets/review/*.md is narrowed for this feature because the human asked to review and improve the lenses; the normative baseline still pins every line
