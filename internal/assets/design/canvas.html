@@ -5,17 +5,20 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>odachi design</title>
 <style>
-  :root { color-scheme: light dark; --bg:#fafafa; --ink:#1b1b1b; --muted:#6b6b6b; --line:#e3e3e3; --accent:#7c3aed; --panel:#fff; }
+  :root { color-scheme: light dark; --bg:#fafafa; --ink:#1b1b1b; --muted:#6b6b6b; --line:#e3e3e3; --accent:#7c3aed; --panel:#fff; --aside:clamp(260px,28vw,320px); }
+  body.panel-collapsed { --aside:0px; }
   @media (prefers-color-scheme: dark) { :root { --bg:#141414; --ink:#ececec; --muted:#9a9a9a; --line:#2c2c2c; --panel:#1c1c1c; } }
   * { box-sizing: border-box; }
   body { margin:0; font: 14px/1.4 ui-sans-serif, system-ui, sans-serif; background:var(--bg); color:var(--ink); height:100vh; display:flex; flex-direction:column; }
-  header { display:flex; gap:12px; align-items:center; padding:10px 14px; border-bottom:1px solid var(--line); flex:0 0 auto; }
+  header { display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; padding:10px 14px; border-bottom:1px solid var(--line); flex:0 0 auto; }
   header h1 { font-size:14px; margin:0 8px 0 0; font-weight:600; }
+  header select { max-width:200px; }
   header .spacer { flex:1; }
   button, select { font:inherit; color:inherit; background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:5px 10px; cursor:pointer; }
   button[aria-pressed="true"] { border-color:var(--accent); color:var(--accent); }
   main { flex:1; display:flex; min-height:0; }
-  #stage { flex:1; overflow:auto; position:relative; background: repeating-conic-gradient(from 0deg, transparent 0 20px, rgba(125,125,125,.04) 20px 40px); }
+  #stage { flex:1; overflow:auto; position:relative; cursor:grab; background: repeating-conic-gradient(from 0deg, transparent 0 20px, rgba(125,125,125,.04) 20px 40px); }
+  body.dragging #stage { cursor:grabbing; }
   #boards { display:flex; gap:40px; padding:40px; align-items:flex-start; transform-origin: top left; }
   #boards.layout-column { flex-direction:column; }
   #boards.layout-grid { flex-wrap:wrap; }
@@ -43,7 +46,8 @@
   #modes label { display:flex; gap:4px; align-items:center; }
   #modes button { padding:1px 8px; font-size:12px; }
   .comment.flash { outline:2px solid var(--accent); }
-  aside { width:320px; border-left:1px solid var(--line); background:var(--panel); display:flex; flex-direction:column; min-height:0; }
+  aside { width:var(--aside); border-left:1px solid var(--line); background:var(--panel); display:flex; flex-direction:column; min-height:0; }
+  body.panel-collapsed aside { display:none; }
   aside h3 { margin:0; padding:12px 14px; font-size:13px; border-bottom:1px solid var(--line); display:flex; justify-content:space-between; }
   #comments { overflow:auto; padding:8px 10px; display:flex; flex-direction:column; gap:8px; }
   .comment { border:1px solid var(--line); border-radius:8px; padding:8px 10px; font-size:13px; }
@@ -63,6 +67,22 @@
   #popover textarea { width:100%; min-height:64px; font:inherit; color:inherit; background:transparent; border:1px solid var(--line); border-radius:6px; padding:6px; }
   #popover .row { display:flex; gap:6px; justify-content:flex-end; margin-top:8px; }
   #hint { padding:6px 14px; color:var(--muted); font-size:12px; border-bottom:1px solid var(--line); }
+  button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible, .shield:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .shield:focus-visible { border-radius:2px; }
+  dialog { background:var(--panel); color:var(--ink); border:1px solid var(--line); border-radius:10px; padding:16px 18px; max-width:520px; width:calc(100vw - 32px); box-shadow:0 20px 60px rgba(0,0,0,.25); }
+  dialog::backdrop { background:rgba(0,0,0,.35); }
+  dialog h2 { margin:0 0 10px; font-size:15px; }
+  dialog dl { display:grid; grid-template-columns:max-content 1fr; gap:6px 14px; margin:0 0 14px; font-size:13px; }
+  dialog dt { color:var(--muted); white-space:nowrap; }
+  dialog dd { margin:0; }
+  kbd { font:12px ui-monospace, monospace; background:var(--bg); border:1px solid var(--line); border-radius:4px; padding:1px 5px; }
+  .dialog-actions { display:flex; justify-content:flex-end; }
+  #minimap { position:fixed; right:calc(var(--aside) + 16px); bottom:14px; z-index:8; width:200px; padding:8px; background:var(--panel); border:1px solid var(--line); border-radius:8px; box-shadow:0 8px 24px rgba(0,0,0,.18); }
+  #minimap-map { position:relative; width:184px; height:110px; background:var(--bg); border:1px solid var(--line); border-radius:4px; overflow:hidden; cursor:pointer; }
+  .minimap-board { position:absolute; background:rgba(124,58,237,.22); border:1px solid rgba(124,58,237,.55); border-radius:2px; pointer-events:none; }
+  .minimap-board.chosen { background:rgba(124,58,237,.5); border-color:var(--accent); }
+  .minimap-view { position:absolute; border:2px solid var(--ink); border-radius:2px; background:rgba(125,125,125,.08); pointer-events:none; box-sizing:border-box; }
+  body.has-focus #minimap { display:none; }
 </style>
 </head>
 <body>
@@ -70,8 +90,8 @@
   <h1>odachi design</h1>
   <select id="design" aria-label="design"></select>
   <button id="back" title="Leave focus and return to the canvas (Shift+Esc)">Back to canvas</button>
-  <button id="mode" aria-pressed="false" title="Click an element in an artboard to leave a comment">Comment mode</button>
-  <button id="inspect-mode" aria-pressed="false" title="Click an element to measure it against the design system">Inspect</button>
+  <button id="mode" aria-pressed="false" aria-keyshortcuts="C" title="Click an element in an artboard to leave a comment (C)">Comment mode</button>
+  <button id="inspect-mode" aria-pressed="false" aria-keyshortcuts="I" title="Click an element to measure it against the design system (I)">Inspect</button>
   <select id="size-mode" aria-label="size" title="Viewport size every artboard is drawn at">
     <option value="manifest">Manifest</option>
     <option value="phone">Phone</option>
@@ -91,14 +111,17 @@
     <option value="grid">Grid</option>
     <option value="free">Free</option>
   </select>
-  <button id="fit" title="Fit the artboards to the window">Fit</button>
-  <button id="zoom-out" aria-label="zoom out">&minus;</button>
+  <button id="fit" aria-keyshortcuts="F 0" title="Fit every artboard to the window (F or 0)">Fit</button>
+  <button id="zoom-out" aria-label="zoom out" aria-keyshortcuts="-" title="Zoom out (-)">&minus;</button>
   <span id="zoom" style="min-width:48px;text-align:center">100%</span>
-  <button id="zoom-in" aria-label="zoom in">+</button>
+  <button id="zoom-in" aria-label="zoom in" aria-keyshortcuts="+" title="Zoom in (+)">+</button>
+  <button id="minimap-toggle" aria-pressed="false" aria-keyshortcuts="M" title="Show or hide the minimap (M)">Minimap</button>
+  <button id="comments-toggle" aria-pressed="true" aria-keyshortcuts="]" title="Show or hide the comments panel (])">Comments</button>
+  <button id="shortcuts-open" aria-label="Keyboard shortcuts" aria-keyshortcuts="?" title="Keyboard shortcuts (?)">?</button>
   <span class="spacer"></span>
   <span id="state" style="color:var(--muted);font-size:12px"></span>
 </header>
-<div id="hint">Navigate: scroll or drag to pan, the wheel scrolls. Comment mode: click an element.</div>
+<div id="hint">Navigate: scroll or drag to pan, Ctrl/Cmd + wheel zooms. Click an artboard to focus it at 100%.</div>
 <main>
   <div id="stage"><div id="boards"></div></div>
   <aside>
@@ -111,6 +134,9 @@
     <div id="comments"></div>
   </aside>
 </main>
+<section id="minimap" aria-label="Minimap" hidden>
+  <div id="minimap-map" role="img" aria-label="Position of the visible area among the artboards. Click or drag to move the view."></div>
+</section>
 <div id="compare" role="dialog" aria-label="Compare the artboard with the running app">
   <header>
     <button id="compare-back">Back to canvas</button>
@@ -143,11 +169,32 @@
     <button id="save">Save comment</button>
   </div>
 </div>
+<dialog id="shortcuts" aria-labelledby="shortcuts-title">
+  <h2 id="shortcuts-title">Keyboard shortcuts</h2>
+  <dl>
+    <dt><kbd>V</kbd></dt><dd>Navigate: leave Comment and Inspect</dd>
+    <dt><kbd>C</kbd></dt><dd>Comment mode</dd>
+    <dt><kbd>I</kbd></dt><dd>Inspect an element against the design system</dd>
+    <dt><kbd>F</kbd> / <kbd>0</kbd></dt><dd>Fit every artboard</dd>
+    <dt><kbd>+</kbd> / <kbd>-</kbd></dt><dd>Zoom in and out</dd>
+    <dt><kbd>&larr;</kbd> <kbd>&uarr;</kbd> <kbd>&darr;</kbd> <kbd>&rarr;</kbd></dt><dd>Pan (hold Shift for a larger step)</dd>
+    <dt><kbd>M</kbd></dt><dd>Show or hide the minimap</dd>
+    <dt><kbd>]</kbd></dt><dd>Show or hide the comments panel</dd>
+    <dt><kbd>Space</kbd> + drag</dt><dd>Pan from anywhere, even over an artboard</dd>
+    <dt><kbd>Enter</kbd> / <kbd>Space</kbd></dt><dd>Focus the artboard that has keyboard focus</dd>
+    <dt><kbd>Shift</kbd> + <kbd>Esc</kbd></dt><dd>Back to canvas from a focused artboard or Compare</dd>
+    <dt><kbd>Esc</kbd></dt><dd>Close a dialog, the comment box or Compare</dd>
+    <dt><kbd>?</kbd></dt><dd>Show this list</dd>
+  </dl>
+  <div class="dialog-actions"><button id="shortcuts-close">Close</button></div>
+</dialog>
 
 <script>
 (function () {
   "use strict";
-  var state = { designs: [], slug: "", zoom: 1, comment: false, inspect: false, inspected: null, pending: null, shot: null, sendMode: "now", focus: null, restore: null, drag: null, dragMoved: false, system: "", layout: { version: 1, arrangement: "row", positions: {} }, boardDrag: null, sizeMode: "manifest", sizeCustom: { w: 1440, h: 900 } };
+  var ZOOM_MIN = 0.05, ZOOM_MAX = 4;
+  var VIEW_KEY = "odachi-design:view";
+  var state = { designs: [], slug: "", zoom: 1, comment: false, inspect: false, inspected: null, pending: null, shot: null, sendMode: "now", focus: null, restore: null, drag: null, dragMoved: false, system: "", layout: { version: 1, arrangement: "row", positions: {} }, boardDrag: null, sizeMode: "manifest", sizeCustom: { w: 1440, h: 900 }, autoFit: true, space: false, spaceDragged: false, minimap: false, panelCollapsed: false };
   var boards = document.getElementById("boards");
   var stage = document.getElementById("stage");
   var designSelect = document.getElementById("design");
@@ -163,6 +210,60 @@
   var inspTarget = document.getElementById("insp-target");
   var inspBody = document.getElementById("insp-body");
   var compareBox = document.getElementById("compare");
+  var minimapBox = document.getElementById("minimap");
+  var minimapMap = document.getElementById("minimap-map");
+  var minimapTransform = null;
+
+  function clampZoom(value) { return Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, value)); }
+
+  function loadPrefs() {
+    try {
+      var raw = window.localStorage.getItem(VIEW_KEY);
+      var prefs = raw ? JSON.parse(raw) : null;
+      return prefs && typeof prefs === "object" ? prefs : null;
+    } catch (error) {
+      return null;
+    }
+  }
+
+  var prefsTimer = null;
+  function savePrefs() {
+    if (prefsTimer) { clearTimeout(prefsTimer); }
+    prefsTimer = setTimeout(function () {
+      prefsTimer = null;
+      try {
+        window.localStorage.setItem(VIEW_KEY, JSON.stringify({
+          zoom: state.zoom,
+          scrollLeft: stage.scrollLeft,
+          scrollTop: stage.scrollTop,
+          autoFit: state.autoFit,
+          sizeMode: state.sizeMode,
+          sizeCustom: state.sizeCustom,
+          sendMode: state.sendMode,
+          inspect: state.inspect,
+          minimap: state.minimap,
+          panelCollapsed: state.panelCollapsed
+        }));
+      } catch (error) {
+        // A browser that blocks storage keeps the view for this page only.
+      }
+    }, 120);
+  }
+
+  var savedPrefs = loadPrefs();
+  if (savedPrefs) {
+    if (typeof savedPrefs.zoom === "number" && isFinite(savedPrefs.zoom)) { state.zoom = clampZoom(savedPrefs.zoom); }
+    if (["manifest", "phone", "tablet", "desktop", "all", "custom"].indexOf(savedPrefs.sizeMode) >= 0) { state.sizeMode = savedPrefs.sizeMode; }
+    if (savedPrefs.sizeCustom && typeof savedPrefs.sizeCustom.w === "number" && typeof savedPrefs.sizeCustom.h === "number") {
+      state.sizeCustom = { w: clampSize(savedPrefs.sizeCustom.w, 1440), h: clampSize(savedPrefs.sizeCustom.h, 900) };
+    }
+    if (savedPrefs.sendMode === "collect") { state.sendMode = "collect"; }
+    if (savedPrefs.inspect === true) { state.inspect = true; }
+    if (savedPrefs.minimap === true) { state.minimap = true; }
+    if (savedPrefs.panelCollapsed === true) { state.panelCollapsed = true; }
+    state.autoFit = savedPrefs.autoFit !== false;
+  }
+
   function api(path, options) {
     return fetch(path, options || {}).then(function (response) {
       if (!response.ok) { return response.json().then(function (body) { throw new Error(body.error || response.statusText); }); }
@@ -226,12 +327,12 @@
       systemFrame.height = systemSize.h;
       systemFrame.setAttribute("data-size", sizeLabel(systemSize));
       systemFrame.src = state.system;
-      var systemShield = el("div", { className: "shield", title: "Click to focus" });
+      var systemShield = el("div", { className: "shield", title: "Click or press Enter to focus" });
       var systemBoard = el("div", { className: "board" }, [
         el("h2", { textContent: "Design system" }, [el("small", { textContent: "the tokens every artboard follows" })]),
         el("div", { className: "frame-wrap" }, [systemFrame, systemShield])
       ]);
-      systemShield.addEventListener("click", function () { if (!state.comment && !state.dragMoved) { enterFocus(systemBoard); } });
+      bindShield(systemShield, systemBoard, "Focus the Design system artboard");
       systemBoard.dataset.layoutKey = "system";
       boards.appendChild(systemBoard);
     }
@@ -262,7 +363,7 @@
       // In navigation the shield owns the pointer: the wheel zooms, the drag pans
       // and a click focuses. In comment mode it goes away so the page receives the
       // click and its own inspector names the element.
-      var shield = el("div", { className: "shield", title: "Click to focus; drag to pan; wheel to zoom" });
+      var shield = el("div", { className: "shield", title: "Click or press Enter to focus; drag to pan; Ctrl/Cmd + wheel to zoom" });
       var pinBox = el("div", { className: "pins" });
       var wrapChildren = [frame];
       // Every frame in All sizes carries its own pins box: coordinates are
@@ -331,11 +432,8 @@
       board.dataset.file = artboard.file;
       board.dataset.slug = design.slug;
       board.dataset.layoutKey = artboard.file;
+      bindShield(shield, board, "Focus artboard: " + artboard.title);
       head.addEventListener("mousedown", function (event) { onBoardDragStart(event, board, artboard.file); });
-      shield.addEventListener("click", function () {
-        if (!state.comment && !state.dragMoved) { enterFocus(board); }
-      });
-      shield.addEventListener("wheel", onWheel, { passive: false });
       shield.addEventListener("mousedown", onDragStart);
       boards.appendChild(board);
     });
@@ -443,11 +541,17 @@
     }).catch(function (error) { stateLine.textContent = error.message; });
   }
 
+  function blurControl() {
+    var active = document.activeElement;
+    if (active && active !== document.body && typeof active.blur === "function") { active.blur(); }
+  }
+
   // In free mode the board header drags the board: on release the new spot is
   // the layout the server keeps. Dragging never starts in another mode, and
   // comments/inspect keep their clicks.
   function onBoardDragStart(event, board, key) {
     if (!state.layout || state.layout.arrangement !== "free" || state.focus || state.comment || state.inspect || event.button !== 0) { return; }
+    blurControl();
     event.preventDefault();
     event.stopPropagation();
     state.boardDrag = {
@@ -514,6 +618,7 @@
     state.sizeMode = event.target.value;
     document.getElementById("size-custom").style.display = state.sizeMode === "custom" ? "inline-flex" : "none";
     render();
+    if (state.autoFit) { fitAll(); } else { savePrefs(); }
   });
 
   function clampSize(value, fallback) {
@@ -529,7 +634,12 @@
         h: clampSize(document.getElementById("size-custom-h").value, state.sizeCustom.h)
       };
       event.target.value = id === "size-custom-w" ? state.sizeCustom.w : state.sizeCustom.h;
-      if (state.sizeMode === "custom") { render(); }
+      if (state.sizeMode === "custom") {
+        render();
+        if (state.autoFit) { fitAll(); } else { savePrefs(); }
+      } else {
+        savePrefs();
+      }
     });
   });
 
@@ -546,11 +656,172 @@
     state.layout.arrangement = event.target.value;
     saveLayout();
     render();
+    if (state.autoFit) { fitAll(); } else { savePrefs(); }
+  });
+
+  // The minimap is a map, not a second editor: every board is drawn in its
+  // layout position, the visible viewport is outlined, and a click or drag there
+  // only moves the view.
+  function updateMinimap() {
+    if (!minimapBox || !minimapMap) { return; }
+    if (!state.minimap || state.focus || compareOpen()) {
+      minimapBox.hidden = true;
+      return;
+    }
+    var boardsRect = boards.getBoundingClientRect();
+    var zoom = state.zoom || 1;
+    var design = current();
+    var chosen = design && design.handoffs ? (design.handoffs.chosen || "") : "";
+    var items = [];
+    var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    var all = boards.querySelectorAll(".board");
+    for (var i = 0; i < all.length; i++) {
+      var board = all[i];
+      var rect = board.getBoundingClientRect();
+      var x = (rect.left - boardsRect.left) / zoom;
+      var y = (rect.top - boardsRect.top) / zoom;
+      var w = rect.width / zoom;
+      var h = rect.height / zoom;
+      if (w <= 0 || h <= 0) { continue; }
+      var h2 = board.querySelector("h2");
+      var title = h2 && h2.firstChild ? h2.firstChild.textContent : "";
+      var key = board.dataset.layoutKey || board.dataset.file || "";
+      items.push({ x: x, y: y, w: w, h: h, title: title, chosen: key === chosen });
+      minX = Math.min(minX, x);
+      minY = Math.min(minY, y);
+      maxX = Math.max(maxX, x + w);
+      maxY = Math.max(maxY, y + h);
+    }
+    if (!items.length) {
+      minimapBox.hidden = true;
+      return;
+    }
+    var mapRect = minimapMap.getBoundingClientRect();
+    var mw = mapRect.width || 184;
+    var mh = mapRect.height || 110;
+    var worldW = Math.max(1, maxX - minX);
+    var worldH = Math.max(1, maxY - minY);
+    var scale = Math.min(mw / worldW, mh / worldH);
+    var offX = (mw - worldW * scale) / 2 - minX * scale;
+    var offY = (mh - worldH * scale) / 2 - minY * scale;
+    minimapTransform = { scale: scale, offX: offX, offY: offY };
+
+    minimapMap.innerHTML = "";
+    items.forEach(function (item) {
+      var node = document.createElement("span");
+      node.className = item.chosen ? "minimap-board chosen" : "minimap-board";
+      node.style.left = Math.round(item.x * scale + offX) + "px";
+      node.style.top = Math.round(item.y * scale + offY) + "px";
+      node.style.width = Math.max(2, Math.round(item.w * scale)) + "px";
+      node.style.height = Math.max(2, Math.round(item.h * scale)) + "px";
+      if (item.title) { node.title = item.title; }
+      minimapMap.appendChild(node);
+    });
+
+    var view = document.createElement("b");
+    view.className = "minimap-view";
+    var vx = stage.scrollLeft / zoom;
+    var vy = stage.scrollTop / zoom;
+    var vw = stage.clientWidth / zoom;
+    var vh = stage.clientHeight / zoom;
+    view.style.left = Math.round(vx * scale + offX) + "px";
+    view.style.top = Math.round(vy * scale + offY) + "px";
+    view.style.width = Math.max(4, Math.round(vw * scale)) + "px";
+    view.style.height = Math.max(4, Math.round(vh * scale)) + "px";
+    minimapMap.appendChild(view);
+    minimapBox.hidden = false;
+  }
+
+  function setMinimap(on) {
+    state.minimap = on;
+    document.getElementById("minimap-toggle").setAttribute("aria-pressed", String(on));
+    updateMinimap();
+    savePrefs();
+  }
+
+  function setPanelCollapsed(collapsed) {
+    state.panelCollapsed = collapsed;
+    document.body.classList.toggle("panel-collapsed", collapsed);
+    document.getElementById("comments-toggle").setAttribute("aria-pressed", String(!collapsed));
+    if (state.autoFit && !state.focus) {
+      fitAll();
+    } else {
+      updateMinimap();
+      savePrefs();
+    }
+  }
+
+  document.getElementById("minimap-toggle").addEventListener("click", function () { setMinimap(!state.minimap); });
+  document.getElementById("comments-toggle").addEventListener("click", function () { setPanelCollapsed(!state.panelCollapsed); });
+
+  function moveViewToMinimap(event) {
+    if (!minimapTransform || state.focus) { return; }
+    var rect = minimapMap.getBoundingClientRect();
+    var worldX = (event.clientX - rect.left - minimapTransform.offX) / minimapTransform.scale;
+    var worldY = (event.clientY - rect.top - minimapTransform.offY) / minimapTransform.scale;
+    stage.scrollLeft = worldX * state.zoom - stage.clientWidth / 2;
+    stage.scrollTop = worldY * state.zoom - stage.clientHeight / 2;
+    state.autoFit = false;
+    updateMinimap();
+    savePrefs();
+  }
+
+  function onMinimapUp() {
+    document.removeEventListener("mousemove", moveViewToMinimap);
+    document.removeEventListener("mouseup", onMinimapUp);
+  }
+
+  minimapMap.addEventListener("mousedown", function (event) {
+    if (event.button !== 0 || !minimapTransform) { return; }
+    event.preventDefault();
+    moveViewToMinimap(event);
+    document.addEventListener("mousemove", moveViewToMinimap);
+    document.addEventListener("mouseup", onMinimapUp);
   });
 
   function applyZoom() {
     boards.style.transform = "scale(" + state.zoom + ")";
     document.getElementById("zoom").textContent = Math.round(state.zoom * 100) + "%";
+    updateMinimap();
+  }
+
+  // Zooms around one screen point: the world point under the pointer stays
+  // where it is, instead of sliding away from the top-left corner.
+  function zoomAt(clientX, clientY, nextZoom) {
+    if (state.focus) { return; }
+    nextZoom = clampZoom(nextZoom);
+    if (Math.abs(nextZoom - state.zoom) < 0.0001) { return; }
+    var rect = stage.getBoundingClientRect();
+    var px = clientX - rect.left;
+    var py = clientY - rect.top;
+    var worldX = (stage.scrollLeft + px) / state.zoom;
+    var worldY = (stage.scrollTop + py) / state.zoom;
+    state.zoom = nextZoom;
+    applyZoom();
+    stage.scrollLeft = worldX * state.zoom - px;
+    stage.scrollTop = worldY * state.zoom - py;
+    state.autoFit = false;
+    savePrefs();
+  }
+
+  function zoomCenter(factor) {
+    var rect = stage.getBoundingClientRect();
+    zoomAt(rect.left + stage.clientWidth / 2, rect.top + stage.clientHeight / 2, state.zoom * factor);
+  }
+
+  // Fit reads the real bounding box of every board, so a column, grid or free
+  // arrangement fits on both axes instead of only the widest artboard.
+  function fitAll() {
+    if (state.focus || !boards.firstChild) { return; }
+    var width = boards.scrollWidth;
+    var height = boards.scrollHeight;
+    if (!width || !height) { return; }
+    state.zoom = clampZoom(Math.min(1, stage.clientWidth / width, stage.clientHeight / height));
+    applyZoom();
+    stage.scrollLeft = 0;
+    stage.scrollTop = 0;
+    state.autoFit = true;
+    savePrefs();
   }
 
   // Compare shows the direction beside what it became: the artboard on the left,
@@ -561,21 +832,33 @@
     document.getElementById("compare-app").src = previewUrl;
     document.getElementById("compare-open").href = previewUrl;
     compareBox.style.display = "flex";
+    updateMinimap();
   }
 
-  // Navigation: the wheel zooms wherever the pointer is, the drag pans the stage,
-  // and a click on a shield focuses that artboard instead of interacting with it.
+  // Navigation: the wheel pans, Ctrl/Cmd + wheel zooms at the pointer (a
+  // trackpad pinch arrives as Ctrl + wheel), and a drag pans the stage. A click
+  // on a shield focuses that artboard instead of interacting with it.
   function onWheel(event) {
     if (state.focus) { return; }
-    event.preventDefault();
-    state.zoom = Math.max(0.2, Math.min(2, state.zoom * (event.deltaY < 0 ? 1.1 : 0.9)));
-    applyZoom();
+    if (event.ctrlKey || event.metaKey) {
+      event.preventDefault();
+      zoomAt(event.clientX, event.clientY, state.zoom * (event.deltaY < 0 ? 1.1 : 0.9));
+      return;
+    }
+    state.autoFit = false;
+    savePrefs();
   }
 
   function onDragStart(event) {
-    if (state.focus || state.comment || event.button !== 0) { return; }
+    if (state.focus || (event.button !== 0 && event.button !== 1)) { return; }
+    // Clicking or dragging the canvas is leaving the controls: clear their focus
+    // first, then stop the artboard shield from taking it, so Space and the
+    // single-key shortcuts keep working from the canvas.
+    blurControl();
+    event.preventDefault();
     state.drag = { x: event.clientX, y: event.clientY, left: stage.scrollLeft, top: stage.scrollTop };
     state.dragMoved = false;
+    document.body.classList.add("dragging");
     document.addEventListener("mousemove", onDragMove);
     document.addEventListener("mouseup", onDragEnd);
   }
@@ -584,7 +867,11 @@
     if (!state.drag) { return; }
     var dx = event.clientX - state.drag.x;
     var dy = event.clientY - state.drag.y;
-    if (Math.abs(dx) + Math.abs(dy) > 3) { state.dragMoved = true; }
+    if (Math.abs(dx) + Math.abs(dy) > 3) {
+      state.dragMoved = true;
+      state.autoFit = false;
+      if (state.space) { state.spaceDragged = true; }
+    }
     stage.scrollLeft = state.drag.left - dx;
     stage.scrollTop = state.drag.top - dy;
   }
@@ -592,8 +879,39 @@
   function onDragEnd() {
     document.removeEventListener("mousemove", onDragMove);
     document.removeEventListener("mouseup", onDragEnd);
+    document.body.classList.remove("dragging");
     state.drag = null;
+    savePrefs();
     setTimeout(function () { state.dragMoved = false; }, 0);
+  }
+
+  function bindShield(shield, board, label) {
+    shield.setAttribute("role", "button");
+    shield.setAttribute("tabindex", "0");
+    shield.setAttribute("aria-label", label);
+    shield.addEventListener("click", function () {
+      if (!state.comment && !state.inspect && !state.dragMoved && !state.space) { enterFocus(board); }
+    });
+    shield.addEventListener("keydown", function (event) {
+      if (event.key !== "Enter") { return; }
+      event.preventDefault();
+      enterFocus(board);
+    });
+    // Space on a focused shield enters focus on release, unless it was held to
+    // pan; Enter above is the immediate activation.
+    shield.addEventListener("keyup", function (event) {
+      if (event.key !== " " || state.spaceDragged) { return; }
+      event.preventDefault();
+      enterFocus(board);
+    });
+  }
+
+  function panBy(dx, dy) {
+    if (state.focus) { return; }
+    stage.scrollLeft += dx;
+    stage.scrollTop += dy;
+    state.autoFit = false;
+    savePrefs();
   }
 
   // Focus is the artboard at exactly 100% with the pointer and the keyboard: the
@@ -611,6 +929,7 @@
     board.classList.add("focused");
     board.scrollIntoView({ block: "center", inline: "center" });
     stateLine.textContent = "focused at 100%; Shift+Esc returns";
+    updateMinimap();
   }
 
   function exitFocus() {
@@ -628,6 +947,7 @@
     }
     state.restore = null;
     stateLine.textContent = "";
+    updateMinimap();
   }
 
   // Pins: the canvas asks the page where each commented element is; the page
@@ -816,24 +1136,43 @@
     state.inspected = null;
   });
 
+  function updateHint() {
+    var hint = document.getElementById("hint");
+    if (state.inspect) {
+      hint.textContent = "Inspect mode: click an element to measure it against design/system.md. Esc leaves.";
+    } else if (state.comment) {
+      hint.textContent = "Comment mode: click an element in an artboard. Clicks do not follow links. Esc leaves.";
+    } else {
+      hint.textContent = "Navigate: scroll or drag to pan, Ctrl/Cmd + wheel zooms. Click an artboard to focus it at 100%.";
+    }
+  }
+
+  function setCommentMode(on) {
+    if (on && state.inspect) { setInspectMode(false); }
+    state.comment = on;
+    document.getElementById("mode").setAttribute("aria-pressed", String(on));
+    document.body.classList.toggle("commenting", on);
+    updateHint();
+    var frames = boards.querySelectorAll("iframe");
+    for (var i = 0; i < frames.length; i++) {
+      frames[i].contentWindow.postMessage({ type: "odachi:comment-mode", on: on }, "*");
+    }
+    savePrefs();
+  }
+
   function setInspectMode(on) {
     state.inspect = on;
-    if (on && state.comment) {
-      state.comment = false;
-      document.getElementById("mode").setAttribute("aria-pressed", "false");
-      document.body.classList.remove("commenting");
-    }
+    if (on && state.comment) { setCommentMode(false); }
     document.getElementById("inspect-mode").setAttribute("aria-pressed", String(on));
     document.body.classList.toggle("inspecting", on);
-    document.getElementById("hint").textContent = on
-      ? "Inspect mode: click an element to measure it against design/system.md."
-      : "Navigate: the wheel zooms, drag pans. Click an artboard to focus it at 100%.";
+    updateHint();
     var frames = boards.querySelectorAll("iframe");
     for (var i = 0; i < frames.length; i++) {
       frames[i].contentWindow.postMessage({ type: "odachi:inspect-mode", on: on }, "*");
       frames[i].contentWindow.postMessage({ type: "odachi:comment-mode", on: state.comment }, "*");
     }
     if (!on) { inspectorBox.style.display = "none"; state.inspected = null; }
+    savePrefs();
   }
   document.getElementById("inspect-mode").addEventListener("click", function () { setInspectMode(!state.inspect); });
 
@@ -890,21 +1229,13 @@
     var url = new URL(window.location.href);
     url.searchParams.set("design", state.slug);
     window.history.replaceState(null, "", url);
-    refresh();
+    refresh().then(function () {
+      if (state.autoFit) { fitAll(); }
+    });
   });
 
-  document.getElementById("mode").addEventListener("click", function (event) {
-    if (state.inspect) { setInspectMode(false); }
-    state.comment = !state.comment;
-    event.currentTarget.setAttribute("aria-pressed", String(state.comment));
-    document.body.classList.toggle("commenting", state.comment);
-    document.getElementById("hint").textContent = state.comment
-      ? "Comment mode: click an element in an artboard. Clicks do not follow links."
-      : "Navigate: the wheel zooms, drag pans. Click an artboard to focus it at 100%.";
-    var frames = boards.querySelectorAll("iframe");
-    for (var i = 0; i < frames.length; i++) {
-      frames[i].contentWindow.postMessage({ type: "odachi:comment-mode", on: state.comment }, "*");
-    }
+  document.getElementById("mode").addEventListener("click", function () {
+    setCommentMode(!state.comment);
   });
 
   var sendModes = document.querySelectorAll('input[name="send"]');
@@ -912,6 +1243,7 @@
     sendModes[m].addEventListener("change", function (event) {
       state.sendMode = event.target.value;
       updateSaveLabel();
+      savePrefs();
     });
   }
   function updateSaveLabel() {
@@ -928,19 +1260,28 @@
   document.getElementById("back").addEventListener("click", exitFocus);
   stage.addEventListener("wheel", onWheel, { passive: false });
   stage.addEventListener("mousedown", onDragStart);
+  stage.addEventListener("scroll", function () { updateMinimap(); savePrefs(); });
+
+  document.getElementById("size-mode").value = state.sizeMode;
+  document.getElementById("size-custom").style.display = state.sizeMode === "custom" ? "inline-flex" : "none";
+  document.getElementById("size-custom-w").value = state.sizeCustom.w;
+  document.getElementById("size-custom-h").value = state.sizeCustom.h;
+  document.body.classList.toggle("panel-collapsed", state.panelCollapsed);
+  document.getElementById("comments-toggle").setAttribute("aria-pressed", String(!state.panelCollapsed));
+  document.getElementById("minimap-toggle").setAttribute("aria-pressed", String(state.minimap));
+  var savedSend = document.querySelector('input[name="send"][value="' + state.sendMode + '"]');
+  if (savedSend) { savedSend.checked = true; }
   updateSaveLabel();
+  updateHint();
+  setInspectMode(state.inspect);
 
-  document.getElementById("fit").addEventListener("click", function () {
-    var design = current();
-    if (!design) { return; }
-    var widest = 0;
-    design.manifest.artboards.forEach(function (artboard) { widest = Math.max(widest, artboard.width); });
-    state.zoom = Math.min(1, (stage.clientWidth - 100) / (widest + 80));
-    applyZoom();
+  document.getElementById("fit").addEventListener("click", fitAll);
+  document.getElementById("zoom-in").addEventListener("click", function () { zoomCenter(1.25); });
+  document.getElementById("zoom-out").addEventListener("click", function () { zoomCenter(0.8); });
+  window.addEventListener("resize", function () {
+    updateMinimap();
+    if (state.autoFit) { fitAll(); } else { savePrefs(); }
   });
-
-  document.getElementById("zoom-in").addEventListener("click", function () { state.zoom = Math.min(2, state.zoom + 0.1); applyZoom(); });
-  document.getElementById("zoom-out").addEventListener("click", function () { state.zoom = Math.max(0.2, state.zoom - 0.1); applyZoom(); });
   document.getElementById("save").addEventListener("click", save);
   document.getElementById("cancel").addEventListener("click", function () { popover.style.display = "none"; state.pending = null; clearShot(); });
   document.getElementById("attach").addEventListener("click", function () { shotFile.click(); });
@@ -951,16 +1292,145 @@
       if (items[i].type.indexOf("image/") === 0) { setShot(items[i].getAsFile()); return; }
     }
   });
+  function isTyping(event) {
+    var node = event.target;
+    if (!node) { return false; }
+    var tag = (node.tagName || "").toLowerCase();
+    return tag === "input" || tag === "textarea" || tag === "select" || node.isContentEditable;
+  }
+
+  function isControl(event) {
+    var node = event.target;
+    if (!node) { return false; }
+    var tag = (node.tagName || "").toLowerCase();
+    return isTyping(event) || tag === "button" || tag === "a";
+  }
+
+  var shortcutsDialog = document.getElementById("shortcuts");
+  function openShortcuts() {
+    if (shortcutsOpen()) { return; }
+    if (typeof shortcutsDialog.showModal === "function") {
+      shortcutsDialog.showModal();
+    } else {
+      shortcutsDialog.setAttribute("open", "");
+    }
+  }
+  function closeShortcuts() {
+    if (!shortcutsOpen()) { return; }
+    if (typeof shortcutsDialog.close === "function" && shortcutsDialog.open) {
+      shortcutsDialog.close();
+    } else {
+      shortcutsDialog.removeAttribute("open");
+      document.getElementById("shortcuts-open").focus();
+    }
+  }
+  document.getElementById("shortcuts-open").addEventListener("click", openShortcuts);
+  document.getElementById("shortcuts-close").addEventListener("click", closeShortcuts);
+  shortcutsDialog.addEventListener("close", function () {
+    setTimeout(function () { document.getElementById("shortcuts-open").focus(); }, 0);
+  });
+  shortcutsDialog.addEventListener("click", function (event) {
+    if (event.target === shortcutsDialog) { closeShortcuts(); }
+  });
+
+  function shortcutsOpen() {
+    return shortcutsDialog.hasAttribute("open");
+  }
+
+  function compareOpen() {
+    return compareBox.style.display === "flex";
+  }
+
+  function popoverOpen() {
+    return popover.style.display === "block";
+  }
+
   document.addEventListener("keydown", function (event) {
-    if (event.shiftKey && event.key === "Escape") { exitFocus(); return; }
+    if (event.key === " " && !event.ctrlKey && !event.metaKey && !event.altKey && !isControl(event)) {
+      if (!state.focus && !compareOpen() && !shortcutsOpen() && !popoverOpen()) {
+        // OS key-repeat must not reset the drag mark while Space is held.
+        if (!state.space) {
+          state.space = true;
+          state.spaceDragged = false;
+        }
+        document.body.classList.add("space-pan");
+        event.preventDefault();
+      }
+    }
+    if (event.shiftKey && event.key === "Escape") {
+      if (compareOpen()) {
+        compareBox.style.display = "none";
+        updateMinimap();
+      } else {
+        exitFocus();
+      }
+      return;
+    }
     if (event.key === "Escape") {
-      popover.style.display = "none";
-      state.pending = null;
-      clearShot();
-      compareBox.style.display = "none";
+      if (shortcutsOpen()) { closeShortcuts(); return; }
+      if (popoverOpen()) {
+        popover.style.display = "none";
+        state.pending = null;
+        clearShot();
+        return;
+      }
+      if (compareOpen()) {
+        compareBox.style.display = "none";
+        updateMinimap();
+        return;
+      }
+      if (state.comment) { setCommentMode(false); return; }
+      if (state.inspect) { setInspectMode(false); return; }
+      return;
+    }
+    if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.repeat) { return; }
+    if (state.focus || shortcutsOpen() || compareOpen() || popoverOpen() || isTyping(event)) { return; }
+
+    var key = event.key;
+    if (key === "v" || key === "V") {
+      setCommentMode(false);
+      setInspectMode(false);
+    } else if (key === "c" || key === "C") {
+      setCommentMode(!state.comment);
+    } else if (key === "i" || key === "I") {
+      setInspectMode(!state.inspect);
+    } else if (key === "f" || key === "F" || key === "0") {
+      fitAll();
+    } else if (key === "+" || key === "=") {
+      zoomCenter(1.25);
+    } else if (key === "-" || key === "_") {
+      zoomCenter(0.8);
+    } else if (key === "m" || key === "M") {
+      setMinimap(!state.minimap);
+    } else if (key === "]") {
+      setPanelCollapsed(!state.panelCollapsed);
+    } else if (key === "?") {
+      openShortcuts();
+    } else if (key === "ArrowLeft" || key === "ArrowRight" || key === "ArrowUp" || key === "ArrowDown") {
+      var step = event.shiftKey ? 200 : 50;
+      if (key === "ArrowLeft") { panBy(-step, 0); }
+      else if (key === "ArrowRight") { panBy(step, 0); }
+      else if (key === "ArrowUp") { panBy(0, -step); }
+      else { panBy(0, step); }
+      event.preventDefault();
     }
   });
-  document.getElementById("compare-back").addEventListener("click", function () { compareBox.style.display = "none"; });
+  document.addEventListener("keyup", function (event) {
+    if (event.key === " ") {
+      state.space = false;
+      state.spaceDragged = false;
+      document.body.classList.remove("space-pan");
+    }
+  });
+  window.addEventListener("blur", function () {
+    state.space = false;
+    state.spaceDragged = false;
+    document.body.classList.remove("space-pan");
+  });
+  document.getElementById("compare-back").addEventListener("click", function () {
+    compareBox.style.display = "none";
+    updateMinimap();
+  });
 
   // The stream tells the page what moved: comments reload the panel, an artboard
   // reloads its frame. A canvas that is already open is refreshed instead of a new
@@ -977,7 +1447,9 @@
           var url = new URL(window.location.href);
           url.searchParams.set("design", wanted);
           window.history.replaceState(null, "", url);
-          refresh();
+          refresh().then(function () {
+            if (state.autoFit) { fitAll(); }
+          });
         }
         return;
       }
@@ -999,7 +1471,14 @@
     state.designs = body.designs || [];
     state.system = body.system || "";
     state.slug = wanted && state.designs.some(function (d) { return d.slug === wanted; }) ? wanted : (state.designs[0] ? state.designs[0].slug : "");
-    loadLayout(state.slug).then(render);
+    return loadLayout(state.slug).then(render);
+  }).then(function () {
+    if (state.autoFit) {
+      fitAll();
+    } else if (savedPrefs && typeof savedPrefs.scrollLeft === "number" && typeof savedPrefs.scrollTop === "number") {
+      stage.scrollLeft = savedPrefs.scrollLeft;
+      stage.scrollTop = savedPrefs.scrollTop;
+    }
   }).catch(function (error) { stateLine.textContent = error.message; });
 })();
 </script>
