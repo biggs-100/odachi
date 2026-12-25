@@ -26,3 +26,6 @@ R1 · ""quiero que hagas un analicis profundo de la ux del canvas de diseño y l
 
 ## History
 L1 · ""quiero que hagas un analicis profundo de la ux del canvas de diseño y lo compares con el de gentle-design, siento que la experiencia no es tan comoda para el humano y tambien haz una investigacion profunda en internet para ver si lo podemos mejorar""
+L2 · OFICIO · "wheel pans and Ctrl/Cmd+wheel zooms at the pointer; trackpad pinch maps to Ctrl+wheel" (porque standard canvas convention keeps ordinary scrolling predictable and still gives pointer-anchored zoom one modifier away)
+L3 · OFICIO · "view preferences live in localStorage under odachi-design:view while layout stays in the server's layout.json" (porque comfort settings are per browser and must not change the design folder protocol or the server store)
+L4 · OFICIO · "the minimap is a map, not an editor: clicking or dragging it moves only the viewport" (porque spatial navigation must never change selection or content, and keyboard arrows remain the alternative)

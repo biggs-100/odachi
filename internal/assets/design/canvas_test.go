@@ -124,3 +124,88 @@ func TestTheCanvasSizesAnArtboardByDevice(t *testing.T) {
 		}
 	}
 }
+
+// The canvas navigates the way a person expects: zoom stays anchored at the
+// pointer, the wheel over an artboard is handled once (the shield has no wheel
+// listener of its own), Fit measures every board and the view is remembered.
+func TestTheCanvasAnchorsZoomFitsEveryBoardAndRemembersTheView(t *testing.T) {
+	page := string(Canvas())
+	for _, want := range []string{
+		"var ZOOM_MIN = 0.05, ZOOM_MAX = 4;",
+		`var VIEW_KEY = "odachi-design:view";`,
+		"function zoomAt(clientX, clientY, nextZoom) {",
+		"var worldX = (stage.scrollLeft + px) / state.zoom;",
+		"state.zoom = clampZoom(Math.min(1, stage.clientWidth / width, stage.clientHeight / height));",
+		"if (event.ctrlKey || event.metaKey) {",
+		"window.localStorage.setItem(VIEW_KEY, JSON.stringify({",
+		`stage.addEventListener("scroll", function () { updateMinimap(); savePrefs(); });`,
+		"Navigate: scroll or drag to pan, Ctrl/Cmd + wheel zooms. Click an artboard to focus it at 100%.",
+		"minimap: state.minimap,",
+		"panelCollapsed: state.panelCollapsed",
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the canvas does not carry %q", want)
+		}
+	}
+	for _, forbidden := range []string{
+		`shield.addEventListener("wheel", onWheel`,
+		"the wheel scrolls.",
+		"Navigate: the wheel zooms, drag pans.",
+	} {
+		if strings.Contains(page, forbidden) {
+			t.Errorf("the canvas still carries the old behavior %q", forbidden)
+		}
+	}
+}
+
+// The canvas is keyboard driven: artboard shields are buttons that open on
+// Enter or Space, single-key shortcuts cover the modes and navigation, and a
+// dialog lists them so the human can discover them.
+func TestTheCanvasIsKeyboardDrivenAndHasAShortcutsDialog(t *testing.T) {
+	page := string(Canvas())
+	for _, want := range []string{
+		`id="shortcuts-open"`,
+		`aria-keyshortcuts="C"`,
+		`aria-keyshortcuts="I"`,
+		`<dialog id="shortcuts" aria-labelledby="shortcuts-title">`,
+		`shield.setAttribute("role", "button");`,
+		`shield.setAttribute("tabindex", "0");`,
+		"function bindShield(shield, board, label) {",
+		"function panBy(dx, dy) {",
+		`key === "f" || key === "F" || key === "0"`,
+		`key === "ArrowLeft" || key === "ArrowRight" || key === "ArrowUp" || key === "ArrowDown"`,
+		`if (event.shiftKey && event.key === "Escape") { exitFocus(); return; }`,
+		`if (event.key === "Escape") {`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the canvas does not carry %q", want)
+		}
+	}
+}
+
+// The minimap shows every board and the visible viewport, moves only the view,
+// and the panel collapses; the header wraps instead of overflowing at narrow
+// widths.
+func TestTheCanvasDrawsTheMinimapAndLetsThePanelCollapse(t *testing.T) {
+	page := string(Canvas())
+	for _, want := range []string{
+		`id="minimap"`,
+		`id="minimap-map"`,
+		`id="minimap-toggle"`,
+		`id="comments-toggle"`,
+		`"minimap-board chosen"`,
+		`"minimap-view"`,
+		"function updateMinimap() {",
+		"function moveViewToMinimap(event) {",
+		"function setPanelCollapsed(collapsed) {",
+		"body.panel-collapsed { --aside:0px; }",
+		"--aside:clamp(260px,28vw,320px);",
+		"header { display:flex; flex-wrap:wrap;",
+		`key === "m" || key === "M"`,
+		`key === "]"`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the canvas does not carry %q", want)
+		}
+	}
+}
