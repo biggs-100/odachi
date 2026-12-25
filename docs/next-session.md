@@ -1,17 +1,17 @@
 # Next session
 
 Handover written on 2026-12-23 after **v0.87.6** (release PR #973 merged as
-`d59e731e`, workflow run `51500316184`, success) and updated on 2026-12-24 after
-**v0.88.0**: release PR #979 merged as `a3934fa3`, tag `v0.88.0` pushed, GitHub
-Release published and attested (workflow run `51668837272`, success). The
-release carries the WSL work: PR #974 (0548) merged as `436c8de9`, PR #975
-(0549) as `3adb717a`, PR #976 (0550) as `366180e7`, and PR #978 (0551) as
-`05e44e9e`. The open handover PRs #969 and #866 merged too as `9fd134f8` and
-`abb65c3c`. The newest feature is **0552** (AI-era security, unreleased: it is
-under `## Unreleased`). The installed binary on this machine is **0.88.0**,
-installed from the release with `scripts/install.ps1`; it knows every feature
-in `main` up to 0551. Every merged branch was cleaned: only `main` remains
-locally and in `origin`.
+`d59e731e`, workflow run `51500316184`, success), updated on 2026-12-24 after
+**v0.88.0** (release PR #979 merged as `a3934fa3`, tag `v0.88.0` pushed, GitHub
+Release published and attested, workflow run `51668837272`, success) and after
+**v0.88.1**: release PR #983 merged as `63f93a03`, tag `v0.88.1` pushed, GitHub
+Release published and attested (workflow run `51700487724`, success). The
+newest feature is **0552** (AI-era security): PR #981 merged as `b1ecefe5`,
+after the policy PR #982 (`policy/let-a-lens-cover-ai`) removed the lens fence
+rules from `main` first, merged as `a8cd6bff`. The installed binary on this
+machine is **0.88.1**, installed from the release with `scripts/install.ps1`; it
+knows every feature in `main`. Every merged branch was cleaned: only `main`
+remains locally and in `origin`.
 
 total: 548 features · 1362 steps done of 1392 · 0 open questions
 
@@ -27,12 +27,12 @@ total: 548 features · 1362 steps done of 1392 · 0 open questions
    draw and again on three draws, recorded in `docs/probe-precision.md`. What it
    still cannot say: the 7 seeded noise rows are unclassified by the tool, and
    free-model draws are not a trend.
-2. **The next release is owed: 0552 is unreleased.** v0.88.0 is published and
-   installed, and it carries all the WSL work: WSL support (0548), PATH
-   persistence in `odachi setup` with doctor check 23 (0549), private mode
-   verification with the WSL DrvFS refusal (0550) and the WSL edge items
-   (0551). The AI-era security update (0552) is under `## Unreleased` and will
-   ship in the next release.
+2. **No release is pending.** v0.88.1 is published and installed, and it
+   carries the AI-era security update (0552) on top of the WSL work: WSL
+   support (0548), PATH persistence in `odachi setup` with doctor check 23
+   (0549), private mode verification with the WSL DrvFS refusal (0550) and the
+   WSL edge items (0551). The next release is owed only when another
+   person-visible change lands.
 
 ## The last features
 
@@ -47,6 +47,8 @@ total: 548 features · 1362 steps done of 1392 · 0 open questions
   instructions. Backed by `skills/security_test.go`,
   `internal/assets/review/lens_test.go`,
   `internal/domain/review/tier_test.go` and `internal/domain/review/prompt_test.go`.
+  Merged as PR #981 (`b1ecefe5`) after PR #982 (`a8cd6bff`) removed the lens
+  fence rules from `main`; released in v0.88.1.
 - **0551** WSL edge items: `scripts/install.ps1` names a WSL session as a
   possible holder in both busy-file messages; `odachi design open` falls back
   from `xdg-open` to `wslview`, `cmd.exe` or `powershell.exe` inside WSL
@@ -122,6 +124,34 @@ total: 548 features · 1362 steps done of 1392 · 0 open questions
 
 ## Measured this session, worth remembering
 
+- **CI reads the fence from the PR base, never the candidate.** `gate.yml` runs
+  `odachi check --fence-from "$BASE" --base "$BASE" --no-review --run "go test
+  ./... -timeout 30m" --timeout 900`. A feature that edits fenced files
+  (`internal/assets/review/*.md`) cannot loosen the fence in its own PR: a
+  separate policy PR must remove the rule on `main` first (precedents: PR #248,
+  PR #578, PR #982). The policy PR must also change the brief's non-goals, or
+  the fence-loosening check blocks it.
+- **The commit hook with review mode on judges the newest task document.** On a
+  non-`feat/NNNN` branch a non-document change is refused unless the newest
+  document is an open feature (the policy PR carried the open 0552 task doc with
+  unchecked steps) or a verdict already covers the tree.
+- **Three archtest baselines pin lens and skill text:** `normative.baseline`
+  (every normative line), `bytes.baseline` (bytes) and `contracts.baseline`
+  (sha256). Any deliberate lens or skill edit must move all three with a `# why:`
+  comment.
+- **Merging lens rules can invert their meaning.** The first 0552 review found a
+  CRITICAL: the merged dependency rule read "no justification or install script"
+  instead of "one that runs a script on install". The exact phrases are now
+  pinned in `internal/assets/review/lens_test.go`.
+- **The review model can run out of credit:** `subq/subq-savant-1.5#high` failed
+  mid-review with `Insufficient credit balance` and wrote nothing;
+  `opencode/muse-ember-1.1-free` produced the approved verdict.
+- **Release sequence that worked:** PR `release/v0.88.1` renaming `##
+  Unreleased` to `## v0.88.1 - 2026-12-24`, merge, annotated tag `v0.88.1`,
+  release workflow run `51700487724` (4m19s), then
+  `ODACHI_VERSION=0.88.1 powershell -ExecutionPolicy Bypass -File
+  scripts/install.ps1` (it also refreshed `~/.agents/skills/security/SKILL.md`,
+  so doctor check 9 is ok again).
 - **The canvas URL carries the raw `--slug`, so it is data, never shell code.**
   The WSL browser fallback gives PowerShell the URL base64-encoded and only
   uses `cmd.exe` when the URL is inside its literal alphabet; tests pin the
@@ -222,3 +252,6 @@ total: 548 features · 1362 steps done of 1392 · 0 open questions
   `install.ps1` WSL hint, the `design open` fallback and explicit Git Bash
   resolution; the old status files under `.git/odachi/status` were removed and
   every merged branch was cleaned. `main` is the only local and remote branch.
+- v0.88.1 shipped 0552: no release is pending. The remaining doctor warnings are
+  pre-existing (check 16: 6 rules without an enforcer; check 19: 17 of 29 skills
+  with no exam).
