@@ -6,14 +6,15 @@ Handover written on 2026-12-23 after **v0.87.6** (release PR #973 merged as
 Release published and attested, workflow run `51668837272`, success) and after
 **v0.88.1**: release PR #983 merged as `63f93a03`, tag `v0.88.1` pushed, GitHub
 Release published and attested (workflow run `51700487724`, success). The
-newest feature is **0552** (AI-era security): PR #981 merged as `b1ecefe5`,
-after the policy PR #982 (`policy/let-a-lens-cover-ai`) removed the lens fence
-rules from `main` first, merged as `a8cd6bff`. The installed binary on this
-machine is **0.88.1**, installed from the release with `scripts/install.ps1`; it
-knows every feature in `main`. Every merged branch was cleaned: only `main`
-remains locally and in `origin`.
+newest feature is **0553** (policy-branch hook): PR #985 merged as `4d05f4f4`
+after PR #981 (0552, AI-era security, merged as `b1ecefe5`) and the policy PR
+#982 (`policy/let-a-lens-cover-ai`, merged as `a8cd6bff`). The installed binary
+on this machine is **0.88.1**, installed from the release with
+`scripts/install.ps1`; it carries 0552 but not 0553, which is on `main` and
+unreleased. Every merged branch was cleaned: only `main` remains locally and in
+`origin`.
 
-total: 548 features · 1362 steps done of 1392 · 0 open questions
+total: 549 features · 1365 steps done of 1395 · 0 open questions
 
 ## The decision that waits
 
@@ -31,11 +32,22 @@ total: 548 features · 1362 steps done of 1392 · 0 open questions
    carries the AI-era security update (0552) on top of the WSL work: WSL
    support (0548), PATH persistence in `odachi setup` with doctor check 23
    (0549), private mode verification with the WSL DrvFS refusal (0550) and the
-   WSL edge items (0551). The next release is owed only when another
-   person-visible change lands.
+   WSL edge items (0551). Feature 0553 (policy-branch hook) is merged to
+   `main` but not released; the next release (v0.88.2) is owed only when the
+   human asks for it.
 
 ## The last features
 
+- **0553** Policy-branch hook: in the message lane (`odachi check --message`,
+  the commit-msg hook), when the newest task document is **closed and not
+  waived** and the branch names no feature (no `feat/NNNN-slug`, no
+  `--feature`), the commit is judged as its own candidate against its staged
+  diff: documents-only asks for no review, any other change owes a per-tree
+  review (`odachi review --exec ...`) with no `--base` of the previous feature.
+  An open newest document still defers the review to its close and a
+  `Review: waived` document still waives it; `feat/NNNN-slug` branches keep
+  selecting their document and owing the feature verdict at its base on close.
+  Merged as PR #985 (`4d05f4f4`); not released yet (v0.88.1 is installed).
 - **0552** AI-era security: the security skill and the risk, resilience and
   reliability lenses name the 2026 AI and agent attack surface (prompt
   injection, model output as hostile input, secrets out of prompts and logs,
@@ -131,10 +143,17 @@ total: 548 features · 1362 steps done of 1392 · 0 open questions
   separate policy PR must remove the rule on `main` first (precedents: PR #248,
   PR #578, PR #982). The policy PR must also change the brief's non-goals, or
   the fence-loosening check blocks it.
-- **The commit hook with review mode on judges the newest task document.** On a
-  non-`feat/NNNN` branch a non-document change is refused unless the newest
-  document is an open feature (the policy PR carried the open 0552 task doc with
-  unchecked steps) or a verdict already covers the tree.
+- **The commit hook with review mode on judges the newest task document**, and
+  since 0553 that is no longer true on an unnamed branch: when the newest
+  document is closed and not waived, a branch that names no feature is judged
+  on its own staged diff (documents only ask nothing, other changes owe a
+  per-tree review with no `--base`). While a feature is open or waived, the
+  message lane keeps its old answer, which is what `internal/journey` relies on
+  when it commits on the default branch.
+- **`internal/journey` builds the odachi binary as a subprocess**, so Go's test
+  cache does not invalidate when only the binary's behavior changes: after a
+  `check` change run `go test ./internal/journey -count=1`, or a cached green
+  hides a failure that CI (a fresh run) reports.
 - **Three archtest baselines pin lens and skill text:** `normative.baseline`
   (every normative line), `bytes.baseline` (bytes) and `contracts.baseline`
   (sha256). Any deliberate lens or skill edit must move all three with a `# why:`
@@ -190,6 +209,11 @@ total: 548 features · 1362 steps done of 1392 · 0 open questions
   run after the proof was written but before the undo row; run it in the
   background without a short timeout. Delete `.git/odachi/lock` by hand only
   when its pid is gone.
+- **A message-lane rule must respect three gates in order (0553):** the
+  review-mode guard first (`!RequireReview && !ReviewMode` returns nil), then
+  the human waiver, then the open-feature check, and only then the unnamed-branch
+  standalone rule; putting the standalone rule earlier broke `internal/journey`
+  (open feature commits on the default branch) and a mode-off commit.
 - **Correction declaration invariants (0547):** `storeIn` validates with
   `mustCover = work.paths` (the moved delta) and
   `allowed = correctionInspectionPaths(moved)` = root range ∪ moved delta ∪
@@ -252,6 +276,7 @@ total: 548 features · 1362 steps done of 1392 · 0 open questions
   `install.ps1` WSL hint, the `design open` fallback and explicit Git Bash
   resolution; the old status files under `.git/odachi/status` were removed and
   every merged branch was cleaned. `main` is the only local and remote branch.
-- v0.88.1 shipped 0552: no release is pending. The remaining doctor warnings are
+- v0.88.1 shipped 0552; 0553 is merged on `main` and unreleased (a v0.88.2
+  release is owed only when the human asks). The remaining doctor warnings are
   pre-existing (check 16: 6 rules without an enforcer; check 19: 17 of 29 skills
   with no exam).
