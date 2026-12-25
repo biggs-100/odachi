@@ -4286,3 +4286,28 @@
 - the AI-era rules extend the existing risk, resilience and reliability lenses instead of adding a fifth lens, because the selection, tests and baselines are built around four
 - the path classifier learns AI and agent words so a prompt, model, tool or MCP change asks for the full review and the risk lens
 - the fence rule that protects internal/assets/review/*.md is narrowed for this feature because the human asked to review and improve the lenses; the normative baseline still pins every line
+
+## 0553 · policy-branch-hook
+
+## What must exist
+- a commit on a branch that names no feature (policy, release, docs) is judged as its own candidate: the commit-msg hook no longer demands the verdict of the last closed feature at that feature's base
+- a feat/NNNN-slug branch (or --feature) still owes the closed feature's verdict at its base
+- a message-lane commit on an unnamed branch that changes non-document files still owes a per-tree review; a docs-only change owes none
+
+## Done when
+- in the message lane, `odachi check --message` on a branch that names no feature and with no --feature judges the staged candidate on its own diff: a policy change with no verdict is asked for a review of this tree, with no --base of the previous feature
+- the commit-msg hook no longer needs an open task document on a policy branch to commit a policy change
+- the existing closing-commit message test names its feat branch and still owes the feature verdict at the base
+- a feat/NNNN branch with its document in the index still selects that document and owes its verdict at the base
+- go test ./... is green and odachi check --run "go test ./..." is green
+- ## Unreleased names it, patch (0553)
+
+## Not included (first version)
+- no change to the interactive (non --message) check lane: a plain `odachi check` keeps judging the newest document
+- no change to the hook script's feature-number branch parsing, and no new branch prefix
+- no change to the fence, the brief or the review gate for named features
+- no new CLI flag or verb
+
+## Decisions taken
+- the rule lives in reviewGate and applies only in the message lane when neither --feature nor the branch named a feature document
+- a policy branch is judged as a standalone candidate: if its staged diff asks for a lens, its own tree owes the review

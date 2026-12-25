@@ -1,0 +1,22 @@
+# policy-branch-hook
+Base: 68ac7ec10a85180318b2ff8712b19021e129a6b1
+Mirror: odd/0553-policy-branch-hook/tasks
+
+## Requirements (verbatim, from the user)
+R1 · "a commit on a branch that names no feature (policy, release, docs) is judged as its own candidate: the commit-msg hook no longer demands the verdict of the last closed feature at that feature's base"
+
+## Done when
+- in the message lane, `odachi check --message` on a branch that names no feature and with no --feature judges the staged candidate on its own diff: a policy change with no verdict is asked for a review of this tree, with no --base of the previous feature
+- the commit-msg hook no longer needs an open task document on a policy branch to commit a policy change
+- the existing closing-commit message test names its feat branch and still owes the feature verdict at the base
+- a feat/NNNN branch with its document in the index still selects that document and owes its verdict at the base
+- go test ./... is green and odachi check --run "go test ./..." is green
+- ## Unreleased names it, patch (0553)
+
+## Steps
+- [ ] T1 · Judge a message-lane commit on a branch that names no feature as its own candidate   R1 · route:inline
+- [ ] T2 · Keep feat branches on the closed feature verdict and update tests and docs   R1 · route:inline
+- [ ] T3 · Name the change in the changelog and close with tests and proof   R1 · route:inline
+
+## History
+L1 · "a commit on a branch that names no feature (policy, release, docs) is judged as its own candidate: the commit-msg hook no longer demands the verdict of the last closed feature at that feature's base"
