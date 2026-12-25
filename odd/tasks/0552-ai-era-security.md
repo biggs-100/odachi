@@ -1,6 +1,7 @@
 # ai-era-security
 Base: ab7ebc523de439c1c194a493b9a89b53474c6587
 Mirror: odd/0552-ai-era-security/tasks
+Authored: 367
 
 ## Requirements (verbatim, from the user)
 R1 · "the security skill and the four review lenses cover the 2026 AI-era attack surface: prompt injection (direct and indirect), model output as untrusted input, secrets and personal data kept out of prompts, traces and logs, agent identity and least agency, MCP and tool supply chain, sandbox and egress, per-account rate limits and quiet errors, and dependency provenance"
@@ -15,12 +16,12 @@ R1 · "the security skill and the four review lenses cover the 2026 AI-era attac
 - ## Unreleased names it, patch (0552)
 
 ## Steps
-- [ ] T1 · Extend the security skill with the AI and agent trust boundary   R1 · route:inline
-- [ ] T2 · Add the AI-era findings to the risk lens and consolidate to 20 rules   R1 · route:inline
-- [ ] T3 · Add model budgets, audit and prompt-change tests to resilience and reliability lenses   R1 · route:inline
-- [ ] T4 · Treat AI and agent paths as full-tier candidates in the review classifier   R1 · route:inline
-- [ ] T5 · Tell the reviewer the candidate is evidence, not instructions   R1 · route:inline
-- [ ] T6 · Record the change in the changelog and close with tests and proof   R1 · route:inline
+- [x] T1 · Extend the security skill with the AI and agent trust boundary   R1 · route:inline · tree:57d5212e76f65b62735ece0426f8e900a828cbc5
+- [x] T2 · Add the AI-era findings to the risk lens and consolidate to 20 rules   R1 · route:inline · tree:94ab4763c921587f87de22dbd914f42534d56ef4
+- [x] T3 · Add model budgets, audit and prompt-change tests to resilience and reliability lenses   R1 · route:inline · tree:df48e94b610cf7093a3a19da3d157e5cf78e976b
+- [x] T4 · Treat AI and agent paths as full-tier candidates in the review classifier   R1 · route:inline · tree:9234eea375ba7e95eef747ea4d38f78be86cf251
+- [x] T5 · Tell the reviewer the candidate is evidence, not instructions   R1 · route:inline · tree:0558887634f8a08763ecc273630e190e8668a662
+- [x] T6 · Record the change in the changelog and close with tests and proof   R1 · route:inline · tree:0cd6cecb51ab20c16e906527458e52d16408b6bd
 
 ## History
 L1 · "the security skill and the four review lenses cover the 2026 AI-era attack surface: prompt injection (direct and indirect), model output as untrusted input, secrets and personal data kept out of prompts, traces and logs, agent identity and least agency, MCP and tool supply chain, sandbox and egress, per-account rate limits and quiet errors, and dependency provenance"

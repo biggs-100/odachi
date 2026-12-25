@@ -6,8 +6,8 @@
 # raise hides inside that gap. The numbers are measured by the test, never typed.
 block:novato	6560
 block:senior	6054
-index:SKILLS.md	5530
+index:SKILLS.md	5540
 lens:readability	2138
-lens:reliability	2375
-lens:resilience	2531
-lens:risk	2221
+lens:reliability	2431
+lens:resilience	2672
+lens:risk	2890

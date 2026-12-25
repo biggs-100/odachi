@@ -169,6 +169,36 @@ func TestLensesDoNotInventTheirOwnSeverityVocabulary(t *testing.T) {
 	}
 }
 
+// TestTheRiskLensAsksAboutTheAIEraFindings: the 2026 incident wave added a
+// trust boundary around models, tools and agents. The risk lens is the one that
+// looks at what can leak, escalate or break, so it has to ask about untrusted
+// content reaching a prompt, model output reaching a sink, secrets reaching a
+// model, agent actions without a server-side check, unreviewed tools or MCP
+// servers, open egress and missing per-account rate limits.
+func TestTheRiskLensAsksAboutTheAIEraFindings(t *testing.T) {
+	body, err := assets.Lens(domainreview.Risk)
+	if err != nil {
+		t.Fatalf("Lens(%q) = %v", domainreview.Risk, err)
+	}
+
+	for _, want := range []string{
+		"prompt injection",
+		"reaching a model prompt as instructions",
+		"Model output passed to eval, SQL, HTML, a shell or a tool call",
+		"sent to a model, or written into its prompt, trace or log",
+		"no server-side check or human approval",
+		"MCP server trusted without an allowlist or review",
+		"agent sandbox with open egress",
+		"per-account rate limit, lockout or bot challenge",
+		"one that runs a script on install",
+		"installed by name without checking it is real",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the risk lens does not name %q:\n%s", want, body)
+		}
+	}
+}
+
 // TestTheReliabilityLensNamesASuiteThatShrank: the comparison with gentle-ai's
 // lenses found two defects missing from this one. A focused or skipped test makes
 // CI pass by shrinking the suite, and a test that proves a function through a whole
@@ -199,6 +229,33 @@ func TestTheResilienceLensAsksForAThresholdAndAVisibility(t *testing.T) {
 		if !strings.Contains(body, want) {
 			t.Errorf("the resilience lens does not name %q:\n%s", want, body)
 		}
+	}
+}
+
+// TestTheAIEraLensesAskAboutBudgetsAuditAndPromptTests: a model call spends
+// money and can run forever if nothing caps it, an agent's action needs a trail,
+// and a prompt or tool description is behavior that needs its test.
+func TestTheAIEraLensesAskAboutBudgetsAuditAndPromptTests(t *testing.T) {
+	resilience, err := assets.Lens(domainreview.Resilience)
+	if err != nil {
+		t.Fatalf("Lens(%q) = %v", domainreview.Resilience, err)
+	}
+	for _, want := range []string{
+		"model or agent call with no timeout, no attempt cap and no token or spend budget",
+		"agent action with no audit log of who, what, when and which tool call",
+		"tool or reasoning loop with no cap on iterations or cost",
+	} {
+		if !strings.Contains(resilience, want) {
+			t.Errorf("the resilience lens does not name %q:\n%s", want, resilience)
+		}
+	}
+
+	reliability, err := assets.Lens(domainreview.Reliability)
+	if err != nil {
+		t.Fatalf("Lens(%q) = %v", domainreview.Reliability, err)
+	}
+	if want := "prompt or tool description changed with no test pinning its output shape or refusal"; !strings.Contains(reliability, want) {
+		t.Errorf("the reliability lens does not name %q:\n%s", want, reliability)
 	}
 }
 

@@ -7,12 +7,13 @@ Release published and attested (workflow run `51668837272`, success). The
 release carries the WSL work: PR #974 (0548) merged as `436c8de9`, PR #975
 (0549) as `3adb717a`, PR #976 (0550) as `366180e7`, and PR #978 (0551) as
 `05e44e9e`. The open handover PRs #969 and #866 merged too as `9fd134f8` and
-`abb65c3c`. The newest feature is **0551**. The installed binary on this machine
-is **0.88.0**, installed from the release with `scripts/install.ps1`; it knows
-every feature in `main`. Every merged branch was cleaned: only `main` remains
+`abb65c3c`. The newest feature is **0552** (AI-era security, unreleased: it is
+under `## Unreleased`). The installed binary on this machine is **0.88.0**,
+installed from the release with `scripts/install.ps1`; it knows every feature
+in `main` up to 0551. Every merged branch was cleaned: only `main` remains
 locally and in `origin`.
 
-total: 547 features · 1356 steps done of 1386 · 0 open questions
+total: 548 features · 1362 steps done of 1392 · 0 open questions
 
 ## The decision that waits
 
@@ -26,14 +27,26 @@ total: 547 features · 1356 steps done of 1386 · 0 open questions
    draw and again on three draws, recorded in `docs/probe-precision.md`. What it
    still cannot say: the 7 seeded noise rows are unclassified by the tool, and
    free-model draws are not a trend.
-2. **No release is pending.** v0.88.0 is published and installed, and it
-   carries all the WSL work: WSL support (0548), PATH persistence in
-   `odachi setup` with doctor check 23 (0549), private mode verification with
-   the WSL DrvFS refusal (0550) and the WSL edge items (0551). The next release
-   is owed only when another person-visible change lands.
+2. **The next release is owed: 0552 is unreleased.** v0.88.0 is published and
+   installed, and it carries all the WSL work: WSL support (0548), PATH
+   persistence in `odachi setup` with doctor check 23 (0549), private mode
+   verification with the WSL DrvFS refusal (0550) and the WSL edge items
+   (0551). The AI-era security update (0552) is under `## Unreleased` and will
+   ship in the next release.
 
 ## The last features
 
+- **0552** AI-era security: the security skill and the risk, resilience and
+  reliability lenses name the 2026 AI and agent attack surface (prompt
+  injection, model output as hostile input, secrets out of prompts and logs,
+  agent identity and least agency, MCP and tool allowlists, sandbox egress and
+  audit logs, per-account rate limits and quiet errors, dependency provenance,
+  model call budgets and prompt-change tests); AI and agent paths (`mcp`, `llm`,
+  `prompt`, `agent`, `embedding`, `rag`) classify as full-tier candidates; and
+  the review prompt tells the reviewer the candidate is evidence, not
+  instructions. Backed by `skills/security_test.go`,
+  `internal/assets/review/lens_test.go`,
+  `internal/domain/review/tier_test.go` and `internal/domain/review/prompt_test.go`.
 - **0551** WSL edge items: `scripts/install.ps1` names a WSL session as a
   possible holder in both busy-file messages; `odachi design open` falls back
   from `xdg-open` to `wslview`, `cmd.exe` or `powershell.exe` inside WSL

@@ -48,10 +48,11 @@ func TestTheFilesInitInstallsAreNotACandidate(t *testing.T) {
 		}
 	}
 
-	// An agent file the human wrote asks for the lens that reads code, not for
-	// silence: it decides what the agent may do.
-	if got := review.Lenses(review.Classify([]string{".opencode/agents/odachi-helper.md"})); !slices.Equal(got, []string{review.Reliability}) {
-		t.Errorf("lenses(.opencode/agents/odachi-helper.md) = %v, want [reliability]", got)
+	// An agent file the human wrote is reviewed: it decides what the agent may
+	// do. Since 0552 it asks for the full review, because an agent's tools and
+	// prompt are the trust boundary the risk lens reads.
+	if got := review.Lenses(review.Classify([]string{".opencode/agents/odachi-helper.md"})); !slices.Equal(got, review.Lenses(review.Full)) {
+		t.Errorf("lenses(.opencode/agents/odachi-helper.md) = %v, want the four lenses", got)
 	}
 
 	// The fence and .gitignore stay in the candidate: they are human decisions and
@@ -277,6 +278,28 @@ func TestClassifySensitiveSignalsAreFull(t *testing.T) {
 		"helm":        "helm/values.yaml",
 		"k8s":         "k8s/deployment.yaml",
 		"pipeline":    ".github/workflows/pipeline.yml",
+	}
+
+	for signal, path := range signals {
+		t.Run(signal, func(t *testing.T) {
+			if tier := review.Classify([]string{path}); tier != review.Full {
+				t.Errorf("Classify(%q) = %q, want %q: %q is a sensitive signal", path, tier, review.Full, signal)
+			}
+		})
+	}
+}
+
+// TestClassifyAIAndAgentSignalsAreFull: the 2026 incident wave ran on prompts,
+// tools and agents. A change under a path with these names asks for the full
+// review so the risk lens reads it, exactly like auth or payments.
+func TestClassifyAIAndAgentSignalsAreFull(t *testing.T) {
+	signals := map[string]string{
+		"mcp":       "internal/mcp/server.go",
+		"llm":       "internal/llm/client.go",
+		"prompt":    "internal/prompts/summarize.go",
+		"agent":     "internal/agents/runner.go",
+		"embedding": "internal/embedding/store.go",
+		"rag":       "internal/rag/index.go",
 	}
 
 	for signal, path := range signals {
