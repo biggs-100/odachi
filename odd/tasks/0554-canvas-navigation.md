@@ -1,6 +1,7 @@
 # canvas-navigation
 Base: 66733d9b244c4e70daad61655f87fda825288bd8
 Mirror: odd/0554-canvas-navigation/tasks
+Authored: 721
 
 ## Requirements (verbatim, from the user)
 R1 · ""quiero que hagas un analicis profundo de la ux del canvas de diseño y lo compares con el de gentle-design, siento que la experiencia no es tan comoda para el humano y tambien haz una investigacion profunda en internet para ver si lo podemos mejorar""
@@ -22,7 +23,7 @@ R1 · ""quiero que hagas un analicis profundo de la ux del canvas de diseño y l
 - [x] T1 · Anchor zoom at the pointer, pan with wheel, space drag and middle drag, fit every artboard and persist the view   R1 · route:inline · tree:93b9da0ab94bc72ac8ca738c84834ad66c1ede6f
 - [x] T2 · Add keyboard shortcuts, a shortcut help dialog and keyboard-focusable artboards   R1 · route:inline · tree:a52de0e062376382289bcf5d623c81680a1f9555
 - [x] T3 · Add the minimap, make the header wrap and let the comments panel collapse   R1 · route:inline · tree:e56c2087fcfce73a35679d2ea277dde7d7f68870
-- [ ] T4 · Cover the canvas navigation with tests, name it in the changelog and close with proof   R1 · route:inline
+- [x] T4 · Cover the canvas navigation with tests, name it in the changelog and close with proof   R1 · route:inline · tree:f1a01ccd71c003ae1d3224892dc520841a16fea7
 
 ## History
 L1 · ""quiero que hagas un analicis profundo de la ux del canvas de diseño y lo compares con el de gentle-design, siento que la experiencia no es tan comoda para el humano y tambien haz una investigacion profunda en internet para ver si lo podemos mejorar""

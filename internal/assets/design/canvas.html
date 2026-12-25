@@ -181,7 +181,7 @@
     <dt><kbd>M</kbd></dt><dd>Show or hide the minimap</dd>
     <dt><kbd>]</kbd></dt><dd>Show or hide the comments panel</dd>
     <dt><kbd>Space</kbd> + drag</dt><dd>Pan from anywhere, even over an artboard</dd>
-    <dt><kbd>Enter</kbd></dt><dd>Focus the artboard that has keyboard focus</dd>
+    <dt><kbd>Enter</kbd> / <kbd>Space</kbd></dt><dd>Focus the artboard that has keyboard focus</dd>
     <dt><kbd>Shift</kbd> + <kbd>Esc</kbd></dt><dd>Back to canvas from a focused artboard or Compare</dd>
     <dt><kbd>Esc</kbd></dt><dd>Close a dialog, the comment box or Compare</dd>
     <dt><kbd>?</kbd></dt><dd>Show this list</dd>
@@ -194,7 +194,7 @@
   "use strict";
   var ZOOM_MIN = 0.05, ZOOM_MAX = 4;
   var VIEW_KEY = "odachi-design:view";
-  var state = { designs: [], slug: "", zoom: 1, comment: false, inspect: false, inspected: null, pending: null, shot: null, sendMode: "now", focus: null, restore: null, drag: null, dragMoved: false, system: "", layout: { version: 1, arrangement: "row", positions: {} }, boardDrag: null, sizeMode: "manifest", sizeCustom: { w: 1440, h: 900 }, autoFit: true, space: false, minimap: false, panelCollapsed: false };
+  var state = { designs: [], slug: "", zoom: 1, comment: false, inspect: false, inspected: null, pending: null, shot: null, sendMode: "now", focus: null, restore: null, drag: null, dragMoved: false, system: "", layout: { version: 1, arrangement: "row", positions: {} }, boardDrag: null, sizeMode: "manifest", sizeCustom: { w: 1440, h: 900 }, autoFit: true, space: false, spaceDragged: false, minimap: false, panelCollapsed: false };
   var boards = document.getElementById("boards");
   var stage = document.getElementById("stage");
   var designSelect = document.getElementById("design");
@@ -541,11 +541,17 @@
     }).catch(function (error) { stateLine.textContent = error.message; });
   }
 
+  function blurControl() {
+    var active = document.activeElement;
+    if (active && active !== document.body && typeof active.blur === "function") { active.blur(); }
+  }
+
   // In free mode the board header drags the board: on release the new spot is
   // the layout the server keeps. Dragging never starts in another mode, and
   // comments/inspect keep their clicks.
   function onBoardDragStart(event, board, key) {
     if (!state.layout || state.layout.arrangement !== "free" || state.focus || state.comment || state.inspect || event.button !== 0) { return; }
+    blurControl();
     event.preventDefault();
     event.stopPropagation();
     state.boardDrag = {
@@ -745,6 +751,9 @@
     }
   }
 
+  document.getElementById("minimap-toggle").addEventListener("click", function () { setMinimap(!state.minimap); });
+  document.getElementById("comments-toggle").addEventListener("click", function () { setPanelCollapsed(!state.panelCollapsed); });
+
   function moveViewToMinimap(event) {
     if (!minimapTransform || state.focus) { return; }
     var rect = minimapMap.getBoundingClientRect();
@@ -842,7 +851,11 @@
 
   function onDragStart(event) {
     if (state.focus || (event.button !== 0 && event.button !== 1)) { return; }
-    if (event.button === 1) { event.preventDefault(); }
+    // Clicking or dragging the canvas is leaving the controls: clear their focus
+    // first, then stop the artboard shield from taking it, so Space and the
+    // single-key shortcuts keep working from the canvas.
+    blurControl();
+    event.preventDefault();
     state.drag = { x: event.clientX, y: event.clientY, left: stage.scrollLeft, top: stage.scrollTop };
     state.dragMoved = false;
     document.body.classList.add("dragging");
@@ -857,6 +870,7 @@
     if (Math.abs(dx) + Math.abs(dy) > 3) {
       state.dragMoved = true;
       state.autoFit = false;
+      if (state.space) { state.spaceDragged = true; }
     }
     stage.scrollLeft = state.drag.left - dx;
     stage.scrollTop = state.drag.top - dy;
@@ -879,7 +893,14 @@
       if (!state.comment && !state.inspect && !state.dragMoved && !state.space) { enterFocus(board); }
     });
     shield.addEventListener("keydown", function (event) {
-      if (event.key !== "Enter" && event.key !== " ") { return; }
+      if (event.key !== "Enter") { return; }
+      event.preventDefault();
+      enterFocus(board);
+    });
+    // Space on a focused shield enters focus on release, unless it was held to
+    // pan; Enter above is the immediate activation.
+    shield.addEventListener("keyup", function (event) {
+      if (event.key !== " " || state.spaceDragged) { return; }
       event.preventDefault();
       enterFocus(board);
     });
@@ -1287,7 +1308,7 @@
 
   var shortcutsDialog = document.getElementById("shortcuts");
   function openShortcuts() {
-    if (shortcutsDialog.open) { return; }
+    if (shortcutsOpen()) { return; }
     if (typeof shortcutsDialog.showModal === "function") {
       shortcutsDialog.showModal();
     } else {
@@ -1295,9 +1316,12 @@
     }
   }
   function closeShortcuts() {
-    if (shortcutsDialog.open) {
-      if (typeof shortcutsDialog.close === "function") { shortcutsDialog.close(); }
-      else { shortcutsDialog.removeAttribute("open"); }
+    if (!shortcutsOpen()) { return; }
+    if (typeof shortcutsDialog.close === "function" && shortcutsDialog.open) {
+      shortcutsDialog.close();
+    } else {
+      shortcutsDialog.removeAttribute("open");
+      document.getElementById("shortcuts-open").focus();
     }
   }
   document.getElementById("shortcuts-open").addEventListener("click", openShortcuts);
@@ -1324,12 +1348,24 @@
   document.addEventListener("keydown", function (event) {
     if (event.key === " " && !event.ctrlKey && !event.metaKey && !event.altKey && !isControl(event)) {
       if (!state.focus && !compareOpen() && !shortcutsOpen() && !popoverOpen()) {
-        state.space = true;
+        // OS key-repeat must not reset the drag mark while Space is held.
+        if (!state.space) {
+          state.space = true;
+          state.spaceDragged = false;
+        }
         document.body.classList.add("space-pan");
         event.preventDefault();
       }
     }
-    if (event.shiftKey && event.key === "Escape") { exitFocus(); return; }
+    if (event.shiftKey && event.key === "Escape") {
+      if (compareOpen()) {
+        compareBox.style.display = "none";
+        updateMinimap();
+      } else {
+        exitFocus();
+      }
+      return;
+    }
     if (event.key === "Escape") {
       if (shortcutsOpen()) { closeShortcuts(); return; }
       if (popoverOpen()) {
@@ -1382,11 +1418,13 @@
   document.addEventListener("keyup", function (event) {
     if (event.key === " ") {
       state.space = false;
+      state.spaceDragged = false;
       document.body.classList.remove("space-pan");
     }
   });
   window.addEventListener("blur", function () {
     state.space = false;
+    state.spaceDragged = false;
     document.body.classList.remove("space-pan");
   });
   document.getElementById("compare-back").addEventListener("click", function () {
@@ -1409,7 +1447,9 @@
           var url = new URL(window.location.href);
           url.searchParams.set("design", wanted);
           window.history.replaceState(null, "", url);
-          refresh();
+          refresh().then(function () {
+            if (state.autoFit) { fitAll(); }
+          });
         }
         return;
       }
