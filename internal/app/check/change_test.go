@@ -384,12 +384,12 @@ func TestAMessageLaneBranchThatNamesNoFeatureJudgesItsOwnCode(t *testing.T) {
 	}
 }
 
-// TestAnUnnamedBranchIsJudgedOnItsOwnWithAnOpenOrWaivedNewestDocument: the
-// standalone rule must run before the open-feature and waived early returns. An
-// open newest document (the normal state between start and close of another
-// feature) or a closed waived one must not lend its state to a commit on a
-// branch that names no feature: non-document files still owe a per-tree review.
-func TestAnUnnamedBranchIsJudgedOnItsOwnWithAnOpenOrWaivedNewestDocument(t *testing.T) {
+// TestAnUnnamedBranchKeepsTheOpenFeatureAndWaiverAnswers: the standalone rule
+// applies only when the newest document is closed and not waived. An open newest
+// document (the normal state between start and close, and the journey commits on
+// the default branch) still defers the review to its close, and a human waiver
+// still skips it.
+func TestAnUnnamedBranchKeepsTheOpenFeatureAndWaiverAnswers(t *testing.T) {
 	const base = "c1398cef52c22969cba04a1cbfbf206c1068de2c"
 
 	cases := []struct {
@@ -416,11 +416,8 @@ func TestAnUnnamedBranchIsJudgedOnItsOwnWithAnOpenOrWaivedNewestDocument(t *test
 
 			got := run(t, newFakeFiles(files), git, check.Options{ReviewMode: true, Message: commitMessage})
 
-			if got.Code != int(gate.NeedsDecision) || got.Reason != check.ReasonReviewMissing {
-				t.Fatalf("unnamed branch = %d/%q, want a review of this tree: %s", got.Code, got.Reason, got.Message)
-			}
-			if strings.Contains(got.Next, "--base ") {
-				t.Errorf("next = %q, want no --base of the previous feature", got.Next)
+			if got.Code != int(gate.Ready) {
+				t.Fatalf("unnamed branch = %d/%q, want ready: %s", got.Code, got.Reason, got.Message)
 			}
 		})
 	}

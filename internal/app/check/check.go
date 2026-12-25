@@ -1613,17 +1613,6 @@ func (r *runner) reviewGate(feature *tasks.Document) *Result {
 	if !r.opts.RequireReview && !r.opts.ReviewMode {
 		return nil
 	}
-
-	// A message-lane commit whose branch names no feature (and that carries no
-	// --feature) is not a step of the last document, open, closed or waived: it is
-	// judged as its own candidate against its staged diff. Before 0553 the hook on
-	// a policy, release or docs branch inherited the newest document and either
-	// demanded the previous feature's whole-diff verdict at its base or skipped
-	// the review with that feature's open state or waiver.
-	if r.opts.Message != "" && r.opts.Feature == 0 && !r.branchNamed {
-		return r.softened(r.requireReview(""))
-	}
-
 	base, closed, waived, known := featureReview(feature)
 
 	// The human can waive this feature's review. The decision is recorded in the
@@ -1640,6 +1629,22 @@ func (r *runner) reviewGate(feature *tasks.Document) *Result {
 		if known && !closed {
 			return nil
 		}
+	}
+
+	// A message-lane commit whose branch names no feature (and that carries no
+	// --feature) is not a step of the last closed document: it is judged as its
+	// own candidate against its staged diff. Before 0553 the hook on a policy,
+	// release or docs branch inherited the newest closed feature and demanded its
+	// whole-diff verdict at that feature's base, so a policy change could not be
+	// committed without inventing an open task document. Judge the staged
+	// candidate on its own diff instead: a documents-only change asks for
+	// nothing, and any other change owes a review of this tree. An open feature
+	// or a human waiver above still decides the message lane as it always did.
+	if r.opts.Message != "" && r.opts.Feature == 0 && !r.branchNamed {
+		return r.softened(r.requireReview(""))
+	}
+
+	if !r.opts.RequireReview {
 		// A feature stays closed after its close. The verdict is owed by the change
 		// that marked the last step, not by every document that follows it.
 		if known && closed {

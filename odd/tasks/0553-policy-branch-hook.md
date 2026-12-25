@@ -7,7 +7,7 @@ Authored: 163
 R1 · "a commit on a branch that names no feature (policy, release, docs) is judged as its own candidate: the commit-msg hook no longer demands the verdict of the last closed feature at that feature's base"
 
 ## Done when
-- in the message lane, `odachi check --message` on a branch that names no feature and with no --feature judges the staged candidate on its own diff: a policy change with no verdict is asked for a review of this tree, with no --base of the previous feature
+- in the message lane, `odachi check --message` on a branch that names no feature and with no --feature, when the newest document is closed and not waived, judges the staged candidate on its own diff: a policy change with no verdict is asked for a review of this tree, with no --base of the previous feature; an open or waived newest document keeps its existing answer
 - the commit-msg hook no longer needs an open task document on a policy branch to commit a policy change
 - the existing closing-commit message test names its feat branch and still owes the feature verdict at the base
 - a feat/NNNN branch with its document in the index still selects that document and owes its verdict at the base

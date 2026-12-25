@@ -9,7 +9,7 @@ not a version.
 
 ## Unreleased
 
-- **A policy-branch commit no longer inherits the last closed feature's verdict.** In the message lane (`odachi check --message`, the commit-msg hook), a commit on a branch that names no feature and carries no `--feature` is now judged as its own candidate against its staged diff: a documents-only change such as a brief-only policy edit asks for no review, and any other change owes a per-tree review (`odachi review --exec ...`) instead of the whole-diff verdict of the previous feature at that feature's base. A `feat/NNNN-slug` branch still selects its document, and its closing commit still owes the feature verdict at the document's base. Patch (0553).
+- **A policy-branch commit no longer inherits the last closed feature's verdict.** In the message lane (`odachi check --message`, the commit-msg hook), a commit on a branch that names no feature and carries no `--feature` is now judged as its own candidate against its staged diff once the newest document is closed and not waived: a documents-only change such as a brief-only policy edit asks for no review, and any other change owes a per-tree review (`odachi review --exec ...`) instead of the whole-diff verdict of the previous feature at that feature's base. While a feature is open or waived, the message lane keeps its existing answer. A `feat/NNNN-slug` branch still selects its document, and its closing commit still owes the feature verdict at the document's base. Patch (0553).
 
 ## v0.88.1 - 2026-12-24
 
