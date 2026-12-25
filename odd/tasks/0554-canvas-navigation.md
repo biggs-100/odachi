@@ -21,7 +21,7 @@ R1 · ""quiero que hagas un analicis profundo de la ux del canvas de diseño y l
 ## Steps
 - [x] T1 · Anchor zoom at the pointer, pan with wheel, space drag and middle drag, fit every artboard and persist the view   R1 · route:inline · tree:93b9da0ab94bc72ac8ca738c84834ad66c1ede6f
 - [x] T2 · Add keyboard shortcuts, a shortcut help dialog and keyboard-focusable artboards   R1 · route:inline · tree:a52de0e062376382289bcf5d623c81680a1f9555
-- [ ] T3 · Add the minimap, make the header wrap and let the comments panel collapse   R1 · route:inline
+- [x] T3 · Add the minimap, make the header wrap and let the comments panel collapse   R1 · route:inline · tree:e56c2087fcfce73a35679d2ea277dde7d7f68870
 - [ ] T4 · Cover the canvas navigation with tests, name it in the changelog and close with proof   R1 · route:inline
 
 ## History
