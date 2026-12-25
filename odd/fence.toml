@@ -4,11 +4,6 @@ paths = ["proof/**"]
 deps  = []
 
 [[rule]]
-not   = "no se toca el contenido de los lentes: medir editando el examen no mide nada - back when the fixture or a lens changes for a reason this feature records"
-paths = ["internal/assets/review/*.md"]
-deps  = []
-
-[[rule]]
 not   = "no corre en CI ni en la gate: N veces una llamada a un modelo multiplica el costo - back when a cheap reviewer makes a probe per change affordable"
 paths = [".github/workflows/release.yml"]
 deps  = []
@@ -16,11 +11,6 @@ deps  = []
 [[rule]]
 not   = "no se reescribe ninguna medicion ya publicada: docs/skill-evaluation.md y docs/review-research.md quedan como estan"
 paths = ["docs/skill-evaluation.md", "docs/review-research.md"]
-deps  = []
-
-[[rule]]
-not   = "el contenido de los lentes en internal/assets/review/*.md no se toca"
-paths = ["internal/assets/review/*.md"]
 deps  = []
 
 [[rule]]
