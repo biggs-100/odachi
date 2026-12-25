@@ -13,9 +13,9 @@ skill    = "drive"
 enforces = "fence:proof/**"
 
 [[rule]]
-rule     = "medir no cambia el examen: el lente no se edita para que la medicion de mejor"
+rule     = "un lente no cambia en silencio: cada linea normativa vive en el baseline y cambiarla es un commit deliberado"
 skill    = "measure"
-enforces = "fence:internal/assets/review/*.md"
+enforces = "test:TestTheLensesKeepTheirNormativeLines"
 
 [[rule]]
 rule     = "el fixture de la sonda y su llave son intocables: medir cambiando el examen no mide nada"
