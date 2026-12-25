@@ -1,0 +1,28 @@
+# canvas-navigation
+Base: 66733d9b244c4e70daad61655f87fda825288bd8
+Mirror: odd/0554-canvas-navigation/tasks
+
+## Requirements (verbatim, from the user)
+R1 · ""quiero que hagas un analicis profundo de la ux del canvas de diseño y lo compares con el de gentle-design, siento que la experiencia no es tan comoda para el humano y tambien haz una investigacion profunda en internet para ver si lo podemos mejorar""
+
+## Done when
+- mouse wheel pans, Ctrl/Cmd+wheel zooms at the pointer keeping the world point under the pointer fixed, and the wheel over an artboard zooms at the same rate as over empty canvas (no double zoom)
+- drag, Space+drag and middle-button drag pan the canvas; when Space is held a drag never enters focus
+- Fit fits all boards (width and height, any arrangement) and runs again on resize while the view is still auto-fitted; "0" and "F" do the same
+- keyboard shortcuts V (navigate), C (comment), I (inspect), F/0 (fit), + / - (zoom), arrows (pan), M (minimap), ] (comments panel), ? (shortcuts help), Esc and Shift+Esc work when focus is not in a text field; a shortcuts dialog lists them
+- every artboard shield is focusable and Enter/Space enters focus; Shift+Esc returns and restores the previous zoom and scroll
+- a minimap shows a block per artboard, the chosen artboard accented, and the visible viewport; clicking or dragging in it moves the view; M toggles it; it hides in focus and Compare
+- zoom, size mode and custom size, send mode, minimap visibility, panel collapsed state and inspect mode survive a browser reload; the first load fits all artboards
+- the initial hint matches the real controls: scroll or drag pans, Ctrl/Cmd+wheel zooms, click focuses
+- the header wraps at narrow widths and a Comments button collapses or shows the aside
+- go test ./... is green and odachi check --run "go test ./..." is green
+- ## Unreleased names it, patch (0554)
+
+## Steps
+- [ ] T1 · Anchor zoom at the pointer, pan with wheel, space drag and middle drag, fit every artboard and persist the view   R1 · route:inline
+- [ ] T2 · Add keyboard shortcuts, a shortcut help dialog and keyboard-focusable artboards   R1 · route:inline
+- [ ] T3 · Add the minimap, make the header wrap and let the comments panel collapse   R1 · route:inline
+- [ ] T4 · Cover the canvas navigation with tests, name it in the changelog and close with proof   R1 · route:inline
+
+## History
+L1 · ""quiero que hagas un analicis profundo de la ux del canvas de diseño y lo compares con el de gentle-design, siento que la experiencia no es tan comoda para el humano y tambien haz una investigacion profunda en internet para ver si lo podemos mejorar""

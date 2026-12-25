@@ -4311,3 +4311,38 @@
 ## Decisions taken
 - the rule lives in reviewGate and applies only in the message lane when neither --feature nor the branch named a feature document
 - a policy branch is judged as a standalone candidate: if its staged diff asks for a lens, its own tree owes the review
+
+## 0554 · canvas-navigation
+
+## What must exist
+- "quiero que hagas un analicis profundo de la ux del canvas de diseño y lo compares con el de gentle-design, siento que la experiencia no es tan comoda para el humano y tambien haz una investigacion profunda en internet para ver si lo podemos mejorar"
+- the odachi design canvas is comfortable to navigate with mouse, trackpad and keyboard: zoom stays anchored at the pointer, panning works by wheel, drag, Space+drag and middle-drag, Fit shows every artboard at once, and view preferences survive a reload
+- the canvas helps the human orient: a minimap shows every artboard and the visible viewport, clicking or dragging it moves the view; artboards can be focused from the keyboard; single-key shortcuts are listed in a help dialog
+- the canvas chrome works on narrower windows: the header wraps and the comments panel can be collapsed
+- every change stays inside the existing zero-dependency embedded canvas and its security model
+
+## Done when
+- mouse wheel pans, Ctrl/Cmd+wheel zooms at the pointer keeping the world point under the pointer fixed, and the wheel over an artboard zooms at the same rate as over empty canvas (no double zoom)
+- drag, Space+drag and middle-button drag pan the canvas; when Space is held a drag never enters focus
+- Fit fits all boards (width and height, any arrangement) and runs again on resize while the view is still auto-fitted; "0" and "F" do the same
+- keyboard shortcuts V (navigate), C (comment), I (inspect), F/0 (fit), + / - (zoom), arrows (pan), M (minimap), ] (comments panel), ? (shortcuts help), Esc and Shift+Esc work when focus is not in a text field; a shortcuts dialog lists them
+- every artboard shield is focusable and Enter/Space enters focus; Shift+Esc returns and restores the previous zoom and scroll
+- a minimap shows a block per artboard, the chosen artboard accented, and the visible viewport; clicking or dragging in it moves the view; M toggles it; it hides in focus and Compare
+- zoom, size mode and custom size, send mode, minimap visibility, panel collapsed state and inspect mode survive a browser reload; the first load fits all artboards
+- the initial hint matches the real controls: scroll or drag pans, Ctrl/Cmd+wheel zooms, click focuses
+- the header wraps at narrow widths and a Comments button collapses or shows the aside
+- go test ./... is green and odachi check --run "go test ./..." is green
+- ## Unreleased names it, patch (0554)
+
+## Not included (first version)
+- no change to the canvas security model: token, Host and Origin checks, CSP, iframe sandbox, body caps and manifest allow-list stay as they are
+- no new external dependency, remote font, CDN or network request
+- no change to the design folder protocol or the design CLI verbs
+- no redesign of the comments panel, no fix for the All sizes pins and no live reload for the design system board
+- no PNG or PDF export, no in-canvas handoff controls, no Spanish translation, no theme switcher and no accessibility checks tab
+- no change to the design skill's authoring rules
+
+## Decisions taken
+- wheel pans and Ctrl/Cmd+wheel zooms, matching Replit Design and gentle-design; trackpad pinch maps to Ctrl+wheel
+- keyboard shortcuts use single keys like gentle-design (V, C, I, F, M, ], ?, 0, +, -, arrows) and are ignored while typing or when the comment box is open
+- view preferences live in localStorage under odachi-design:view; the layout stays in the server's layout.json
