@@ -1,6 +1,7 @@
 # policy-branch-hook
 Base: 68ac7ec10a85180318b2ff8712b19021e129a6b1
 Mirror: odd/0553-policy-branch-hook/tasks
+Authored: 163
 
 ## Requirements (verbatim, from the user)
 R1 · "a commit on a branch that names no feature (policy, release, docs) is judged as its own candidate: the commit-msg hook no longer demands the verdict of the last closed feature at that feature's base"
@@ -16,7 +17,7 @@ R1 · "a commit on a branch that names no feature (policy, release, docs) is jud
 ## Steps
 - [x] T1 · Judge a message-lane commit on a branch that names no feature as its own candidate   R1 · route:inline · tree:85b902d0cc67312fd1677bd40ccaec18742eb7fd
 - [x] T2 · Keep feat branches on the closed feature verdict and update tests and docs   R1 · route:inline · tree:43a2503cda1a69034069b3fa217bf0baa7635610
-- [ ] T3 · Name the change in the changelog and close with tests and proof   R1 · route:inline
+- [x] T3 · Name the change in the changelog and close with tests and proof   R1 · route:inline · tree:bd05a85e3fe6ecca785707fe00a5a1241b66dc28
 
 ## History
 L1 · "a commit on a branch that names no feature (policy, release, docs) is judged as its own candidate: the commit-msg hook no longer demands the verdict of the last closed feature at that feature's base"
