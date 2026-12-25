@@ -15,7 +15,7 @@ R1 · "a commit on a branch that names no feature (policy, release, docs) is jud
 
 ## Steps
 - [x] T1 · Judge a message-lane commit on a branch that names no feature as its own candidate   R1 · route:inline · tree:85b902d0cc67312fd1677bd40ccaec18742eb7fd
-- [ ] T2 · Keep feat branches on the closed feature verdict and update tests and docs   R1 · route:inline
+- [x] T2 · Keep feat branches on the closed feature verdict and update tests and docs   R1 · route:inline · tree:43a2503cda1a69034069b3fa217bf0baa7635610
 - [ ] T3 · Name the change in the changelog and close with tests and proof   R1 · route:inline
 
 ## History
