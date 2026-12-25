@@ -9,6 +9,7 @@ import (
 	"github.com/biggs-100/odachi/internal/app/check"
 	"github.com/biggs-100/odachi/internal/domain/gate"
 	"github.com/biggs-100/odachi/internal/domain/proof"
+	domainreview "github.com/biggs-100/odachi/internal/domain/review"
 	"github.com/biggs-100/odachi/internal/domain/taskdoc"
 	"github.com/biggs-100/odachi/internal/domain/undone"
 )
@@ -380,6 +381,76 @@ func TestAMessageLaneBranchThatNamesNoFeatureJudgesItsOwnCode(t *testing.T) {
 	}
 	if strings.Contains(got.Next, "--base ") {
 		t.Errorf("next = %q, want no --base of the previous feature", got.Next)
+	}
+}
+
+// TestAnUnnamedBranchIsJudgedOnItsOwnWithAnOpenOrWaivedNewestDocument: the
+// standalone rule must run before the open-feature and waived early returns. An
+// open newest document (the normal state between start and close of another
+// feature) or a closed waived one must not lend its state to a commit on a
+// branch that names no feature: non-document files still owe a per-tree review.
+func TestAnUnnamedBranchIsJudgedOnItsOwnWithAnOpenOrWaivedNewestDocument(t *testing.T) {
+	const base = "c1398cef52c22969cba04a1cbfbf206c1068de2c"
+
+	cases := []struct {
+		name string
+		doc  string
+	}{
+		{name: "open newest document", doc: reviewableDoc(base, false)},
+		{name: "closed waived newest document", doc: reviewableDocWith(base, true, true)},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			files := readyFiles()
+			files["odd/tasks/0007-turnos.md"] = tc.doc
+			files[commitMessage] = "fix: handle the empty list\n\nRisk: none - the fixture declares no named risk\n"
+
+			git := &fakeGit{
+				tree:    currentTree,
+				changed: []string{"internal/app/check/check.go"},
+				blobs:   map[string]string{"internal/app/check/check.go": checkBlob},
+				branch:  "policy/let-a-lens-grow",
+				between: []string{"internal/app/check/check.go", "odd/tasks/0007-turnos.md"},
+			}
+
+			got := run(t, newFakeFiles(files), git, check.Options{ReviewMode: true, Message: commitMessage})
+
+			if got.Code != int(gate.NeedsDecision) || got.Reason != check.ReasonReviewMissing {
+				t.Fatalf("unnamed branch = %d/%q, want a review of this tree: %s", got.Code, got.Reason, got.Message)
+			}
+			if strings.Contains(got.Next, "--base ") {
+				t.Errorf("next = %q, want no --base of the previous feature", got.Next)
+			}
+		})
+	}
+}
+
+// TestReviewModeOffLeavesAnUnnamedBranchAlone: the standalone rule of 0553 runs
+// only when the review is asked for. With review mode off (ReviewMode false and
+// no --require-review) a message-lane commit on a branch that names no feature
+// is ready even when the store holds a changes-requested verdict for the tree:
+// the gate must not evaluate a review nobody asked for.
+func TestReviewModeOffLeavesAnUnnamedBranchAlone(t *testing.T) {
+	const base = "c1398cef52c22969cba04a1cbfbf206c1068de2c"
+
+	files := readyFiles()
+	files["odd/tasks/0007-turnos.md"] = reviewableDoc(base, true)
+	files[commitMessage] = "chore(policy): let a lens grow\n\nRisk: none - policy only.\n"
+	files[reviewPath(currentTree)] = attachedVerdict(domainreview.ChangesRequested, nil)
+
+	git := &fakeGit{
+		tree:    currentTree,
+		changed: []string{"odd/fence.toml"},
+		diff:    "diff --git a/odd/fence.toml b/odd/fence.toml\n--- a/odd/fence.toml\n+++ b/odd/fence.toml\n@@ -1 +1,2 @@\n+[[rule]]\n+not = \"legacy\"\n",
+		branch:  "policy/let-a-lens-grow",
+		between: []string{"internal/app/check/check.go", "odd/tasks/0007-turnos.md"},
+	}
+
+	got := run(t, newFakeFiles(files), git, check.Options{Message: commitMessage})
+
+	if got.Code != int(gate.Ready) {
+		t.Fatalf("review mode off = %d/%q, want ready: %s", got.Code, got.Reason, got.Message)
 	}
 }
 
