@@ -9,6 +9,7 @@ import (
 	"github.com/biggs-100/odachi/internal/app/check"
 	"github.com/biggs-100/odachi/internal/domain/gate"
 	"github.com/biggs-100/odachi/internal/domain/proof"
+	domainreview "github.com/biggs-100/odachi/internal/domain/review"
 	"github.com/biggs-100/odachi/internal/domain/taskdoc"
 	"github.com/biggs-100/odachi/internal/domain/undone"
 )
@@ -265,6 +266,8 @@ func TestAMessageThatNamesAChangeDefersItsProof(t *testing.T) {
 
 // TestAModeOnClosingMessageBlocksMissingReview: the commit-msg hook evaluates the
 // review before the commit exists; deferring the proof does not defer the verdict.
+// The branch names the feature (feat/NNNN-slug), so the closing commit owes that
+// feature's verdict at its base.
 func TestAModeOnClosingMessageBlocksMissingReview(t *testing.T) {
 	const base = "c1398cef52c22969cba04a1cbfbf206c1068de2c"
 	files := withMessage(readyFiles(), "close the feature\n")
@@ -273,6 +276,7 @@ func TestAModeOnClosingMessageBlocksMissingReview(t *testing.T) {
 		tree:    currentTree,
 		changed: []string{"internal/app/check/check.go"},
 		blobs:   map[string]string{"internal/app/check/check.go": checkBlob},
+		branch:  "feat/0007-turnos",
 	}
 
 	got := run(t, files, git, check.Options{ReviewMode: true, Message: commitMessage})
@@ -285,6 +289,165 @@ func TestAModeOnClosingMessageBlocksMissingReview(t *testing.T) {
 	}
 	if !strings.Contains(got.Next, "odachi review --base "+base) {
 		t.Errorf("next = %q, want the feature review at %q", got.Next, base)
+	}
+}
+
+// TestAPolicyBranchDoesNotInheritTheClosedFeatureVerdict: a branch that names no
+// feature -a policy, release or docs branch off main- is not a step of the last
+// closed feature. Before 0553 the message lane attributed the commit to the
+// newest (closed) task document and demanded its whole-diff verdict at that
+// feature's base, so a policy change could not be committed without inventing an
+// open task document. The staged candidate is now judged on its own diff: a
+// policy change that asks for a lens owes a per-tree review, not the previous
+// feature's.
+func TestAPolicyBranchDoesNotInheritTheClosedFeatureVerdict(t *testing.T) {
+	const base = "c1398cef52c22969cba04a1cbfbf206c1068de2c"
+
+	files := readyFiles()
+	files["odd/tasks/0007-turnos.md"] = reviewableDoc(base, true)
+	files["odd/fence.toml"] = "[[rule]]\nnot = \"legacy\"\npaths = [\"legacy/**\"]\ndeps = []\n"
+	files[commitMessage] = "chore(policy): let a lens grow\n\nRisk: none - policy only.\n"
+
+	git := &fakeGit{
+		tree:    currentTree,
+		changed: []string{"odd/fence.toml", "brief.md"},
+		diff:    "diff --git a/odd/fence.toml b/odd/fence.toml\n--- a/odd/fence.toml\n+++ b/odd/fence.toml\n@@ -1 +1,2 @@\n+[[rule]]\n+not = \"legacy\"\n",
+		branch:  "policy/let-a-lens-grow",
+		between: []string{"internal/app/check/check.go", "odd/tasks/0007-turnos.md"},
+	}
+
+	got := run(t, newFakeFiles(files), git, check.Options{ReviewMode: true, Message: commitMessage})
+
+	if got.Code != int(gate.NeedsDecision) || got.Reason != check.ReasonReviewMissing {
+		t.Fatalf("policy branch = %d/%q, want the missing review of its own tree: %s", got.Code, got.Reason, got.Message)
+	}
+	if strings.Contains(got.Message, "the feature is closed") {
+		t.Errorf("the policy branch inherited the closed feature's verdict: %s", got.Message)
+	}
+	if strings.Contains(got.Next, "--base ") {
+		t.Errorf("next = %q, want no --base of the previous feature", got.Next)
+	}
+	if want := `odachi review --exec "<your reviewer command>"`; got.Next != want {
+		t.Errorf("next = %q, want %q", got.Next, want)
+	}
+}
+
+// TestAPolicyBranchWithABriefOnlyChangeNeedsNoReview: a policy branch that only
+// writes documents -the brief alone- asks for no lens on its own diff, so the
+// hook lets it through even though the last feature's diff is code.
+func TestAPolicyBranchWithABriefOnlyChangeNeedsNoReview(t *testing.T) {
+	const base = "c1398cef52c22969cba04a1cbfbf206c1068de2c"
+
+	files := readyFiles()
+	files["odd/tasks/0007-turnos.md"] = reviewableDoc(base, true)
+	files[commitMessage] = "docs(policy): record a decision in the brief\n\nRisk: none - brief only.\n"
+
+	git := &fakeGit{
+		tree:    currentTree,
+		changed: []string{"brief.md"},
+		branch:  "policy/let-a-lens-grow",
+		between: []string{"internal/app/check/check.go", "odd/tasks/0007-turnos.md"},
+	}
+
+	got := run(t, newFakeFiles(files), git, check.Options{ReviewMode: true, Message: commitMessage})
+
+	if got.Code != int(gate.Ready) {
+		t.Fatalf("a brief-only policy branch = %d/%q, want ready: %s", got.Code, got.Reason, got.Message)
+	}
+}
+
+// TestAMessageLaneBranchThatNamesNoFeatureJudgesItsOwnCode: the gate must not go
+// blind for a branch that names no feature: code in its staged diff still owes
+// a review of this tree, just not at the previous feature's base.
+func TestAMessageLaneBranchThatNamesNoFeatureJudgesItsOwnCode(t *testing.T) {
+	const base = "c1398cef52c22969cba04a1cbfbf206c1068de2c"
+
+	files := readyFiles()
+	files["odd/tasks/0007-turnos.md"] = reviewableDoc(base, true)
+	files[commitMessage] = "fix: handle the empty list\n\nRisk: none - the fixture declares no named risk\n"
+
+	git := &fakeGit{
+		tree:    currentTree,
+		changed: []string{"internal/app/check/check.go"},
+		blobs:   map[string]string{"internal/app/check/check.go": checkBlob},
+		branch:  "fix/handle-the-empty-list",
+		between: []string{"internal/app/check/check.go", "odd/tasks/0007-turnos.md"},
+	}
+
+	got := run(t, newFakeFiles(files), git, check.Options{ReviewMode: true, Message: commitMessage})
+
+	if got.Code != int(gate.NeedsDecision) || got.Reason != check.ReasonReviewMissing {
+		t.Fatalf("staged code on a fix branch = %d/%q, want a review of this tree: %s", got.Code, got.Reason, got.Message)
+	}
+	if strings.Contains(got.Next, "--base ") {
+		t.Errorf("next = %q, want no --base of the previous feature", got.Next)
+	}
+}
+
+// TestAnUnnamedBranchKeepsTheOpenFeatureAndWaiverAnswers: the standalone rule
+// applies only when the newest document is closed and not waived. An open newest
+// document (the normal state between start and close, and the journey commits on
+// the default branch) still defers the review to its close, and a human waiver
+// still skips it.
+func TestAnUnnamedBranchKeepsTheOpenFeatureAndWaiverAnswers(t *testing.T) {
+	const base = "c1398cef52c22969cba04a1cbfbf206c1068de2c"
+
+	cases := []struct {
+		name string
+		doc  string
+	}{
+		{name: "open newest document", doc: reviewableDoc(base, false)},
+		{name: "closed waived newest document", doc: reviewableDocWith(base, true, true)},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			files := readyFiles()
+			files["odd/tasks/0007-turnos.md"] = tc.doc
+			files[commitMessage] = "fix: handle the empty list\n\nRisk: none - the fixture declares no named risk\n"
+
+			git := &fakeGit{
+				tree:    currentTree,
+				changed: []string{"internal/app/check/check.go"},
+				blobs:   map[string]string{"internal/app/check/check.go": checkBlob},
+				branch:  "policy/let-a-lens-grow",
+				between: []string{"internal/app/check/check.go", "odd/tasks/0007-turnos.md"},
+			}
+
+			got := run(t, newFakeFiles(files), git, check.Options{ReviewMode: true, Message: commitMessage})
+
+			if got.Code != int(gate.Ready) {
+				t.Fatalf("unnamed branch = %d/%q, want ready: %s", got.Code, got.Reason, got.Message)
+			}
+		})
+	}
+}
+
+// TestReviewModeOffLeavesAnUnnamedBranchAlone: the standalone rule of 0553 runs
+// only when the review is asked for. With review mode off (ReviewMode false and
+// no --require-review) a message-lane commit on a branch that names no feature
+// is ready even when the store holds a changes-requested verdict for the tree:
+// the gate must not evaluate a review nobody asked for.
+func TestReviewModeOffLeavesAnUnnamedBranchAlone(t *testing.T) {
+	const base = "c1398cef52c22969cba04a1cbfbf206c1068de2c"
+
+	files := readyFiles()
+	files["odd/tasks/0007-turnos.md"] = reviewableDoc(base, true)
+	files[commitMessage] = "chore(policy): let a lens grow\n\nRisk: none - policy only.\n"
+	files[reviewPath(currentTree)] = attachedVerdict(domainreview.ChangesRequested, nil)
+
+	git := &fakeGit{
+		tree:    currentTree,
+		changed: []string{"odd/fence.toml"},
+		diff:    "diff --git a/odd/fence.toml b/odd/fence.toml\n--- a/odd/fence.toml\n+++ b/odd/fence.toml\n@@ -1 +1,2 @@\n+[[rule]]\n+not = \"legacy\"\n",
+		branch:  "policy/let-a-lens-grow",
+		between: []string{"internal/app/check/check.go", "odd/tasks/0007-turnos.md"},
+	}
+
+	got := run(t, newFakeFiles(files), git, check.Options{Message: commitMessage})
+
+	if got.Code != int(gate.Ready) {
+		t.Fatalf("review mode off = %d/%q, want ready: %s", got.Code, got.Reason, got.Message)
 	}
 }
 

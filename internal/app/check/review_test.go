@@ -808,6 +808,7 @@ func TestCommitMessageReadsTheStagedClosingDocument(t *testing.T) {
 	git := &fakeGit{
 		tree:        currentTree,
 		changed:     []string{"README.md"},
+		branch:      "feat/0007-turnos",
 		stagedFiles: staged,
 		stagedCandidate: &fakeCandidate{
 			tree:  currentTree,
