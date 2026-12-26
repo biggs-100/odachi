@@ -4346,3 +4346,32 @@
 - wheel pans and Ctrl/Cmd+wheel zooms, matching Replit Design and gentle-design; trackpad pinch maps to Ctrl+wheel
 - keyboard shortcuts use single keys like gentle-design (V, C, I, F, M, ], ?, 0, +, -, arrows) and are ignored while typing or when the comment box is open
 - view preferences live in localStorage under odachi-design:view; the layout stays in the server's layout.json
+
+## 0555 · canvas-review-loop
+
+## What must exist
+- "siento que la experiencia no es tan comoda para el humano y tambien haz una investigacion profunda en internet para ver si lo podemos mejorar"
+- comment and handoff updates refresh the canvas in place: the comments panel and pins update, board badges update, and the focused artboard keeps its focus and its loaded frames
+- the design system board reloads live when its file changes and Shift+Esc leaves its focus; pins draw in every All sizes frame's own pins box
+- the comments panel is usable for review: open/resolved filters with counts, clicking a card reveals its pin, sent/not sent state, excerpt, date, reopen, copy, screenshot thumbnail, and the real Send all count
+- the existing security model (token, Host/Origin, CSP, sandbox, body caps, manifest allow-list) and folder protocol stay unchanged
+
+## Done when
+- a comments or handoffs change (SSE, save, resolve, reopen, send all, or an external file edit) calls a partial refresh that updates comments, pins, handoff badges and minimap without calling render(), without exiting focus and without reloading any iframe
+- design/system.html changes are announced by the server watcher and reload the system iframe; Shift+Esc inside the system board returns to the canvas
+- in All sizes, each of the manifest, phone and tablet frames draws its pins in its own pins box
+- the comments panel has Open (n) and Resolved (n) filters; a card shows file, selector, excerpt, date, sent/not sent, screenshot thumbnail and Resolve or Reopen; clicking a card scrolls to and flashes its pin; Copy copies the comment; Send all (N) shows the number of open unsent comments
+- GET api/design/<slug>/screenshots/<name> serves png/jpeg/gif/webp screenshots under design/<slug>/.screenshots with the canvas token, Host and Origin rules, refusing traversal, symlinks and other types
+- POST api/design/<slug>/comments/<id>/reopen sets a resolved comment back to open and keeps every other field
+- go test ./... is green and odachi check --run "go test ./..." is green
+- ## Unreleased names it, patch (0555)
+
+## Not included (first version)
+- no change to the canvas security model or to the design folder file formats beyond the reopen operation
+- no inspector 2.0, no Quality tab, no PNG or PDF export, no in-canvas handoff controls and no Compare scale-to-fit
+- no Spanish translation, theme switcher, shortcut customization or responsive and touch layout
+- no new Node or browser test dependency in this feature
+
+## Decisions taken
+- comments and handoffs refresh in place; only a manifest or design change rebuilds the boards
+- the screenshot route serves bare image names from the design's own screenshots folder through the existing token and loopback checks

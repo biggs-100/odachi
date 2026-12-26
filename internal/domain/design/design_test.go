@@ -166,6 +166,34 @@ func TestResolveKeepsTheHistoryAndNamesWhatItDidNotFind(t *testing.T) {
 	}
 }
 
+// Reopening brings a resolved comment back to open, keeps every other field and
+// the order of the history, and names the ids it did not find.
+func TestReopenBringsAResolvedCommentBackAndKeepsTheRest(t *testing.T) {
+	got, err := design.ParseComments([]byte(commentsFixture))
+	if err != nil {
+		t.Fatalf("ParseComments: %v", err)
+	}
+
+	resolved, _ := got.Resolve([]string{"k3x9p2ab"}, "2026-10-31T00:00:00.000Z")
+	reopened, missing := resolved.Reopen([]string{"k3x9p2ab", "nope"})
+
+	if len(reopened.Comments) != 2 {
+		t.Fatalf("reopening dropped entries: %d", len(reopened.Comments))
+	}
+	if reopened.Comments[0].Status != design.StatusOpen || reopened.Comments[0].ResolvedAt != nil {
+		t.Errorf("the comment was not reopened: %+v", reopened.Comments[0])
+	}
+	if reopened.Comments[0].CreatedAt != "2026-10-26T10:00:00.000Z" {
+		t.Errorf("reopening changed another field: %+v", reopened.Comments[0])
+	}
+	if reopened.Comments[1].Status != design.StatusOpen {
+		t.Errorf("a comment nobody named changed: %+v", reopened.Comments[1])
+	}
+	if len(missing) != 1 || missing[0] != "nope" {
+		t.Errorf("missing = %v, want [nope]", missing)
+	}
+}
+
 // The file the writer emits parses back to what it wrote, and an unset date is null
 // -the shape the skill documents and the fixture carries- not an empty string.
 func TestTheCommentsFileRoundTrips(t *testing.T) {

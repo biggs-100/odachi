@@ -266,7 +266,7 @@ func (s *Server) system(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Content-Security-Policy", artboardCSP(s.host))
-	_, _ = w.Write(raw)
+	_, _ = w.Write(injectBeforeBody(raw, systemBridge))
 }
 
 // design returns one design, or adds and resolves its comments.
@@ -297,10 +297,14 @@ func (s *Server) design(w http.ResponseWriter, r *http.Request) {
 		s.sendComments(w, r, slug)
 	case len(parts) == 3 && parts[1] == "comments" && r.Method == http.MethodPost:
 		s.resolveComment(w, r, slug, parts[2])
+	case len(parts) == 4 && parts[1] == "comments" && parts[3] == "reopen" && r.Method == http.MethodPost:
+		s.reopenComment(w, r, slug, parts[2])
 	case len(parts) == 2 && parts[1] == "layout":
 		s.designLayout(w, r, slug)
 	case len(parts) == 3 && parts[1] == "export" && r.Method == http.MethodGet:
 		s.exportArtboard(w, r, slug, parts[2])
+	case len(parts) == 3 && parts[1] == "screenshots" && r.Method == http.MethodGet:
+		s.serveScreenshot(w, r, slug, parts[2])
 	default:
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "not here"})
 	}
@@ -741,6 +745,17 @@ func (s *Server) changed() []string {
 	defer s.mu.Unlock()
 
 	moved := []string{}
+	if info, err := os.Stat(filepath.Join(root, "system.html")); err == nil && !info.IsDir() {
+		if before, seen := s.last["system.html"]; !seen {
+			// A system board created after the canvas opened is a change too:
+			// `odachi design sync` can write it at any time.
+			s.last["system.html"] = info.ModTime()
+			moved = append(moved, "system.html")
+		} else if info.ModTime() != before {
+			s.last["system.html"] = info.ModTime()
+			moved = append(moved, "system.html")
+		}
+	}
 	for _, entry := range designs {
 		if !entry.IsDir() || !isSlug(entry.Name()) {
 			continue
@@ -1020,14 +1035,32 @@ const inspector = `<script>(function () {
   }, true);
 })();</script>`
 
+// systemBridge is the one thing the system board needs from the canvas parent:
+// Shift+Esc leaves focus. The system board takes no comments, so it gets no
+// picker and its clicks stay its own.
+const systemBridge = `<script>(function () {
+  "use strict";
+  window.addEventListener("keydown", function (event) {
+    if (event.key === "Escape" && event.shiftKey) {
+      window.parent.postMessage({ type: "odachi:blur" }, "*");
+    }
+  });
+})();</script>`
+
+// injectBeforeBody puts a script before the closing body tag, or at the end of a
+// document that has none.
+func injectBeforeBody(raw []byte, script string) []byte {
+	page := string(raw)
+	if index := strings.LastIndex(strings.ToLower(page), "</body>"); index >= 0 {
+		return []byte(page[:index] + script + page[index:])
+	}
+	return []byte(page + script)
+}
+
 // injectInspector puts the picker before the closing body tag, or at the end of a
 // document that has none.
 func injectInspector(raw []byte) []byte {
-	page := string(raw)
-	if index := strings.LastIndex(strings.ToLower(page), "</body>"); index >= 0 {
-		return []byte(page[:index] + inspector + page[index:])
-	}
-	return []byte(page + inspector)
+	return injectBeforeBody(raw, inspector)
 }
 
 // ownPage refuses a caller this canvas did not serve: a browser sends Origin on a

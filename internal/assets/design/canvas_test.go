@@ -199,6 +199,71 @@ func TestTheCanvasIsKeyboardDrivenAndHasAShortcutsDialog(t *testing.T) {
 	}
 }
 
+// A comment or handoff change refreshes the panel, pins and board headers in
+// place: it never rebuilds the boards or exits focus, and the system board and
+// artboards are reloaded by assigning their own src because sandboxed frames are
+// cross-origin.
+func TestTheCanvasRefreshesCommentsWithoutRebuildingBoards(t *testing.T) {
+	page := string(Canvas())
+	for _, want := range []string{
+		"function reloadDesigns() {",
+		"function refreshPanels() {",
+		"function updateBoardHeads() {",
+		"function refreshPins() {",
+		`if (names.indexOf("comments") >= 0 || names.indexOf("handoffs") >= 0) { refreshPanels(); }`,
+		`names.indexOf("system.html") >= 0`,
+		`frame.__pins = pinBox;`,
+		`extra.__pins = extraPins;`,
+		`className: "frame-unit"`,
+		`var live = current();`,
+		`if (live) { sendPins(live, frame, pinBox); }`,
+		`if (live) { sendPins(live, extra, extraPins); }`,
+		`var box = frame.__pins || frame.parentElement.querySelector(".pins");`,
+		`systemFrame.src = systemFrame.src;`,
+		`target.src = target.src;`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the canvas does not carry %q", want)
+		}
+	}
+	for _, forbidden := range []string{
+		`frame.contentWindow.location.reload()`,
+	} {
+		if strings.Contains(page, forbidden) {
+			t.Errorf("the canvas still carries the cross-origin reload %q", forbidden)
+		}
+	}
+}
+
+// The comments panel is a review surface: filters with counts, excerpt, date,
+// sent state, screenshot previews, reopen and copy, and the real Send all count.
+func TestTheCommentsPanelShowsFiltersStatesScreenshotsAndActions(t *testing.T) {
+	page := string(Canvas())
+	for _, want := range []string{
+		`id="filter-open"`,
+		`id="filter-resolved"`,
+		`id="send-all"`,
+		`Send all (0)`,
+		"function updateSendAllLabel() {",
+		`button.textContent = "Send all (" + unsent + ")";`,
+		"function jumpToComment(comment) {",
+		"function copyComment(comment) {",
+		"function reopen_(id) {",
+		`className: "comment-shot"`,
+		`src: "api/design/" + design.slug + "/screenshots/" + encodeURIComponent(name),`,
+		`api("api/design/" + state.slug + "/comments/" + id + "/reopen", {`,
+		`textContent: "Reopen"`,
+		`textContent: "Copy"`,
+		`textContent: "Resolve"`,
+		`state.commentFilter = "open";`,
+		`state.commentFilter = "resolved";`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the canvas does not carry %q", want)
+		}
+	}
+}
+
 // The minimap shows every board and the visible viewport, moves only the view,
 // and the panel collapses; the header wraps instead of overflowing at narrow
 // widths.
