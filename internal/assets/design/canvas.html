@@ -248,7 +248,7 @@
   "use strict";
   var ZOOM_MIN = 0.05, ZOOM_MAX = 4;
   var VIEW_KEY = "odachi-design:view";
-  var state = { designs: [], slug: "", zoom: 1, comment: false, inspect: false, inspected: null, pending: null, shot: null, sendMode: "now", focus: null, restore: null, drag: null, dragMoved: false, system: "", layout: { version: 1, arrangement: "row", positions: {} }, boardDrag: null, sizeMode: "manifest", sizeCustom: { w: 1440, h: 900 }, autoFit: true, space: false, spaceDragged: false, minimap: false, panelCollapsed: false, commentFilter: "open", systemTokens: null, systemTokensLoading: null, panelTab: "comments", quality: {}, compare: null };
+  var state = { designs: [], slug: "", zoom: 1, comment: false, inspect: false, inspected: null, pending: null, shot: null, sendMode: "now", focus: null, restore: null, drag: null, dragMoved: false, system: "", layout: { version: 1, arrangement: "row", positions: {} }, boardDrag: null, sizeMode: "manifest", sizeCustom: { w: 1440, h: 900 }, autoFit: true, space: false, spaceDragged: false, minimap: false, panelCollapsed: false, commentFilter: "open", systemTokens: null, panelTab: "comments", quality: {}, compare: null };
   var boards = document.getElementById("boards");
   var stage = document.getElementById("stage");
   var designSelect = document.getElementById("design");
@@ -716,6 +716,9 @@
       section.appendChild(chips);
       if (entry.capped) {
         section.appendChild(el("div", { className: "meta", textContent: "The artboard has more than 3000 elements; only the first 3000 were checked." }));
+      }
+      if (entry.textCapped) {
+        section.appendChild(el("div", { className: "meta", textContent: "Only the first 300 text elements were checked for contrast." }));
       }
       entry.issues.forEach(function (issue) {
         var card = el("div", { className: "quality-issue" });
@@ -1413,6 +1416,7 @@
         state.quality[qk].checks = data.checks || [];
         state.quality[qk].scanned = data.scanned || 0;
         state.quality[qk].capped = data.capped === true;
+        state.quality[qk].textCapped = data.textCapped === true;
         renderQuality();
         return;
       }
@@ -1503,22 +1507,17 @@
   }
 
   // Numeric tokens (size, spacing, radius) come from the token table the
-  // canvas already serves: GET api/system/tokens. One read per page keeps a
-  // click from asking the server again.
+  // canvas already serves: GET api/system/tokens. Read fresh on every inspection
+  // so a sync between clicks is seen, and marked unavailable on a failed read
+  // instead of pretending the system has no tokens.
   function loadSystemTokens() {
-    if (state.systemTokens) { return Promise.resolve(state.systemTokens); }
-    if (!state.systemTokensLoading) {
-      state.systemTokensLoading = api("api/system/tokens").then(function (body) {
-        state.systemTokens = { tokens: body.tokens || [], fonts: body.fonts || [] };
-        state.systemTokensLoading = null;
-        return state.systemTokens;
-      }).catch(function () {
-        state.systemTokens = { tokens: [], fonts: [], unavailable: true };
-        state.systemTokensLoading = null;
-        return state.systemTokens;
-      });
-    }
-    return state.systemTokensLoading;
+    return api("api/system/tokens").then(function (body) {
+      state.systemTokens = { tokens: body.tokens || [], fonts: body.fonts || [] };
+      return state.systemTokens;
+    }).catch(function () {
+      state.systemTokens = { tokens: [], fonts: [], unavailable: true };
+      return state.systemTokens;
+    });
   }
 
   function matchTokenValue(value) {

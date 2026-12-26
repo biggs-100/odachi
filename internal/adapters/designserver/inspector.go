@@ -113,10 +113,63 @@ const inspector = `<script>(function () {
     return "rgb(" + Math.round(color.r) + ", " + Math.round(color.g) + ", " + Math.round(color.b) + ")";
   }
 
+  // top composited over under, either translucent (alpha kept, channels not
+  // premultiplied), rounded to whole channels.
+  function overLayer(top, under) {
+    var a = top.a + under.a * (1 - top.a);
+    if (a <= 0) { return { r: 0, g: 0, b: 0, a: 0 }; }
+    function mix(t, u) { return Math.round((t * top.a + u * under.a * (1 - top.a)) / a); }
+    return { r: mix(top.r, under.r), g: mix(top.g, under.g), b: mix(top.b, under.b), a: a };
+  }
+
+  function fadedUp(element) {
+    for (var node = element; node; node = node.parentElement) {
+      var own = parseFloat(window.getComputedStyle(node).opacity);
+      if (isFinite(own) && own < 1) { return true; }
+    }
+    return false;
+  }
+
+  // The element's text and background as finally seen: backgrounds composite
+  // up to the first opaque one, and each ancestor's opacity fades what it holds
+  // over what lies behind it, ending over the white page. Null when the text is
+  // not drawn at all or a gradient or unreadable color is in the way.
   function seenColorsOf(element, color) {
-    var behind = backgroundOf(element);
-    if (!behind || color.a <= 0) { return null; }
-    return { foreground: color.a < 1 ? over(color, behind) : { r: color.r, g: color.g, b: color.b }, background: behind };
+    if (!fadedUp(element)) {
+      var behind = backgroundOf(element);
+      if (!behind || color.a <= 0) { return null; }
+      return { foreground: color.a < 1 ? over(color, behind) : { r: color.r, g: color.g, b: color.b }, background: behind };
+    }
+    var text = color;
+    var beside = { r: 0, g: 0, b: 0, a: 0 };
+    var drawn = color.a;
+    for (var node = element; node; node = node.parentElement) {
+      var style = window.getComputedStyle(node);
+      var covered = text.a >= 1 && beside.a >= 1;
+      if (!covered) {
+        if (style.backgroundImage && style.backgroundImage !== "none") { return null; }
+        var fill = parseColor(style.backgroundColor);
+        if (fill === null && style.backgroundColor && style.backgroundColor !== "transparent") { return null; }
+        if (fill && fill.a > 0) {
+          text = overLayer(text, fill);
+          beside = overLayer(beside, fill);
+        }
+      }
+      var own = parseFloat(style.opacity);
+      if (isFinite(own) && own < 1) {
+        var fade = Math.max(own, 0);
+        drawn *= fade;
+        text = { r: text.r, g: text.g, b: text.b, a: text.a * fade };
+        beside = { r: beside.r, g: beside.g, b: beside.b, a: beside.a * fade };
+      }
+    }
+    if (drawn <= 0) { return null; }
+    var page = { r: 255, g: 255, b: 255, a: 1 };
+    function seen(layer) {
+      var color = overLayer(layer, page);
+      return { r: color.r, g: color.g, b: color.b };
+    }
+    return { foreground: seen(text), background: seen(beside) };
   }
 
   function weightOf(value) {
@@ -260,6 +313,7 @@ const inspector = `<script>(function () {
     }
     var previousHeading = 0;
     var textScanned = 0;
+    var textTruncated = false;
     for (var index = 0; index < all.length; index++) {
       var element = all[index];
       var style = window.getComputedStyle(element);
@@ -267,7 +321,9 @@ const inspector = `<script>(function () {
       var tag = element.localName;
       var text = shown ? ownText(element) : "";
 
-      if (text && !element.hasAttribute("disabled") && textScanned < MAX_TEXT) {
+      if (text && !element.hasAttribute("disabled") && textScanned >= MAX_TEXT) {
+        textTruncated = true;
+      } else if (text && !element.hasAttribute("disabled")) {
         textScanned++;
         var color = parseColor(style.color);
         var seen = color ? seenColorsOf(element, color) : null;
@@ -324,7 +380,7 @@ const inspector = `<script>(function () {
       entry.advised.forEach(function (issue) { issues.push(issue); });
       return { id: id, count: entry.count, advice: entry.advice };
     });
-    return { type: "odachi:quality", checks: checks, issues: issues, scanned: all.length, capped: everything.length > MAX_SCAN };
+    return { type: "odachi:quality", checks: checks, issues: issues, scanned: all.length, capped: everything.length > MAX_SCAN, textCapped: textTruncated };
   }
 
   function locate(selector) {
