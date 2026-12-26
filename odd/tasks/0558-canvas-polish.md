@@ -1,0 +1,30 @@
+# canvas-polish
+Base: adf2c0b281ee9a8be3d6b26654d04ef693f88b20
+Mirror: odd/0558-canvas-polish/tasks
+
+## Requirements (verbatim, from the user)
+R1 · ""siento que la experiencia no es tan comoda para el humano y tambien haz una investigacion profunda en internet para ver si lo podemos mejorar""
+
+## Done when
+- the header has a Theme select with Auto, Light and Dark; Auto follows prefers-color-scheme; the choice is stored in localStorage `odachi-design:view` under `theme` and survives a reload; CSS variables switch with `data-theme` and `@media (prefers-reduced-motion: reduce)` disables transitions and animations
+- the shortcuts dialog shows an input per rebindable key (Navigate, Comment, Inspect, Fit, Minimap, Comments panel, Shortcuts help) with the current binding; typing a valid single character rebinds it at once in the keydown handler, the `aria-keyshortcuts` attributes, the button titles and the dialog; a key that is reserved (arrows, Space, Escape, Enter, 0, +, -) or already used by another action is refused with a visible message and the old binding stays; `Reset shortcuts` restores the defaults; bindings persist in `odachi-design:view` under `keys`
+- a visually hidden `aria-live="polite"` announcer (`#announcer`) receives every action status message (comment/part/handoff actions, copy, focus enter/exit, mode changes, quality run finished, language/theme/shortcut changes), while the visible status line keeps working as before; Compare traps Tab and Shift+Tab inside its dialog while open and returns focus to the element that opened it when closed
+- on a touch screen one finger drags the stage to pan and two fingers pinch to zoom anchored at the midpoint of the fingers; touch gestures never enter focus, never start while an artboard is focused, and do not interfere with Comment or Inspect clicks; `#stage` uses `touch-action: none` while the handlers own the gestures
+- the header has a Language select with English and Español; the choice is stored in `odachi-design:view` under `lang`; every canvas interface string (header controls and titles, hints, tabs, buttons, comments, Quality chips and findings, Parts, Compare, inspector report lines and fix text, shortcuts dialog, export and print messages, status line messages, popover placeholder) is translated and switching language updates the open UI immediately without reloading boards; the Quality findings are sent by the injected inspector as structured kinds and variables so the canvas can render them in either language
+- the injected inspector's quality issues carry `kind` and `vars` (contrast, targetSmall, targetAdvised, alt, label, heading) instead of English sentences; the canvas formats them in English or Spanish with the same wording as before
+- `addComment` and `addPart` share one save-then-queue helper and `sendComments` and `sendParts` share one queue-batch helper (a queue write error is reported and never silently dropped); `exportArtboardPng` is split into named stages with one owner for cleanup; the handoff commit (read state, Apply, backup in the clone store, write, log the feature History with the last-line dedupe) lives in one shared function used by both `POST api/design/<slug>/handoff` and `odachi design handoff`
+- a pure-JS behavior test (Go test running `node` when available, skipping otherwise) exercises `normalizeLength`, `commentState` and the translation dictionary so the canvas's pure rules are not covered by substring tests only
+- go test ./... is green and odachi check --run "go test ./..." is green
+- ## Unreleased names it, patch (0558)
+
+## Steps
+- [ ] T1 · Add the theme switch and reduced-motion support   R1 · route:inline
+- [ ] T2 · Make the keyboard shortcuts customizable from the shortcuts dialog   R1 · route:inline
+- [ ] T3 · Add the screen-reader announcer and trap focus in Compare   R1 · route:inline
+- [ ] T4 · Add touch pan and pinch zoom to the canvas   R1 · route:inline
+- [ ] T5 · Translate the canvas interface to Spanish with a live language switch   R1 · route:inline
+- [ ] T6 · Close the 0557 readability follow-ups: shared queue helper, PNG stages, shared handoff commit   R1 · route:inline
+- [ ] T7 · Cover the canvas polish with tests, name it in the changelog and close with proof   R1 · route:inline
+
+## History
+L1 · ""siento que la experiencia no es tan comoda para el humano y tambien haz una investigacion profunda en internet para ver si lo podemos mejorar""
