@@ -4,8 +4,9 @@ import "strings"
 
 // inspector is the script every artboard receives: a sandboxed page cannot be
 // read by the canvas, so the page itself names the element a person clicks,
-// measures it in inspect mode and answers pins. It stays quiet until the canvas
-// opens comment or inspect mode.
+// measures it in inspect mode, answers pins, runs the accessibility checks when
+// the canvas asks (odachi:quality) and locates a finding (odachi:quality-show).
+// It stays quiet until the canvas asks for something.
 const inspector = `<script>(function () {
   "use strict";
   if (window.parent === window) { return; }
@@ -59,11 +60,6 @@ const inspector = `<script>(function () {
     return alpha >= 0 && alpha <= 1 ? color : null;
   }
 
-  function over(top, under) {
-    function mix(a, b) { return Math.round(a * top.a + b * (1 - top.a)); }
-    return { r: mix(top.r, under.r), g: mix(top.g, under.g), b: mix(top.b, under.b), a: 1 };
-  }
-
   // The background behind an element: its own and its ancestors' backgrounds
   // composited up to the first opaque one, over the white page. A gradient or
   // a color this cannot read makes it null instead of guessing.
@@ -79,9 +75,9 @@ const inspector = `<script>(function () {
         if (color.a >= 1) { break; }
       }
     }
-    var base = { r: 255, g: 255, b: 255 };
+    var base = { r: 255, g: 255, b: 255, a: 1 };
     for (var i = layers.length - 1; i >= 0; i--) {
-      base = layers[i].a >= 1 ? { r: layers[i].r, g: layers[i].g, b: layers[i].b } : over(layers[i], base);
+      base = layers[i].a >= 1 ? { r: layers[i].r, g: layers[i].g, b: layers[i].b, a: 1 } : overLayer(layers[i], base);
     }
     return base;
   }
@@ -138,7 +134,7 @@ const inspector = `<script>(function () {
     if (!fadedUp(element)) {
       var behind = backgroundOf(element);
       if (!behind || color.a <= 0) { return null; }
-      return { foreground: color.a < 1 ? over(color, behind) : { r: color.r, g: color.g, b: color.b }, background: behind };
+      return { foreground: color.a < 1 ? overLayer(color, behind) : { r: color.r, g: color.g, b: color.b }, background: behind };
     }
     var text = color;
     var beside = { r: 0, g: 0, b: 0, a: 0 };
@@ -178,19 +174,33 @@ const inspector = `<script>(function () {
     return isFinite(number) ? number : 400;
   }
 
+  // WCAG 2.x text contrast: AA asks 4.5:1, or 3:1 for large text (24 px, or
+  // 18.66 px at 700 weight). The inspector and the Quality checks share this
+  // one rule so their verdicts can never disagree.
+  var AA_NORMAL = 4.5;
+  var AA_LARGE = 3;
+  var LARGE_TEXT_PX = 24;
+  var LARGE_TEXT_BOLD_PX = 18.66;
+  var LARGE_TEXT_BOLD_WEIGHT = 700;
+
+  function isLargeText(style) {
+    var size = parseFloat(style.fontSize);
+    return isFinite(size) && (size >= LARGE_TEXT_PX || (size >= LARGE_TEXT_BOLD_PX && weightOf(style.fontWeight) >= LARGE_TEXT_BOLD_WEIGHT));
+  }
+
   function measure(element) {
     var style = window.getComputedStyle(element);
     var rect = element.getBoundingClientRect();
     var textColor = parseColor(style.color);
-    var behind = backgroundOf(element);
     var seen = textColor ? seenColorsOf(element, textColor) : null;
     var ratio = seen ? contrastOf(seen.foreground, seen.background) : null;
-    var size = parseFloat(style.fontSize);
+    var large = isLargeText(style);
     return {
       selector: selectorFor(element),
-      label: element.tagName.toLowerCase() + (element.id ? "#" + element.id : ""),
       color: style.color,
-      background: behind ? rgbText(behind) : (style.backgroundColor || ""),
+      // The element's own declared background, never a composited or inherited
+      // one: token matching and the fix comment ask about what this element declares.
+      background: style.backgroundColor || "",
       fontFamily: style.fontFamily,
       fontSize: style.fontSize,
       fontWeight: style.fontWeight,
@@ -201,8 +211,9 @@ const inspector = `<script>(function () {
       borderRadius: style.borderRadius,
       width: Math.round(rect.width),
       height: Math.round(rect.height),
-      largeText: isFinite(size) && (size >= 24 || (size >= 18.66 && weightOf(style.fontWeight) >= 700)),
-      contrast: ratio ? { ratio: ratio.ratio, text: ratio.text, foreground: hexOf(seen.foreground), background: hexOf(seen.background) } : null
+      rootFontSize: parseFloat(window.getComputedStyle(document.documentElement).fontSize) || 16,
+      largeText: large,
+      contrast: ratio ? { ratio: ratio.ratio, text: ratio.text, foreground: hexOf(seen.foreground), background: hexOf(seen.background), need: large ? AA_LARGE : AA_NORMAL } : null
     };
   }
 
@@ -225,15 +236,6 @@ const inspector = `<script>(function () {
     if (style.display === "none" || style.visibility === "hidden" || style.visibility === "collapse" || parseFloat(style.opacity) === 0) { return false; }
     var rect = element.getBoundingClientRect();
     return rect.width > 0 && rect.height > 0;
-  }
-
-  function isOutOfSight(element) {
-    var rect = element.getBoundingClientRect();
-    if (rect.width < 2 || rect.height < 2) { return true; }
-    var x = rect.left + (window.scrollX || 0);
-    var y = rect.top + (window.scrollY || 0);
-    var pageWidth = document.documentElement.scrollWidth;
-    return x + rect.width <= 0 || y + rect.height <= 0 || (isFinite(pageWidth) && x >= pageWidth);
   }
 
   function isInteractive(element) {
@@ -287,19 +289,17 @@ const inspector = `<script>(function () {
 
   function collectChecks() {
     var everything = Array.from(document.querySelectorAll("*"));
-    var all = everything.filter(function (element) { return !SKIPPED_TAGS[element.localName]; }).slice(0, MAX_SCAN);
+    var eligible = everything.filter(function (element) { return !SKIPPED_TAGS[element.localName]; });
+    var all = eligible.slice(0, MAX_SCAN);
     var found = {};
-    CHECKS.forEach(function (id) { found[id] = { count: 0, advice: 0, failures: [], advised: [] }; });
+    CHECKS.forEach(function (id) { found[id] = { count: 0, advice: 0, skipped: 0, failures: [], advised: [] }; });
     function add(check, severity, title, detail, element) {
       var entry = found[check];
       var fail = severity === "fail";
       var list = fail ? entry.failures : entry.advised;
       if (fail) { entry.count++; } else { entry.advice++; }
       if (list.length >= (fail ? MAX_FAILURES : MAX_ADVICE)) { return; }
-      var rect = element.getBoundingClientRect();
-      var issue = { check: check, severity: severity, title: title, detail: detail, selector: selectorFor(element), excerpt: clip(squeeze(element.textContent), 80), rect: { x: rect.left, y: rect.top, width: rect.width, height: rect.height } };
-      if (isOutOfSight(element)) { issue.hidden = true; }
-      list.push(issue);
+      list.push({ check: check, severity: severity, title: title, detail: detail, selector: selectorFor(element), excerpt: clip(squeeze(element.textContent), 80) });
     }
     var labelledIds = null;
     function labelled() {
@@ -327,11 +327,14 @@ const inspector = `<script>(function () {
         textScanned++;
         var color = parseColor(style.color);
         var seen = color ? seenColorsOf(element, color) : null;
-        if (seen) {
+        if (!seen) {
+          // A gradient, a translucent stack or an unreadable color: the check
+          // did not run here, so it is reported as unmeasured, never as a pass.
+          found["contrast"].skipped++;
+        } else {
           var ratio = contrastOf(seen.foreground, seen.background);
-          var size = parseFloat(style.fontSize);
-          var large = isFinite(size) && (size >= 24 || (size >= 18.66 && weightOf(style.fontWeight) >= 700));
-          var needed = large ? 3 : 4.5;
+          var large = isLargeText(style);
+          var needed = large ? AA_LARGE : AA_NORMAL;
           if (ratio.ratio < needed) {
             add("contrast", "fail", "Low contrast", '"' + clip(text, 40) + '" is ' + ratio.text + " : 1 (" + hexOf(seen.foreground) + " on " + hexOf(seen.background) + "); WCAG AA needs " + needed + " : 1" + (large ? " for large text" : "") + ".", element);
           }
@@ -344,7 +347,7 @@ const inspector = `<script>(function () {
         var height = Math.round(box.height);
         var subject = subjectOf(element);
         if (width < MIN_TARGET || height < MIN_TARGET) {
-          add("target", "advice", "Small touch target", subject + " is " + width + " × " + height + " px; WCAG 2.2 asks for " + MIN_TARGET + " × " + MIN_TARGET + " px, or enough space around it that a " + MIN_TARGET + " px circle on it touches no other target.", element);
+          add("target", "fail", "Small touch target", subject + " is " + width + " × " + height + " px; WCAG 2.2 asks for " + MIN_TARGET + " × " + MIN_TARGET + " px, or enough space around it that a " + MIN_TARGET + " px circle on it touches no other target.", element);
         } else if (width < ADVISED_TARGET || height < ADVISED_TARGET) {
           add("target", "advice", "Touch target under 44 px", subject + " is " + width + " × " + height + " px; " + ADVISED_TARGET + " × " + ADVISED_TARGET + " px is recommended for touch.", element);
         }
@@ -378,9 +381,9 @@ const inspector = `<script>(function () {
       var entry = found[id];
       entry.failures.forEach(function (issue) { issues.push(issue); });
       entry.advised.forEach(function (issue) { issues.push(issue); });
-      return { id: id, count: entry.count, advice: entry.advice };
+      return { id: id, count: entry.count, advice: entry.advice, skipped: entry.skipped };
     });
-    return { type: "odachi:quality", checks: checks, issues: issues, scanned: all.length, capped: everything.length > MAX_SCAN, textCapped: textTruncated };
+    return { type: "odachi:quality", checks: checks, issues: issues, scanned: all.length, capped: eligible.length > MAX_SCAN, textScanned: textScanned, textCapped: textTruncated };
   }
 
   function locate(selector) {
@@ -466,8 +469,8 @@ func injectBeforeBody(raw []byte, script string) []byte {
 	return []byte(page + script)
 }
 
-// injectInspector puts the picker before the closing body tag, or at the end of a
-// document that has none.
+// injectInspector puts the measurement, pin and accessibility script before the
+// closing body tag, or at the end of a document that has none.
 func injectInspector(raw []byte) []byte {
 	return injectBeforeBody(raw, inspector)
 }

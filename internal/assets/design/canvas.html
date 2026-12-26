@@ -401,6 +401,7 @@
     if (state.focus) { exitFocus(); }
     cancelBoardDrag();
     state.quality = {};
+    state.qualityStale = false;
     designSelect.innerHTML = "";
     state.designs.forEach(function (design) {
       var option = el("option", { value: design.slug, textContent: design.slug + " - " + design.manifest.title });
@@ -630,11 +631,12 @@
   function runQualityChecks() {
     var frames = boards.querySelectorAll("iframe[data-file]");
     state.quality = {};
+    state.qualityStale = false;
     state.qualityRun = (state.qualityRun || 0) + 1;
     var run = state.qualityRun;
     frames.forEach(function (frame) {
       var key = qualityKey(frame);
-      state.quality[key] = { key: key, file: frame.dataset.file, size: frame.getAttribute("data-size") || "", status: "pending", issues: [], checks: [], scanned: 0, capped: false };
+      state.quality[key] = { key: key, file: frame.dataset.file, size: frame.getAttribute("data-size") || "", status: "pending", issues: [], checks: [], scanned: 0, capped: false, textScanned: 0, textCapped: false };
       try {
         frame.contentWindow.postMessage({ type: "odachi:quality" }, "*");
       } catch (error) {
@@ -655,14 +657,28 @@
     }, 4000);
   }
 
+  // A frame that reloads in place is a new document: its old quality results
+  // name elements that may no longer exist, so they are dropped, never shown
+  // as if they still described the page.
+  function forgetQuality(frame) {
+    var key = qualityKey(frame);
+    if (!state.quality[key]) { return; }
+    delete state.quality[key];
+    state.qualityStale = true;
+    if (state.panelTab === "quality") { renderQuality(); }
+  }
+
   function renderQuality() {
     if (!qualityBox) { return; }
     qualityBox.innerHTML = "";
     var entries = Object.keys(state.quality).map(function (key) { return state.quality[key]; });
-    var pending = 0, findings = 0;
+    var pending = 0, findings = 0, unmeasuredTotal = 0;
     entries.forEach(function (entry) {
       if (entry.status === "pending") { pending++; }
-      if (entry.status === "done") { findings += entry.issues.length; }
+      if (entry.status === "done") {
+        findings += entry.issues.length;
+        (entry.checks || []).forEach(function (check) { unmeasuredTotal += check.skipped || 0; });
+      }
     });
     var runButton = document.getElementById("quality-run");
     var summary = document.getElementById("quality-summary");
@@ -672,7 +688,9 @@
     }
     if (summary) {
       summary.textContent = entries.length
-        ? findings + " finding" + (findings === 1 ? "" : "s") + (pending ? " · " + pending + " checking…" : "")
+        ? findings + " finding" + (findings === 1 ? "" : "s")
+          + (unmeasuredTotal ? " · " + unmeasuredTotal + " unmeasured" : "")
+          + (pending ? " · " + pending + " checking…" : "")
         : "";
     }
     if (!boards.querySelectorAll("iframe[data-file]").length) {
@@ -680,8 +698,14 @@
       return;
     }
     if (!entries.length) {
+      if (state.qualityStale) {
+        qualityBox.appendChild(el("p", { className: "meta", textContent: "An artboard reloaded; run checks again to refresh its findings." }));
+      }
       qualityBox.appendChild(el("p", { className: "meta", textContent: "Run checks to scan contrast, alt text, labels, heading order and target size in every artboard." }));
       return;
+    }
+    if (state.qualityStale) {
+      qualityBox.appendChild(el("p", { className: "meta", textContent: "An artboard reloaded; run checks again to refresh its findings." }));
     }
     entries.forEach(function (entry) {
       var section = el("section", { className: "quality-board" });
@@ -698,8 +722,10 @@
       }
       var chips = el("div", { className: "quality-chips" });
       var declared = 0;
+      var unmeasured = 0;
       (entry.checks || []).forEach(function (check) {
         declared += check.count + check.advice;
+        unmeasured += check.skipped || 0;
         var chip = el("span");
         if (check.count > 0) {
           chip.className = "quality-chip fail";
@@ -707,6 +733,9 @@
         } else if (check.advice > 0) {
           chip.className = "quality-chip advice";
           chip.textContent = QUALITY_NAMES[check.id] + ": " + check.advice + " advice";
+        } else if ((check.skipped || 0) > 0) {
+          chip.className = "quality-chip advice";
+          chip.textContent = QUALITY_NAMES[check.id] + ": " + check.skipped + " unmeasured";
         } else {
           chip.className = "quality-chip ok";
           chip.textContent = QUALITY_NAMES[check.id] + ": ok";
@@ -714,11 +743,14 @@
         chips.appendChild(chip);
       });
       section.appendChild(chips);
+      if (unmeasured > 0) {
+        section.appendChild(el("div", { className: "meta", textContent: "Contrast could not be measured on " + unmeasured + " text element" + (unmeasured === 1 ? "" : "s") + " (a gradient, transparency or an unreadable color is in the way)." }));
+      }
       if (entry.capped) {
-        section.appendChild(el("div", { className: "meta", textContent: "The artboard has more than 3000 elements; only the first 3000 were checked." }));
+        section.appendChild(el("div", { className: "meta", textContent: "Only the first " + entry.scanned + " elements were checked (the artboard has more)." }));
       }
       if (entry.textCapped) {
-        section.appendChild(el("div", { className: "meta", textContent: "Only the first 300 text elements were checked for contrast." }));
+        section.appendChild(el("div", { className: "meta", textContent: "Only the first " + entry.textScanned + " text elements were checked for contrast." }));
       }
       entry.issues.forEach(function (issue) {
         var card = el("div", { className: "quality-issue" });
@@ -1416,6 +1448,7 @@
         state.quality[qk].checks = data.checks || [];
         state.quality[qk].scanned = data.scanned || 0;
         state.quality[qk].capped = data.capped === true;
+        state.quality[qk].textScanned = data.textScanned || 0;
         state.quality[qk].textCapped = data.textCapped === true;
         renderQuality();
         return;
@@ -1446,6 +1479,7 @@
           borderRadius: data.borderRadius,
           width: data.width,
           height: data.height,
+          rootFontSize: data.rootFontSize,
           largeText: data.largeText,
           contrast: data.contrast
         });
@@ -1512,49 +1546,106 @@
   // instead of pretending the system has no tokens.
   function loadSystemTokens() {
     return api("api/system/tokens").then(function (body) {
-      state.systemTokens = { tokens: body.tokens || [], fonts: body.fonts || [] };
+      state.systemTokens = { tokens: body.tokens || [] };
       return state.systemTokens;
     }).catch(function () {
-      state.systemTokens = { tokens: [], fonts: [], unavailable: true };
+      state.systemTokens = { tokens: [], unavailable: true };
       return state.systemTokens;
     });
   }
 
-  function matchTokenValue(value) {
+  // CSS lengths arrive in different units: a token may be `1rem`, `150%` or a
+  // unitless line-height while getComputedStyle answers px. Both sides are
+  // normalized to px before comparing, using the element's font size for
+  // em/%/unitless values and the page root size for rem.
+  function normalizeLength(value, measured) {
+    var text = String(value || "").trim().toLowerCase();
+    var match = /^(-?[\d.]+)(px|rem|em|%)?$/.exec(text);
+    if (!match) { return text; }
+    var number = parseFloat(match[1]);
+    if (!isFinite(number)) { return text; }
+    var unit = match[2] || "";
+    var fontSize = measured ? parseFloat(measured.fontSize) : 0;
+    var rootSize = measured ? (parseFloat(measured.rootFontSize) || 16) : 16;
+    var px;
+    if (unit === "px") { px = number; }
+    else if (unit === "rem") { px = number * rootSize; }
+    else if (unit === "em" || unit === "" || unit === "%") {
+      if (!fontSize) { return text; }
+      px = unit === "%" ? number * fontSize / 100 : (unit === "em" || unit === "") ? number * fontSize : number;
+    } else { return text; }
+    return String(Math.round(px * 1000) / 1000) + "px";
+  }
+
+  // A token value can repeat across categories (8px is both a radius and a gap):
+  // the label's kind prefers a token named for it, and falls back to the first
+  // token with the same value.
+  var TOKEN_KINDS = {
+    "font-size": ["font", "text", "type", "size"],
+    "line-height": ["leading", "line-height", "lineheight", "line"],
+    "letter-spacing": ["tracking", "letter", "spacing"],
+    "radius": ["radius", "round"],
+    "spacing": ["space", "gap", "padding", "margin", "inset"]
+  };
+
+  function tokenKind(label) {
+    var text = String(label || "").toLowerCase();
+    if (text.indexOf("font size") >= 0) { return "font-size"; }
+    if (text.indexOf("line height") >= 0) { return "line-height"; }
+    if (text.indexOf("letter spacing") >= 0) { return "letter-spacing"; }
+    if (text.indexOf("radius") >= 0) { return "radius"; }
+    if (text.indexOf("padding") >= 0 || text.indexOf("margin") >= 0) { return "spacing"; }
+    return "";
+  }
+
+  function tokenKindMatches(token, kind) {
+    var words = TOKEN_KINDS[kind];
+    if (!words) { return true; }
+    var name = String(token.name || "").toLowerCase();
+    for (var i = 0; i < words.length; i++) { if (name.indexOf(words[i]) >= 0) { return true; } }
+    return false;
+  }
+
+  function matchTokenValue(value, measured, label) {
     if (!state.systemTokens || !state.systemTokens.tokens) { return null; }
     var wanted = String(value || "").trim().toLowerCase();
     if (!wanted || wanted === "normal" || wanted === "auto") { return null; }
+    var normalized = normalizeLength(value, measured);
+    var kind = tokenKind(label);
+    var fallback = null;
     for (var i = 0; i < state.systemTokens.tokens.length; i++) {
       var token = state.systemTokens.tokens[i];
-      if (String(token.value || "").trim().toLowerCase() === wanted) { return token; }
+      var tokenValue = String(token.value || "").trim().toLowerCase();
+      if (tokenValue === wanted || normalizeLength(tokenValue, measured) === normalized) {
+        if (tokenKindMatches(token, kind)) { return token; }
+        if (!fallback) { fallback = token; }
+      }
     }
-    return null;
+    return fallback;
   }
 
-  function tokenValueLine(label, value) {
+  function tokenValueLine(label, value, measured) {
     var shown = value || "—";
     if (state.systemTokens && state.systemTokens.unavailable) { return label + ": " + shown + " → system tokens unavailable"; }
-    var token = matchTokenValue(value);
+    var token = matchTokenValue(value, measured, label);
     return label + ": " + shown + " → " + (token ? token.name + " (" + token.value + ")" + (token.source ? " · " + token.source : "") : "no token");
   }
 
-  function spacingLine(label, sides) {
+  function spacingLine(label, sides, measured) {
     if (!sides || !sides.length) { return label + ": —"; }
     if (state.systemTokens && state.systemTokens.unavailable) { return label + ": " + sides.join(" ") + " → system tokens unavailable"; }
     var unique = [];
     sides.forEach(function (side) { if (unique.indexOf(side) < 0) { unique.push(side); } });
     var parts = unique.map(function (side) {
-      var token = matchTokenValue(side);
+      var token = matchTokenValue(side, measured, label);
       return side + " → " + (token ? token.name : "no token");
     });
     return label + ": " + sides.join(" ") + " (" + parts.join("; ") + ")";
   }
 
-  function contrastNeed(largeText) { return largeText ? 3 : 4.5; }
-
   function contrastLine(contrast, largeText) {
     if (!contrast) { return "Contrast: — (colors not measurable)"; }
-    var need = contrastNeed(largeText);
+    var need = contrast.need;
     var passes = contrast.ratio >= need;
     return "Contrast: " + contrast.text + ":1 (" + contrast.foreground + " on " + contrast.background + ") → WCAG AA "
       + (passes ? "pass" : "fail") + " (needs " + need + ":1" + (largeText ? " for large text" : "") + ")";
@@ -1566,15 +1657,21 @@
       tokenLine("Background", measured.background, report.background),
       "Font: " + (measured.fontFamily || "—") + " → "
         + (report.fontFamily ? report.fontFamily.family + " · " + report.fontFamily.source : "no token"),
-      tokenValueLine("Font size", measured.fontSize),
-      tokenValueLine("Line height", measured.lineHeight),
-      tokenValueLine("Letter spacing", measured.letterSpacing),
-      spacingLine("Padding", measured.padding),
-      spacingLine("Margin", measured.margin),
-      tokenValueLine("Radius", measured.borderRadius),
+      tokenValueLine("Font size", measured.fontSize, measured),
+      tokenValueLine("Line height", measured.lineHeight, measured),
+      tokenValueLine("Letter spacing", measured.letterSpacing, measured),
+      spacingLine("Padding", measured.padding, measured),
+      spacingLine("Margin", measured.margin, measured),
+      tokenValueLine("Radius", measured.borderRadius, measured),
       "Box: " + (measured.width || 0) + "×" + (measured.height || 0) + " px",
       contrastLine(measured.contrast, measured.largeText)
     ];
+  }
+
+  function isUnmatchedLength(label, value, measured) {
+    var text = String(value || "").trim().toLowerCase();
+    if (!text || text === "normal" || text === "auto" || text === "0px" || text === "0") { return false; }
+    return !matchTokenValue(value, measured, label);
   }
 
   function inspectionFindings(measured, report) {
@@ -1585,23 +1682,23 @@
     if (!report.background && measured.background && !isTransparent(measured.background)) { lines.push("Background " + measured.background + " has no system token."); }
     if (!report.fontFamily && measured.fontFamily) { lines.push("Font stack " + measured.fontFamily + " is not in the design system."); }
     if (!(state.systemTokens && state.systemTokens.unavailable)) {
-      [["Font size", measured.fontSize], ["Line height", measured.lineHeight], ["Radius", measured.borderRadius]].forEach(function (pair) {
-        if (pair[1] && pair[1] !== "normal" && !matchTokenValue(pair[1])) {
+      [["Font size", measured.fontSize], ["Line height", measured.lineHeight], ["Letter spacing", measured.letterSpacing], ["Radius", measured.borderRadius]].forEach(function (pair) {
+        if (isUnmatchedLength(pair[0], pair[1], measured)) {
           lines.push(pair[0] + " " + pair[1] + " has no system token.");
         }
       });
       [["Padding", measured.padding], ["Margin", measured.margin]].forEach(function (pair) {
         var seen = [];
         (pair[1] || []).forEach(function (side) {
-          if (side && side !== "0px" && seen.indexOf(side) < 0 && !matchTokenValue(side)) {
+          if (seen.indexOf(side) < 0 && isUnmatchedLength(pair[0], side, measured)) {
             seen.push(side);
             lines.push(pair[0] + " " + side + " has no system token.");
           }
         });
       });
     }
-    if (measured.contrast && measured.contrast.ratio < contrastNeed(measured.largeText)) {
-      lines.push("Contrast " + measured.contrast.text + ":1 (" + measured.contrast.foreground + " on " + measured.contrast.background + ") is below WCAG AA " + contrastNeed(measured.largeText) + ":1" + (measured.largeText ? " for large text" : "") + ".");
+    if (measured.contrast && measured.contrast.ratio < measured.contrast.need) {
+      lines.push("Contrast " + measured.contrast.text + ":1 (" + measured.contrast.foreground + " on " + measured.contrast.background + ") is below WCAG AA " + measured.contrast.need + ":1" + (measured.largeText ? " for large text" : "") + ".");
     }
     return lines;
   }
@@ -2088,6 +2185,7 @@
           var key = target.dataset.slug + "/" + target.dataset.file;
           if (names.indexOf(key) >= 0) {
             target.src = target.src;
+            forgetQuality(target);
           }
         }
       }

@@ -48,6 +48,27 @@ func TestTheWatcherAnnouncesACreatedSystemBoard(t *testing.T) {
 	}
 }
 
+// A canvas can open before design/ exists: the first look still counts as
+// seeding, so a design folder and system board created later are announced.
+func TestTheWatcherAnnouncesASystemBoardCreatedAfterAnEmptyProject(t *testing.T) {
+	root := t.TempDir()
+	server := New(Options{Dir: root, Canvas: []byte("canvas")})
+	if moved := server.changed(); len(moved) != 0 {
+		t.Errorf("the first poll on an empty project announced %v", moved)
+	}
+
+	designDir := filepath.Join(root, "design")
+	if err := os.MkdirAll(designDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(designDir, "system.html"), []byte("<h1>tokens</h1>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if moved := server.changed(); !strings.Contains(strings.Join(moved, ","), "system.html") {
+		t.Errorf("moved = %v, want the new system board", moved)
+	}
+}
+
 // A system board that already existed when the canvas connected is not a change:
 // the first poll records it silently so the canvas does not reload it on connect.
 func TestTheFirstWatcherPollDoesNotAnnounceAnExistingSystemBoard(t *testing.T) {

@@ -741,6 +741,12 @@ func (s *Server) changed() []string {
 	root := filepath.Join(s.opts.Dir, filepath.FromSlash(domain.Dir))
 	designs, err := os.ReadDir(root)
 	if err != nil {
+		// A canvas can open before design/ exists: this is still the first
+		// look, so a design folder and system board created later are new
+		// and must be announced.
+		s.mu.Lock()
+		s.seeded = true
+		s.mu.Unlock()
 		return nil
 	}
 
