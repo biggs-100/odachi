@@ -5,16 +5,16 @@ Handover written on 2026-12-23 after **v0.87.6** (release PR #973 merged as
 **v0.88.0** (release PR #979 merged as `a3934fa3`, tag `v0.88.0` pushed, GitHub
 Release published and attested, workflow run `51668837272`, success) and after
 **v0.88.1**: release PR #983 merged as `63f93a03`, tag `v0.88.1` pushed, GitHub
-Release published and attested (workflow run `51700487724`, success). The
-newest feature is **0553** (policy-branch hook): PR #985 merged as `4d05f4f4`
-after PR #981 (0552, AI-era security, merged as `b1ecefe5`) and the policy PR
-#982 (`policy/let-a-lens-cover-ai`, merged as `a8cd6bff`). The installed binary
-on this machine is **0.88.1**, installed from the release with
-`scripts/install.ps1`; it carries 0552 but not 0553, which is on `main` and
-unreleased. Every merged branch was cleaned: only `main` remains locally and in
-`origin`.
+Release published and attested (workflow run `51700487724`, success), updated on
+2026-12-25 after **0554** (canvas navigation): PR #987 merged as `d3869815`,
+after 0553 (policy-branch hook, PR #985 merged as `4d05f4f4`) and 0552 (AI-era
+security, PR #981 merged as `b1ecefe5`, after the policy PR #982
+`policy/let-a-lens-cover-ai` merged as `a8cd6bff`). The installed binary on this
+machine is **0.88.1**, installed from the release with `scripts/install.ps1`; it
+carries 0552 but neither 0553 nor 0554, which are on `main` and unreleased. Every
+merged branch was cleaned: only `main` remains locally and in `origin`.
 
-total: 549 features · 1365 steps done of 1395 · 0 open questions
+total: 550 features · 1369 steps done of 1399 · 0 open questions
 
 ## The decision that waits
 
@@ -32,12 +32,23 @@ total: 549 features · 1365 steps done of 1395 · 0 open questions
    carries the AI-era security update (0552) on top of the WSL work: WSL
    support (0548), PATH persistence in `odachi setup` with doctor check 23
    (0549), private mode verification with the WSL DrvFS refusal (0550) and the
-   WSL edge items (0551). Feature 0553 (policy-branch hook) is merged to
-   `main` but not released; the next release (v0.88.2) is owed only when the
-   human asks for it.
+   WSL edge items (0551). Features 0553 (policy-branch hook) and 0554 (canvas
+   navigation) are merged to `main` but not released; the next release
+   (v0.88.2) is owed only when the human asks for it.
 
 ## The last features
 
+- **0554** Canvas navigation: the design canvas anchors `Ctrl/Cmd + wheel` zoom
+  at the pointer, pans with the wheel, drag, `Space`+drag and middle-button drag
+  (no double zoom over artboard shields), fits every board by its real width and
+  height in any layout and re-fits on resize while auto-fitted, adds keyboard
+  shortcuts `V`/`C`/`I`/`F`/`0`/`+`/`-`/arrows/`M`/`]`/`?`/`Esc`/`Shift+Esc`
+  with a `Keyboard shortcuts` dialog, lets artboard shields take focus from the
+  keyboard (`Enter`; `Space` on release unless it was held to pan), draws a
+  minimap that moves only the view, wraps the header, collapses the comments
+  panel, and persists view preferences in `localStorage` under
+  `odachi-design:view` (layout stays in `layout.json`). Merged as PR #987
+  (`d3869815`); not released yet (v0.88.1 is installed).
 - **0553** Policy-branch hook: in the message lane (`odachi check --message`,
   the commit-msg hook), when the newest task document is **closed and not
   waived** and the branch names no feature (no `feat/NNNN-slug`, no
@@ -165,6 +176,22 @@ total: 549 features · 1365 steps done of 1395 · 0 open questions
 - **The review model can run out of credit:** `subq/subq-savant-1.5#high` failed
   mid-review with `Insufficient credit balance` and wrote nothing;
   `opencode/muse-ember-1.1-free` produced the approved verdict.
+- **The canvas frontend has no JavaScript runtime test harness (0554).**
+  `internal/assets/design/canvas_test.go` only asserts source substrings, so the
+  three native review rounds caught defects it could not: missing click listeners
+  on the Minimap and Comments buttons, `Shift+Esc` not closing Compare,
+  `Space`+drag entering focus when a shield had focus, `preventDefault` leaving
+  header controls focused (so `Space` activated them), and Space key-repeat
+  resetting the drag mark. Real-browser verification against a temporary design
+  project (Chrome through the browse tools, served by the branch binary) is what
+  validated them end to end.
+- **A canvas drag must clear focus explicitly.** `preventDefault()` on `mousedown`
+  stops the shield from taking focus but also keeps the previously focused
+  control focused; call `blurControl()` first and only then prevent the default.
+- **Review model availability is flaky.** Two `subq/subq-savant-1.5#high` reviews
+  timed out (1200 s and 3600 s); `opencode-go/deepseek-v4.1-flash` answered
+  `Invalid credential` and `opencode/muse-ember-1.1-free` an expired API key;
+  `subq/subq-savant-1.5` produced the approved verdict for 0554.
 - **Release sequence that worked:** PR `release/v0.88.1` renaming `##
   Unreleased` to `## v0.88.1 - 2026-12-24`, merge, annotated tag `v0.88.1`,
   release workflow run `51700487724` (4m19s), then
@@ -276,7 +303,20 @@ total: 549 features · 1365 steps done of 1395 · 0 open questions
   `install.ps1` WSL hint, the `design open` fallback and explicit Git Bash
   resolution; the old status files under `.git/odachi/status` were removed and
   every merged branch was cleaned. `main` is the only local and remote branch.
-- v0.88.1 shipped 0552; 0553 is merged on `main` and unreleased (a v0.88.2
-  release is owed only when the human asks). The remaining doctor warnings are
-  pre-existing (check 16: 6 rules without an enforcer; check 19: 17 of 29 skills
-  with no exam).
+- v0.88.1 shipped 0552; 0553 and 0554 are merged on `main` and unreleased (a
+  v0.88.2 release is owed only when the human asks). The remaining doctor
+  warnings are pre-existing (check 16: 6 rules without an enforcer; check 19: 17
+  of 29 skills with no exam).
+- Next canvas slice (0555 · canvas-review-loop): split the comments refresh from
+  the full render so live comment/handoff updates never exit focus or reload every
+  iframe; watch `design/system.html` and let `Shift+Esc` leave the system board;
+  fix pins in `All sizes` (they all target the manifest frame's pin box); add
+  comment filters, jump-to-pin, sent status, reopen/copy, a screenshot preview
+  route and the `Send all (N)` count; decide whether to add a real JavaScript
+  behavior test harness.
+- Later canvas slices: inspector 2.0 (size, line-height, spacing, radius,
+  contrast, Copy, and the existing unused `GET api/system/tokens`); the Quality
+  tab with deterministic checks (contrast, alt, labels, heading order, target
+  size); PNG/PDF export; in-canvas handoff and parts; Compare scale-to-fit; then
+  ES/EN i18n, theme switch, `aria-live`/focus trap/reduced motion,
+  responsive/touch and possibly splitting `canvas.html` into embedded assets.
