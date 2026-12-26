@@ -4407,3 +4407,40 @@
 - the Quality checks run inside each artboard's injected inspector, because the sandboxed frame is cross-origin and the canvas cannot read its DOM
 - the inspector matches numeric tokens against `GET api/system/tokens` on the page; color and font matching keep using `POST api/system/match`
 - Compare keeps 100% by default for fidelity and only offers Scale to fit when the pair does not fit side by side
+
+## 0557 · canvas-export-handoff
+
+## What must exist
+- "siento que la experiencia no es tan comoda para el humano y tambien haz una investigacion profunda en internet para ver si lo podemos mejorar"
+- a reviewer can export an artboard from the canvas as PNG or PDF (HTML export stays), using the browser alone (no external library, no server upload)
+- the canvas can record the handoff decision: choosing an artboard for implementation from its header writes handoffs.json and logs it in the linked feature, the same state `odachi design handoff` writes
+- a reviewer can ask for a single element to be implemented: a part (design/<slug>/parts.json) created from the picked element, delivered through the existing design queue when a session exists, listed in the canvas with its state and actions
+- the design folder protocol documents handoffs.json and parts.json
+- the existing security model and zero-dependency embedded canvas stay unchanged
+
+## Done when
+- every artboard header offers Export HTML, Export PNG and Export PDF; Export PNG captures the artboard at its own size through the browser's tab capture (getDisplayMedia, preferCurrentTab), crops to the artboard, downloads <name>.png, hides the canvas chrome while capturing and always restores the page; a browser without tab capture or a denied/stopped capture is told honestly
+- Export PDF verifies the artboard is served, prints a print-only copy at the artboard's width and height with @page size Wpx Hpx and margin 0, calls window.print() so the browser saves it as PDF, and removes its holder on afterprint
+- POST api/design/<slug>/handoff {file, note?} validates the artboard against the manifest, applies the same handoff state as `odachi design handoff` (chosen, status sent, sentAt if new, updatedAt, feature, optional note), writes handoffs.json atomically, appends the chosen-artboard History line to the linked feature document when it exists, and broadcasts handoffs; the canvas shows Implement this on every unchosen artboard and refreshes the Chosen/sent/Compare badges in place
+- design/<slug>/parts.json (version 1) stores parts with id, file, selector, excerpt, note, createdAt, status open|resolved, sentAt and resolvedAt; ParseParts, RenderParts, Resolve and Reopen follow the comments contract (never drop or reorder, refuse unknown version)
+- POST api/design/<slug>/parts {file, selector, excerpt?, note, send} appends a part, validates lengths, queues it through the existing design queue when send is true and OPENCODE_SESSION_ID is set (recording sentAt), and broadcasts parts; POST api/design/<slug>/parts/<id> resolves it and POST api/design/<slug>/parts/<id>/reopen reopens it, both keeping every other field and returning 404 for unknown ids
+- GET api/design/<slug> and api/designs include the design's parts; the watcher announces parts when parts.json is created or changes
+- the canvas sidebar has Comments, Quality and Parts tabs; the Comment popover has Implement only this, which posts a part for the picked element; the Parts tab lists parts with file/selector, excerpt, note, date, sent/not sent, status and Resolve/Reopen/Copy
+- the three non-blocking 0556 review findings are closed: a system board created before the first watcher tick after /api/designs is announced, the unused rgbText helper is gone, and normalizeLength has no unreachable branch
+- skills/design/references/files.md documents handoffs.json and parts.json, and the contract baseline is raised on purpose
+- go test ./... is green and odachi check --run "go test ./..." is green
+- ## Unreleased names it, patch (0557)
+
+## Not included (first version)
+- no server-side rendering of PNG or PDF: PNG uses the browser's tab capture and PDF uses the browser's print dialog
+- no change to the canvas security model (token, Host/Origin, CSP, iframe sandbox, body caps, manifest allow-list)
+- no new external dependency, remote font, CDN or network request
+- no new CLI verb: `odachi design handoff` keeps working as before and both write the same files
+- no ES/EN translation, theme switch, shortcut customization or responsive/touch layout
+- no 2x PNG variant and no export of the comment panel or the quality report
+
+## Decisions taken
+- PNG export captures the browser tab (getDisplayMedia) because the sandboxed artboard cannot be read or rasterized by the canvas, and no external rendering library is added
+- Export PDF prints an offscreen sandboxed copy of the artboard at its own size; the artboard is served by the canvas, never uploaded
+- handoff from the canvas records the human decision only (status sent); progress states (in_progress, implemented, previewUrl) stay with the agent through `odachi design handoff`
+- parts are a separate versioned file, design/<slug>/parts.json, mirroring the comments contract (open/resolved, sentAt, resolvedAt) and delivered through the existing design queue
