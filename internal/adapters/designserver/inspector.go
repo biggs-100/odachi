@@ -153,10 +153,203 @@ const inspector = `<script>(function () {
     };
   }
 
+  // ---- accessibility checks ----
+  // The canvas cannot read a sandboxed artboard's DOM, so the checks run here,
+  // inside the page, when the canvas asks for them (odachi:quality). Each
+  // check is deterministic: a passing run is the same list every time.
+  var CHECKS = ["contrast", "target", "alt", "label", "heading"];
+  var MAX_FAILURES = 20;
+  var MAX_ADVICE = 10;
+  var MAX_SCAN = 3000;
+  var MAX_TEXT = 300;
+  var MIN_TARGET = 24;
+  var ADVISED_TARGET = 44;
+  var SKIPPED_TAGS = { html: 1, head: 1, meta: 1, link: 1, script: 1, style: 1, noscript: 1, template: 1, title: 1, base: 1 };
+  var UNLABELED_INPUTS = { hidden: 1, submit: 1, button: 1, reset: 1, image: 1 };
+  var LABEL_HINT = "Add a <label for>, aria-label or aria-labelledby; a placeholder is not a label.";
+
+  function isShown(element, style) {
+    if (style.display === "none" || style.visibility === "hidden" || style.visibility === "collapse" || parseFloat(style.opacity) === 0) { return false; }
+    var rect = element.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0;
+  }
+
+  function isOutOfSight(element) {
+    var rect = element.getBoundingClientRect();
+    if (rect.width < 2 || rect.height < 2) { return true; }
+    var x = rect.left + (window.scrollX || 0);
+    var y = rect.top + (window.scrollY || 0);
+    var pageWidth = document.documentElement.scrollWidth;
+    return x + rect.width <= 0 || y + rect.height <= 0 || (isFinite(pageWidth) && x >= pageWidth);
+  }
+
+  function isInteractive(element) {
+    var tag = element.localName;
+    if (element.hasAttribute("disabled")) { return false; }
+    if (tag === "a") { return element.hasAttribute("href"); }
+    if (tag === "button" || tag === "select" || tag === "textarea") { return true; }
+    if (tag === "input") { return (element.getAttribute("type") || "").toLowerCase() !== "hidden"; }
+    if (element.getAttribute("role") === "button") { return true; }
+    var tabindex = element.getAttribute("tabindex");
+    return tabindex !== null && /^\s*\d+\s*$/.test(tabindex);
+  }
+
+  function nameOf(element) {
+    return clip(squeeze(element.getAttribute("aria-label") || ownText(element) || element.getAttribute("value") || element.getAttribute("title") || element.getAttribute("alt")), 40);
+  }
+
+  function subjectOf(element) {
+    var name = nameOf(element);
+    return name ? '"' + name + '"' : element.localName + (element.id ? "#" + element.id : "");
+  }
+
+  function hasAccessibleLabel(element, labelled) {
+    if (squeeze(element.getAttribute("aria-label")) || squeeze(element.getAttribute("title"))) { return true; }
+    function named(id) {
+      var target = document.getElementById(id);
+      return Boolean(target && (squeeze(target.textContent) || squeeze(target.getAttribute("aria-label"))));
+    }
+    var ids = (element.getAttribute("aria-labelledby") || "").split(/\s+/);
+    for (var i = 0; i < ids.length; i++) { if (ids[i] && named(ids[i])) { return true; } }
+    if (element.id && labelled().has(element.id)) { return true; }
+    for (var node = element.parentElement; node; node = node.parentElement) {
+      if (node.localName === "label" && squeeze(node.textContent)) { return true; }
+    }
+    return false;
+  }
+
+  function fieldKind(element) {
+    if (element.localName === "select") { return "select"; }
+    if (element.localName === "textarea") { return "text area"; }
+    return (element.getAttribute("type") || "text").toLowerCase() + " field";
+  }
+
+  function headingLevel(element) {
+    var match = /^h([1-6])$/.exec(element.localName);
+    if (match) { return Number(match[1]); }
+    if (element.getAttribute("role") !== "heading") { return 0; }
+    var level = parseInt(element.getAttribute("aria-level"), 10);
+    return level >= 1 && level <= 6 ? level : 2;
+  }
+
+  function collectChecks() {
+    var everything = Array.from(document.querySelectorAll("*"));
+    var all = everything.filter(function (element) { return !SKIPPED_TAGS[element.localName]; }).slice(0, MAX_SCAN);
+    var found = {};
+    CHECKS.forEach(function (id) { found[id] = { count: 0, advice: 0, failures: [], advised: [] }; });
+    function add(check, severity, title, detail, element) {
+      var entry = found[check];
+      var fail = severity === "fail";
+      var list = fail ? entry.failures : entry.advised;
+      if (fail) { entry.count++; } else { entry.advice++; }
+      if (list.length >= (fail ? MAX_FAILURES : MAX_ADVICE)) { return; }
+      var rect = element.getBoundingClientRect();
+      var issue = { check: check, severity: severity, title: title, detail: detail, selector: selectorFor(element), excerpt: clip(squeeze(element.textContent), 80), rect: { x: rect.left, y: rect.top, width: rect.width, height: rect.height } };
+      if (isOutOfSight(element)) { issue.hidden = true; }
+      list.push(issue);
+    }
+    var labelledIds = null;
+    function labelled() {
+      if (!labelledIds) {
+        labelledIds = new Set();
+        all.forEach(function (node) {
+          if (node.localName === "label" && node.getAttribute("for") && squeeze(node.textContent)) { labelledIds.add(node.getAttribute("for")); }
+        });
+      }
+      return labelledIds;
+    }
+    var previousHeading = 0;
+    var textScanned = 0;
+    for (var index = 0; index < all.length; index++) {
+      var element = all[index];
+      var style = window.getComputedStyle(element);
+      var shown = isShown(element, style);
+      var tag = element.localName;
+      var text = shown ? ownText(element) : "";
+
+      if (text && !element.hasAttribute("disabled") && textScanned < MAX_TEXT) {
+        textScanned++;
+        var color = parseColor(style.color);
+        var seen = color ? seenColorsOf(element, color) : null;
+        if (seen) {
+          var ratio = contrastOf(seen.foreground, seen.background);
+          var size = parseFloat(style.fontSize);
+          var large = isFinite(size) && (size >= 24 || (size >= 18.66 && weightOf(style.fontWeight) >= 700));
+          var needed = large ? 3 : 4.5;
+          if (ratio.ratio < needed) {
+            add("contrast", "fail", "Low contrast", '"' + clip(text, 40) + '" is ' + ratio.text + " : 1 (" + hexOf(seen.foreground) + " on " + hexOf(seen.background) + "); WCAG AA needs " + needed + " : 1" + (large ? " for large text" : "") + ".", element);
+          }
+        }
+      }
+
+      if (shown && isInteractive(element) && !(tag === "a" && style.display === "inline")) {
+        var box = element.getBoundingClientRect();
+        var width = Math.round(box.width);
+        var height = Math.round(box.height);
+        var subject = subjectOf(element);
+        if (width < MIN_TARGET || height < MIN_TARGET) {
+          add("target", "advice", "Small touch target", subject + " is " + width + " × " + height + " px; WCAG 2.2 asks for " + MIN_TARGET + " × " + MIN_TARGET + " px, or enough space around it that a " + MIN_TARGET + " px circle on it touches no other target.", element);
+        } else if (width < ADVISED_TARGET || height < ADVISED_TARGET) {
+          add("target", "advice", "Touch target under 44 px", subject + " is " + width + " × " + height + " px; " + ADVISED_TARGET + " × " + ADVISED_TARGET + " px is recommended for touch.", element);
+        }
+      }
+
+      var type = (element.getAttribute("type") || "").toLowerCase();
+      var role = element.getAttribute("role");
+      if ((tag === "img" || (tag === "input" && type === "image")) && element.getClientRects().length > 0 && !element.hasAttribute("alt") && role !== "presentation" && role !== "none" && element.getAttribute("aria-hidden") !== "true") {
+        var src = element.getAttribute("src") || "";
+        var source = src.indexOf("data:") === 0 ? "" : src.split(/[?#]/)[0].split("/").pop();
+        add("alt", "fail", "Image without alt text", (source ? clip(source, 60) : "The image") + ' has no alt attribute. Describe it, or use alt="" if it is decorative.', element);
+      }
+
+      if (shown && (tag === "select" || tag === "textarea" || (tag === "input" && !UNLABELED_INPUTS[type])) && !hasAccessibleLabel(element, labelled)) {
+        var hint = squeeze(element.getAttribute("placeholder"));
+        add("label", "fail", "Form field without a label", "The " + fieldKind(element) + (hint ? ' "' + clip(hint, 40) + '"' : "") + " has no label. " + LABEL_HINT, element);
+      }
+
+      var level = shown ? headingLevel(element) : 0;
+      if (level > 0) {
+        if (previousHeading > 0 && level > previousHeading + 1) {
+          var missing = [];
+          for (var step = previousHeading + 1; step < level; step++) { missing.push("h" + step); }
+          add("heading", "fail", "Heading level skipped", "h" + level + ' "' + clip(squeeze(element.textContent), 40) + '" follows h' + previousHeading + ": " + missing.join(", ") + " " + (missing.length === 1 ? "is" : "are") + " missing.", element);
+        }
+        previousHeading = level;
+      }
+    }
+    var issues = [];
+    var checks = CHECKS.map(function (id) {
+      var entry = found[id];
+      entry.failures.forEach(function (issue) { issues.push(issue); });
+      entry.advised.forEach(function (issue) { issues.push(issue); });
+      return { id: id, count: entry.count, advice: entry.advice };
+    });
+    return { type: "odachi:quality", checks: checks, issues: issues, scanned: all.length, capped: everything.length > MAX_SCAN };
+  }
+
+  function locate(selector) {
+    var node = null;
+    try { node = document.querySelector(selector); } catch (error) { node = null; }
+    if (!node) {
+      post({ type: "odachi:located", found: false, selector: selector });
+      return;
+    }
+    node.scrollIntoView({ block: "center", inline: "center" });
+    var rect = node.getBoundingClientRect();
+    var ring = document.createElement("div");
+    ring.setAttribute("data-odachi-ring", "true");
+    ring.style.cssText = "position:fixed;pointer-events:none;z-index:2147483647;border:2px solid #7c3aed;border-radius:4px;box-shadow:0 0 0 2px rgba(255,255,255,.9);left:" + (rect.left - 3) + "px;top:" + (rect.top - 3) + "px;width:" + (rect.width + 6) + "px;height:" + (rect.height + 6) + "px;";
+    document.documentElement.appendChild(ring);
+    setTimeout(function () { if (ring.parentNode) { ring.parentNode.removeChild(ring); } }, 1800);
+    post({ type: "odachi:located", found: true, selector: selector });
+  }
+
   window.addEventListener("message", function (event) {
     var data = event.data || {};
     if (data.type === "odachi:comment-mode") { commenting = !!data.on; }
     if (data.type === "odachi:inspect-mode") { inspecting = !!data.on; }
+    if (data.type === "odachi:quality") { post(collectChecks()); return; }
+    if (data.type === "odachi:quality-show") { locate(data.selector); return; }
     if (data.type === "odachi:pins") {
       var pins = [];
       (data.pins || []).forEach(function (pin) {

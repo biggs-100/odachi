@@ -50,8 +50,30 @@
   .comment.flash { outline:2px solid var(--accent); }
   aside { width:var(--aside); border-left:1px solid var(--line); background:var(--panel); display:flex; flex-direction:column; min-height:0; }
   body.panel-collapsed aside { display:none; }
+  #panel-tabs { display:flex; border-bottom:1px solid var(--line); flex:0 0 auto; }
+  #panel-tabs button { flex:1; border:0; border-radius:0; padding:8px 10px; background:transparent; font-weight:400; }
+  #panel-tabs button[aria-selected="true"] { border-bottom:2px solid var(--accent); color:var(--accent); font-weight:600; }
+  #comments-panel { display:flex; flex-direction:column; min-height:0; flex:1; }
+  #quality-panel { display:flex; flex-direction:column; min-height:0; flex:1; }
+  #comments-panel[hidden], #quality-panel[hidden] { display:none; }
   aside h3 { margin:0; padding:12px 14px; font-size:13px; border-bottom:1px solid var(--line); display:flex; justify-content:space-between; }
-  #comments { overflow:auto; padding:8px 10px; display:flex; flex-direction:column; gap:8px; }
+  #comments { overflow:auto; padding:8px 10px; display:flex; flex-direction:column; gap:8px; flex:1; min-height:0; }
+  #quality-toolbar { display:flex; gap:8px; align-items:center; padding:8px 10px; border-bottom:1px solid var(--line); font-size:12px; }
+  #quality-toolbar button { padding:2px 8px; font-size:12px; }
+  #quality-summary { color:var(--muted); font-size:11px; }
+  #quality { overflow:auto; padding:8px 10px; display:flex; flex-direction:column; gap:10px; flex:1; min-height:0; }
+  .quality-board h4 { margin:0 0 4px; font-size:12px; }
+  .quality-chips { display:flex; flex-wrap:wrap; gap:4px; margin-bottom:4px; }
+  .quality-chip { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 5px; }
+  .quality-chip.fail { color:#b91c1c; border-color:currentColor; }
+  .quality-chip.advice, .quality-chip.ok { color:var(--muted); }
+  .quality-issue { border:1px solid var(--line); border-radius:6px; padding:6px 8px; margin-top:6px; font-size:12px; }
+  .quality-issue[data-severity="fail"] { border-left:3px solid #b91c1c; }
+  .quality-issue[data-severity="advice"] { border-left:3px solid var(--muted); }
+  .quality-issue .quality-title { font-family:ui-monospace, monospace; word-break:break-all; }
+  .quality-issue .quality-detail { margin-top:2px; }
+  .quality-issue .actions { margin-top:4px; display:flex; gap:6px; }
+  .quality-issue .actions button { padding:2px 8px; font-size:12px; }
   .comment { border:1px solid var(--line); border-radius:8px; padding:8px 10px; font-size:13px; }
   .comment[data-status="resolved"] { opacity:.55; }
   .comment .meta { color:var(--muted); font-size:11px; font-family:ui-monospace, monospace; word-break:break-all; margin-bottom:4px; }
@@ -131,17 +153,30 @@
 <main>
   <div id="stage"><div id="boards"></div></div>
   <aside>
-    <h3>Comments <span id="count" style="color:var(--muted);font-weight:400"></span></h3>
-    <div id="modes">
-      <label><input type="radio" name="send" value="now" checked> Send now</label>
-      <label><input type="radio" name="send" value="collect"> Collect</label>
-      <button id="send-all" title="Send every collected comment">Send all (0)</button>
+    <div id="panel-tabs" role="tablist" aria-label="Canvas panel">
+      <button id="tab-comments" type="button" role="tab" aria-selected="true" aria-controls="comments-panel">Comments</button>
+      <button id="tab-quality" type="button" role="tab" aria-selected="false" aria-controls="quality-panel">Quality</button>
     </div>
-    <div id="filters" role="group" aria-label="Show comments">
-      <button id="filter-open" type="button" aria-pressed="true">Open (0)</button>
-      <button id="filter-resolved" type="button" aria-pressed="false">Resolved (0)</button>
+    <div id="comments-panel" role="tabpanel" aria-labelledby="tab-comments">
+      <h3>Comments <span id="count" style="color:var(--muted);font-weight:400"></span></h3>
+      <div id="modes">
+        <label><input type="radio" name="send" value="now" checked> Send now</label>
+        <label><input type="radio" name="send" value="collect"> Collect</label>
+        <button id="send-all" title="Send every collected comment">Send all (0)</button>
+      </div>
+      <div id="filters" role="group" aria-label="Show comments">
+        <button id="filter-open" type="button" aria-pressed="true">Open (0)</button>
+        <button id="filter-resolved" type="button" aria-pressed="false">Resolved (0)</button>
+      </div>
+      <div id="comments"></div>
     </div>
-    <div id="comments"></div>
+    <div id="quality-panel" role="tabpanel" aria-labelledby="tab-quality" hidden>
+      <div id="quality-toolbar">
+        <button id="quality-run" type="button">Run checks</button>
+        <span id="quality-summary"></span>
+      </div>
+      <div id="quality"></div>
+    </div>
   </aside>
 </main>
 <section id="minimap" aria-label="Minimap" hidden>
@@ -210,6 +245,7 @@
   var stage = document.getElementById("stage");
   var designSelect = document.getElementById("design");
   var commentsBox = document.getElementById("comments");
+  var qualityBox = document.getElementById("quality");
   var count = document.getElementById("count");
   var stateLine = document.getElementById("state");
   var popover = document.getElementById("popover");
@@ -356,6 +392,7 @@
     // exists would leave the canvas dimmed and inert, so the focus ends first.
     if (state.focus) { exitFocus(); }
     cancelBoardDrag();
+    state.quality = {};
     designSelect.innerHTML = "";
     state.designs.forEach(function (design) {
       var option = el("option", { value: design.slug, textContent: design.slug + " - " + design.manifest.title });
@@ -387,6 +424,7 @@
     if (!design) {
       if (!state.system) { stateLine.textContent = "no design in design/ yet"; }
       renderComments();
+      renderQuality();
       applyZoom();
       return;
     }
@@ -469,6 +507,7 @@
     });
 
     renderComments();
+    renderQuality();
     applyZoom();
   }
 
@@ -554,6 +593,177 @@
     var button = document.getElementById("send-all");
     button.textContent = "Send all (" + unsent + ")";
     button.disabled = unsent === 0;
+  }
+
+  // The Quality tab asks every artboard's injected inspector to run its
+  // deterministic accessibility checks. Results are grouped per frame (All
+  // sizes has one frame per size) and survive comment refreshes; a full render
+  // clears them because the frames were rebuilt.
+  var QUALITY_NAMES = { contrast: "Contrast", target: "Target size", alt: "Alt text", label: "Labels", heading: "Headings" };
+
+  function qualityKey(frame) {
+    return (frame.dataset.file || "") + "|" + (frame.getAttribute("data-size") || "");
+  }
+
+  function findQualityFrame(key) {
+    var frames = boards.querySelectorAll("iframe[data-file]");
+    for (var i = 0; i < frames.length; i++) {
+      if (qualityKey(frames[i]) === key) { return frames[i]; }
+    }
+    return null;
+  }
+
+  function runQualityChecks() {
+    var frames = boards.querySelectorAll("iframe[data-file]");
+    state.quality = {};
+    state.qualityRun = (state.qualityRun || 0) + 1;
+    var run = state.qualityRun;
+    frames.forEach(function (frame) {
+      var key = qualityKey(frame);
+      state.quality[key] = { key: key, file: frame.dataset.file, size: frame.getAttribute("data-size") || "", status: "pending", issues: [], checks: [], scanned: 0, capped: false };
+      try {
+        frame.contentWindow.postMessage({ type: "odachi:quality" }, "*");
+      } catch (error) {
+        state.quality[key].status = "timeout";
+      }
+    });
+    renderQuality();
+    setTimeout(function () {
+      if (state.qualityRun !== run) { return; }
+      var changed = false;
+      Object.keys(state.quality).forEach(function (key) {
+        if (state.quality[key].status === "pending") {
+          state.quality[key].status = "timeout";
+          changed = true;
+        }
+      });
+      if (changed) { renderQuality(); }
+    }, 4000);
+  }
+
+  function renderQuality() {
+    if (!qualityBox) { return; }
+    qualityBox.innerHTML = "";
+    var entries = Object.keys(state.quality).map(function (key) { return state.quality[key]; });
+    var pending = 0, findings = 0;
+    entries.forEach(function (entry) {
+      if (entry.status === "pending") { pending++; }
+      if (entry.status === "done") { findings += entry.issues.length; }
+    });
+    var runButton = document.getElementById("quality-run");
+    var summary = document.getElementById("quality-summary");
+    if (runButton) {
+      runButton.textContent = pending ? "Running…" : "Run checks";
+      runButton.disabled = pending > 0;
+    }
+    if (summary) {
+      summary.textContent = entries.length
+        ? findings + " finding" + (findings === 1 ? "" : "s") + (pending ? " · " + pending + " checking…" : "")
+        : "";
+    }
+    if (!boards.querySelectorAll("iframe[data-file]").length) {
+      qualityBox.appendChild(el("p", { className: "meta", textContent: "No artboard to check yet." }));
+      return;
+    }
+    if (!entries.length) {
+      qualityBox.appendChild(el("p", { className: "meta", textContent: "Run checks to scan contrast, alt text, labels, heading order and target size in every artboard." }));
+      return;
+    }
+    entries.forEach(function (entry) {
+      var section = el("section", { className: "quality-board" });
+      section.appendChild(el("h4", { textContent: entry.file + " · " + entry.size }));
+      if (entry.status === "pending") {
+        section.appendChild(el("div", { className: "meta", textContent: "Checking…" }));
+        qualityBox.appendChild(section);
+        return;
+      }
+      if (entry.status === "timeout") {
+        section.appendChild(el("div", { className: "meta", textContent: "No answer from the artboard; reload it and run checks again." }));
+        qualityBox.appendChild(section);
+        return;
+      }
+      var chips = el("div", { className: "quality-chips" });
+      var declared = 0;
+      (entry.checks || []).forEach(function (check) {
+        declared += check.count + check.advice;
+        var chip = el("span");
+        if (check.count > 0) {
+          chip.className = "quality-chip fail";
+          chip.textContent = QUALITY_NAMES[check.id] + ": " + check.count + " problem" + (check.count === 1 ? "" : "s");
+        } else if (check.advice > 0) {
+          chip.className = "quality-chip advice";
+          chip.textContent = QUALITY_NAMES[check.id] + ": " + check.advice + " advice";
+        } else {
+          chip.className = "quality-chip ok";
+          chip.textContent = QUALITY_NAMES[check.id] + ": ok";
+        }
+        chips.appendChild(chip);
+      });
+      section.appendChild(chips);
+      if (entry.capped) {
+        section.appendChild(el("div", { className: "meta", textContent: "The artboard has more than 3000 elements; only the first 3000 were checked." }));
+      }
+      entry.issues.forEach(function (issue) {
+        var card = el("div", { className: "quality-issue" });
+        card.setAttribute("data-severity", issue.severity);
+        card.appendChild(el("div", { className: "quality-title", textContent: issue.title + " · " + issue.selector }));
+        if (issue.excerpt) {
+          card.appendChild(el("div", { className: "meta", textContent: "“" + issue.excerpt + "”" }));
+        }
+        card.appendChild(el("div", { className: "quality-detail", textContent: issue.detail }));
+        var actions = el("div", { className: "actions" });
+        var show = el("button", { type: "button", textContent: "Show" });
+        show.addEventListener("click", function () { showQualityIssue(entry, issue); });
+        actions.appendChild(show);
+        var ask = el("button", { type: "button", textContent: "Comment" });
+        ask.addEventListener("click", function () { commentOnIssue(entry, issue); });
+        actions.appendChild(ask);
+        card.appendChild(actions);
+        section.appendChild(card);
+      });
+      if (entry.status === "done" && !entry.issues.length) {
+        section.appendChild(el("div", { className: "meta", textContent: "No findings." }));
+      } else if (declared > entry.issues.length) {
+        section.appendChild(el("div", { className: "meta", textContent: "Showing " + entry.issues.length + " of " + declared + " findings; fix these and run checks again." }));
+      }
+      qualityBox.appendChild(section);
+    });
+  }
+
+  function showQualityIssue(entry, issue) {
+    var frame = findQualityFrame(entry.key);
+    if (!frame) { stateLine.textContent = "that artboard is no longer on the canvas"; return; }
+    frame.contentWindow.postMessage({ type: "odachi:quality-show", selector: issue.selector }, "*");
+  }
+
+  function commentOnIssue(entry, issue) {
+    state.pending = { file: entry.file, selector: issue.selector, excerpt: (issue.excerpt || "").slice(0, 80) };
+    target.textContent = entry.file + " - " + issue.selector;
+    text.value = issue.title + ": " + issue.detail;
+    clearShot();
+    popover.style.display = "block";
+    popover.style.left = "24px";
+    popover.style.top = "96px";
+    text.focus();
+  }
+
+  function setPanelTab(tab) {
+    state.panelTab = tab === "quality" ? "quality" : "comments";
+    var commentsTab = document.getElementById("tab-comments");
+    var qualityTab = document.getElementById("tab-quality");
+    var commentsPanel = document.getElementById("comments-panel");
+    var qualityPanel = document.getElementById("quality-panel");
+    commentsTab.setAttribute("aria-selected", String(state.panelTab === "comments"));
+    qualityTab.setAttribute("aria-selected", String(state.panelTab === "quality"));
+    commentsPanel.hidden = state.panelTab !== "comments";
+    qualityPanel.hidden = state.panelTab !== "quality";
+    if (state.panelTab === "quality") {
+      if (!Object.keys(state.quality).length) {
+        runQualityChecks();
+      } else {
+        renderQuality();
+      }
+    }
   }
 
   function jumpToComment(comment) {
@@ -879,6 +1089,9 @@
 
   document.getElementById("minimap-toggle").addEventListener("click", function () { setMinimap(!state.minimap); });
   document.getElementById("comments-toggle").addEventListener("click", function () { setPanelCollapsed(!state.panelCollapsed); });
+  document.getElementById("tab-comments").addEventListener("click", function () { setPanelTab("comments"); });
+  document.getElementById("tab-quality").addEventListener("click", function () { setPanelTab("quality"); });
+  document.getElementById("quality-run").addEventListener("click", runQualityChecks);
 
   function moveViewToMinimap(event) {
     if (!minimapTransform || state.focus) { return; }
@@ -1136,6 +1349,26 @@
       for (var i = 0; i < frames.length; i++) {
         if (frames[i].contentWindow === event.source) { drawPins(frames[i], data.pins || []); return; }
       }
+      return;
+    }
+    if (data.type === "odachi:quality") {
+      var qualityFrames = boards.querySelectorAll("iframe[data-file]");
+      for (var qi = 0; qi < qualityFrames.length; qi++) {
+        if (qualityFrames[qi].contentWindow !== event.source) { continue; }
+        var qk = qualityKey(qualityFrames[qi]);
+        if (!state.quality[qk] || state.quality[qk].status !== "pending") { return; }
+        state.quality[qk].status = "done";
+        state.quality[qk].issues = data.issues || [];
+        state.quality[qk].checks = data.checks || [];
+        state.quality[qk].scanned = data.scanned || 0;
+        state.quality[qk].capped = data.capped === true;
+        renderQuality();
+        return;
+      }
+      return;
+    }
+    if (data.type === "odachi:located") {
+      stateLine.textContent = data.found ? "shown on the artboard: " + data.selector : "element not found on the artboard: " + data.selector;
       return;
     }
     if (data.type === "odachi:blur") { exitFocus(); return; }
