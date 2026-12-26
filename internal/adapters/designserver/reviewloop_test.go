@@ -85,7 +85,7 @@ func TestTheSystemBoardCarriesTheBlurBridgeAndNotThePicker(t *testing.T) {
 			t.Errorf("the system board does not carry %q: %q", want, body)
 		}
 	}
-	for _, forbidden := range []string{"odachi:pick", "odachi:measured"} {
+	for _, forbidden := range []string{"odachi:pick", "odachi:measured", "odachi:quality"} {
 		if strings.Contains(body, forbidden) {
 			t.Errorf("the system board carries the picker %q: %q", forbidden, body)
 		}

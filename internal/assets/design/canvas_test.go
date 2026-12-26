@@ -264,6 +264,123 @@ func TestTheCommentsPanelShowsFiltersStatesScreenshotsAndActions(t *testing.T) {
 	}
 }
 
+// The element inspector measures type, spacing, radius and contrast, matches
+// numeric lengths against the token table served at GET api/system/tokens, and
+// copies its report; Ask agent to fix names numeric mismatches and failing
+// contrast too.
+func TestTheInspectorMeasuresTypeSpacingRadiusAndContrast(t *testing.T) {
+	page := string(Canvas())
+	for _, want := range []string{
+		`id="insp-copy"`,
+		"function loadSystemTokens() {",
+		`api("api/system/tokens")`,
+		"function matchTokenValue(value) {",
+		"function tokenValueLine(label, value) {",
+		"function spacingLine(label, sides) {",
+		"function contrastNeed(largeText) {",
+		"function contrastLine(contrast, largeText) {",
+		"function inspectionLines(measured, report) {",
+		"function inspectionFindings(measured, report) {",
+		"function copyInspection() {",
+		`copyToClipboard(m.file + " - " + m.selector + "\n" + (m.lines || []).join("\n"), "copied inspection of " + m.selector);`,
+		`tokenValueLine("Font size", measured.fontSize)`,
+		`tokenValueLine("Line height", measured.lineHeight)`,
+		`tokenValueLine("Letter spacing", measured.letterSpacing)`,
+		`spacingLine("Padding", measured.padding)`,
+		`spacingLine("Margin", measured.margin)`,
+		`tokenValueLine("Radius", measured.borderRadius)`,
+		`"Box: " + (measured.width || 0) + "×" + (measured.height || 0) + " px"`,
+		"contrastLine(measured.contrast, measured.largeText)",
+		"WCAG AA ",
+		`(largeText ? " for large text" : "")`,
+		"system tokens unavailable",
+		`var lines = m.findings || [];`,
+		`fontSize: data.fontSize,`,
+		`padding: data.padding,`,
+		`borderRadius: data.borderRadius,`,
+		`contrast: data.contrast`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the canvas does not carry %q", want)
+		}
+	}
+}
+
+// The Quality tab asks every artboard's injected inspector for deterministic
+// accessibility checks, groups the findings per frame, lets the human show or
+// comment on one, and survives comment refreshes without a full render.
+func TestTheQualityTabRunsDeterministicAccessibilityChecks(t *testing.T) {
+	page := string(Canvas())
+	for _, want := range []string{
+		`id="panel-tabs"`,
+		`id="tab-comments"`,
+		`id="tab-quality"`,
+		`id="comments-panel"`,
+		`id="quality-panel"`,
+		`id="quality-run"`,
+		`id="quality-summary"`,
+		`role="tablist"`,
+		`aria-selected="true"`,
+		`var QUALITY_NAMES = { contrast: "Contrast", target: "Target size", alt: "Alt text", label: "Labels", heading: "Headings" };`,
+		"function qualityKey(frame) {",
+		"function runQualityChecks() {",
+		"function renderQuality() {",
+		"function showQualityIssue(entry, issue) {",
+		"function commentOnIssue(entry, issue) {",
+		"function setPanelTab(tab) {",
+		`frame.contentWindow.postMessage({ type: "odachi:quality" }, "*");`,
+		`frame.contentWindow.postMessage({ type: "odachi:quality-show", selector: issue.selector }, "*");`,
+		`data.type === "odachi:quality"`,
+		`data.type === "odachi:located"`,
+		"Run checks to scan contrast, alt text, labels, heading order and target size in every artboard.",
+		"No answer from the artboard; reload it and run checks again.",
+		"The artboard has more than 3000 elements; only the first 3000 were checked.",
+		"Only the first 300 text elements were checked for contrast.",
+		`state.quality = {};`,
+		`state.panelTab = tab === "quality" ? "quality" : "comments";`,
+		`document.getElementById("tab-comments").addEventListener("click", function () { setPanelTab("comments"); });`,
+		`document.getElementById("tab-quality").addEventListener("click", function () { setPanelTab("quality"); });`,
+		`document.getElementById("quality-run").addEventListener("click", runQualityChecks);`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the canvas does not carry %q", want)
+		}
+	}
+}
+
+// Compare shows both panes at the artboard's real size and scales them together
+// when the pair is wider than the window; a resolved comment card keeps saying
+// whether it was sent.
+func TestCompareScalesToFitAndResolvedCardsShowDelivery(t *testing.T) {
+	page := string(Canvas())
+	for _, want := range []string{
+		`id="compare-fit-field"`,
+		`id="compare-fit"`,
+		`id="compare-scroll"`,
+		`id="compare-sizer"`,
+		`id="compare-panes"`,
+		"function compareWith(design, artboard, previewUrl) {",
+		"function closeCompare() {",
+		"function layoutCompare() {",
+		"artboardFrame.width = artboard.width;",
+		"appFrame.width = artboard.width;",
+		`field.style.display = wide ? "inline-flex" : "none";`,
+		`panes.style.transform = scale === 1 ? "none" : "scale(" + scale.toFixed(3) + ")";`,
+		`sizer.style.width = scale === 1 ? "" : Math.ceil(neededWidth * scale) + "px";`,
+		`sizer.style.height = scale === 1 ? "" : Math.ceil(panes.offsetHeight * scale) + "px";`,
+		`document.getElementById("compare-fit").addEventListener("change", layoutCompare);`,
+		`if (compareOpen()) { layoutCompare(); }`,
+		"function commentState(comment) {",
+		`var delivery = comment.sentAt ? "sent" : "not sent";`,
+		`return comment.status === "resolved" ? "resolved · " + delivery : delivery;`,
+		`commentState(comment) + (comment.createdAt ? " · " + comment.createdAt : "")`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the canvas does not carry %q", want)
+		}
+	}
+}
+
 // The minimap shows every board and the visible viewport, moves only the view,
 // and the panel collapses; the header wraps instead of overflowing at narrow
 // widths.
