@@ -18,7 +18,7 @@ R1 · ""siento que la experiencia no es tan comoda para el humano y tambien haz 
 - ## Unreleased names it, patch (0558)
 
 ## Steps
-- [ ] T1 · Add the theme switch and reduced-motion support   R1 · route:inline
+- [x] T1 · Add the theme switch and reduced-motion support   R1 · route:inline · tree:5fd1054961289a043e9b82dc3c4659b8b6342c7d
 - [ ] T2 · Make the keyboard shortcuts customizable from the shortcuts dialog   R1 · route:inline
 - [ ] T3 · Add the screen-reader announcer and trap focus in Compare   R1 · route:inline
 - [ ] T4 · Add touch pan and pinch zoom to the canvas   R1 · route:inline
