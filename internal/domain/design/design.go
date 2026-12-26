@@ -21,6 +21,10 @@ import (
 // format nobody can migrate.
 const Version = 1
 
+// TimestampLayout is the UTC layout every moment recorded in a design file
+// (comments, handoffs, parts) uses.
+const TimestampLayout = "2006-01-02T15:04:05.000Z"
+
 // Dir is the folder a project keeps its designs in, next to brief.md.
 const Dir = "design"
 

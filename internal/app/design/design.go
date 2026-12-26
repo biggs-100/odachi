@@ -448,20 +448,14 @@ func handoff(opts Options, files Files) Result {
 		preview = normalized
 	}
 
-	entry := d.Handoffs.Handoffs[file]
-	if entry.SentAt == "" {
-		entry.SentAt = opts.At
-	}
-	entry.Status = status
-	entry.UpdatedAt = opts.At
-	entry.Feature = d.Manifest.Feature
-	entry.Note = strings.TrimSpace(opts.Note)
-	if preview != "" {
-		entry.PreviewURL = preview
-	}
-	d.Handoffs.Version = domain.Version
-	d.Handoffs.Chosen = file
-	d.Handoffs.Handoffs[file] = entry
+	d.Handoffs = d.Handoffs.Apply(domain.HandoffDecision{
+		File:    file,
+		Feature: d.Manifest.Feature,
+		Note:    strings.TrimSpace(opts.Note),
+		Preview: preview,
+		Status:  status,
+		At:      opts.At,
+	})
 
 	statePath := filepath.Join(opts.Dir, filepath.FromSlash(domain.Dir), slug, domain.HandoffsFile)
 	if exists, err := files.Exists(statePath); err != nil {
@@ -490,12 +484,7 @@ func handoff(opts Options, files Files) Result {
 				altFiles = append(altFiles, artboard.File)
 			}
 		}
-		text := "design/" + slug + "/" + file + " chosen for this feature"
-		if len(altFiles) > 0 {
-			text += "; the alternatives are " + strings.Join(altFiles, ", ")
-		} else {
-			text += "; it is the only artboard"
-		}
+		text := domain.HandoffChosenText(slug, file, altFiles)
 		doc := taskdoc.Parse(string(raw))
 		doc = doc.AppendHistory(fmt.Sprintf("L%d · %q", doc.NextLine(), text))
 		if _, err := files.Backup(featurePath); err != nil {

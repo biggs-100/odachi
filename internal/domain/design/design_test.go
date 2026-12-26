@@ -333,3 +333,49 @@ func TestValidFeatureDocAcceptsOnlyOddTasksMarkdown(t *testing.T) {
 		}
 	}
 }
+
+// The command and the canvas record a handoff through the same transition: the
+// chosen artboard, the status (sent by default), the first SentAt kept and the
+// preview kept unless a new one is given.
+func TestHandoffDecisionAppliesAndKeepsSentAt(t *testing.T) {
+	initial := design.Handoffs{Version: 1, Handoffs: map[string]design.Handoff{}}
+	state := initial.Apply(design.HandoffDecision{File: "02-b.html", Feature: "odd/tasks/pricing.md", Note: "keep", At: "t1"})
+	if len(initial.Handoffs) != 0 || initial.Chosen != "" {
+		t.Errorf("Apply mutated the original state: %+v", initial)
+	}
+	entry := state.Handoffs["02-b.html"]
+	if state.Chosen != "02-b.html" || entry.Status != design.HandoffSent || entry.SentAt != "t1" || entry.UpdatedAt != "t1" || entry.Feature != "odd/tasks/pricing.md" || entry.Note != "keep" {
+		t.Fatalf("first Apply = %+v / %+v", state, entry)
+	}
+
+	state = state.Apply(design.HandoffDecision{File: "02-b.html", Status: design.HandoffInProgress, Preview: "http://localhost:3000", Note: "working", At: "t2"})
+	entry = state.Handoffs["02-b.html"]
+	if entry.SentAt != "t1" {
+		t.Errorf("Apply changed the first SentAt: %+v", entry)
+	}
+	if entry.UpdatedAt != "t2" || entry.Status != design.HandoffInProgress || entry.PreviewURL != "http://localhost:3000" || entry.Note != "working" {
+		t.Errorf("second Apply = %+v", entry)
+	}
+
+	// A new chosen artboard keeps the previous entry untouched and the old
+	// preview only survives when no new one is given.
+	state = state.Apply(design.HandoffDecision{File: "01-a.html", At: "t3"})
+	if state.Chosen != "01-a.html" || state.Handoffs["01-a.html"].Status != design.HandoffSent || state.Handoffs["01-a.html"].SentAt != "t3" {
+		t.Errorf("third Apply = %+v", state)
+	}
+	if state.Handoffs["02-b.html"].PreviewURL != "http://localhost:3000" {
+		t.Errorf("another artboard's handoff changed: %+v", state.Handoffs["02-b.html"])
+	}
+}
+
+// The feature History sentence is the same for the command and the canvas.
+func TestHandoffChosenTextNamesAlternativesOrTheOnlyArtboard(t *testing.T) {
+	withTwo := design.HandoffChosenText("pricing", "02-b.html", []string{"01-a.html"})
+	if withTwo != "design/pricing/02-b.html chosen for this feature; the alternatives are 01-a.html" {
+		t.Errorf("HandoffChosenText with alternatives = %q", withTwo)
+	}
+	only := design.HandoffChosenText("pricing", "01-a.html", nil)
+	if only != "design/pricing/01-a.html chosen for this feature; it is the only artboard" {
+		t.Errorf("HandoffChosenText alone = %q", only)
+	}
+}

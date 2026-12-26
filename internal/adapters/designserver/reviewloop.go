@@ -12,29 +12,10 @@ import (
 // resolved it by mistake, or the artboard changed and the note applies again.
 // Like resolve, it never drops or reorders an entry and keeps every other field.
 func (s *Server) reopenComment(w http.ResponseWriter, r *http.Request, slug, id string) {
-	if !s.ownPage(w, r) || !bodyWithin(w, r, maxEmptyBody) {
-		return
-	}
-
-	s.writeMu.Lock()
-	defer s.writeMu.Unlock()
-
-	comments, err := s.readComments(slug)
-	if err != nil {
-		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
-		return
-	}
-	grown, missing := comments.Reopen([]string{id})
-	if len(missing) > 0 {
-		writeJSON(w, http.StatusNotFound, map[string]string{"error": "no comment " + id})
-		return
-	}
-	if err := s.writeComments(slug, grown); err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
-		return
-	}
-	s.broadcast("comments")
-	writeJSON(w, http.StatusOK, map[string]string{"status": domain.StatusOpen})
+	applyStateRoute(s, w, r, "comment", "comments", domain.StatusOpen,
+		func() (domain.Comments, error) { return s.readComments(slug) },
+		func(comments domain.Comments) (domain.Comments, []string) { return comments.Reopen([]string{id}) },
+		func(comments domain.Comments) error { return s.writeComments(slug, comments) })
 }
 
 // serveScreenshot returns one comment's attached image. Only a bare image name

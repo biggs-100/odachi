@@ -10,8 +10,10 @@ import (
 	"time"
 
 	"github.com/biggs-100/odachi/internal/adapters/fsx"
+	"github.com/biggs-100/odachi/internal/adapters/gitx"
 	domain "github.com/biggs-100/odachi/internal/domain/design"
 	"github.com/biggs-100/odachi/internal/domain/oneline"
+	"github.com/biggs-100/odachi/internal/domain/store"
 	"github.com/biggs-100/odachi/internal/domain/taskdoc"
 )
 
@@ -58,29 +60,8 @@ func (s *Server) setHandoff(w http.ResponseWriter, r *http.Request, slug string)
 		return
 	}
 
-	designs, err := s.readDesigns(slug)
-	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
-		return
-	}
-	if len(designs) == 0 {
-		writeJSON(w, http.StatusNotFound, map[string]string{"error": "no design " + slug})
-		return
-	}
-	design := designs[0]
-	listed := false
-	for _, artboard := range design.Manifest.Artboards {
-		if artboard.File == file {
-			listed = true
-			break
-		}
-	}
-	if !listed {
-		names := make([]string, 0, len(design.Manifest.Artboards))
-		for _, artboard := range design.Manifest.Artboards {
-			names = append(names, artboard.File)
-		}
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": file + " is not an artboard of " + slug + ": the artboards are " + strings.Join(names, ", ")})
+	design, ok := s.artboardOf(w, slug, file)
+	if !ok {
 		return
 	}
 
@@ -98,7 +79,7 @@ func (s *Server) setHandoff(w http.ResponseWriter, r *http.Request, slug string)
 		}
 	}
 
-	now := time.Now().UTC().Format("2006-01-02T15:04:05.000Z")
+	now := time.Now().UTC().Format(domain.TimestampLayout)
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
 
@@ -107,24 +88,28 @@ func (s *Server) setHandoff(w http.ResponseWriter, r *http.Request, slug string)
 		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
 		return
 	}
-	entry := handoffs.Handoffs[file]
-	if entry.SentAt == "" {
-		entry.SentAt = now
+	// The same transition the command uses, in one place.
+	handoffs = handoffs.Apply(domain.HandoffDecision{
+		File:    file,
+		Feature: feature,
+		Note:    note,
+		Status:  domain.HandoffSent,
+		At:      now,
+	})
+	statePath := filepath.Join(s.opts.Dir, filepath.FromSlash(domain.Dir), slug, domain.HandoffsFile)
+	if _, err := os.Stat(statePath); err == nil {
+		if _, err := s.backupProjectFile(statePath); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not back up handoffs.json before rewriting it: " + oneline.Line(err.Error())})
+			return
+		}
 	}
-	entry.Status = domain.HandoffSent
-	entry.UpdatedAt = now
-	entry.Feature = feature
-	entry.Note = note
-	handoffs.Version = domain.Version
-	handoffs.Chosen = file
-	handoffs.Handoffs[file] = entry
 	if err := s.writeHandoffs(slug, handoffs); err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}
 
 	if featurePath != "" {
-		if err := logHandoffInFeature(featurePath, slug, file, design.Manifest); err != nil {
+		if err := s.logHandoffInFeature(featurePath, slug, file, design.Manifest); err != nil {
 			s.broadcast("handoffs")
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "the handoff is recorded, and the feature document could not be written: " + oneline.Line(err.Error())})
 			return
@@ -137,7 +122,7 @@ func (s *Server) setHandoff(w http.ResponseWriter, r *http.Request, slug string)
 // logHandoffInFeature appends the chosen artboard to the feature document's
 // History, with the same wording `odachi design handoff` uses. The previous
 // version is backed up first, like the command does.
-func logHandoffInFeature(featurePath, slug, file string, manifest domain.Manifest) error {
+func (s *Server) logHandoffInFeature(featurePath, slug, file string, manifest domain.Manifest) error {
 	raw, err := os.ReadFile(featurePath)
 	if err != nil {
 		return err
@@ -148,16 +133,32 @@ func logHandoffInFeature(featurePath, slug, file string, manifest domain.Manifes
 			alternatives = append(alternatives, artboard.File)
 		}
 	}
-	text := "design/" + slug + "/" + file + " chosen for this feature"
-	if len(alternatives) > 0 {
-		text += "; the alternatives are " + strings.Join(alternatives, ", ")
-	} else {
-		text += "; it is the only artboard"
-	}
+	text := domain.HandoffChosenText(slug, file, alternatives)
 	doc := taskdoc.Parse(string(raw))
-	doc = doc.AppendHistory(fmt.Sprintf("L%d · %q", doc.NextLine(), text))
-	if _, err := fsx.Backup(featurePath); err != nil {
+	// A retried handoff POST (or a second click before the badge refreshed)
+	// must not append the same History line twice. Only the last entry counts:
+	// choosing A, then B, then A again is a new decision and is logged.
+	quoted := fmt.Sprintf("%q", text)
+	events := doc.Events()
+	if len(events) > 0 {
+		last := events[len(events)-1]
+		if last.Kind == taskdoc.KindNote && last.Text == quoted {
+			return nil
+		}
+	}
+	doc = doc.AppendHistory(fmt.Sprintf("L%d · %s", doc.NextLine(), quoted))
+	if _, err := s.backupProjectFile(featurePath); err != nil {
 		return err
 	}
 	return fsx.WriteAtomic(featurePath, []byte(doc.Render()), 0o644)
+}
+
+// backupProjectFile keeps the previous version of a file the canvas rewrites.
+// In a repository it goes under the clone's store (fsx.BackupIn), never into
+// the project tree; outside one it falls back to the beside-file backup.
+func (s *Server) backupProjectFile(path string) (string, error) {
+	if common, err := gitx.CommonDir(s.opts.Dir); err == nil {
+		return fsx.BackupIn(s.opts.Dir, filepath.Join(common, store.DirName), path)
+	}
+	return fsx.Backup(path)
 }

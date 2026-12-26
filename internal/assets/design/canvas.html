@@ -59,8 +59,8 @@
   #comments-panel[hidden], #quality-panel[hidden], #parts-panel[hidden] { display:none; }
   aside h3 { margin:0; padding:12px 14px; font-size:13px; border-bottom:1px solid var(--line); display:flex; justify-content:space-between; }
   #comments, #parts { overflow:auto; padding:8px 10px; display:flex; flex-direction:column; gap:8px; flex:1; min-height:0; }
-  #quality-toolbar { display:flex; gap:8px; align-items:center; padding:8px 10px; border-bottom:1px solid var(--line); font-size:12px; }
-  #quality-toolbar button { padding:2px 8px; font-size:12px; }
+  #quality-toolbar, #parts-toolbar { display:flex; gap:8px; align-items:center; padding:8px 10px; border-bottom:1px solid var(--line); font-size:12px; }
+  #quality-toolbar button, #parts-toolbar button { padding:2px 8px; font-size:12px; }
   #quality-summary { color:var(--muted); font-size:11px; }
   #quality { overflow:auto; padding:8px 10px; display:flex; flex-direction:column; gap:10px; flex:1; min-height:0; }
   .quality-board h4 { margin:0 0 4px; font-size:12px; }
@@ -195,6 +195,9 @@
     </div>
     <div id="parts-panel" role="tabpanel" aria-labelledby="tab-parts" hidden>
       <h3>Parts <span id="parts-count" style="color:var(--muted);font-weight:400"></span></h3>
+      <div id="parts-toolbar">
+        <button id="parts-send" type="button" title="Send every open unsent part to the session">Send (0)</button>
+      </div>
       <div id="parts"></div>
     </div>
   </aside>
@@ -563,6 +566,44 @@
     return comment.status === "resolved" ? "resolved · " + delivery : delivery;
   }
 
+  // One review card for comments and parts: metadata, excerpt, extra nodes
+  // (a screenshot), body, status line and actions. Both lists share it so a
+  // change to the card contract happens once.
+  function reviewCard(item, bodyText, extra, actions, options) {
+    options = options || {};
+    var children = [];
+    children.push(el("div", { className: "meta comment-meta", textContent: item.file + " - " + (item.selector || "page") }));
+    if (item.excerpt) {
+      children.push(el("div", { className: "meta comment-excerpt", textContent: "“" + item.excerpt + "”" }));
+    }
+    (extra || []).forEach(function (node) { children.push(node); });
+    children.push(el("div", { className: "comment-body", textContent: bodyText }));
+    children.push(el("div", { className: "meta comment-status", textContent: commentState(item) + (item.createdAt ? " · " + item.createdAt : "") }));
+    children.push(actions);
+    var card = el("div", { className: "comment" + (options.className ? " " + options.className : ""), title: options.title || "" }, children);
+    card.setAttribute("data-status", item.status);
+    card.dataset.id = item.id;
+    if (options.onClick) { card.addEventListener("click", options.onClick); }
+    return card;
+  }
+
+  function reviewActions(item, resolve, reopen, copy) {
+    var actions = el("div", { className: "actions" });
+    if (item.status === "open") {
+      var resolveButton = el("button", { type: "button", textContent: "Resolve" });
+      resolveButton.addEventListener("click", function (event) { event.stopPropagation(); resolve(item.id); });
+      actions.appendChild(resolveButton);
+    } else {
+      var reopenButton = el("button", { type: "button", textContent: "Reopen" });
+      reopenButton.addEventListener("click", function (event) { event.stopPropagation(); reopen(item.id); });
+      actions.appendChild(reopenButton);
+    }
+    var copyButton = el("button", { type: "button", textContent: "Copy" });
+    copyButton.addEventListener("click", function (event) { event.stopPropagation(); copy(item); });
+    actions.appendChild(copyButton);
+    return actions;
+  }
+
   function renderComments() {
     var design = current();
     commentsBox.innerHTML = "";
@@ -585,12 +626,7 @@
 
     list.forEach(function (comment) {
       if (comment.status !== state.commentFilter) { return; }
-      var children = [];
-      children.push(el("div", { className: "meta comment-meta", textContent: comment.file + " - " + (comment.selector || "page") }));
-      if (comment.excerpt) {
-        children.push(el("div", { className: "meta comment-excerpt", textContent: "“" + comment.excerpt + "”" }));
-      }
-      children.push(el("div", { className: "comment-body", textContent: comment.comment }));
+      var extra = [];
       if (comment.screenshot) {
         var name = String(comment.screenshot).split("/").pop();
         var shot = el("img", {
@@ -603,29 +639,13 @@
           event.stopPropagation();
           window.open(shot.src, "_blank", "noopener");
         });
-        children.push(shot);
+        extra.push(shot);
       }
-      children.push(el("div", { className: "meta comment-status", textContent: commentState(comment) + (comment.createdAt ? " · " + comment.createdAt : "") }));
-
-      var actions = el("div", { className: "actions" });
-      if (comment.status === "open") {
-        var resolve = el("button", { type: "button", textContent: "Resolve" });
-        resolve.addEventListener("click", function (event) { event.stopPropagation(); resolve_(comment.id); });
-        actions.appendChild(resolve);
-      } else {
-        var reopen = el("button", { type: "button", textContent: "Reopen" });
-        reopen.addEventListener("click", function (event) { event.stopPropagation(); reopen_(comment.id); });
-        actions.appendChild(reopen);
-      }
-      var copy = el("button", { type: "button", textContent: "Copy" });
-      copy.addEventListener("click", function (event) { event.stopPropagation(); copyComment(comment); });
-      actions.appendChild(copy);
-      children.push(actions);
-
-      var card = el("div", { className: "comment", title: "Click to show this comment's pin" }, children);
-      card.setAttribute("data-status", comment.status);
-      card.dataset.id = comment.id;
-      card.addEventListener("click", function () { jumpToComment(comment); });
+      var actions = reviewActions(comment, resolve_, reopen_, copyComment);
+      var card = reviewCard(comment, comment.comment, extra, actions, {
+        title: "Click to show this comment's pin",
+        onClick: function () { jumpToComment(comment); }
+      });
       commentsBox.appendChild(card);
     });
     count.textContent = open + " open";
@@ -840,69 +860,99 @@
     partsBox.innerHTML = "";
     var design = current();
     var countLine = document.getElementById("parts-count");
+    var sendButton = document.getElementById("parts-send");
     if (!design) {
       if (countLine) { countLine.textContent = ""; }
+      if (sendButton) { sendButton.textContent = "Send (0)"; sendButton.disabled = true; }
       return;
     }
     var list = (design.parts && design.parts.parts) || [];
-    var open = 0;
-    list.forEach(function (part) { if (part.status === "open") { open++; } });
+    var open = 0, unsent = 0;
+    list.forEach(function (part) {
+      if (part.status === "open") { open++; }
+      if (part.status === "open" && !part.sentAt) { unsent++; }
+    });
     if (countLine) { countLine.textContent = list.length ? open + " open · " + list.length + " total" : ""; }
+    if (sendButton) {
+      sendButton.textContent = "Send (" + unsent + ")";
+      sendButton.disabled = unsent === 0;
+    }
     if (!list.length) {
       partsBox.appendChild(el("p", { className: "meta", textContent: "No parts yet. In Comment mode click an element in an artboard and choose Implement only this." }));
       return;
     }
     list.forEach(function (part) {
-      var children = [];
-      children.push(el("div", { className: "meta comment-meta", textContent: part.file + " - " + part.selector }));
-      if (part.excerpt) {
-        children.push(el("div", { className: "meta comment-excerpt", textContent: "“" + part.excerpt + "”" }));
-      }
-      children.push(el("div", { className: "comment-body", textContent: part.note }));
-      children.push(el("div", { className: "meta comment-status", textContent: commentState(part) + (part.createdAt ? " · " + part.createdAt : "") }));
-      var actions = el("div", { className: "actions" });
-      if (part.status === "open") {
-        var resolveButton = el("button", { type: "button", textContent: "Resolve" });
-        resolveButton.addEventListener("click", function (event) { event.stopPropagation(); resolvePart_(part.id); });
-        actions.appendChild(resolveButton);
-      } else {
-        var reopenButton = el("button", { type: "button", textContent: "Reopen" });
-        reopenButton.addEventListener("click", function (event) { event.stopPropagation(); reopenPart_(part.id); });
-        actions.appendChild(reopenButton);
-      }
-      var copy = el("button", { type: "button", textContent: "Copy" });
-      copy.addEventListener("click", function (event) { event.stopPropagation(); copyPart(part); });
-      actions.appendChild(copy);
-      children.push(actions);
-      var card = el("div", { className: "comment part", title: "Partial implementation request" }, children);
-      card.setAttribute("data-status", part.status);
-      card.dataset.id = part.id;
-      partsBox.appendChild(card);
+      var actions = reviewActions(part, resolvePart_, reopenPart_, copyPart);
+      partsBox.appendChild(reviewCard(part, part.note, [], actions, {
+        className: "part",
+        title: "Partial implementation request"
+      }));
     });
   }
 
+  function newPartID() {
+    var bytes = new Uint8Array(4);
+    if (window.crypto && window.crypto.getRandomValues) {
+      window.crypto.getRandomValues(bytes);
+    } else {
+      for (var i = 0; i < bytes.length; i++) { bytes[i] = Math.floor(Math.random() * 256); }
+    }
+    return Array.prototype.map.call(bytes, function (b) { return ("0" + b.toString(16)).slice(-2); }).join("");
+  }
+
   function savePart() {
-    if (!state.pending) { return; }
+    if (!state.pending || state.partPending) { return; }
+    state.partPending = true;
+    var button = document.getElementById("part");
+    button.disabled = true;
+    if (!state.pending.partId) { state.pending.partId = newPartID(); }
     var note = text.value.trim() || "Implement only this element.";
     api("api/design/" + state.slug + "/parts", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
+        id: state.pending.partId,
         file: state.pending.file,
         selector: state.pending.selector,
         excerpt: state.pending.excerpt,
         note: note,
         send: true
       })
-    }).then(function (part) {
+    }).then(function (reply) {
+      var part = reply && reply.part ? reply.part : {};
       popover.style.display = "none";
       state.pending = null;
       clearShot();
-      var message = part && part.sentAt ? "part sent: " + part.selector : "part saved; this canvas has no session to send it to";
+      var message;
+      if (part.sentAt) {
+        message = "part sent: " + part.selector;
+      } else if (reply && reply.queueError) {
+        message = "part saved, not queued: " + reply.queueError;
+      } else if (reply && reply.session) {
+        message = "part saved; send it with Send in Parts";
+      } else {
+        message = "part saved; this canvas has no session to send it to";
+      }
       return refreshPanels().then(function () {
         setPanelTab("parts");
         stateLine.textContent = message;
       });
+    }).catch(function (error) {
+      stateLine.textContent = error.message;
+    }).then(function () {
+      state.partPending = false;
+      button.disabled = false;
+    });
+  }
+
+  function sendParts() {
+    api("api/design/" + state.slug + "/parts/send", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}"
+    }).then(function (result) {
+      var message = result.session ? (result.queued + " part(s) sent") : "saved; no session to send them to";
+      return refreshPanels().then(function () { stateLine.textContent = message; });
     }).catch(function (error) { stateLine.textContent = error.message; });
   }
 
@@ -1391,7 +1441,23 @@
   // Neither uploads anything: the artboard is prepared in this page at its own
   // size and the browser does the rest.
   var exportingPng = false;
+  var exportingPdf = false;
   var printCleanup = null;
+
+  // withTimeout makes one browser wait settle: a stopped screen share or a frame
+  // that never paints must not leave the canvas hidden forever.
+  function withTimeout(promise, ms, message) {
+    return new Promise(function (resolve, reject) {
+      var timer = setTimeout(function () { reject(new Error(message)); }, ms);
+      promise.then(function (value) {
+        clearTimeout(timer);
+        resolve(value);
+      }, function (error) {
+        clearTimeout(timer);
+        reject(error);
+      });
+    });
+  }
 
   function waitForPaint() {
     return new Promise(function (resolve) {
@@ -1406,13 +1472,14 @@
   }
 
   function nextVideoFrame(video) {
-    return new Promise(function (resolve) {
+    var frame = new Promise(function (resolve) {
       if (video.requestVideoFrameCallback) {
         video.requestVideoFrameCallback(function () { resolve(); });
       } else {
         setTimeout(resolve, 100);
       }
     });
+    return withTimeout(frame, 1500, "The capture did not paint a frame in time.");
   }
 
   function downloadBlob(blob, name) {
@@ -1448,6 +1515,14 @@
     });
     stage.appendChild(frame);
     frame.src = design.urls[artboard.file];
+    // A frame's load event also fires for an error page, so the artboard is
+    // checked first: the server answers 404 for a missing or unlisted file.
+    var served = fetch(design.urls[artboard.file], { cache: "no-store" }).then(function (response) {
+      if (!response.ok) { return { error: "The artboard answered HTTP " + response.status + "." }; }
+      return {};
+    }, function (error) {
+      return { error: (error && error.message) || "the artboard could not be read" };
+    });
     document.body.classList.add("exporting");
     stateLine.textContent = "Choose this canvas tab in the browser's capture selector.";
     var stream = null;
@@ -1465,21 +1540,40 @@
     navigator.mediaDevices.getDisplayMedia({ video: { displaySurface: "browser" }, audio: false, preferCurrentTab: true }).then(function (media) {
       stream = media;
       var track = stream.getVideoTracks()[0];
-      var surface = track && track.getSettings ? track.getSettings().displaySurface : "";
+      if (!track || track.readyState === "ended") {
+        throw new Error("The capture stopped before the artboard could be read.");
+      }
+      var stopped = new Promise(function (_, reject) {
+        track.addEventListener("ended", function () {
+          reject(new Error("The capture stopped before the artboard could be read."));
+        }, { once: true });
+      });
+      stopped.catch(function () {});
+      function live(promise) {
+        return Promise.race([promise, stopped]);
+      }
+      var surface = track.getSettings ? track.getSettings().displaySurface : "";
       if (surface && surface !== "browser") {
         throw new Error("Choose this canvas tab in the browser's capture selector.");
       }
       var video = el("video");
       video.muted = true;
       video.srcObject = stream;
-      return video.play().then(function () {
-        return loaded;
+      return live(withTimeout(video.play(), 3000, "The capture did not start in time.")).then(function () {
+        return live(Promise.all([
+          withTimeout(loaded, 5000, "The artboard did not load in time."),
+          withTimeout(served, 5000, "The artboard did not answer in time.")
+        ]));
+      }).then(function (results) {
+        if (results[1] && results[1].error) {
+          throw new Error(results[1].error);
+        }
       }).then(function () {
-        return waitForPaint();
+        return live(withTimeout(waitForPaint(), 2000, "The canvas did not paint in time."));
       }).then(function () {
-        return nextVideoFrame(video);
+        return live(nextVideoFrame(video));
       }).then(function () {
-        return nextVideoFrame(video);
+        return live(nextVideoFrame(video));
       }).then(function () {
         if (!video.videoWidth || !video.videoHeight) {
           throw new Error("The captured frame has no dimensions.");
@@ -1495,9 +1589,9 @@
           throw new Error("PNG export is not available.");
         }
         context.drawImage(video, rect.left * sx, rect.top * sy, rect.width * sx, rect.height * sy, 0, 0, canvas.width, canvas.height);
-        return new Promise(function (resolve) {
+        return withTimeout(new Promise(function (resolve) {
           canvas.toBlob(resolve, "image/png");
-        });
+        }), 5000, "The PNG could not be encoded in time.");
       });
     }).then(function (blob) {
       if (!blob) {
@@ -1512,10 +1606,12 @@
   }
 
   function exportArtboardPdf(design, artboard) {
+    if (exportingPdf) { return; }
     if (printCleanup) { printCleanup(); }
+    exportingPdf = true;
     var url = design.urls[artboard.file];
     stateLine.textContent = "Preparing PDF for " + artboard.file + "…";
-    fetch(url, { cache: "no-store" }).then(function (response) {
+    withTimeout(fetch(url, { cache: "no-store" }), 5000, "The artboard did not answer in time.").then(function (response) {
       if (!response.ok) {
         throw new Error("HTTP " + response.status);
       }
@@ -1537,6 +1633,7 @@
       function done() {
         if (printCleanup !== done) { return; }
         printCleanup = null;
+        exportingPdf = false;
         window.removeEventListener("afterprint", done);
         if (page.parentNode) { page.parentNode.removeChild(page); }
         if (holder.parentNode) { holder.parentNode.removeChild(holder); }
@@ -1545,7 +1642,11 @@
       }
       printCleanup = done;
       window.addEventListener("afterprint", done);
-      frame.addEventListener("load", function () {
+      var loaded = new Promise(function (resolve) {
+        frame.addEventListener("load", resolve, { once: true });
+      });
+      frame.src = url;
+      withTimeout(loaded, 5000, "The artboard did not load in time.").then(function () {
         try {
           window.print();
         } catch (error) {
@@ -1555,9 +1656,12 @@
         }
         stateLine.textContent = "Choose Save as PDF in the print dialog.";
         setTimeout(done, 120000);
-      }, { once: true });
-      frame.src = url;
+      }).catch(function (error) {
+        done();
+        stateLine.textContent = "Could not print the artboard (" + ((error && error.message) || error) + "). Open it from design/ in your project instead.";
+      });
     }).catch(function (error) {
+      exportingPdf = false;
       stateLine.textContent = "Could not print the artboard (" + ((error && error.message) || error) + "). Open it from design/ in your project instead.";
     });
   }
@@ -2208,6 +2312,10 @@
   // `odachi design handoff` command writes. Progress states and the preview
   // URL stay with the agent through the command.
   function implementThis(design, artboard) {
+    if (state.handoffPending) { return; }
+    state.handoffPending = true;
+    var button = boards.querySelector('.board[data-file="' + artboard.file + '"] button.handoff');
+    if (button) { button.disabled = true; }
     stateLine.textContent = "marking " + artboard.file + " for implementation…";
     api("api/design/" + design.slug + "/handoff", {
       method: "POST",
@@ -2217,7 +2325,12 @@
       return refreshPanels().then(function () {
         stateLine.textContent = "handoff sent: " + artboard.file;
       });
-    }).catch(function (error) { stateLine.textContent = error.message; });
+    }).catch(function (error) {
+      stateLine.textContent = error.message;
+    }).then(function () {
+      state.handoffPending = false;
+      if (button && button.parentNode) { button.disabled = false; }
+    });
   }
 
   function refreshPanels() {
@@ -2313,6 +2426,7 @@
   document.getElementById("save").addEventListener("click", save);
   document.getElementById("cancel").addEventListener("click", function () { popover.style.display = "none"; state.pending = null; clearShot(); });
   document.getElementById("part").addEventListener("click", savePart);
+  document.getElementById("parts-send").addEventListener("click", sendParts);
   document.getElementById("attach").addEventListener("click", function () { shotFile.click(); });
   shotFile.addEventListener("change", function () { setShot(shotFile.files && shotFile.files[0]); });
   text.addEventListener("paste", function (event) {

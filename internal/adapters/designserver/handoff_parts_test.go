@@ -70,6 +70,23 @@ func TestTheCanvasRecordsAHandoffDecision(t *testing.T) {
 		t.Errorf("the feature document does not carry %s:\n%s", want, raw)
 	}
 
+	// A retried handoff is idempotent: no second History line.
+	response, err = http.Post(base+"/api/design/pricing/handoff", "application/json", strings.NewReader(`{"file":"01-a.html","note":"only the hero"}`))
+	if err != nil {
+		t.Fatalf("POST repeated handoff: %v", err)
+	}
+	_ = response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		t.Errorf("POST repeated handoff = %d, want 200", response.StatusCode)
+	}
+	raw, err = os.ReadFile(feature)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if count := strings.Count(string(raw), "chosen for this feature"); count != 1 {
+		t.Errorf("the feature document carries %d History lines for the same handoff:\n%s", count, raw)
+	}
+
 	// An artboard the manifest does not list is refused and writes nothing.
 	before, err := os.ReadFile(filepath.Join(root, "design", "pricing", "handoffs.json"))
 	if err != nil {
@@ -86,6 +103,54 @@ func TestTheCanvasRecordsAHandoffDecision(t *testing.T) {
 	after, _ := os.ReadFile(filepath.Join(root, "design", "pricing", "handoffs.json"))
 	if string(before) != string(after) {
 		t.Error("a refused handoff changed handoffs.json")
+	}
+}
+
+// Choosing A, then B, then A again logs every decision in order; retrying the
+// last one still adds nothing.
+func TestChoosingAnotherArtboardThenAgainLogsEveryDecision(t *testing.T) {
+	root := project(t)
+	manifest := `{"title":"Pricing page","brief":"b","feature":"odd/tasks/pricing.md","artboards":[{"file":"01-a.html","title":"A","tradeoff":"dense","width":1440,"height":900},{"file":"02-b.html","title":"B","tradeoff":"bold","width":1440,"height":900}]}`
+	if err := os.WriteFile(filepath.Join(root, "design", "pricing", "design.json"), []byte(manifest), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "design", "pricing", "02-b.html"), []byte("<!doctype html><h1>B</h1>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, "odd", "tasks"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	feature := filepath.Join(root, "odd", "tasks", "pricing.md")
+	if err := os.WriteFile(feature, []byte("# pricing\n\n## History\nL1 · \"start\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	base := canvas(t, root)
+
+	for _, file := range []string{"01-a.html", "02-b.html", "01-a.html", "01-a.html"} {
+		response, err := http.Post(base+"/api/design/pricing/handoff", "application/json", strings.NewReader(`{"file":"`+file+`"}`))
+		if err != nil {
+			t.Fatalf("POST handoff %s: %v", file, err)
+		}
+		_ = response.Body.Close()
+		if response.StatusCode != http.StatusOK {
+			t.Fatalf("POST handoff %s = %d, want 200", file, response.StatusCode)
+		}
+	}
+	raw, err := os.ReadFile(feature)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range []string{
+		`L2 · "design/pricing/01-a.html chosen for this feature; the alternatives are 02-b.html"`,
+		`L3 · "design/pricing/02-b.html chosen for this feature; the alternatives are 01-a.html"`,
+		`L4 · "design/pricing/01-a.html chosen for this feature; the alternatives are 02-b.html"`,
+	} {
+		if !strings.Contains(string(raw), line) {
+			t.Errorf("the feature document does not carry %s:\n%s", line, raw)
+		}
+	}
+	if count := strings.Count(string(raw), "chosen for this feature"); count != 3 {
+		t.Errorf("the feature document carries %d History lines, want 3 (a retry adds none):\n%s", count, raw)
 	}
 }
 
@@ -129,12 +194,16 @@ func TestTheCanvasRecordsAndResolvesParts(t *testing.T) {
 	if response.StatusCode != http.StatusCreated {
 		t.Fatalf("POST part = %d: %s", response.StatusCode, raw)
 	}
-	var created domain.Part
-	if err := json.Unmarshal(raw, &created); err != nil {
-		t.Fatalf("decode part: %v", err)
+	var reply partReply
+	if err := json.Unmarshal(raw, &reply); err != nil {
+		t.Fatalf("decode part reply: %v", err)
 	}
+	created := reply.Part
 	if created.ID == "" || created.Status != domain.PartStatusOpen || created.Note != "only the title" || created.SentAt == nil {
 		t.Fatalf("created part = %+v", created)
+	}
+	if !reply.Queued || !reply.Session || reply.QueueError != "" {
+		t.Errorf("part reply = %+v, want queued with a session and no queue error", reply)
 	}
 
 	queue := filepath.Join(root, ".git", "odachi", "design-queue")
@@ -219,15 +288,19 @@ func TestAPartWithoutASessionIsSavedUnsent(t *testing.T) {
 	if response.StatusCode != http.StatusCreated {
 		t.Fatalf("POST part = %d: %s", response.StatusCode, raw)
 	}
-	var created domain.Part
-	if err := json.Unmarshal(raw, &created); err != nil {
-		t.Fatalf("decode part: %v", err)
+	var reply partReply
+	if err := json.Unmarshal(raw, &reply); err != nil {
+		t.Fatalf("decode part reply: %v", err)
 	}
+	created := reply.Part
 	if created.SentAt != nil {
 		t.Errorf("a part without a session was marked sent: %+v", created)
 	}
 	if created.Note != "Implement only this element." {
 		t.Errorf("note = %q, want the default", created.Note)
+	}
+	if reply.Queued || reply.Session || reply.QueueError != "" {
+		t.Errorf("part reply without a session = %+v", reply)
 	}
 	if _, err := os.Stat(filepath.Join(root, ".git", "odachi", "design-queue")); !os.IsNotExist(err) {
 		t.Errorf("a canvas with no session wrote a queue: %v", err)
@@ -241,6 +314,223 @@ func TestAPartWithoutASessionIsSavedUnsent(t *testing.T) {
 	_ = response.Body.Close()
 	if response.StatusCode != http.StatusBadRequest {
 		t.Errorf("POST part without a selector = %d, want 400", response.StatusCode)
+	}
+}
+
+// An unsent part can be sent later in a batch (Send (N) in the Parts tab),
+// exactly like comments' Send all; a queue write failure is reported, not hidden.
+func TestUnsentPartsCanBeSentInABatch(t *testing.T) {
+	t.Setenv("OPENCODE_SESSION_ID", "")
+	root := project(t)
+	base := canvas(t, root)
+
+	response, err := http.Post(base+"/api/design/pricing/parts", "application/json",
+		strings.NewReader(`{"file":"01-a.html","selector":"h1","note":"later","send":true}`))
+	if err != nil {
+		t.Fatalf("POST part: %v", err)
+	}
+	raw, _ := io.ReadAll(response.Body)
+	_ = response.Body.Close()
+	if response.StatusCode != http.StatusCreated {
+		t.Fatalf("POST part = %d: %s", response.StatusCode, raw)
+	}
+	var created partReply
+	if err := json.Unmarshal(raw, &created); err != nil {
+		t.Fatalf("decode part reply: %v", err)
+	}
+	if created.Part.SentAt != nil || created.Queued {
+		t.Fatalf("a part with no session was sent: %+v", created)
+	}
+
+	t.Setenv("OPENCODE_SESSION_ID", "s2")
+	response, err = http.Post(base+"/api/design/pricing/parts/send", "application/json", strings.NewReader(`{}`))
+	if err != nil {
+		t.Fatalf("POST send parts: %v", err)
+	}
+	raw, _ = io.ReadAll(response.Body)
+	_ = response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("POST send parts = %d: %s", response.StatusCode, raw)
+	}
+	var result struct {
+		Queued  int  `json:"queued"`
+		Session bool `json:"session"`
+	}
+	if err := json.Unmarshal(raw, &result); err != nil {
+		t.Fatalf("decode send result: %v", err)
+	}
+	if result.Queued != 1 || !result.Session {
+		t.Errorf("send result = %+v, want 1 queued with a session", result)
+	}
+	var design Design
+	get(t, base+"/api/design/pricing", &design)
+	if design.Parts.Parts[0].SentAt == nil {
+		t.Errorf("the part was not marked sent: %+v", design.Parts.Parts[0])
+	}
+	queue := filepath.Join(root, ".git", "odachi", "design-queue")
+	entries, err := os.ReadDir(queue)
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("queue entries = %v (%v), want 1", entries, err)
+	}
+	queued, err := os.ReadFile(filepath.Join(queue, entries[0].Name()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(queued), "Design part on design/pricing/01-a.html (h1): later") {
+		t.Errorf("queued message = %s", queued)
+	}
+
+	// A second send finds nothing unsent and queues nothing.
+	response, err = http.Post(base+"/api/design/pricing/parts/send", "application/json", strings.NewReader(`{}`))
+	if err != nil {
+		t.Fatalf("POST send parts again: %v", err)
+	}
+	raw, _ = io.ReadAll(response.Body)
+	_ = response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("POST send parts again = %d: %s", response.StatusCode, raw)
+	}
+	var second struct {
+		Queued int `json:"queued"`
+	}
+	if err := json.Unmarshal(raw, &second); err != nil {
+		t.Fatalf("decode second send result: %v", err)
+	}
+	if second.Queued != 0 {
+		t.Errorf("a second send queued %d, want 0", second.Queued)
+	}
+	if entries, _ := os.ReadDir(queue); len(entries) != 1 {
+		t.Errorf("queue entries = %d, want still 1", len(entries))
+	}
+}
+
+// A retried part creation with the same id returns the saved part and sends
+// nothing twice; a malformed id is refused.
+func TestARetriedPartWithTheSameIDIsNotDuplicated(t *testing.T) {
+	t.Setenv("OPENCODE_SESSION_ID", "s4")
+	root := project(t)
+	base := canvas(t, root)
+
+	body := `{"id":"abcdef12","file":"01-a.html","selector":"h1","note":"once","send":true}`
+	for attempt := 1; attempt <= 2; attempt++ {
+		response, err := http.Post(base+"/api/design/pricing/parts", "application/json", strings.NewReader(body))
+		if err != nil {
+			t.Fatalf("POST part attempt %d: %v", attempt, err)
+		}
+		raw, _ := io.ReadAll(response.Body)
+		_ = response.Body.Close()
+		if response.StatusCode != http.StatusCreated {
+			t.Fatalf("POST part attempt %d = %d: %s", attempt, response.StatusCode, raw)
+		}
+		var reply partReply
+		if err := json.Unmarshal(raw, &reply); err != nil {
+			t.Fatalf("decode reply: %v", err)
+		}
+		if reply.Part.ID != "abcdef12" || reply.Part.Note != "once" || reply.Part.SentAt == nil {
+			t.Errorf("attempt %d reply = %+v", attempt, reply)
+		}
+	}
+
+	var design Design
+	get(t, base+"/api/design/pricing", &design)
+	if len(design.Parts.Parts) != 1 {
+		t.Errorf("parts = %+v, want one", design.Parts.Parts)
+	}
+	entries, err := os.ReadDir(filepath.Join(root, ".git", "odachi", "design-queue"))
+	if err != nil || len(entries) != 1 {
+		t.Errorf("queue entries = %v (%v), want 1", entries, err)
+	}
+
+	response, err := http.Post(base+"/api/design/pricing/parts", "application/json",
+		strings.NewReader(`{"id":"not-hex!","file":"01-a.html","selector":"h1"}`))
+	if err != nil {
+		t.Fatalf("POST bad id: %v", err)
+	}
+	_ = response.Body.Close()
+	if response.StatusCode != http.StatusBadRequest {
+		t.Errorf("POST bad id = %d, want 400", response.StatusCode)
+	}
+}
+
+// When the design queue cannot be written, the part is still saved and the
+// answer says so instead of pretending there was no session.
+func TestAPartWhoseQueueWriteFailsSaysSo(t *testing.T) {
+	t.Setenv("OPENCODE_SESSION_ID", "s3")
+	root := project(t)
+	if err := os.WriteFile(filepath.Join(root, ".git"), []byte("not a directory"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	base := canvas(t, root)
+
+	response, err := http.Post(base+"/api/design/pricing/parts", "application/json",
+		strings.NewReader(`{"file":"01-a.html","selector":"h1","note":"cannot queue","send":true}`))
+	if err != nil {
+		t.Fatalf("POST part: %v", err)
+	}
+	raw, _ := io.ReadAll(response.Body)
+	_ = response.Body.Close()
+	if response.StatusCode != http.StatusCreated {
+		t.Fatalf("POST part = %d: %s", response.StatusCode, raw)
+	}
+	var reply partReply
+	if err := json.Unmarshal(raw, &reply); err != nil {
+		t.Fatalf("decode part reply: %v", err)
+	}
+	if reply.QueueError == "" || reply.Queued || reply.Part.SentAt != nil || !reply.Session {
+		t.Errorf("part reply on queue failure = %+v, want the queue error named", reply)
+	}
+	var design Design
+	get(t, base+"/api/design/pricing", &design)
+	if len(design.Parts.Parts) != 1 {
+		t.Errorf("the part was not saved: %+v", design.Parts.Parts)
+	}
+}
+
+// A part must name an existing design and a listed artboard, and sending parts
+// for a missing design is a 404, not an empty success.
+func TestPartsRequireAnExistingDesignAndArtboard(t *testing.T) {
+	root := project(t)
+	base := canvas(t, root)
+
+	response, err := http.Post(base+"/api/design/missing/parts", "application/json",
+		strings.NewReader(`{"file":"01-a.html","selector":"h1"}`))
+	if err != nil {
+		t.Fatalf("POST part on missing design: %v", err)
+	}
+	_ = response.Body.Close()
+	if response.StatusCode != http.StatusNotFound {
+		t.Errorf("POST part on missing design = %d, want 404", response.StatusCode)
+	}
+
+	response, err = http.Post(base+"/api/design/missing/parts/send", "application/json", strings.NewReader(`{}`))
+	if err != nil {
+		t.Fatalf("POST send parts on missing design: %v", err)
+	}
+	_ = response.Body.Close()
+	if response.StatusCode != http.StatusNotFound {
+		t.Errorf("POST send parts on missing design = %d, want 404", response.StatusCode)
+	}
+
+	response, err = http.Post(base+"/api/design/missing/handoff", "application/json", strings.NewReader(`{"file":"01-a.html"}`))
+	if err != nil {
+		t.Fatalf("POST handoff on missing design: %v", err)
+	}
+	_ = response.Body.Close()
+	if response.StatusCode != http.StatusNotFound {
+		t.Errorf("POST handoff on missing design = %d, want 404", response.StatusCode)
+	}
+
+	response, err = http.Post(base+"/api/design/pricing/parts", "application/json",
+		strings.NewReader(`{"file":"nope.html","selector":"h1"}`))
+	if err != nil {
+		t.Fatalf("POST part on unlisted artboard: %v", err)
+	}
+	_ = response.Body.Close()
+	if response.StatusCode != http.StatusBadRequest {
+		t.Errorf("POST part on unlisted artboard = %d, want 400", response.StatusCode)
+	}
+	if _, err := os.Stat(filepath.Join(root, "design", "pricing", "parts.json")); !os.IsNotExist(err) {
+		t.Errorf("a refused part wrote parts.json (stat err = %v)", err)
 	}
 }
 

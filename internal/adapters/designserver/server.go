@@ -46,11 +46,14 @@ type Server struct {
 	mu      sync.Mutex
 	clients map[chan string]bool
 	last    map[string]time.Time
-	// seeded is true after the watcher's first look: a system board that
-	// already existed then is not a change, while one created later is.
+	// seeded is true once the watcher baseline was taken: by the first
+	// changed() poll (or a failed first read) or by the first /api/designs
+	// answer. A system board already there then is not a change; one created
+	// after it is announced.
 	seeded bool
-	// writeMu serialises the comment writes: two clicks at once must not read,
-	// append and replace the same file in an order nobody chose.
+	// writeMu serialises the writes to a design's comments, handoffs and parts
+	// (create, send, resolve, reopen and the canvas handoff): two clicks at once
+	// must not read, append and replace the same file in an order nobody chose.
 	writeMu sync.Mutex
 
 	http *http.Server
@@ -315,6 +318,8 @@ func (s *Server) design(w http.ResponseWriter, r *http.Request) {
 		s.setHandoff(w, r, slug)
 	case len(parts) == 2 && parts[1] == "parts" && r.Method == http.MethodPost:
 		s.addPart(w, r, slug)
+	case len(parts) == 3 && parts[1] == "parts" && parts[2] == "send" && r.Method == http.MethodPost:
+		s.sendParts(w, r, slug)
 	case len(parts) == 3 && parts[1] == "parts" && r.Method == http.MethodPost:
 		s.resolvePart(w, r, slug, parts[2])
 	case len(parts) == 4 && parts[1] == "parts" && parts[3] == "reopen" && r.Method == http.MethodPost:
@@ -417,7 +422,7 @@ func (s *Server) addComment(w http.ResponseWriter, r *http.Request, slug string)
 		return
 	}
 
-	now := time.Now().UTC().Format("2006-01-02T15:04:05.000Z")
+	now := time.Now().UTC().Format(domain.TimestampLayout)
 	id := newID()
 	screenshot := in.Screenshot
 	shotPath := ""
@@ -489,7 +494,7 @@ func (s *Server) sendComments(w http.ResponseWriter, r *http.Request, slug strin
 		return
 	}
 
-	now := time.Now().UTC().Format("2006-01-02T15:04:05.000Z")
+	now := time.Now().UTC().Format(domain.TimestampLayout)
 	queued := 0
 	queuedIDs := []string{}
 	for i := range comments.Comments {
@@ -602,29 +607,12 @@ func (s *Server) dequeue(id string) {
 }
 
 func (s *Server) resolveComment(w http.ResponseWriter, r *http.Request, slug, id string) {
-	if !s.ownPage(w, r) || !bodyWithin(w, r, maxEmptyBody) {
-		return
-	}
-
-	s.writeMu.Lock()
-	defer s.writeMu.Unlock()
-
-	comments, err := s.readComments(slug)
-	if err != nil {
-		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
-		return
-	}
-	grown, missing := comments.Resolve([]string{id}, time.Now().UTC().Format("2006-01-02T15:04:05.000Z"))
-	if len(missing) > 0 {
-		writeJSON(w, http.StatusNotFound, map[string]string{"error": "no comment " + id})
-		return
-	}
-	if err := s.writeComments(slug, grown); err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
-		return
-	}
-	s.broadcast("comments")
-	writeJSON(w, http.StatusOK, map[string]string{"status": "resolved"})
+	applyStateRoute(s, w, r, "comment", "comments", domain.StatusResolved,
+		func() (domain.Comments, error) { return s.readComments(slug) },
+		func(comments domain.Comments) (domain.Comments, []string) {
+			return comments.Resolve([]string{id}, time.Now().UTC().Format(domain.TimestampLayout))
+		},
+		func(comments domain.Comments) error { return s.writeComments(slug, comments) })
 }
 
 // artboard serves one HTML file of one design, or one file of its vendor
@@ -757,8 +745,24 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// changed reports what moved since the last look: one artboard, or the manifest and
-// comments of a design. It keeps the opinion to itself and tells the page the name.
+// panelEvent names the SSE event for a design file that is a panel rather than
+// an artboard: the comments, handoffs and parts files reload their UI in place.
+func panelEvent(name string) string {
+	switch name {
+	case domain.CommentsFile:
+		return "comments"
+	case domain.HandoffsFile:
+		return "handoffs"
+	case domain.PartsFile:
+		return "parts"
+	default:
+		return ""
+	}
+}
+
+// changed reports what moved since the last look: one artboard, the manifest, or
+// the comments, handoffs and parts panels of a design. It keeps the opinion to
+// itself and tells the page the name.
 func (s *Server) changed() []string {
 	root := filepath.Join(s.opts.Dir, filepath.FromSlash(domain.Dir))
 	designs, err := os.ReadDir(root)
@@ -812,13 +816,8 @@ func (s *Server) changed() []string {
 				s.last[key] = info.ModTime()
 				// A panel that appears for the first time is a change too: the
 				// handoff file is created after the canvas is already open.
-				switch file.Name() {
-				case domain.CommentsFile:
-					moved = append(moved, "comments")
-				case domain.HandoffsFile:
-					moved = append(moved, "handoffs")
-				case domain.PartsFile:
-					moved = append(moved, "parts")
+				if event := panelEvent(file.Name()); event != "" {
+					moved = append(moved, event)
 				}
 				continue
 			} else if info.ModTime() != before {
@@ -826,14 +825,9 @@ func (s *Server) changed() []string {
 				// The comments, handoffs and parts files are panels, not artboards:
 				// the page reloads one of them, and telling it "design.json" would
 				// reload a frame.
-				switch file.Name() {
-				case domain.CommentsFile:
-					moved = append(moved, "comments")
-				case domain.HandoffsFile:
-					moved = append(moved, "handoffs")
-				case domain.PartsFile:
-					moved = append(moved, "parts")
-				default:
+				if event := panelEvent(file.Name()); event != "" {
+					moved = append(moved, event)
+				} else {
 					moved = append(moved, entry.Name()+"/"+file.Name())
 				}
 			}
@@ -916,16 +910,57 @@ func (s *Server) readDesigns(slug string) ([]Design, error) {
 	return out, nil
 }
 
-func (s *Server) readComments(slug string) (domain.Comments, error) {
-	path := filepath.Join(s.opts.Dir, filepath.FromSlash(domain.Dir), slug, domain.CommentsFile)
+// artboardOf reads the design and checks that file is one of its manifest
+// artboards, answering 404/400 itself when it is not. The handoff route and
+// the parts route share this rule.
+func (s *Server) artboardOf(w http.ResponseWriter, slug, file string) (Design, bool) {
+	designs, err := s.readDesigns(slug)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return Design{}, false
+	}
+	if len(designs) == 0 {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "no design " + slug})
+		return Design{}, false
+	}
+	design := designs[0]
+	for _, artboard := range design.Manifest.Artboards {
+		if artboard.File == file {
+			return design, true
+		}
+	}
+	names := make([]string, 0, len(design.Manifest.Artboards))
+	for _, artboard := range design.Manifest.Artboards {
+		names = append(names, artboard.File)
+	}
+	writeJSON(w, http.StatusBadRequest, map[string]string{"error": file + " is not an artboard of " + slug + ": the artboards are " + strings.Join(names, ", ")})
+	return Design{}, false
+}
+
+// readDesignFile reads one optional file of a design: false means it does not
+// exist or is blank, which every caller treats as its empty state; anything
+// else is handed to that file's parser.
+func (s *Server) readDesignFile(slug, name string) ([]byte, bool, error) {
+	path := filepath.Join(s.opts.Dir, filepath.FromSlash(domain.Dir), slug, name)
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return domain.Comments{Version: domain.Version, Comments: []domain.Comment{}}, nil
+			return nil, false, nil
 		}
-		return domain.Comments{}, err
+		return nil, false, err
 	}
 	if len(strings.TrimSpace(string(raw))) == 0 {
+		return nil, false, nil
+	}
+	return raw, true, nil
+}
+
+func (s *Server) readComments(slug string) (domain.Comments, error) {
+	raw, ok, err := s.readDesignFile(slug, domain.CommentsFile)
+	if err != nil {
+		return domain.Comments{}, err
+	}
+	if !ok {
 		return domain.Comments{Version: domain.Version, Comments: []domain.Comment{}}, nil
 	}
 	return domain.ParseComments(raw)
@@ -934,15 +969,11 @@ func (s *Server) readComments(slug string) (domain.Comments, error) {
 // readHandoffs reads the handoff state; a design that never chose an artboard has no
 // file and that is an empty state, not a broken one.
 func (s *Server) readHandoffs(slug string) (domain.Handoffs, error) {
-	path := filepath.Join(s.opts.Dir, filepath.FromSlash(domain.Dir), slug, domain.HandoffsFile)
-	raw, err := os.ReadFile(path)
+	raw, ok, err := s.readDesignFile(slug, domain.HandoffsFile)
 	if err != nil {
-		if os.IsNotExist(err) {
-			return domain.Handoffs{Version: domain.Version, Handoffs: map[string]domain.Handoff{}}, nil
-		}
 		return domain.Handoffs{}, err
 	}
-	if len(strings.TrimSpace(string(raw))) == 0 {
+	if !ok {
 		return domain.Handoffs{Version: domain.Version, Handoffs: map[string]domain.Handoff{}}, nil
 	}
 	return domain.ParseHandoffs(raw)
@@ -969,17 +1000,17 @@ func (s *Server) writeDesignFile(slug, name string, data []byte) error {
 	if err != nil {
 		return err
 	}
-	name2 := temp.Name()
+	tempPath := temp.Name()
 	if _, err := temp.Write(data); err != nil {
 		_ = temp.Close()
-		_ = os.Remove(name2)
+		_ = os.Remove(tempPath)
 		return err
 	}
 	if err := temp.Close(); err != nil {
-		_ = os.Remove(name2)
+		_ = os.Remove(tempPath)
 		return err
 	}
-	return os.Rename(name2, path)
+	return os.Rename(tempPath, path)
 }
 
 func writeJSON(w http.ResponseWriter, code int, payload any) {
