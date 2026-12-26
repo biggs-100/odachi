@@ -17,7 +17,7 @@ R1 · ""siento que la experiencia no es tan comoda para el humano y tambien haz 
 ## Steps
 - [x] T1 · Upgrade the element inspector with size, line-height, spacing, radius, contrast, Copy and system token matching   R1 · route:inline · tree:2dbed616678136483806aa61df72cbc7bdff277f
 - [x] T2 · Add a Quality tab running deterministic accessibility checks in every artboard   R1 · route:inline · tree:0d769610aa04c2107ec69ac2c9bb4602758b3c50
-- [ ] T3 · Scale Compare to fit and close the four 0555 review follow-ups   R1 · route:inline
+- [x] T3 · Scale Compare to fit and close the four 0555 review follow-ups   R1 · route:inline · tree:faf06fb2df5f4272e8a5cb994ea4e8c79c57c73f
 - [ ] T4 · Cover the canvas review power with tests, name it in the changelog and close with proof   R1 · route:inline
 
 ## History
