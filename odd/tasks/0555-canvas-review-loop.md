@@ -23,3 +23,7 @@ R1 · ""siento que la experiencia no es tan comoda para el humano y tambien haz 
 
 ## History
 L1 · ""siento que la experiencia no es tan comoda para el humano y tambien haz una investigacion profunda en internet para ver si lo podemos mejorar""
+L2 · OFICIO · "comments and handoffs refresh through refreshPanels instead of render" (porque the boards and iframe documents must survive a live update so the reviewer keeps focus and scroll)
+L3 · OFICIO · "sandboxed frames reload by assigning their own src" (porque contentWindow.location.reload() is refused cross-origin for sandboxed opaque-origin frames)
+L4 · OFICIO · "the screenshot route serves only bare image names from the design's own screenshots folder through readInsideDesign" (porque the canvas must not become a file browser and must refuse traversal and symlink escapes)
+L5 · OFICIO · "pins are drawn through the frame's own pins box, recorded per frame" (porque All sizes renders three frames in one wrapper and coordinates belong to each frame)

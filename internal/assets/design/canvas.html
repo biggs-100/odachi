@@ -40,11 +40,12 @@
   .pins { position:absolute; inset:0; pointer-events:none; }
   .pins .pin { pointer-events:auto; }
   .pin[data-status="resolved"] { background:var(--muted); }
+  .pin.flash { outline:2px solid var(--accent); outline-offset:2px; }
   #back { display:none; }
   body.has-focus #back { display:inline-block; }
-  #modes { display:flex; gap:10px; align-items:center; padding:8px 10px; border-bottom:1px solid var(--line); font-size:12px; }
+  #modes, #filters { display:flex; gap:10px; align-items:center; padding:8px 10px; border-bottom:1px solid var(--line); font-size:12px; }
   #modes label { display:flex; gap:4px; align-items:center; }
-  #modes button { padding:1px 8px; font-size:12px; }
+  #modes button, #filters button { padding:1px 8px; font-size:12px; }
   .comment.flash { outline:2px solid var(--accent); }
   aside { width:var(--aside); border-left:1px solid var(--line); background:var(--panel); display:flex; flex-direction:column; min-height:0; }
   body.panel-collapsed aside { display:none; }
@@ -53,8 +54,11 @@
   .comment { border:1px solid var(--line); border-radius:8px; padding:8px 10px; font-size:13px; }
   .comment[data-status="resolved"] { opacity:.55; }
   .comment .meta { color:var(--muted); font-size:11px; font-family:ui-monospace, monospace; word-break:break-all; margin-bottom:4px; }
+  .comment { cursor:pointer; }
   .comment .actions { margin-top:6px; display:flex; gap:6px; }
-  .comment .actions button { padding:2px 8px; font-size:12px; }
+  .comment .actions button { padding:2px 8px; font-size:12px; cursor:pointer; }
+  .comment-excerpt { font-style:italic; }
+  .comment-shot { display:block; max-width:100%; max-height:120px; border:1px solid var(--line); border-radius:6px; margin:6px 0; cursor:zoom-in; object-fit:contain; background:#fff; }
   .badge { font-size:11px; color:var(--accent); border:1px solid currentColor; border-radius:4px; padding:0 5px; white-space:nowrap; }
   .board.chosen { outline:2px solid var(--accent); outline-offset:8px; }
   .board h2 .compare { font-size:12px; padding:1px 8px; }
@@ -129,7 +133,11 @@
     <div id="modes">
       <label><input type="radio" name="send" value="now" checked> Send now</label>
       <label><input type="radio" name="send" value="collect"> Collect</label>
-      <button id="send-all" title="Send every collected comment">Send all</button>
+      <button id="send-all" title="Send every collected comment">Send all (0)</button>
+    </div>
+    <div id="filters" role="group" aria-label="Show comments">
+      <button id="filter-open" type="button" aria-pressed="true">Open (0)</button>
+      <button id="filter-resolved" type="button" aria-pressed="false">Resolved (0)</button>
     </div>
     <div id="comments"></div>
   </aside>
@@ -194,7 +202,7 @@
   "use strict";
   var ZOOM_MIN = 0.05, ZOOM_MAX = 4;
   var VIEW_KEY = "odachi-design:view";
-  var state = { designs: [], slug: "", zoom: 1, comment: false, inspect: false, inspected: null, pending: null, shot: null, sendMode: "now", focus: null, restore: null, drag: null, dragMoved: false, system: "", layout: { version: 1, arrangement: "row", positions: {} }, boardDrag: null, sizeMode: "manifest", sizeCustom: { w: 1440, h: 900 }, autoFit: true, space: false, spaceDragged: false, minimap: false, panelCollapsed: false };
+  var state = { designs: [], slug: "", zoom: 1, comment: false, inspect: false, inspected: null, pending: null, shot: null, sendMode: "now", focus: null, restore: null, drag: null, dragMoved: false, system: "", layout: { version: 1, arrangement: "row", positions: {} }, boardDrag: null, sizeMode: "manifest", sizeCustom: { w: 1440, h: 900 }, autoFit: true, space: false, spaceDragged: false, minimap: false, panelCollapsed: false, commentFilter: "open" };
   var boards = document.getElementById("boards");
   var stage = document.getElementById("stage");
   var designSelect = document.getElementById("design");
@@ -305,6 +313,41 @@
     return size.label + " " + size.w + "×" + size.h;
   }
 
+  // The artboard header reads handoff state, so a live handoff change can redraw
+  // it without rebuilding the board or its iframe.
+  function renderBoardHead(head, design, artboard, handoffs) {
+    handoffs = handoffs || { handoffs: {} };
+    var entry = handoffs.handoffs && handoffs.handoffs[artboard.file];
+    var chosen = handoffs.chosen === artboard.file;
+    head.textContent = artboard.title;
+    head.appendChild(el("small", { textContent: artboard.tradeoff }));
+    if (!artboard.screenshot) {
+      head.appendChild(el("small", { className: "gap", textContent: "no screenshot" }));
+    }
+    if (chosen) {
+      head.appendChild(el("span", { className: "badge", textContent: "Chosen" }));
+    } else if (handoffs.chosen) {
+      head.appendChild(el("small", { className: "gap", textContent: "alternative" }));
+    }
+    if (entry) {
+      head.appendChild(el("span", { className: "badge", textContent: entry.status === "in_progress" ? "Implementing…" : entry.status }));
+    }
+    if (entry && entry.previewUrl) {
+      var compare = el("button", { className: "compare", type: "button", textContent: "Compare" });
+      compare.addEventListener("mousedown", function (event) { event.stopPropagation(); });
+      compare.addEventListener("click", function () { compareWith(design, artboard, entry.previewUrl); });
+      head.appendChild(compare);
+    }
+    var exportLink = el("a", {
+      textContent: "Export HTML",
+      title: "Download " + artboard.file + " exactly as it is on disk, without the inspector",
+      href: "api/design/" + design.slug + "/export/" + artboard.file,
+      download: artboard.file
+    });
+    exportLink.addEventListener("mousedown", function (event) { event.stopPropagation(); });
+    head.appendChild(exportLink);
+  }
+
   function render() {
     // A live update rebuilds every board: keeping a focus on a node that no longer
     // exists would leave the canvas dimmed and inert, so the focus ends first.
@@ -326,6 +369,7 @@
       systemFrame.width = systemSize.w;
       systemFrame.height = systemSize.h;
       systemFrame.setAttribute("data-size", sizeLabel(systemSize));
+      systemFrame.dataset.system = "true";
       systemFrame.src = state.system;
       var systemShield = el("div", { className: "shield", title: "Click or press Enter to focus" });
       var systemBoard = el("div", { className: "board" }, [
@@ -346,7 +390,6 @@
 
     design.manifest.artboards.forEach(function (artboard) {
       var handoffs = design.handoffs || { handoffs: {} };
-      var entry = handoffs.handoffs && handoffs.handoffs[artboard.file];
       var chosen = handoffs.chosen === artboard.file;
       var frame = el("iframe", { title: artboard.title });
       // The artboard runs in a sandbox without allow-same-origin: the canvas cannot
@@ -383,6 +426,7 @@
           extra.dataset.slug = design.slug;
           extra.src = design.urls[artboard.file];
           var extraPins = el("div", { className: "pins" });
+          extra.__pins = extraPins;
           extraPinBoxes.push(extraPins);
           extra.addEventListener("load", function () {
             extra.contentWindow.postMessage({ type: "odachi:comment-mode", on: state.comment }, "*");
@@ -396,6 +440,7 @@
         frame.height = drawn.h;
         frame.setAttribute("data-size", "All sizes (Phone 390×844 · Tablet 820×1180 · Manifest " + artboard.width + "×" + artboard.height + ")");
       }
+      frame.__pins = pinBox;
       var wrap = el("div", { className: "frame-wrap", style: "display:flex;gap:16px;align-items:flex-start" }, wrapChildren.concat([shield, pinBox].concat(extraPinBoxes)));
       frame.addEventListener("load", function () {
         frame.contentWindow.postMessage({ type: "odachi:comment-mode", on: state.comment }, "*");
@@ -403,31 +448,8 @@
         sendPins(design, frame, pinBox);
       });
 
-      var notes = [el("small", { textContent: artboard.tradeoff })];
-      if (!artboard.screenshot) {
-        notes.push(el("small", { className: "gap", textContent: "no screenshot" }));
-      }
-      if (chosen) {
-        notes.push(el("span", { className: "badge", textContent: "Chosen" }));
-      } else if (handoffs.chosen) {
-        notes.push(el("small", { className: "gap", textContent: "alternative" }));
-      }
-      if (entry) {
-        notes.push(el("span", { className: "badge", textContent: entry.status === "in_progress" ? "Implementing…" : entry.status }));
-      }
-      if (entry && entry.previewUrl) {
-        var compare = el("button", { className: "compare", textContent: "Compare" });
-        compare.addEventListener("click", function () { compareWith(design, artboard, entry.previewUrl); });
-        notes.push(compare);
-      }
-      var exportLink = el("a", {
-        textContent: "Export HTML",
-        title: "Download " + artboard.file + " exactly as it is on disk, without the inspector",
-        href: "api/design/" + design.slug + "/export/" + artboard.file,
-        download: artboard.file
-      });
-      notes.push(exportLink);
-      var head = el("h2", { textContent: artboard.title }, notes);
+      var head = el("h2");
+      renderBoardHead(head, design, artboard, handoffs);
       var board = el("div", { className: chosen ? "board chosen" : "board" }, [head, wrap]);
       board.dataset.file = artboard.file;
       board.dataset.slug = design.slug;
@@ -452,27 +474,126 @@
   function renderComments() {
     var design = current();
     commentsBox.innerHTML = "";
-    if (!design) { return; }
-    var open = 0;
-    design.comments.comments.forEach(function (comment) {
-      if (comment.status === "open") { open++; }
-      var meta = el("div", { className: "meta", textContent: comment.file + " - " + (comment.selector || "page") });
-      var body = el("div", { textContent: comment.comment });
+    if (!design) {
+      count.textContent = "";
+      updateSendAllLabel();
+      return;
+    }
+    var list = design.comments.comments || [];
+    var open = 0, resolved = 0;
+    list.forEach(function (comment) {
+      if (comment.status === "open") { open++; } else { resolved++; }
+    });
+    var openFilter = document.getElementById("filter-open");
+    var resolvedFilter = document.getElementById("filter-resolved");
+    openFilter.textContent = "Open (" + open + ")";
+    resolvedFilter.textContent = "Resolved (" + resolved + ")";
+    openFilter.setAttribute("aria-pressed", String(state.commentFilter === "open"));
+    resolvedFilter.setAttribute("aria-pressed", String(state.commentFilter === "resolved"));
+
+    list.forEach(function (comment) {
+      if (comment.status !== state.commentFilter) { return; }
+      var children = [];
+      children.push(el("div", { className: "meta comment-meta", textContent: comment.file + " - " + (comment.selector || "page") }));
+      if (comment.excerpt) {
+        children.push(el("div", { className: "meta comment-excerpt", textContent: "“" + comment.excerpt + "”" }));
+      }
+      children.push(el("div", { className: "comment-body", textContent: comment.comment }));
+      if (comment.screenshot) {
+        var name = String(comment.screenshot).split("/").pop();
+        var shot = el("img", {
+          className: "comment-shot",
+          alt: "Screenshot attached to the comment",
+          src: "api/design/" + design.slug + "/screenshots/" + encodeURIComponent(name),
+          loading: "lazy"
+        });
+        shot.addEventListener("click", function (event) {
+          event.stopPropagation();
+          window.open(shot.src, "_blank", "noopener");
+        });
+        children.push(shot);
+      }
+      var sent = comment.status === "open" ? (comment.sentAt ? "sent" : "not sent") : "resolved";
+      children.push(el("div", { className: "meta comment-status", textContent: sent + (comment.createdAt ? " · " + comment.createdAt : "") }));
+
       var actions = el("div", { className: "actions" });
       if (comment.status === "open") {
-        var resolve = el("button", { textContent: "Resolve" });
-        resolve.addEventListener("click", function () { resolve_(comment.id); });
+        var resolve = el("button", { type: "button", textContent: "Resolve" });
+        resolve.addEventListener("click", function (event) { event.stopPropagation(); resolve_(comment.id); });
         actions.appendChild(resolve);
       } else {
-        actions.appendChild(el("span", { className: "meta", textContent: "resolved" }));
+        var reopen = el("button", { type: "button", textContent: "Reopen" });
+        reopen.addEventListener("click", function (event) { event.stopPropagation(); reopen_(comment.id); });
+        actions.appendChild(reopen);
       }
-      var card = el("div", { className: "comment" }, [meta, body, actions]);
+      var copy = el("button", { type: "button", textContent: "Copy" });
+      copy.addEventListener("click", function (event) { event.stopPropagation(); copyComment(comment); });
+      actions.appendChild(copy);
+      children.push(actions);
+
+      var card = el("div", { className: "comment", title: "Click to show this comment's pin" }, children);
       card.setAttribute("data-status", comment.status);
       card.dataset.id = comment.id;
+      card.addEventListener("click", function () { jumpToComment(comment); });
       commentsBox.appendChild(card);
     });
     count.textContent = open + " open";
-    stateLine.textContent = design.slug + " - " + design.comments.comments.length + " comments";
+    if (!state.focus) { stateLine.textContent = design.slug + " - " + list.length + " comments"; }
+    updateSendAllLabel();
+  }
+
+  function updateSendAllLabel() {
+    var design = current();
+    var unsent = 0;
+    if (design && design.comments && design.comments.comments) {
+      design.comments.comments.forEach(function (comment) {
+        if (comment.status === "open" && !comment.sentAt) { unsent++; }
+      });
+    }
+    var button = document.getElementById("send-all");
+    button.textContent = "Send all (" + unsent + ")";
+    button.disabled = unsent === 0;
+  }
+
+  function jumpToComment(comment) {
+    var pin = boards.querySelector('.pin[data-id="' + comment.id + '"]');
+    if (pin) {
+      var board = pin.closest(".board");
+      if (board) { board.scrollIntoView({ block: "center", inline: "center" }); }
+      pin.classList.add("flash");
+      setTimeout(function () { pin.classList.remove("flash"); }, 1200);
+      return;
+    }
+    var frames = boards.querySelectorAll("iframe[data-file]");
+    for (var i = 0; i < frames.length; i++) {
+      if (frames[i].dataset.file === comment.file) {
+        frames[i].scrollIntoView({ block: "center", inline: "center" });
+        break;
+      }
+    }
+    stateLine.textContent = "no pin visible for comment " + comment.id;
+  }
+
+  function copyComment(comment) {
+    var text = comment.file + (comment.selector ? " - " + comment.selector : "") + "\n" + comment.comment;
+    function fallback() {
+      var area = el("textarea", { value: text });
+      area.style.position = "fixed";
+      area.style.opacity = "0";
+      document.body.appendChild(area);
+      area.select();
+      var ok = false;
+      try { ok = document.execCommand("copy"); } catch (error) { ok = false; }
+      document.body.removeChild(area);
+      stateLine.textContent = ok ? "copied comment " + comment.id : "could not copy the comment";
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () {
+        stateLine.textContent = "copied comment " + comment.id;
+      }, fallback);
+    } else {
+      fallback();
+    }
   }
 
   // The layout is view state the server keeps: row/column/grid are classes on
@@ -964,11 +1085,12 @@
   }
 
   function drawPins(frame, pins) {
-    var box = frame.parentElement.querySelector(".pins");
+    var box = frame.__pins || frame.parentElement.querySelector(".pins");
     if (!box) { return; }
     box.innerHTML = "";
     pins.forEach(function (pin) {
-      var node = el("button", { className: "pin", title: "Comment on " + pin.selector });
+      var node = el("button", { type: "button", className: "pin", title: "Comment on " + pin.selector });
+      node.dataset.id = pin.id;
       node.dataset.status = pin.status;
       node.style.left = pin.x + "px";
       node.style.top = pin.y + "px";
@@ -984,6 +1106,17 @@
         cards[i].scrollIntoView({ block: "center" });
         cards[i].classList.add("flash");
         setTimeout(function () { cards[i].classList.remove("flash"); }, 1200);
+        return;
+      }
+    }
+    var design = current();
+    if (!design) { return; }
+    for (var j = 0; j < design.comments.comments.length; j++) {
+      var comment = design.comments.comments[j];
+      if (comment.id === id && state.commentFilter !== comment.status) {
+        state.commentFilter = comment.status;
+        renderComments();
+        flashComment(id);
         return;
       }
     }
@@ -1205,21 +1338,84 @@
       if (state.sendMode === "now" && (!comment || !comment.sentAt)) {
         stateLine.textContent = "saved; this canvas has no session to send it to";
       }
-      refresh();
+      refreshPanels();
     }).catch(function (error) { stateLine.textContent = error.message; });
   }
 
   function resolve_(id) {
     api("api/design/" + state.slug + "/comments/" + id, { method: "POST" })
-      .then(refresh)
+      .then(refreshPanels)
       .catch(function (error) { stateLine.textContent = error.message; });
   }
 
-  function refresh() {
+  function reopen_(id) {
+    api("api/design/" + state.slug + "/comments/" + id + "/reopen", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}"
+    })
+      .then(refreshPanels)
+      .catch(function (error) { stateLine.textContent = error.message; });
+  }
+
+  function reloadDesigns() {
     return api("api/designs").then(function (body) {
       state.designs = body.designs || [];
       state.system = body.system || "";
       if (!current() && state.designs.length) { state.slug = state.designs[0].slug; }
+    });
+  }
+
+  // A comment or handoff change updates the panel, the pins and the board
+  // headers in place: the focused artboard stays focused and its frames are not
+  // rebuilt. Only a manifest or system change falls back to a full render.
+  function updateBoardHeads() {
+    var design = current();
+    if (!design) { return; }
+    var handoffs = design.handoffs || { handoffs: {} };
+    var all = boards.querySelectorAll(".board");
+    for (var i = 0; i < all.length; i++) {
+      var board = all[i];
+      var file = board.dataset.file;
+      if (!file) { continue; }
+      var artboard = null;
+      for (var j = 0; j < design.manifest.artboards.length; j++) {
+        if (design.manifest.artboards[j].file === file) { artboard = design.manifest.artboards[j]; break; }
+      }
+      if (!artboard) { continue; }
+      board.classList.toggle("chosen", handoffs.chosen === file);
+      var head = board.querySelector("h2");
+      if (head) { renderBoardHead(head, design, artboard, handoffs); }
+    }
+  }
+
+  function refreshPins() {
+    var design = current();
+    if (!design) { return; }
+    var frames = boards.querySelectorAll("iframe");
+    for (var i = 0; i < frames.length; i++) {
+      if (frames[i].__pins) { sendPins(design, frames[i], frames[i].__pins); }
+    }
+  }
+
+  function refreshPanels() {
+    var hadSystem = state.system;
+    return reloadDesigns().then(function () {
+      if (hadSystem !== state.system) {
+        return loadLayout(state.slug).then(function () {
+          render();
+          if (state.autoFit) { fitAll(); }
+        });
+      }
+      updateBoardHeads();
+      renderComments();
+      refreshPins();
+      updateMinimap();
+    }).catch(function (error) { stateLine.textContent = error.message; });
+  }
+
+  function refresh() {
+    return reloadDesigns().then(function () {
       return loadLayout(state.slug).then(render);
     }).catch(function (error) { stateLine.textContent = error.message; });
   }
@@ -1253,9 +1449,17 @@
     api("api/design/" + state.slug + "/send", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })
       .then(function (result) {
         stateLine.textContent = result.session ? (result.queued + " comment(s) sent") : "saved; no session to send them to";
-        refresh();
+        refreshPanels();
       })
       .catch(function (error) { stateLine.textContent = error.message; });
+  });
+  document.getElementById("filter-open").addEventListener("click", function () {
+    state.commentFilter = "open";
+    renderComments();
+  });
+  document.getElementById("filter-resolved").addEventListener("click", function () {
+    state.commentFilter = "resolved";
+    renderComments();
   });
   document.getElementById("back").addEventListener("click", exitFocus);
   stage.addEventListener("wheel", onWheel, { passive: false });
@@ -1454,13 +1658,38 @@
         return;
       }
       var names = message.data.split(",");
-      if (names.indexOf("comments") >= 0 || names.indexOf("handoffs") >= 0) { refresh(); }
+      if (names.indexOf("comments") >= 0 || names.indexOf("handoffs") >= 0) { refreshPanels(); }
+      if (names.indexOf("system.html") >= 0) {
+        var systemFrame = boards.querySelector('iframe[data-system="true"]');
+        if (systemFrame) {
+          // A sandboxed frame is cross-origin: assigning its own src reloads it,
+          // while contentWindow.location.reload() throws SecurityError.
+          systemFrame.src = systemFrame.src;
+        } else {
+          refresh();
+        }
+      }
       var frames = boards.querySelectorAll("iframe");
+      var manifestChanged = false;
       for (var i = 0; i < frames.length; i++) {
         var frame = frames[i];
-        var key = frame.dataset.slug + "/" + frame.dataset.file;
-        if (names.indexOf(key) >= 0 || names.indexOf(frame.dataset.slug + "/design.json") >= 0) {
-          frame.contentWindow.location.reload();
+        if (frame.dataset.slug && names.indexOf(frame.dataset.slug + "/design.json") >= 0) {
+          manifestChanged = true;
+          break;
+        }
+      }
+      if (manifestChanged) {
+        refresh().then(function () {
+          if (state.autoFit) { fitAll(); }
+        });
+      } else {
+        for (var j = 0; j < frames.length; j++) {
+          var target = frames[j];
+          if (!target.dataset.slug || !target.dataset.file) { continue; }
+          var key = target.dataset.slug + "/" + target.dataset.file;
+          if (names.indexOf(key) >= 0) {
+            target.src = target.src;
+          }
         }
       }
     };

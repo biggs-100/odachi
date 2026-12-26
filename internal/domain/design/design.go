@@ -224,3 +224,38 @@ func (c Comments) Resolve(ids []string, at string) (Comments, []string) {
 	sort.Strings(missing)
 	return out, missing
 }
+
+// Reopen marks the resolved comments with those ids open again, and reports the
+// ids it did not find. It never drops or reorders an entry, and keeps every other
+// field, including CreatedAt and SentAt.
+func (c Comments) Reopen(ids []string) (Comments, []string) {
+	wanted := make(map[string]bool)
+	for _, id := range ids {
+		if id = strings.TrimSpace(id); id != "" {
+			wanted[id] = true
+		}
+	}
+
+	found := make(map[string]bool, len(wanted))
+	out := c
+	out.Comments = make([]Comment, len(c.Comments))
+	copy(out.Comments, c.Comments)
+	for i, comment := range out.Comments {
+		if !wanted[comment.ID] {
+			continue
+		}
+		found[comment.ID] = true
+		out.Comments[i].Status = StatusOpen
+		out.Comments[i].ResolvedAt = nil
+	}
+
+	missing := make([]string, 0, len(wanted))
+	for _, id := range ids {
+		id = strings.TrimSpace(id)
+		if id != "" && !found[id] {
+			missing = append(missing, id)
+		}
+	}
+	sort.Strings(missing)
+	return out, missing
+}
