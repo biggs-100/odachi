@@ -1,0 +1,25 @@
+# canvas-review-loop
+Base: d386981532cd06e9dcc3a5bc3cda6cae060ae8ea
+Mirror: odd/0555-canvas-review-loop/tasks
+
+## Requirements (verbatim, from the user)
+R1 · ""siento que la experiencia no es tan comoda para el humano y tambien haz una investigacion profunda en internet para ver si lo podemos mejorar""
+
+## Done when
+- a comments or handoffs change (SSE, save, resolve, reopen, send all, or an external file edit) calls a partial refresh that updates comments, pins, handoff badges and minimap without calling render(), without exiting focus and without reloading any iframe
+- design/system.html changes are announced by the server watcher and reload the system iframe; Shift+Esc inside the system board returns to the canvas
+- in All sizes, each of the manifest, phone and tablet frames draws its pins in its own pins box
+- the comments panel has Open (n) and Resolved (n) filters; a card shows file, selector, excerpt, date, sent/not sent, screenshot thumbnail and Resolve or Reopen; clicking a card scrolls to and flashes its pin; Copy copies the comment; Send all (N) shows the number of open unsent comments
+- GET api/design/<slug>/screenshots/<name> serves png/jpeg/gif/webp screenshots under design/<slug>/.screenshots with the canvas token, Host and Origin rules, refusing traversal, symlinks and other types
+- POST api/design/<slug>/comments/<id>/reopen sets a resolved comment back to open and keeps every other field
+- go test ./... is green and odachi check --run "go test ./..." is green
+- ## Unreleased names it, patch (0555)
+
+## Steps
+- [ ] T1 · Refresh comments and handoffs in place and live-reload the system board   R1 · route:inline
+- [ ] T2 · Fix All sizes pins and add the screenshot preview route   R1 · route:inline
+- [ ] T3 · Upgrade the comments panel with filters, jump, reopen, copy and the send count   R1 · route:inline
+- [ ] T4 · Cover the canvas review loop with tests, name it in the changelog and close with proof   R1 · route:inline
+
+## History
+L1 · ""siento que la experiencia no es tan comoda para el humano y tambien haz una investigacion profunda en internet para ver si lo podemos mejorar""
