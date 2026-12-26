@@ -28,3 +28,11 @@ R1 · ""siento que la experiencia no es tan comoda para el humano y tambien haz 
 
 ## History
 L1 · ""siento que la experiencia no es tan comoda para el humano y tambien haz una investigacion profunda en internet para ver si lo podemos mejorar""
+L2 · OFICIO · "the Spanish dictionary is keyed by the English source string and a missing entry falls back to English" (porque English stays readable in the code and a missing translation never leaves blank UI)
+L3 · OFICIO · "the injected inspector sends Quality findings as structured kinds and variables" (porque the sandboxed artboard cannot be read by the canvas and the wording must follow the chosen language)
+L4 · OFICIO · "seven single-character shortcuts are rebindable while navigation keys (arrows, Space, Esc, Enter, 0, +, -) stay fixed" (porque arrows, Space and Esc are the reliable fallback and mode/panel shortcuts are the ones a person customizes)
+L5 · OFICIO · "the announcer is a hidden aria-live region separate from the visible status line" (porque the visible line also shows passive design summary text that must not be announced on every render)
+L6 · OFICIO · "the canvas handoff and odachi design handoff share appdesign.CommitHandoff and the clone-store backup" (porque two writers of handoffs.json must share one state transition, one History dedupe and one backup location)
+L7 · OFICIO · "comments and parts share queueOne and queueBatch" (porque persist-before-deliver is one invariant and its rollback must not drift between resources)
+L8 · OFICIO · "the Node-backed pure-JS test skips when node is absent" (porque a Go-only machine must still build green while machines with node exercise normalizeLength, commentState and dictionary coverage)
+L9 · OFICIO · "the theme is a localStorage view preference" (porque comfort settings are per browser and the design folder protocol stays server-owned)
