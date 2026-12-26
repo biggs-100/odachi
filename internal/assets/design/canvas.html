@@ -86,10 +86,13 @@
   .board.chosen { outline:2px solid var(--accent); outline-offset:8px; }
   .board h2 .compare { font-size:12px; padding:1px 8px; }
   #compare { position:fixed; inset:0; z-index:20; background:var(--bg); display:none; flex-direction:column; }
-  #compare .panes { flex:1; display:flex; gap:12px; padding:12px; min-height:0; }
-  #compare .panes > div { flex:1; display:flex; flex-direction:column; min-width:0; }
-  #compare iframe { flex:1; width:100%; border:1px solid var(--line); background:#fff; }
+  #compare-scroll { flex:1; overflow:auto; padding:12px; min-height:0; }
+  #compare-sizer { position:relative; }
+  #compare .panes { display:flex; gap:12px; transform-origin:top left; }
+  #compare .panes > div { flex:0 0 auto; display:flex; flex-direction:column; }
+  #compare iframe { display:block; border:1px solid var(--line); background:#fff; }
   #compare a { color:var(--accent); }
+  #compare-fit-field { display:none; align-items:center; gap:4px; font-size:12px; }
   #insp-body { white-space:pre-line; font:12px/1.5 ui-monospace, monospace; word-break:break-word; }
   #popover { position:fixed; z-index:9; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px; width:280px; box-shadow:0 10px 30px rgba(0,0,0,.15); display:none; }
   #popover textarea { width:100%; min-height:64px; font:inherit; color:inherit; background:transparent; border:1px solid var(--line); border-radius:6px; padding:6px; }
@@ -185,12 +188,17 @@
 <div id="compare" role="dialog" aria-label="Compare the artboard with the running app">
   <header>
     <button id="compare-back">Back to canvas</button>
+    <label id="compare-fit-field"><input id="compare-fit" type="checkbox"> Scale to fit</label>
     <span class="spacer"></span>
     <a id="compare-open" target="_blank" rel="noreferrer">Open the app in a new tab</a>
   </header>
-  <div class="panes">
-    <div><h3>Artboard</h3><iframe id="compare-artboard" sandbox="allow-scripts" title="Artboard"></iframe></div>
-    <div><h3>Running app</h3><iframe id="compare-app" title="Running app"></iframe></div>
+  <div id="compare-scroll">
+    <div id="compare-sizer">
+      <div class="panes" id="compare-panes">
+        <div><h3>Artboard</h3><iframe id="compare-artboard" sandbox="allow-scripts" title="Artboard"></iframe></div>
+        <div><h3>Running app</h3><iframe id="compare-app" title="Running app"></iframe></div>
+      </div>
+    </div>
   </div>
 </div>
 <div id="inspector" role="dialog" aria-label="Element inspection" style="position:fixed;right:12px;bottom:12px;z-index:9;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px;width:340px;max-height:70vh;overflow:auto;box-shadow:0 10px 30px rgba(0,0,0,.15);display:none">
@@ -511,6 +519,13 @@
     applyZoom();
   }
 
+  // A resolved comment still says whether it was sent: the resolved filter must
+  // not hide the delivery state a reviewer needs to know.
+  function commentState(comment) {
+    var delivery = comment.sentAt ? "sent" : "not sent";
+    return comment.status === "resolved" ? "resolved · " + delivery : delivery;
+  }
+
   function renderComments() {
     var design = current();
     commentsBox.innerHTML = "";
@@ -553,8 +568,7 @@
         });
         children.push(shot);
       }
-      var sent = comment.status === "open" ? (comment.sentAt ? "sent" : "not sent") : "resolved";
-      children.push(el("div", { className: "meta comment-status", textContent: sent + (comment.createdAt ? " · " + comment.createdAt : "") }));
+      children.push(el("div", { className: "meta comment-status", textContent: commentState(comment) + (comment.createdAt ? " · " + comment.createdAt : "") }));
 
       var actions = el("div", { className: "actions" });
       if (comment.status === "open") {
@@ -1164,14 +1178,51 @@
   }
 
   // Compare shows the direction beside what it became: the artboard on the left,
-  // the running app on the right, at the same size. The app may refuse to be framed,
-  // so the open-in-a-tab link is always there.
+  // the running app on the right, both at the artboard's own size. When the pair
+  // is wider than the window, Scale to fit shrinks both together. The app may
+  // refuse to be framed, so the open-in-a-tab link is always there.
   function compareWith(design, artboard, previewUrl) {
-    document.getElementById("compare-artboard").src = design.urls[artboard.file];
-    document.getElementById("compare-app").src = previewUrl;
+    var artboardFrame = document.getElementById("compare-artboard");
+    var appFrame = document.getElementById("compare-app");
+    state.compare = { width: artboard.width, height: artboard.height };
+    artboardFrame.width = artboard.width;
+    artboardFrame.height = artboard.height;
+    appFrame.width = artboard.width;
+    appFrame.height = artboard.height;
+    artboardFrame.src = design.urls[artboard.file];
+    appFrame.src = previewUrl;
     document.getElementById("compare-open").href = previewUrl;
+    document.getElementById("compare-fit").checked = false;
     compareBox.style.display = "flex";
+    layoutCompare();
     updateMinimap();
+  }
+
+  function closeCompare() {
+    compareBox.style.display = "none";
+    state.compare = null;
+    updateMinimap();
+  }
+
+  function layoutCompare() {
+    var compare = state.compare;
+    if (!compare) { return; }
+    var scroll = document.getElementById("compare-scroll");
+    var sizer = document.getElementById("compare-sizer");
+    var panes = document.getElementById("compare-panes");
+    var field = document.getElementById("compare-fit-field");
+    var fit = document.getElementById("compare-fit");
+    var gap = 12;
+    var padding = 24;
+    var neededWidth = compare.width * 2 + gap;
+    var available = Math.max(1, scroll.clientWidth - padding);
+    var wide = neededWidth > available;
+    field.style.display = wide ? "inline-flex" : "none";
+    if (!wide) { fit.checked = false; }
+    var scale = wide && fit.checked ? Math.max(0.05, available / neededWidth) : 1;
+    panes.style.transform = scale === 1 ? "none" : "scale(" + scale.toFixed(3) + ")";
+    sizer.style.width = scale === 1 ? "" : Math.ceil(neededWidth * scale) + "px";
+    sizer.style.height = scale === 1 ? "" : Math.ceil(panes.offsetHeight * scale) + "px";
   }
 
   // Navigation: the wheel pans, Ctrl/Cmd + wheel zooms at the pointer (a
@@ -1835,6 +1886,7 @@
   document.getElementById("zoom-in").addEventListener("click", function () { zoomCenter(1.25); });
   document.getElementById("zoom-out").addEventListener("click", function () { zoomCenter(0.8); });
   window.addEventListener("resize", function () {
+    if (compareOpen()) { layoutCompare(); }
     updateMinimap();
     if (state.autoFit) { fitAll(); } else { savePrefs(); }
   });
@@ -1915,8 +1967,7 @@
     }
     if (event.shiftKey && event.key === "Escape") {
       if (compareOpen()) {
-        compareBox.style.display = "none";
-        updateMinimap();
+        closeCompare();
       } else {
         exitFocus();
       }
@@ -1931,8 +1982,7 @@
         return;
       }
       if (compareOpen()) {
-        compareBox.style.display = "none";
-        updateMinimap();
+        closeCompare();
         return;
       }
       if (state.comment) { setCommentMode(false); return; }
@@ -1983,10 +2033,8 @@
     state.spaceDragged = false;
     document.body.classList.remove("space-pan");
   });
-  document.getElementById("compare-back").addEventListener("click", function () {
-    compareBox.style.display = "none";
-    updateMinimap();
-  });
+  document.getElementById("compare-back").addEventListener("click", closeCompare);
+  document.getElementById("compare-fit").addEventListener("change", layoutCompare);
 
   // The stream tells the page what moved: comments reload the panel, an artboard
   // reloads its frame. A canvas that is already open is refreshed instead of a new

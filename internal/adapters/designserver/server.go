@@ -46,6 +46,9 @@ type Server struct {
 	mu      sync.Mutex
 	clients map[chan string]bool
 	last    map[string]time.Time
+	// seeded is true after the watcher's first look: a system board that
+	// already existed then is not a change, while one created later is.
+	seeded bool
 	// writeMu serialises the comment writes: two clicks at once must not read,
 	// append and replace the same file in an order nobody chose.
 	writeMu sync.Mutex
@@ -747,10 +750,13 @@ func (s *Server) changed() []string {
 	moved := []string{}
 	if info, err := os.Stat(filepath.Join(root, "system.html")); err == nil && !info.IsDir() {
 		if before, seen := s.last["system.html"]; !seen {
-			// A system board created after the canvas opened is a change too:
-			// `odachi design sync` can write it at any time.
 			s.last["system.html"] = info.ModTime()
-			moved = append(moved, "system.html")
+			// The first look records what is already there; a board created
+			// after the canvas opened (for example by `odachi design sync`) is
+			// the change to announce.
+			if s.seeded {
+				moved = append(moved, "system.html")
+			}
 		} else if info.ModTime() != before {
 			s.last["system.html"] = info.ModTime()
 			moved = append(moved, "system.html")
@@ -801,6 +807,7 @@ func (s *Server) changed() []string {
 			}
 		}
 	}
+	s.seeded = true
 	return moved
 }
 

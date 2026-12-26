@@ -48,6 +48,28 @@ func TestTheWatcherAnnouncesACreatedSystemBoard(t *testing.T) {
 	}
 }
 
+// A system board that already existed when the canvas connected is not a change:
+// the first poll records it silently so the canvas does not reload it on connect.
+func TestTheFirstWatcherPollDoesNotAnnounceAnExistingSystemBoard(t *testing.T) {
+	root := project(t)
+	system := filepath.Join(root, "design", "system.html")
+	if err := os.WriteFile(system, []byte("<h1>tokens</h1>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	server := New(Options{Dir: root, Canvas: []byte("canvas")})
+	if moved := server.changed(); strings.Contains(strings.Join(moved, ","), "system.html") {
+		t.Errorf("the first poll announced an existing system board: %v", moved)
+	}
+
+	later := time.Now().Add(2 * time.Second)
+	if err := os.Chtimes(system, later, later); err != nil {
+		t.Fatal(err)
+	}
+	if moved := server.changed(); !strings.Contains(strings.Join(moved, ","), "system.html") {
+		t.Errorf("moved = %v, want the system board change", moved)
+	}
+}
+
 // The system board gets only the Shift+Esc bridge: it takes no comments, so it
 // must not carry the picker that would turn its clicks into comments.
 func TestTheSystemBoardCarriesTheBlurBridgeAndNotThePicker(t *testing.T) {
@@ -73,11 +95,12 @@ func TestTheSystemBoardCarriesTheBlurBridgeAndNotThePicker(t *testing.T) {
 // A resolved comment can be put back to open from the canvas, and reopening
 // keeps every other field of the entry.
 func TestResolvedCommentCanBeReopened(t *testing.T) {
+	t.Setenv("OPENCODE_SESSION_ID", "session-test")
 	root := project(t)
 	base := canvas(t, root)
 
 	response, err := http.Post(base+"/api/design/pricing/comments", "application/json",
-		strings.NewReader(`{"file":"01-a.html","selector":"h1","excerpt":"Ship faster","comment":"shorter"}`))
+		strings.NewReader(`{"file":"01-a.html","selector":"h1","excerpt":"Ship faster","comment":"shorter","send":true}`))
 	if err != nil {
 		t.Fatalf("POST comment: %v", err)
 	}
@@ -87,11 +110,15 @@ func TestResolvedCommentCanBeReopened(t *testing.T) {
 		t.Fatalf("POST comment = %d, want 201", response.StatusCode)
 	}
 	var created struct {
-		ID        string `json:"id"`
-		CreatedAt string `json:"createdAt"`
+		ID        string  `json:"id"`
+		CreatedAt string  `json:"createdAt"`
+		SentAt    *string `json:"sentAt"`
 	}
 	if err := json.Unmarshal(raw, &created); err != nil {
 		t.Fatalf("decode created comment: %v", err)
+	}
+	if created.SentAt == nil || *created.SentAt == "" {
+		t.Fatalf("the comment was not sent: %+v", created)
 	}
 
 	resolve, err := http.Post(base+"/api/design/pricing/comments/"+created.ID, "application/json", nil)
@@ -124,6 +151,9 @@ func TestResolvedCommentCanBeReopened(t *testing.T) {
 	if comment.CreatedAt != created.CreatedAt || comment.Comment != "shorter" {
 		t.Errorf("reopening changed another field: %+v", comment)
 	}
+	if comment.SentAt == nil || *comment.SentAt != *created.SentAt {
+		t.Errorf("reopening changed sentAt: got %v, want %q", comment.SentAt, *created.SentAt)
+	}
 
 	missing, err := http.Post(base+"/api/design/pricing/comments/nope/reopen", "application/json", nil)
 	if err != nil {
@@ -152,9 +182,6 @@ func TestTheScreenshotRouteServesOnlyBareImagesInsideTheDesign(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "secret.png"), []byte("secret"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(filepath.Join(root, "secret.png"), filepath.Join(shots, "evil.png")); err != nil {
-		t.Logf("symlinks unavailable: %v", err)
-	}
 
 	base := canvas(t, root)
 
@@ -171,7 +198,7 @@ func TestTheScreenshotRouteServesOnlyBareImagesInsideTheDesign(t *testing.T) {
 		t.Errorf("Content-Type = %q, want image/png", got)
 	}
 
-	for _, name := range []string{"notes.txt", ".hidden.png", "missing.png", "evil.png", "..%2F..%2Fsecret.png"} {
+	for _, name := range []string{"notes.txt", ".hidden.png", "missing.png", "..%2F..%2Fsecret.png"} {
 		response, err := http.Get(base + "/api/design/pricing/screenshots/" + name)
 		if err != nil {
 			t.Fatalf("GET %s: %v", name, err)
@@ -180,5 +207,31 @@ func TestTheScreenshotRouteServesOnlyBareImagesInsideTheDesign(t *testing.T) {
 		if response.StatusCode == http.StatusOK {
 			t.Errorf("GET %s answered 200, want a refusal", name)
 		}
+	}
+}
+
+// A symlink inside .screenshots that points outside the design is refused;
+// the test skips, not logs, on a machine where symlinks are unavailable.
+func TestTheScreenshotRouteRefusesASymlinkThatLeavesTheDesign(t *testing.T) {
+	root := project(t)
+	shots := filepath.Join(root, "design", "pricing", ".screenshots")
+	if err := os.MkdirAll(shots, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "secret.png"), []byte("secret"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(root, "secret.png"), filepath.Join(shots, "evil.png")); err != nil {
+		t.Skipf("symlinks are unavailable here: %v", err)
+	}
+
+	base := canvas(t, root)
+	response, err := http.Get(base + "/api/design/pricing/screenshots/evil.png")
+	if err != nil {
+		t.Fatalf("GET evil.png: %v", err)
+	}
+	_ = response.Body.Close()
+	if response.StatusCode == http.StatusOK {
+		t.Error("GET evil.png answered 200, want a refusal")
 	}
 }
