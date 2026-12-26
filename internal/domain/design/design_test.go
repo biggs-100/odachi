@@ -173,6 +173,8 @@ func TestReopenBringsAResolvedCommentBackAndKeepsTheRest(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ParseComments: %v", err)
 	}
+	sentAt := "2026-10-26T10:01:00.000Z"
+	got.Comments[0].SentAt = &sentAt
 
 	resolved, _ := got.Resolve([]string{"k3x9p2ab"}, "2026-10-31T00:00:00.000Z")
 	reopened, missing := resolved.Reopen([]string{"k3x9p2ab", "nope"})
@@ -185,6 +187,9 @@ func TestReopenBringsAResolvedCommentBackAndKeepsTheRest(t *testing.T) {
 	}
 	if reopened.Comments[0].CreatedAt != "2026-10-26T10:00:00.000Z" {
 		t.Errorf("reopening changed another field: %+v", reopened.Comments[0])
+	}
+	if reopened.Comments[0].SentAt == nil || *reopened.Comments[0].SentAt != sentAt {
+		t.Errorf("reopening changed sentAt: %+v", reopened.Comments[0].SentAt)
 	}
 	if reopened.Comments[1].Status != design.StatusOpen {
 		t.Errorf("a comment nobody named changed: %+v", reopened.Comments[1])

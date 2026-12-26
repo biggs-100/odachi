@@ -46,6 +46,9 @@ type Server struct {
 	mu      sync.Mutex
 	clients map[chan string]bool
 	last    map[string]time.Time
+	// seeded is true after the watcher's first look: a system board that
+	// already existed then is not a change, while one created later is.
+	seeded bool
 	// writeMu serialises the comment writes: two clicks at once must not read,
 	// append and replace the same file in an order nobody chose.
 	writeMu sync.Mutex
@@ -738,6 +741,12 @@ func (s *Server) changed() []string {
 	root := filepath.Join(s.opts.Dir, filepath.FromSlash(domain.Dir))
 	designs, err := os.ReadDir(root)
 	if err != nil {
+		// A canvas can open before design/ exists: this is still the first
+		// look, so a design folder and system board created later are new
+		// and must be announced.
+		s.mu.Lock()
+		s.seeded = true
+		s.mu.Unlock()
 		return nil
 	}
 
@@ -747,10 +756,13 @@ func (s *Server) changed() []string {
 	moved := []string{}
 	if info, err := os.Stat(filepath.Join(root, "system.html")); err == nil && !info.IsDir() {
 		if before, seen := s.last["system.html"]; !seen {
-			// A system board created after the canvas opened is a change too:
-			// `odachi design sync` can write it at any time.
 			s.last["system.html"] = info.ModTime()
-			moved = append(moved, "system.html")
+			// The first look records what is already there; a board created
+			// after the canvas opened (for example by `odachi design sync`) is
+			// the change to announce.
+			if s.seeded {
+				moved = append(moved, "system.html")
+			}
 		} else if info.ModTime() != before {
 			s.last["system.html"] = info.ModTime()
 			moved = append(moved, "system.html")
@@ -801,6 +813,7 @@ func (s *Server) changed() []string {
 			}
 		}
 	}
+	s.seeded = true
 	return moved
 }
 
@@ -959,108 +972,6 @@ func newToken() string {
 		return newID() + newID() + newID() + newID()
 	}
 	return hex.EncodeToString(buf)
-}
-
-// inspector is the script every artboard receives: a sandboxed page cannot be read
-// by the canvas, so the page itself names the element a person clicks, and in
-// inspect mode measures it. It stays quiet until the canvas opens comment or
-// inspect mode.
-const inspector = `<script>(function () {
-  "use strict";
-  if (window.parent === window) { return; }
-  var commenting = false;
-  var inspecting = false;
-  window.addEventListener("message", function (event) {
-    if (event.data && event.data.type === "odachi:comment-mode") { commenting = !!event.data.on; }
-    if (event.data && event.data.type === "odachi:inspect-mode") { inspecting = !!event.data.on; }
-    if (event.data && event.data.type === "odachi:pins") {
-      var pins = [];
-      (event.data.pins || []).forEach(function (pin) {
-        var node = document.querySelector(pin.selector);
-        if (!node) { return; }
-        var rect = node.getBoundingClientRect();
-        pins.push({ id: pin.id, selector: pin.selector, status: pin.status, x: rect.left + window.scrollX + rect.width / 2, y: rect.top + window.scrollY });
-      });
-      window.parent.postMessage({ type: "odachi:pins", pins: pins }, "*");
-    }
-  });
-  document.addEventListener("keydown", function (event) {
-    if (event.key === "Escape" && event.shiftKey) {
-      window.parent.postMessage({ type: "odachi:blur" }, "*");
-    }
-  });
-  function selectorFor(node) {
-    var parts = [];
-    while (node && node.nodeType === 1 && parts.length < 5) {
-      var part = node.tagName.toLowerCase();
-      if (node.id) { parts.unshift(part + "#" + node.id); break; }
-      var parent = node.parentElement;
-      if (parent) {
-        var index = 1;
-        for (var i = 0; i < parent.children.length; i++) {
-          if (parent.children[i] === node) { break; }
-          if (parent.children[i].tagName === node.tagName) { index++; }
-        }
-        part += ":nth-of-type(" + index + ")";
-      }
-      parts.unshift(part);
-      node = parent;
-    }
-    return parts.join(" > ");
-  }
-  document.addEventListener("click", function (event) {
-    if (inspecting) {
-      var style = window.getComputedStyle(event.target);
-      event.preventDefault();
-      event.stopPropagation();
-      window.parent.postMessage({
-        type: "odachi:measured",
-        selector: selectorFor(event.target),
-        color: style.color,
-        background: style.backgroundColor,
-        fontFamily: style.fontFamily
-      }, "*");
-      return;
-    }
-    if (!commenting) { return; }
-    event.preventDefault();
-    event.stopPropagation();
-    window.parent.postMessage({
-      type: "odachi:pick",
-      selector: selectorFor(event.target),
-      excerpt: (event.target.textContent || "").trim().slice(0, 80),
-      x: event.clientX,
-      y: event.clientY
-    }, "*");
-  }, true);
-})();</script>`
-
-// systemBridge is the one thing the system board needs from the canvas parent:
-// Shift+Esc leaves focus. The system board takes no comments, so it gets no
-// picker and its clicks stay its own.
-const systemBridge = `<script>(function () {
-  "use strict";
-  window.addEventListener("keydown", function (event) {
-    if (event.key === "Escape" && event.shiftKey) {
-      window.parent.postMessage({ type: "odachi:blur" }, "*");
-    }
-  });
-})();</script>`
-
-// injectBeforeBody puts a script before the closing body tag, or at the end of a
-// document that has none.
-func injectBeforeBody(raw []byte, script string) []byte {
-	page := string(raw)
-	if index := strings.LastIndex(strings.ToLower(page), "</body>"); index >= 0 {
-		return []byte(page[:index] + script + page[index:])
-	}
-	return []byte(page + script)
-}
-
-// injectInspector puts the picker before the closing body tag, or at the end of a
-// document that has none.
-func injectInspector(raw []byte) []byte {
-	return injectBeforeBody(raw, inspector)
 }
 
 // ownPage refuses a caller this canvas did not serve: a browser sends Origin on a

@@ -50,8 +50,30 @@
   .comment.flash { outline:2px solid var(--accent); }
   aside { width:var(--aside); border-left:1px solid var(--line); background:var(--panel); display:flex; flex-direction:column; min-height:0; }
   body.panel-collapsed aside { display:none; }
+  #panel-tabs { display:flex; border-bottom:1px solid var(--line); flex:0 0 auto; }
+  #panel-tabs button { flex:1; border:0; border-radius:0; padding:8px 10px; background:transparent; font-weight:400; }
+  #panel-tabs button[aria-selected="true"] { border-bottom:2px solid var(--accent); color:var(--accent); font-weight:600; }
+  #comments-panel { display:flex; flex-direction:column; min-height:0; flex:1; }
+  #quality-panel { display:flex; flex-direction:column; min-height:0; flex:1; }
+  #comments-panel[hidden], #quality-panel[hidden] { display:none; }
   aside h3 { margin:0; padding:12px 14px; font-size:13px; border-bottom:1px solid var(--line); display:flex; justify-content:space-between; }
-  #comments { overflow:auto; padding:8px 10px; display:flex; flex-direction:column; gap:8px; }
+  #comments { overflow:auto; padding:8px 10px; display:flex; flex-direction:column; gap:8px; flex:1; min-height:0; }
+  #quality-toolbar { display:flex; gap:8px; align-items:center; padding:8px 10px; border-bottom:1px solid var(--line); font-size:12px; }
+  #quality-toolbar button { padding:2px 8px; font-size:12px; }
+  #quality-summary { color:var(--muted); font-size:11px; }
+  #quality { overflow:auto; padding:8px 10px; display:flex; flex-direction:column; gap:10px; flex:1; min-height:0; }
+  .quality-board h4 { margin:0 0 4px; font-size:12px; }
+  .quality-chips { display:flex; flex-wrap:wrap; gap:4px; margin-bottom:4px; }
+  .quality-chip { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 5px; }
+  .quality-chip.fail { color:#b91c1c; border-color:currentColor; }
+  .quality-chip.advice, .quality-chip.ok { color:var(--muted); }
+  .quality-issue { border:1px solid var(--line); border-radius:6px; padding:6px 8px; margin-top:6px; font-size:12px; }
+  .quality-issue[data-severity="fail"] { border-left:3px solid #b91c1c; }
+  .quality-issue[data-severity="advice"] { border-left:3px solid var(--muted); }
+  .quality-issue .quality-title { font-family:ui-monospace, monospace; word-break:break-all; }
+  .quality-issue .quality-detail { margin-top:2px; }
+  .quality-issue .actions { margin-top:4px; display:flex; gap:6px; }
+  .quality-issue .actions button { padding:2px 8px; font-size:12px; }
   .comment { border:1px solid var(--line); border-radius:8px; padding:8px 10px; font-size:13px; }
   .comment[data-status="resolved"] { opacity:.55; }
   .comment .meta { color:var(--muted); font-size:11px; font-family:ui-monospace, monospace; word-break:break-all; margin-bottom:4px; }
@@ -64,10 +86,14 @@
   .board.chosen { outline:2px solid var(--accent); outline-offset:8px; }
   .board h2 .compare { font-size:12px; padding:1px 8px; }
   #compare { position:fixed; inset:0; z-index:20; background:var(--bg); display:none; flex-direction:column; }
-  #compare .panes { flex:1; display:flex; gap:12px; padding:12px; min-height:0; }
-  #compare .panes > div { flex:1; display:flex; flex-direction:column; min-width:0; }
-  #compare iframe { flex:1; width:100%; border:1px solid var(--line); background:#fff; }
+  #compare-scroll { flex:1; overflow:auto; padding:12px; min-height:0; }
+  #compare-sizer { position:relative; }
+  #compare .panes { display:flex; gap:12px; transform-origin:top left; }
+  #compare .panes > div { flex:0 0 auto; display:flex; flex-direction:column; }
+  #compare iframe { display:block; border:1px solid var(--line); background:#fff; }
   #compare a { color:var(--accent); }
+  #compare-fit-field { display:none; align-items:center; gap:4px; font-size:12px; }
+  #insp-body { white-space:pre-line; font:12px/1.5 ui-monospace, monospace; word-break:break-word; }
   #popover { position:fixed; z-index:9; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px; width:280px; box-shadow:0 10px 30px rgba(0,0,0,.15); display:none; }
   #popover textarea { width:100%; min-height:64px; font:inherit; color:inherit; background:transparent; border:1px solid var(--line); border-radius:6px; padding:6px; }
   #popover .row { display:flex; gap:6px; justify-content:flex-end; margin-top:8px; }
@@ -130,17 +156,30 @@
 <main>
   <div id="stage"><div id="boards"></div></div>
   <aside>
-    <h3>Comments <span id="count" style="color:var(--muted);font-weight:400"></span></h3>
-    <div id="modes">
-      <label><input type="radio" name="send" value="now" checked> Send now</label>
-      <label><input type="radio" name="send" value="collect"> Collect</label>
-      <button id="send-all" title="Send every collected comment">Send all (0)</button>
+    <div id="panel-tabs" role="tablist" aria-label="Canvas panel">
+      <button id="tab-comments" type="button" role="tab" aria-selected="true" aria-controls="comments-panel">Comments</button>
+      <button id="tab-quality" type="button" role="tab" aria-selected="false" aria-controls="quality-panel">Quality</button>
     </div>
-    <div id="filters" role="group" aria-label="Show comments">
-      <button id="filter-open" type="button" aria-pressed="true">Open (0)</button>
-      <button id="filter-resolved" type="button" aria-pressed="false">Resolved (0)</button>
+    <div id="comments-panel" role="tabpanel" aria-labelledby="tab-comments">
+      <h3>Comments <span id="count" style="color:var(--muted);font-weight:400"></span></h3>
+      <div id="modes">
+        <label><input type="radio" name="send" value="now" checked> Send now</label>
+        <label><input type="radio" name="send" value="collect"> Collect</label>
+        <button id="send-all" title="Send every collected comment">Send all (0)</button>
+      </div>
+      <div id="filters" role="group" aria-label="Show comments">
+        <button id="filter-open" type="button" aria-pressed="true">Open (0)</button>
+        <button id="filter-resolved" type="button" aria-pressed="false">Resolved (0)</button>
+      </div>
+      <div id="comments"></div>
     </div>
-    <div id="comments"></div>
+    <div id="quality-panel" role="tabpanel" aria-labelledby="tab-quality" hidden>
+      <div id="quality-toolbar">
+        <button id="quality-run" type="button">Run checks</button>
+        <span id="quality-summary"></span>
+      </div>
+      <div id="quality"></div>
+    </div>
   </aside>
 </main>
 <section id="minimap" aria-label="Minimap" hidden>
@@ -149,20 +188,26 @@
 <div id="compare" role="dialog" aria-label="Compare the artboard with the running app">
   <header>
     <button id="compare-back">Back to canvas</button>
+    <label id="compare-fit-field"><input id="compare-fit" type="checkbox"> Scale to fit</label>
     <span class="spacer"></span>
     <a id="compare-open" target="_blank" rel="noreferrer">Open the app in a new tab</a>
   </header>
-  <div class="panes">
-    <div><h3>Artboard</h3><iframe id="compare-artboard" sandbox="allow-scripts" title="Artboard"></iframe></div>
-    <div><h3>Running app</h3><iframe id="compare-app" title="Running app"></iframe></div>
+  <div id="compare-scroll">
+    <div id="compare-sizer">
+      <div class="panes" id="compare-panes">
+        <div><h3>Artboard</h3><iframe id="compare-artboard" sandbox="allow-scripts" title="Artboard"></iframe></div>
+        <div><h3>Running app</h3><iframe id="compare-app" title="Running app"></iframe></div>
+      </div>
+    </div>
   </div>
 </div>
-<div id="inspector" role="dialog" aria-label="Element inspection" style="position:fixed;right:12px;bottom:12px;z-index:9;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px;width:300px;box-shadow:0 10px 30px rgba(0,0,0,.15);display:none">
+<div id="inspector" role="dialog" aria-label="Element inspection" style="position:fixed;right:12px;bottom:12px;z-index:9;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px;width:340px;max-height:70vh;overflow:auto;box-shadow:0 10px 30px rgba(0,0,0,.15);display:none">
   <div class="meta" id="insp-target"></div>
   <div id="insp-body"></div>
   <div class="row" style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px">
-    <button id="insp-close">Close</button>
-    <button id="insp-fix">Ask agent to fix</button>
+    <button id="insp-copy" type="button">Copy</button>
+    <button id="insp-close" type="button">Close</button>
+    <button id="insp-fix" type="button">Ask agent to fix</button>
   </div>
 </div>
 <div id="popover">
@@ -203,11 +248,12 @@
   "use strict";
   var ZOOM_MIN = 0.05, ZOOM_MAX = 4;
   var VIEW_KEY = "odachi-design:view";
-  var state = { designs: [], slug: "", zoom: 1, comment: false, inspect: false, inspected: null, pending: null, shot: null, sendMode: "now", focus: null, restore: null, drag: null, dragMoved: false, system: "", layout: { version: 1, arrangement: "row", positions: {} }, boardDrag: null, sizeMode: "manifest", sizeCustom: { w: 1440, h: 900 }, autoFit: true, space: false, spaceDragged: false, minimap: false, panelCollapsed: false, commentFilter: "open" };
+  var state = { designs: [], slug: "", zoom: 1, comment: false, inspect: false, inspected: null, pending: null, shot: null, sendMode: "now", focus: null, restore: null, drag: null, dragMoved: false, system: "", layout: { version: 1, arrangement: "row", positions: {} }, boardDrag: null, sizeMode: "manifest", sizeCustom: { w: 1440, h: 900 }, autoFit: true, space: false, spaceDragged: false, minimap: false, panelCollapsed: false, commentFilter: "open", systemTokens: null, panelTab: "comments", quality: {}, compare: null };
   var boards = document.getElementById("boards");
   var stage = document.getElementById("stage");
   var designSelect = document.getElementById("design");
   var commentsBox = document.getElementById("comments");
+  var qualityBox = document.getElementById("quality");
   var count = document.getElementById("count");
   var stateLine = document.getElementById("state");
   var popover = document.getElementById("popover");
@@ -354,6 +400,8 @@
     // exists would leave the canvas dimmed and inert, so the focus ends first.
     if (state.focus) { exitFocus(); }
     cancelBoardDrag();
+    state.quality = {};
+    state.qualityStale = false;
     designSelect.innerHTML = "";
     state.designs.forEach(function (design) {
       var option = el("option", { value: design.slug, textContent: design.slug + " - " + design.manifest.title });
@@ -385,6 +433,7 @@
     if (!design) {
       if (!state.system) { stateLine.textContent = "no design in design/ yet"; }
       renderComments();
+      renderQuality();
       applyZoom();
       return;
     }
@@ -467,7 +516,15 @@
     });
 
     renderComments();
+    renderQuality();
     applyZoom();
+  }
+
+  // A resolved comment still says whether it was sent: the resolved filter must
+  // not hide the delivery state a reviewer needs to know.
+  function commentState(comment) {
+    var delivery = comment.sentAt ? "sent" : "not sent";
+    return comment.status === "resolved" ? "resolved · " + delivery : delivery;
   }
 
   function renderComments() {
@@ -512,8 +569,7 @@
         });
         children.push(shot);
       }
-      var sent = comment.status === "open" ? (comment.sentAt ? "sent" : "not sent") : "resolved";
-      children.push(el("div", { className: "meta comment-status", textContent: sent + (comment.createdAt ? " · " + comment.createdAt : "") }));
+      children.push(el("div", { className: "meta comment-status", textContent: commentState(comment) + (comment.createdAt ? " · " + comment.createdAt : "") }));
 
       var actions = el("div", { className: "actions" });
       if (comment.status === "open") {
@@ -554,6 +610,211 @@
     button.disabled = unsent === 0;
   }
 
+  // The Quality tab asks every artboard's injected inspector to run its
+  // deterministic accessibility checks. Results are grouped per frame (All
+  // sizes has one frame per size) and survive comment refreshes; a full render
+  // clears them because the frames were rebuilt.
+  var QUALITY_NAMES = { contrast: "Contrast", target: "Target size", alt: "Alt text", label: "Labels", heading: "Headings" };
+
+  function qualityKey(frame) {
+    return (frame.dataset.file || "") + "|" + (frame.getAttribute("data-size") || "");
+  }
+
+  function findQualityFrame(key) {
+    var frames = boards.querySelectorAll("iframe[data-file]");
+    for (var i = 0; i < frames.length; i++) {
+      if (qualityKey(frames[i]) === key) { return frames[i]; }
+    }
+    return null;
+  }
+
+  function runQualityChecks() {
+    var frames = boards.querySelectorAll("iframe[data-file]");
+    state.quality = {};
+    state.qualityStale = false;
+    state.qualityRun = (state.qualityRun || 0) + 1;
+    var run = state.qualityRun;
+    frames.forEach(function (frame) {
+      var key = qualityKey(frame);
+      state.quality[key] = { key: key, file: frame.dataset.file, size: frame.getAttribute("data-size") || "", status: "pending", issues: [], checks: [], scanned: 0, capped: false, textScanned: 0, textCapped: false };
+      try {
+        frame.contentWindow.postMessage({ type: "odachi:quality" }, "*");
+      } catch (error) {
+        state.quality[key].status = "timeout";
+      }
+    });
+    renderQuality();
+    setTimeout(function () {
+      if (state.qualityRun !== run) { return; }
+      var changed = false;
+      Object.keys(state.quality).forEach(function (key) {
+        if (state.quality[key].status === "pending") {
+          state.quality[key].status = "timeout";
+          changed = true;
+        }
+      });
+      if (changed) { renderQuality(); }
+    }, 4000);
+  }
+
+  // A frame that reloads in place is a new document: its old quality results
+  // name elements that may no longer exist, so they are dropped, never shown
+  // as if they still described the page.
+  function forgetQuality(frame) {
+    var key = qualityKey(frame);
+    if (!state.quality[key]) { return; }
+    delete state.quality[key];
+    state.qualityStale = true;
+    if (state.panelTab === "quality") { renderQuality(); }
+  }
+
+  function renderQuality() {
+    if (!qualityBox) { return; }
+    qualityBox.innerHTML = "";
+    var entries = Object.keys(state.quality).map(function (key) { return state.quality[key]; });
+    var pending = 0, findings = 0, unmeasuredTotal = 0;
+    entries.forEach(function (entry) {
+      if (entry.status === "pending") { pending++; }
+      if (entry.status === "done") {
+        findings += entry.issues.length;
+        (entry.checks || []).forEach(function (check) { unmeasuredTotal += check.skipped || 0; });
+      }
+    });
+    var runButton = document.getElementById("quality-run");
+    var summary = document.getElementById("quality-summary");
+    if (runButton) {
+      runButton.textContent = pending ? "Running…" : "Run checks";
+      runButton.disabled = pending > 0;
+    }
+    if (summary) {
+      summary.textContent = entries.length
+        ? findings + " finding" + (findings === 1 ? "" : "s")
+          + (unmeasuredTotal ? " · " + unmeasuredTotal + " unmeasured" : "")
+          + (pending ? " · " + pending + " checking…" : "")
+        : "";
+    }
+    if (!boards.querySelectorAll("iframe[data-file]").length) {
+      qualityBox.appendChild(el("p", { className: "meta", textContent: "No artboard to check yet." }));
+      return;
+    }
+    if (!entries.length) {
+      if (state.qualityStale) {
+        qualityBox.appendChild(el("p", { className: "meta", textContent: "An artboard reloaded; run checks again to refresh its findings." }));
+      }
+      qualityBox.appendChild(el("p", { className: "meta", textContent: "Run checks to scan contrast, alt text, labels, heading order and target size in every artboard." }));
+      return;
+    }
+    if (state.qualityStale) {
+      qualityBox.appendChild(el("p", { className: "meta", textContent: "An artboard reloaded; run checks again to refresh its findings." }));
+    }
+    entries.forEach(function (entry) {
+      var section = el("section", { className: "quality-board" });
+      section.appendChild(el("h4", { textContent: entry.file + " · " + entry.size }));
+      if (entry.status === "pending") {
+        section.appendChild(el("div", { className: "meta", textContent: "Checking…" }));
+        qualityBox.appendChild(section);
+        return;
+      }
+      if (entry.status === "timeout") {
+        section.appendChild(el("div", { className: "meta", textContent: "No answer from the artboard; reload it and run checks again." }));
+        qualityBox.appendChild(section);
+        return;
+      }
+      var chips = el("div", { className: "quality-chips" });
+      var declared = 0;
+      var unmeasured = 0;
+      (entry.checks || []).forEach(function (check) {
+        declared += check.count + check.advice;
+        unmeasured += check.skipped || 0;
+        var chip = el("span");
+        if (check.count > 0) {
+          chip.className = "quality-chip fail";
+          chip.textContent = QUALITY_NAMES[check.id] + ": " + check.count + " problem" + (check.count === 1 ? "" : "s");
+        } else if (check.advice > 0) {
+          chip.className = "quality-chip advice";
+          chip.textContent = QUALITY_NAMES[check.id] + ": " + check.advice + " advice";
+        } else if ((check.skipped || 0) > 0) {
+          chip.className = "quality-chip advice";
+          chip.textContent = QUALITY_NAMES[check.id] + ": " + check.skipped + " unmeasured";
+        } else {
+          chip.className = "quality-chip ok";
+          chip.textContent = QUALITY_NAMES[check.id] + ": ok";
+        }
+        chips.appendChild(chip);
+      });
+      section.appendChild(chips);
+      if (unmeasured > 0) {
+        section.appendChild(el("div", { className: "meta", textContent: "Contrast could not be measured on " + unmeasured + " text element" + (unmeasured === 1 ? "" : "s") + " (a gradient, transparency or an unreadable color is in the way)." }));
+      }
+      if (entry.capped) {
+        section.appendChild(el("div", { className: "meta", textContent: "Only the first " + entry.scanned + " elements were checked (the artboard has more)." }));
+      }
+      if (entry.textCapped) {
+        section.appendChild(el("div", { className: "meta", textContent: "Only the first " + entry.textScanned + " text elements were checked for contrast." }));
+      }
+      entry.issues.forEach(function (issue) {
+        var card = el("div", { className: "quality-issue" });
+        card.setAttribute("data-severity", issue.severity);
+        card.appendChild(el("div", { className: "quality-title", textContent: issue.title + " · " + issue.selector }));
+        if (issue.excerpt) {
+          card.appendChild(el("div", { className: "meta", textContent: "“" + issue.excerpt + "”" }));
+        }
+        card.appendChild(el("div", { className: "quality-detail", textContent: issue.detail }));
+        var actions = el("div", { className: "actions" });
+        var show = el("button", { type: "button", textContent: "Show" });
+        show.addEventListener("click", function () { showQualityIssue(entry, issue); });
+        actions.appendChild(show);
+        var ask = el("button", { type: "button", textContent: "Comment" });
+        ask.addEventListener("click", function () { commentOnIssue(entry, issue); });
+        actions.appendChild(ask);
+        card.appendChild(actions);
+        section.appendChild(card);
+      });
+      if (entry.status === "done" && !entry.issues.length) {
+        section.appendChild(el("div", { className: "meta", textContent: "No findings." }));
+      } else if (declared > entry.issues.length) {
+        section.appendChild(el("div", { className: "meta", textContent: "Showing " + entry.issues.length + " of " + declared + " findings; fix these and run checks again." }));
+      }
+      qualityBox.appendChild(section);
+    });
+  }
+
+  function showQualityIssue(entry, issue) {
+    var frame = findQualityFrame(entry.key);
+    if (!frame) { stateLine.textContent = "that artboard is no longer on the canvas"; return; }
+    frame.contentWindow.postMessage({ type: "odachi:quality-show", selector: issue.selector }, "*");
+  }
+
+  function commentOnIssue(entry, issue) {
+    state.pending = { file: entry.file, selector: issue.selector, excerpt: (issue.excerpt || "").slice(0, 80) };
+    target.textContent = entry.file + " - " + issue.selector;
+    text.value = issue.title + ": " + issue.detail;
+    clearShot();
+    popover.style.display = "block";
+    popover.style.left = "24px";
+    popover.style.top = "96px";
+    text.focus();
+  }
+
+  function setPanelTab(tab) {
+    state.panelTab = tab === "quality" ? "quality" : "comments";
+    var commentsTab = document.getElementById("tab-comments");
+    var qualityTab = document.getElementById("tab-quality");
+    var commentsPanel = document.getElementById("comments-panel");
+    var qualityPanel = document.getElementById("quality-panel");
+    commentsTab.setAttribute("aria-selected", String(state.panelTab === "comments"));
+    qualityTab.setAttribute("aria-selected", String(state.panelTab === "quality"));
+    commentsPanel.hidden = state.panelTab !== "comments";
+    qualityPanel.hidden = state.panelTab !== "quality";
+    if (state.panelTab === "quality") {
+      if (!Object.keys(state.quality).length) {
+        runQualityChecks();
+      } else {
+        renderQuality();
+      }
+    }
+  }
+
   function jumpToComment(comment) {
     var pin = boards.querySelector('.pin[data-id="' + comment.id + '"]');
     if (pin) {
@@ -573,8 +834,7 @@
     stateLine.textContent = "no pin visible for comment " + comment.id;
   }
 
-  function copyComment(comment) {
-    var text = comment.file + (comment.selector ? " - " + comment.selector : "") + "\n" + comment.comment;
+  function copyToClipboard(text, okMessage) {
     function fallback() {
       var area = el("textarea", { value: text });
       area.style.position = "fixed";
@@ -584,15 +844,20 @@
       var ok = false;
       try { ok = document.execCommand("copy"); } catch (error) { ok = false; }
       document.body.removeChild(area);
-      stateLine.textContent = ok ? "copied comment " + comment.id : "could not copy the comment";
+      stateLine.textContent = ok ? okMessage : "could not copy";
     }
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(text).then(function () {
-        stateLine.textContent = "copied comment " + comment.id;
+        stateLine.textContent = okMessage;
       }, fallback);
     } else {
       fallback();
     }
+  }
+
+  function copyComment(comment) {
+    var text = comment.file + (comment.selector ? " - " + comment.selector : "") + "\n" + comment.comment;
+    copyToClipboard(text, "copied comment " + comment.id);
   }
 
   // The layout is view state the server keeps: row/column/grid are classes on
@@ -873,6 +1138,9 @@
 
   document.getElementById("minimap-toggle").addEventListener("click", function () { setMinimap(!state.minimap); });
   document.getElementById("comments-toggle").addEventListener("click", function () { setPanelCollapsed(!state.panelCollapsed); });
+  document.getElementById("tab-comments").addEventListener("click", function () { setPanelTab("comments"); });
+  document.getElementById("tab-quality").addEventListener("click", function () { setPanelTab("quality"); });
+  document.getElementById("quality-run").addEventListener("click", runQualityChecks);
 
   function moveViewToMinimap(event) {
     if (!minimapTransform || state.focus) { return; }
@@ -945,14 +1213,51 @@
   }
 
   // Compare shows the direction beside what it became: the artboard on the left,
-  // the running app on the right, at the same size. The app may refuse to be framed,
-  // so the open-in-a-tab link is always there.
+  // the running app on the right, both at the artboard's own size. When the pair
+  // is wider than the window, Scale to fit shrinks both together. The app may
+  // refuse to be framed, so the open-in-a-tab link is always there.
   function compareWith(design, artboard, previewUrl) {
-    document.getElementById("compare-artboard").src = design.urls[artboard.file];
-    document.getElementById("compare-app").src = previewUrl;
+    var artboardFrame = document.getElementById("compare-artboard");
+    var appFrame = document.getElementById("compare-app");
+    state.compare = { width: artboard.width, height: artboard.height };
+    artboardFrame.width = artboard.width;
+    artboardFrame.height = artboard.height;
+    appFrame.width = artboard.width;
+    appFrame.height = artboard.height;
+    artboardFrame.src = design.urls[artboard.file];
+    appFrame.src = previewUrl;
     document.getElementById("compare-open").href = previewUrl;
+    document.getElementById("compare-fit").checked = false;
     compareBox.style.display = "flex";
+    layoutCompare();
     updateMinimap();
+  }
+
+  function closeCompare() {
+    compareBox.style.display = "none";
+    state.compare = null;
+    updateMinimap();
+  }
+
+  function layoutCompare() {
+    var compare = state.compare;
+    if (!compare) { return; }
+    var scroll = document.getElementById("compare-scroll");
+    var sizer = document.getElementById("compare-sizer");
+    var panes = document.getElementById("compare-panes");
+    var field = document.getElementById("compare-fit-field");
+    var fit = document.getElementById("compare-fit");
+    var gap = 12;
+    var padding = 24;
+    var neededWidth = compare.width * 2 + gap;
+    var available = Math.max(1, scroll.clientWidth - padding);
+    var wide = neededWidth > available;
+    field.style.display = wide ? "inline-flex" : "none";
+    if (!wide) { fit.checked = false; }
+    var scale = wide && fit.checked ? Math.max(0.05, available / neededWidth) : 1;
+    panes.style.transform = scale === 1 ? "none" : "scale(" + scale.toFixed(3) + ")";
+    sizer.style.width = scale === 1 ? "" : Math.ceil(neededWidth * scale) + "px";
+    sizer.style.height = scale === 1 ? "" : Math.ceil(panes.offsetHeight * scale) + "px";
   }
 
   // Navigation: the wheel pans, Ctrl/Cmd + wheel zooms at the pointer (a
@@ -1132,6 +1437,28 @@
       }
       return;
     }
+    if (data.type === "odachi:quality") {
+      var qualityFrames = boards.querySelectorAll("iframe[data-file]");
+      for (var qi = 0; qi < qualityFrames.length; qi++) {
+        if (qualityFrames[qi].contentWindow !== event.source) { continue; }
+        var qk = qualityKey(qualityFrames[qi]);
+        if (!state.quality[qk] || state.quality[qk].status !== "pending") { return; }
+        state.quality[qk].status = "done";
+        state.quality[qk].issues = data.issues || [];
+        state.quality[qk].checks = data.checks || [];
+        state.quality[qk].scanned = data.scanned || 0;
+        state.quality[qk].capped = data.capped === true;
+        state.quality[qk].textScanned = data.textScanned || 0;
+        state.quality[qk].textCapped = data.textCapped === true;
+        renderQuality();
+        return;
+      }
+      return;
+    }
+    if (data.type === "odachi:located") {
+      stateLine.textContent = data.found ? "shown on the artboard: " + data.selector : "element not found on the artboard: " + data.selector;
+      return;
+    }
     if (data.type === "odachi:blur") { exitFocus(); return; }
     if (data.type === "odachi:measured" && state.inspect) {
       var measuredFrames = boards.querySelectorAll("iframe");
@@ -1142,7 +1469,19 @@
           selector: data.selector,
           color: data.color,
           background: data.background,
-          fontFamily: data.fontFamily
+          fontFamily: data.fontFamily,
+          fontSize: data.fontSize,
+          fontWeight: data.fontWeight,
+          lineHeight: data.lineHeight,
+          letterSpacing: data.letterSpacing,
+          padding: data.padding,
+          margin: data.margin,
+          borderRadius: data.borderRadius,
+          width: data.width,
+          height: data.height,
+          rootFontSize: data.rootFontSize,
+          largeText: data.largeText,
+          contrast: data.contrast
         });
         return;
       }
@@ -1201,35 +1540,201 @@
       + (match.source ? " · " + match.source : "");
   }
 
+  // Numeric tokens (size, spacing, radius) come from the token table the
+  // canvas already serves: GET api/system/tokens. Read fresh on every inspection
+  // so a sync between clicks is seen, and marked unavailable on a failed read
+  // instead of pretending the system has no tokens.
+  function loadSystemTokens() {
+    return api("api/system/tokens").then(function (body) {
+      state.systemTokens = { tokens: body.tokens || [] };
+      return state.systemTokens;
+    }).catch(function () {
+      state.systemTokens = { tokens: [], unavailable: true };
+      return state.systemTokens;
+    });
+  }
+
+  // CSS lengths arrive in different units: a token may be `1rem`, `150%` or a
+  // unitless line-height while getComputedStyle answers px. Both sides are
+  // normalized to px before comparing, using the element's font size for
+  // em/%/unitless values and the page root size for rem.
+  function normalizeLength(value, measured) {
+    var text = String(value || "").trim().toLowerCase();
+    var match = /^(-?[\d.]+)(px|rem|em|%)?$/.exec(text);
+    if (!match) { return text; }
+    var number = parseFloat(match[1]);
+    if (!isFinite(number)) { return text; }
+    var unit = match[2] || "";
+    var fontSize = measured ? parseFloat(measured.fontSize) : 0;
+    var rootSize = measured ? (parseFloat(measured.rootFontSize) || 16) : 16;
+    var px;
+    if (unit === "px") { px = number; }
+    else if (unit === "rem") { px = number * rootSize; }
+    else if (unit === "em" || unit === "" || unit === "%") {
+      if (!fontSize) { return text; }
+      px = unit === "%" ? number * fontSize / 100 : (unit === "em" || unit === "") ? number * fontSize : number;
+    } else { return text; }
+    return String(Math.round(px * 1000) / 1000) + "px";
+  }
+
+  // A token value can repeat across categories (8px is both a radius and a gap):
+  // the label's kind prefers a token named for it, and falls back to the first
+  // token with the same value.
+  var TOKEN_KINDS = {
+    "font-size": ["font", "text", "type", "size"],
+    "line-height": ["leading", "line-height", "lineheight", "line"],
+    "letter-spacing": ["tracking", "letter", "spacing"],
+    "radius": ["radius", "round"],
+    "spacing": ["space", "gap", "padding", "margin", "inset"]
+  };
+
+  function tokenKind(label) {
+    var text = String(label || "").toLowerCase();
+    if (text.indexOf("font size") >= 0) { return "font-size"; }
+    if (text.indexOf("line height") >= 0) { return "line-height"; }
+    if (text.indexOf("letter spacing") >= 0) { return "letter-spacing"; }
+    if (text.indexOf("radius") >= 0) { return "radius"; }
+    if (text.indexOf("padding") >= 0 || text.indexOf("margin") >= 0) { return "spacing"; }
+    return "";
+  }
+
+  function tokenKindMatches(token, kind) {
+    var words = TOKEN_KINDS[kind];
+    if (!words) { return true; }
+    var name = String(token.name || "").toLowerCase();
+    for (var i = 0; i < words.length; i++) { if (name.indexOf(words[i]) >= 0) { return true; } }
+    return false;
+  }
+
+  function matchTokenValue(value, measured, label) {
+    if (!state.systemTokens || !state.systemTokens.tokens) { return null; }
+    var wanted = String(value || "").trim().toLowerCase();
+    if (!wanted || wanted === "normal" || wanted === "auto") { return null; }
+    var normalized = normalizeLength(value, measured);
+    var kind = tokenKind(label);
+    var fallback = null;
+    for (var i = 0; i < state.systemTokens.tokens.length; i++) {
+      var token = state.systemTokens.tokens[i];
+      var tokenValue = String(token.value || "").trim().toLowerCase();
+      if (tokenValue === wanted || normalizeLength(tokenValue, measured) === normalized) {
+        if (tokenKindMatches(token, kind)) { return token; }
+        if (!fallback) { fallback = token; }
+      }
+    }
+    return fallback;
+  }
+
+  function tokenValueLine(label, value, measured) {
+    var shown = value || "—";
+    if (state.systemTokens && state.systemTokens.unavailable) { return label + ": " + shown + " → system tokens unavailable"; }
+    var token = matchTokenValue(value, measured, label);
+    return label + ": " + shown + " → " + (token ? token.name + " (" + token.value + ")" + (token.source ? " · " + token.source : "") : "no token");
+  }
+
+  function spacingLine(label, sides, measured) {
+    if (!sides || !sides.length) { return label + ": —"; }
+    if (state.systemTokens && state.systemTokens.unavailable) { return label + ": " + sides.join(" ") + " → system tokens unavailable"; }
+    var unique = [];
+    sides.forEach(function (side) { if (unique.indexOf(side) < 0) { unique.push(side); } });
+    var parts = unique.map(function (side) {
+      var token = matchTokenValue(side, measured, label);
+      return side + " → " + (token ? token.name : "no token");
+    });
+    return label + ": " + sides.join(" ") + " (" + parts.join("; ") + ")";
+  }
+
+  function contrastLine(contrast, largeText) {
+    if (!contrast) { return "Contrast: — (colors not measurable)"; }
+    var need = contrast.need;
+    var passes = contrast.ratio >= need;
+    return "Contrast: " + contrast.text + ":1 (" + contrast.foreground + " on " + contrast.background + ") → WCAG AA "
+      + (passes ? "pass" : "fail") + " (needs " + need + ":1" + (largeText ? " for large text" : "") + ")";
+  }
+
+  function inspectionLines(measured, report) {
+    return [
+      tokenLine("Color", measured.color, report.color),
+      tokenLine("Background", measured.background, report.background),
+      "Font: " + (measured.fontFamily || "—") + " → "
+        + (report.fontFamily ? report.fontFamily.family + " · " + report.fontFamily.source : "no token"),
+      tokenValueLine("Font size", measured.fontSize, measured),
+      tokenValueLine("Line height", measured.lineHeight, measured),
+      tokenValueLine("Letter spacing", measured.letterSpacing, measured),
+      spacingLine("Padding", measured.padding, measured),
+      spacingLine("Margin", measured.margin, measured),
+      tokenValueLine("Radius", measured.borderRadius, measured),
+      "Box: " + (measured.width || 0) + "×" + (measured.height || 0) + " px",
+      contrastLine(measured.contrast, measured.largeText)
+    ];
+  }
+
+  function isUnmatchedLength(label, value, measured) {
+    var text = String(value || "").trim().toLowerCase();
+    if (!text || text === "normal" || text === "auto" || text === "0px" || text === "0") { return false; }
+    return !matchTokenValue(value, measured, label);
+  }
+
+  function inspectionFindings(measured, report) {
+    var lines = [];
+    if (report.color && report.color.match !== "exact") { lines.push("Color " + measured.color + " is not a system token; closest is " + report.color.name + " (" + report.color.value + ")."); }
+    if (!report.color && measured.color && !isTransparent(measured.color)) { lines.push("Color " + measured.color + " has no system token."); }
+    if (report.background && report.background.match !== "exact") { lines.push("Background " + measured.background + " is not a system token; closest is " + report.background.name + " (" + report.background.value + ")."); }
+    if (!report.background && measured.background && !isTransparent(measured.background)) { lines.push("Background " + measured.background + " has no system token."); }
+    if (!report.fontFamily && measured.fontFamily) { lines.push("Font stack " + measured.fontFamily + " is not in the design system."); }
+    if (!(state.systemTokens && state.systemTokens.unavailable)) {
+      [["Font size", measured.fontSize], ["Line height", measured.lineHeight], ["Letter spacing", measured.letterSpacing], ["Radius", measured.borderRadius]].forEach(function (pair) {
+        if (isUnmatchedLength(pair[0], pair[1], measured)) {
+          lines.push(pair[0] + " " + pair[1] + " has no system token.");
+        }
+      });
+      [["Padding", measured.padding], ["Margin", measured.margin]].forEach(function (pair) {
+        var seen = [];
+        (pair[1] || []).forEach(function (side) {
+          if (seen.indexOf(side) < 0 && isUnmatchedLength(pair[0], side, measured)) {
+            seen.push(side);
+            lines.push(pair[0] + " " + side + " has no system token.");
+          }
+        });
+      });
+    }
+    if (measured.contrast && measured.contrast.ratio < measured.contrast.need) {
+      lines.push("Contrast " + measured.contrast.text + ":1 (" + measured.contrast.foreground + " on " + measured.contrast.background + ") is below WCAG AA " + measured.contrast.need + ":1" + (measured.largeText ? " for large text" : "") + ".");
+    }
+    return lines;
+  }
+
   function inspectElement(measured) {
     state.inspected = measured;
     inspTarget.textContent = measured.file + " - " + measured.selector;
-    inspBody.textContent = "Color: " + (measured.color || "—")
-      + "\nBackground: " + (measured.background || "—")
-      + "\nFont: " + (measured.fontFamily || "—");
-    inspBody.style.whiteSpace = "pre-line";
+    inspBody.textContent = "Measuring " + measured.selector + "…";
     inspectorBox.style.display = "block";
-    api("api/system/match", {
+    var match = api("api/system/match", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ color: measured.color, background: measured.background, fontFamily: measured.fontFamily })
-    }).then(function (report) {
+    }).then(function (report) { return { report: report }; }, function (error) { return { error: error }; });
+    Promise.all([match, loadSystemTokens()]).then(function (results) {
       if (state.inspected !== measured) { return; }
-      state.inspected.report = report;
-      inspBody.textContent = [
-        tokenLine("Color", measured.color, report.color),
-        tokenLine("Background", measured.background, report.background),
-        "Font: " + (measured.fontFamily || "—") + " → "
-          + (report.fontFamily ? report.fontFamily.family + " · " + report.fontFamily.source : "no token")
-      ].join("\n");
-    }).catch(function (error) {
-      // A failed match is named as failed, never as pending: the panel says
-      // it and asks for a new click instead of dead-ending on "try again".
-      if (state.inspected !== measured) { return; }
-      measured.reportError = error.message;
-      inspBody.textContent = "The match failed: " + error.message + "\nClick the element again to retry.";
-      stateLine.textContent = error.message;
+      var outcome = results[0];
+      if (outcome.error) {
+        // A failed match is named as failed, never as pending: the panel says
+        // it and asks for a new click instead of dead-ending on "try again".
+        measured.reportError = outcome.error.message;
+        inspBody.textContent = "The match failed: " + outcome.error.message + "\nClick the element again to retry.";
+        stateLine.textContent = outcome.error.message;
+        return;
+      }
+      measured.report = outcome.report;
+      measured.lines = inspectionLines(measured, outcome.report);
+      measured.findings = inspectionFindings(measured, outcome.report);
+      inspBody.textContent = measured.lines.join("\n");
     });
+  }
+
+  function copyInspection() {
+    var m = state.inspected;
+    if (!m) { return; }
+    copyToClipboard(m.file + " - " + m.selector + "\n" + (m.lines || []).join("\n"), "copied inspection of " + m.selector);
   }
 
   // Ask agent to fix turns the mismatch into the comment a person would
@@ -1246,13 +1751,7 @@
     // become "has no system token" instructions for values that may match.
     if (m.reportError) { stateLine.textContent = "the match failed (" + m.reportError + "); click the element again"; return; }
     if (!m.report) { stateLine.textContent = "the measurement is still being matched; try again in a moment"; return; }
-    var report = m.report;
-    var lines = [];
-    if (report.color && report.color.match !== "exact") { lines.push("Color " + m.color + " is not a system token; closest is " + report.color.name + " (" + report.color.value + ")."); }
-    if (!report.color && m.color && !isTransparent(m.color)) { lines.push("Color " + m.color + " has no system token."); }
-    if (report.background && report.background.match !== "exact") { lines.push("Background " + m.background + " is not a system token; closest is " + report.background.name + " (" + report.background.value + ")."); }
-    if (!report.background && m.background && !isTransparent(m.background)) { lines.push("Background " + m.background + " has no system token."); }
-    if (!report.fontFamily && m.fontFamily) { lines.push("Font stack " + m.fontFamily + " is not in the design system."); }
+    var lines = m.findings || [];
     state.pending = { file: m.file, selector: m.selector, excerpt: (m.selector || "").slice(0, 80) };
     target.textContent = m.file + " - " + m.selector;
     text.value = lines.length ? lines.join(" ") : "Use the design system tokens on this element.";
@@ -1263,6 +1762,7 @@
     popover.style.top = "96px";
     text.focus();
   });
+  document.getElementById("insp-copy").addEventListener("click", copyInspection);
   document.getElementById("insp-close").addEventListener("click", function () {
     inspectorBox.style.display = "none";
     state.inspected = null;
@@ -1482,6 +1982,7 @@
   document.getElementById("zoom-in").addEventListener("click", function () { zoomCenter(1.25); });
   document.getElementById("zoom-out").addEventListener("click", function () { zoomCenter(0.8); });
   window.addEventListener("resize", function () {
+    if (compareOpen()) { layoutCompare(); }
     updateMinimap();
     if (state.autoFit) { fitAll(); } else { savePrefs(); }
   });
@@ -1562,8 +2063,7 @@
     }
     if (event.shiftKey && event.key === "Escape") {
       if (compareOpen()) {
-        compareBox.style.display = "none";
-        updateMinimap();
+        closeCompare();
       } else {
         exitFocus();
       }
@@ -1578,8 +2078,7 @@
         return;
       }
       if (compareOpen()) {
-        compareBox.style.display = "none";
-        updateMinimap();
+        closeCompare();
         return;
       }
       if (state.comment) { setCommentMode(false); return; }
@@ -1630,10 +2129,8 @@
     state.spaceDragged = false;
     document.body.classList.remove("space-pan");
   });
-  document.getElementById("compare-back").addEventListener("click", function () {
-    compareBox.style.display = "none";
-    updateMinimap();
-  });
+  document.getElementById("compare-back").addEventListener("click", closeCompare);
+  document.getElementById("compare-fit").addEventListener("change", layoutCompare);
 
   // The stream tells the page what moved: comments reload the panel, an artboard
   // reloads its frame. A canvas that is already open is refreshed instead of a new
@@ -1688,6 +2185,7 @@
           var key = target.dataset.slug + "/" + target.dataset.file;
           if (names.indexOf(key) >= 0) {
             target.src = target.src;
+            forgetQuality(target);
           }
         }
       }
