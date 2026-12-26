@@ -747,7 +747,10 @@ func (s *Server) changed() []string {
 	moved := []string{}
 	if info, err := os.Stat(filepath.Join(root, "system.html")); err == nil && !info.IsDir() {
 		if before, seen := s.last["system.html"]; !seen {
+			// A system board created after the canvas opened is a change too:
+			// `odachi design sync` can write it at any time.
 			s.last["system.html"] = info.ModTime()
+			moved = append(moved, "system.html")
 		} else if info.ModTime() != before {
 			s.last["system.html"] = info.ModTime()
 			moved = append(moved, "system.html")

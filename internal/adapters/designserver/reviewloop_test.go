@@ -32,6 +32,22 @@ func TestTheWatcherAnnouncesTheSystemBoard(t *testing.T) {
 	}
 }
 
+// A system board created after the canvas opened (for example by
+// `odachi design sync`) is announced like any other first appearance.
+func TestTheWatcherAnnouncesACreatedSystemBoard(t *testing.T) {
+	root := project(t)
+	server := New(Options{Dir: root, Canvas: []byte("canvas")})
+	server.changed() // seed: no system board yet
+
+	if err := os.WriteFile(filepath.Join(root, "design", "system.html"), []byte("<h1>tokens</h1>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	moved := server.changed()
+	if !strings.Contains(strings.Join(moved, ","), "system.html") {
+		t.Errorf("moved = %v, want the new system board", moved)
+	}
+}
+
 // The system board gets only the Shift+Esc bridge: it takes no comments, so it
 // must not carry the picker that would turn its clicks into comments.
 func TestTheSystemBoardCarriesTheBlurBridgeAndNotThePicker(t *testing.T) {

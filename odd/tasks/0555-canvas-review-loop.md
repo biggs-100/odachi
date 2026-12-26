@@ -1,6 +1,7 @@
 # canvas-review-loop
 Base: d386981532cd06e9dcc3a5bc3cda6cae060ae8ea
 Mirror: odd/0555-canvas-review-loop/tasks
+Authored: 808
 
 ## Requirements (verbatim, from the user)
 R1 · ""siento que la experiencia no es tan comoda para el humano y tambien haz una investigacion profunda en internet para ver si lo podemos mejorar""
@@ -19,7 +20,7 @@ R1 · ""siento que la experiencia no es tan comoda para el humano y tambien haz 
 - [x] T1 · Refresh comments and handoffs in place and live-reload the system board   R1 · route:inline · tree:60a7d4f20c43457d5d18b1ab4f71c032ba3f205e
 - [x] T2 · Fix All sizes pins and add the screenshot preview route   R1 · route:inline · tree:9d41d1b2e999280155e79248b2b478da470974cc
 - [x] T3 · Upgrade the comments panel with filters, jump, reopen, copy and the send count   R1 · route:inline · tree:10c26801e6458dbdfd2dc158aa047a74179f5ce0
-- [ ] T4 · Cover the canvas review loop with tests, name it in the changelog and close with proof   R1 · route:inline
+- [x] T4 · Cover the canvas review loop with tests, name it in the changelog and close with proof   R1 · route:inline · tree:0f8c310af57316da47795e1ec8a92a5baeb7ad6f
 
 ## History
 L1 · ""siento que la experiencia no es tan comoda para el humano y tambien haz una investigacion profunda en internet para ver si lo podemos mejorar""

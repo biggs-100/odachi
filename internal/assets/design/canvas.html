@@ -30,6 +30,7 @@
   .board h2 small { color:var(--muted); font-weight:400; }
   .board h2 small.gap { color:var(--accent); border:1px solid currentColor; border-radius:4px; padding:0 5px; }
   .frame-wrap { position:relative; }
+  .frame-unit { position:relative; flex:0 0 auto; }
   .frame-wrap iframe { border:1px solid var(--line); background:#fff; display:block; }
   .shield { position:absolute; inset:0; z-index:2; cursor:grab; }
   .shield:active { cursor:grabbing; }
@@ -408,14 +409,12 @@
       // click and its own inspector names the element.
       var shield = el("div", { className: "shield", title: "Click or press Enter to focus; drag to pan; Ctrl/Cmd + wheel to zoom" });
       var pinBox = el("div", { className: "pins" });
-      var wrapChildren = [frame];
-      // Every frame in All sizes carries its own pins box: coordinates are
-      // measured inside each frame, so a shared box would draw phone markers
-      // over the manifest frame and race on load order.
-      var extraPinBoxes = [];
+      frame.__pins = pinBox;
+      var wrapChildren = [el("div", { className: "frame-unit" }, [frame, pinBox])];
       if (state.sizeMode === "all") {
         // All sizes: the same artboard at phone, tablet and manifest widths
-        // side by side inside this board.
+        // side by side inside this board. Each frame has its own unit and its
+        // own pins box, so a coordinate measured inside one frame lands on it.
         [SIZE_PRESETS.phone, SIZE_PRESETS.tablet].forEach(function (preset) {
           var extra = el("iframe", { title: artboard.title + " (" + preset.label + ")" });
           extra.setAttribute("sandbox", "allow-scripts");
@@ -427,25 +426,25 @@
           extra.src = design.urls[artboard.file];
           var extraPins = el("div", { className: "pins" });
           extra.__pins = extraPins;
-          extraPinBoxes.push(extraPins);
           extra.addEventListener("load", function () {
             extra.contentWindow.postMessage({ type: "odachi:comment-mode", on: state.comment }, "*");
             extra.contentWindow.postMessage({ type: "odachi:inspect-mode", on: state.inspect }, "*");
-            sendPins(design, extra, extraPins);
+            var live = current();
+            if (live) { sendPins(live, extra, extraPins); }
           });
-          wrapChildren.push(extra);
+          wrapChildren.push(el("div", { className: "frame-unit" }, [extra, extraPins]));
         });
         drawn = { w: artboard.width, h: artboard.height, label: "Manifest" };
         frame.width = drawn.w;
         frame.height = drawn.h;
         frame.setAttribute("data-size", "All sizes (Phone 390×844 · Tablet 820×1180 · Manifest " + artboard.width + "×" + artboard.height + ")");
       }
-      frame.__pins = pinBox;
-      var wrap = el("div", { className: "frame-wrap", style: "display:flex;gap:16px;align-items:flex-start" }, wrapChildren.concat([shield, pinBox].concat(extraPinBoxes)));
+      var wrap = el("div", { className: "frame-wrap", style: "display:flex;gap:16px;align-items:flex-start" }, wrapChildren.concat([shield]));
       frame.addEventListener("load", function () {
         frame.contentWindow.postMessage({ type: "odachi:comment-mode", on: state.comment }, "*");
         frame.contentWindow.postMessage({ type: "odachi:inspect-mode", on: state.inspect }, "*");
-        sendPins(design, frame, pinBox);
+        var live = current();
+        if (live) { sendPins(live, frame, pinBox); }
       });
 
       var head = el("h2");
