@@ -23,7 +23,7 @@ R1 · ""siento que la experiencia no es tan comoda para el humano y tambien haz 
 - [x] T3 · Add the screen-reader announcer and trap focus in Compare   R1 · route:inline · tree:6092b016bb0e83e55c4d6847662322e3c6e82eb0
 - [x] T4 · Add touch pan and pinch zoom to the canvas   R1 · route:inline · tree:b850bbf3be41c239cfc50b66300df9d543ffcb59
 - [x] T5 · Translate the canvas interface to Spanish with a live language switch   R1 · route:inline · tree:3aa5b72f5c495437e314d45ff4939416a7969900
-- [ ] T6 · Close the 0557 readability follow-ups: shared queue helper, PNG stages, shared handoff commit   R1 · route:inline
+- [x] T6 · Close the 0557 readability follow-ups: shared queue helper, PNG stages, shared handoff commit   R1 · route:inline · tree:264d650add47e6f758d0361bbfc7ba5736188669
 - [ ] T7 · Cover the canvas polish with tests, name it in the changelog and close with proof   R1 · route:inline
 
 ## History
