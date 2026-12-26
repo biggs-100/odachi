@@ -210,7 +210,7 @@ func TestTheCanvasRefreshesCommentsWithoutRebuildingBoards(t *testing.T) {
 		"function refreshPanels() {",
 		"function updateBoardHeads() {",
 		"function refreshPins() {",
-		`if (names.indexOf("comments") >= 0 || names.indexOf("handoffs") >= 0) { refreshPanels(); }`,
+		`if (names.indexOf("comments") >= 0 || names.indexOf("handoffs") >= 0 || names.indexOf("parts") >= 0) { refreshPanels(); }`,
 		`names.indexOf("system.html") >= 0`,
 		`frame.__pins = pinBox;`,
 		`extra.__pins = extraPins;`,
@@ -347,7 +347,7 @@ func TestTheQualityTabRunsDeterministicAccessibilityChecks(t *testing.T) {
 		`"Contrast could not be measured on " + unmeasured + " text element"`,
 		"state.quality[qk].textScanned = data.textScanned || 0;",
 		`state.quality = {};`,
-		`state.panelTab = tab === "quality" ? "quality" : "comments";`,
+		`state.panelTab = tab === "quality" || tab === "parts" ? tab : "comments";`,
 		`document.getElementById("tab-comments").addEventListener("click", function () { setPanelTab("comments"); });`,
 		`document.getElementById("tab-quality").addEventListener("click", function () { setPanelTab("quality"); });`,
 		`document.getElementById("quality-run").addEventListener("click", runQualityChecks);`,
@@ -414,6 +414,76 @@ func TestTheCanvasDrawsTheMinimapAndLetsThePanelCollapse(t *testing.T) {
 		"header { display:flex; flex-wrap:wrap;",
 		`key === "m" || key === "M"`,
 		`key === "]"`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the canvas does not carry %q", want)
+		}
+	}
+}
+
+// Every artboard header exports PNG and PDF beside HTML, and the handoff
+// decision is recorded from the canvas through the same state the command
+// writes.
+func TestTheCanvasExportsPngAndPdfAndRecordsTheHandoff(t *testing.T) {
+	page := string(Canvas())
+	for _, want := range []string{
+		`id="export-stage"`,
+		`holder.id = "print-holder";`,
+		`textContent: "Export PNG"`,
+		`textContent: "Export PDF"`,
+		`textContent: "Export HTML"`,
+		`exportPng.addEventListener("click", function () { exportArtboardPng(design, artboard); });`,
+		`exportPdf.addEventListener("click", function () { exportArtboardPdf(design, artboard); });`,
+		"function exportArtboardPng(design, artboard) {",
+		`navigator.mediaDevices.getDisplayMedia({ video: { displaySurface: "browser" }, audio: false, preferCurrentTab: true })`,
+		`document.body.classList.add("exporting");`,
+		`document.body.classList.remove("exporting");`,
+		`context.drawImage(video, rect.left * sx, rect.top * sy, rect.width * sx, rect.height * sy, 0, 0, canvas.width, canvas.height);`,
+		`canvas.toBlob(resolve, "image/png");`,
+		`var name = artboard.file.replace(/\.[^.]+$/, "") + ".png";`,
+		`"Tab capture is not available in this browser; use your browser's screenshot tool instead."`,
+		"function exportArtboardPdf(design, artboard) {",
+		`page.textContent = "@page { size: " + artboard.width + "px " + artboard.height + "px; margin: 0; }";`,
+		`window.addEventListener("afterprint", done);`,
+		`window.print();`,
+		`textContent: "Implement this"`,
+		`implement.addEventListener("click", function () { implementThis(design, artboard); });`,
+		"function implementThis(design, artboard) {",
+		`api("api/design/" + design.slug + "/handoff", {`,
+		`stateLine.textContent = "handoff sent: " + artboard.file;`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the canvas does not carry %q", want)
+		}
+	}
+}
+
+// Parts are created from the picked element in Comment mode, listed in their
+// own tab, and resolved or reopened through the canvas routes.
+func TestTheCanvasShowsAndCreatesParts(t *testing.T) {
+	page := string(Canvas())
+	for _, want := range []string{
+		`id="tab-parts"`,
+		`id="parts-panel"`,
+		`id="parts-count"`,
+		`id="parts"`,
+		`id="part"`,
+		`>Implement only this</button>`,
+		"function renderParts() {",
+		"function savePart() {",
+		"function resolvePart_(id) {",
+		"function reopenPart_(id) {",
+		"function copyPart(part) {",
+		`api("api/design/" + state.slug + "/parts", {`,
+		`api("api/design/" + state.slug + "/parts/" + id, {`,
+		`api("api/design/" + state.slug + "/parts/" + id + "/reopen", {`,
+		`send: true`,
+		`"part sent: " + part.selector`,
+		`"part saved; this canvas has no session to send it to"`,
+		`"No parts yet. In Comment mode click an element in an artboard and choose Implement only this."`,
+		`document.getElementById("part").addEventListener("click", savePart);`,
+		`document.getElementById("tab-parts").addEventListener("click", function () { setPanelTab("parts"); });`,
+		`if (state.panelTab === "parts") { renderParts(); }`,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the canvas does not carry %q", want)

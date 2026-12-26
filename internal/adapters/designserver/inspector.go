@@ -105,10 +105,6 @@ const inspector = `<script>(function () {
     }).join("");
   }
 
-  function rgbText(color) {
-    return "rgb(" + Math.round(color.r) + ", " + Math.round(color.g) + ", " + Math.round(color.b) + ")";
-  }
-
   // top composited over under, either translucent (alpha kept, channels not
   // premultiplied), rounded to whole channels.
   function overLayer(top, under) {

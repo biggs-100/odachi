@@ -26,7 +26,9 @@
   body.layout-drag .shield { display:none; }
   .board.dragging { outline:2px dashed var(--accent); outline-offset:4px; }
   .board { flex:0 0 auto; position:relative; }
-  .board h2 { font-size:13px; margin:0 0 6px; display:flex; gap:8px; align-items:baseline; }
+  .board h2 { font-size:13px; margin:0 0 6px; display:flex; flex-wrap:wrap; gap:8px; align-items:baseline; }
+  .board h2 button, .board h2 a { font-size:12px; padding:1px 8px; }
+  .board h2 a { color:var(--accent); }
   .board h2 small { color:var(--muted); font-weight:400; }
   .board h2 small.gap { color:var(--accent); border:1px solid currentColor; border-radius:4px; padding:0 5px; }
   .frame-wrap { position:relative; }
@@ -53,11 +55,10 @@
   #panel-tabs { display:flex; border-bottom:1px solid var(--line); flex:0 0 auto; }
   #panel-tabs button { flex:1; border:0; border-radius:0; padding:8px 10px; background:transparent; font-weight:400; }
   #panel-tabs button[aria-selected="true"] { border-bottom:2px solid var(--accent); color:var(--accent); font-weight:600; }
-  #comments-panel { display:flex; flex-direction:column; min-height:0; flex:1; }
-  #quality-panel { display:flex; flex-direction:column; min-height:0; flex:1; }
-  #comments-panel[hidden], #quality-panel[hidden] { display:none; }
+  #comments-panel, #quality-panel, #parts-panel { display:flex; flex-direction:column; min-height:0; flex:1; }
+  #comments-panel[hidden], #quality-panel[hidden], #parts-panel[hidden] { display:none; }
   aside h3 { margin:0; padding:12px 14px; font-size:13px; border-bottom:1px solid var(--line); display:flex; justify-content:space-between; }
-  #comments { overflow:auto; padding:8px 10px; display:flex; flex-direction:column; gap:8px; flex:1; min-height:0; }
+  #comments, #parts { overflow:auto; padding:8px 10px; display:flex; flex-direction:column; gap:8px; flex:1; min-height:0; }
   #quality-toolbar { display:flex; gap:8px; align-items:center; padding:8px 10px; border-bottom:1px solid var(--line); font-size:12px; }
   #quality-toolbar button { padding:2px 8px; font-size:12px; }
   #quality-summary { color:var(--muted); font-size:11px; }
@@ -94,9 +95,9 @@
   #compare a { color:var(--accent); }
   #compare-fit-field { display:none; align-items:center; gap:4px; font-size:12px; }
   #insp-body { white-space:pre-line; font:12px/1.5 ui-monospace, monospace; word-break:break-word; }
-  #popover { position:fixed; z-index:9; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px; width:280px; box-shadow:0 10px 30px rgba(0,0,0,.15); display:none; }
+  #popover { position:fixed; z-index:9; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px; width:300px; box-shadow:0 10px 30px rgba(0,0,0,.15); display:none; }
   #popover textarea { width:100%; min-height:64px; font:inherit; color:inherit; background:transparent; border:1px solid var(--line); border-radius:6px; padding:6px; }
-  #popover .row { display:flex; gap:6px; justify-content:flex-end; margin-top:8px; }
+  #popover .row { display:flex; gap:6px; justify-content:flex-end; margin-top:8px; flex-wrap:wrap; }
   #hint { padding:6px 14px; color:var(--muted); font-size:12px; border-bottom:1px solid var(--line); }
   button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible, .shield:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
   .shield:focus-visible { border-radius:2px; }
@@ -114,6 +115,17 @@
   .minimap-board.chosen { background:rgba(124,58,237,.5); border-color:var(--accent); }
   .minimap-view { position:absolute; border:2px solid var(--ink); border-radius:2px; background:rgba(125,125,125,.08); pointer-events:none; box-sizing:border-box; }
   body.has-focus #minimap { display:none; }
+  #export-stage { position:fixed; inset:0; z-index:40; background:#fff; display:none; }
+  #export-stage iframe { border:0; display:block; }
+  body.exporting #export-stage { display:block; }
+  body.exporting > header, body.exporting > #hint, body.exporting > main, body.exporting > #minimap, body.exporting > #inspector, body.exporting > #popover, body.exporting > #compare, body.exporting > dialog { display:none !important; }
+  #print-holder { display:none; }
+  @media print {
+    body.printing { height:auto; }
+    body.printing > *:not(#print-holder):not(#print-page) { display:none !important; }
+    body.printing > #print-holder { display:block !important; }
+    body.printing > #print-holder iframe { border:0; display:block; }
+  }
 </style>
 </head>
 <body>
@@ -159,6 +171,7 @@
     <div id="panel-tabs" role="tablist" aria-label="Canvas panel">
       <button id="tab-comments" type="button" role="tab" aria-selected="true" aria-controls="comments-panel">Comments</button>
       <button id="tab-quality" type="button" role="tab" aria-selected="false" aria-controls="quality-panel">Quality</button>
+      <button id="tab-parts" type="button" role="tab" aria-selected="false" aria-controls="parts-panel">Parts</button>
     </div>
     <div id="comments-panel" role="tabpanel" aria-labelledby="tab-comments">
       <h3>Comments <span id="count" style="color:var(--muted);font-weight:400"></span></h3>
@@ -179,6 +192,10 @@
         <span id="quality-summary"></span>
       </div>
       <div id="quality"></div>
+    </div>
+    <div id="parts-panel" role="tabpanel" aria-labelledby="tab-parts" hidden>
+      <h3>Parts <span id="parts-count" style="color:var(--muted);font-weight:400"></span></h3>
+      <div id="parts"></div>
     </div>
   </aside>
 </main>
@@ -219,6 +236,7 @@
     <input id="shot-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
   </div>
   <div class="row">
+    <button id="part" type="button" title="Build only this element in the project; the text is an optional note">Implement only this</button>
     <button id="cancel">Cancel</button>
     <button id="save">Save comment</button>
   </div>
@@ -242,6 +260,7 @@
   </dl>
   <div class="dialog-actions"><button id="shortcuts-close">Close</button></div>
 </dialog>
+<div id="export-stage" aria-hidden="true"></div>
 
 <script>
 (function () {
@@ -254,6 +273,7 @@
   var designSelect = document.getElementById("design");
   var commentsBox = document.getElementById("comments");
   var qualityBox = document.getElementById("quality");
+  var partsBox = document.getElementById("parts");
   var count = document.getElementById("count");
   var stateLine = document.getElementById("state");
   var popover = document.getElementById("popover");
@@ -385,6 +405,20 @@
       compare.addEventListener("click", function () { compareWith(design, artboard, entry.previewUrl); });
       head.appendChild(compare);
     }
+    if (!chosen) {
+      var implement = el("button", { className: "handoff", type: "button", textContent: "Implement this", title: "Choose this artboard for implementation and mark the handoff sent" });
+      implement.addEventListener("mousedown", function (event) { event.stopPropagation(); });
+      implement.addEventListener("click", function () { implementThis(design, artboard); });
+      head.appendChild(implement);
+    }
+    var exportPng = el("button", { className: "export-png", type: "button", textContent: "Export PNG", title: "Download " + artboard.file + " as a PNG at its own size (uses the browser's tab capture)" });
+    exportPng.addEventListener("mousedown", function (event) { event.stopPropagation(); });
+    exportPng.addEventListener("click", function () { exportArtboardPng(design, artboard); });
+    head.appendChild(exportPng);
+    var exportPdf = el("button", { className: "export-pdf", type: "button", textContent: "Export PDF", title: "Print " + artboard.file + " at its own size; save it as PDF from the print dialog" });
+    exportPdf.addEventListener("mousedown", function (event) { event.stopPropagation(); });
+    exportPdf.addEventListener("click", function () { exportArtboardPdf(design, artboard); });
+    head.appendChild(exportPdf);
     var exportLink = el("a", {
       textContent: "Export HTML",
       title: "Download " + artboard.file + " exactly as it is on disk, without the inspector",
@@ -434,6 +468,7 @@
       if (!state.system) { stateLine.textContent = "no design in design/ yet"; }
       renderComments();
       renderQuality();
+      renderParts();
       applyZoom();
       return;
     }
@@ -517,6 +552,7 @@
 
     renderComments();
     renderQuality();
+    renderParts();
     applyZoom();
   }
 
@@ -796,16 +832,104 @@
     text.focus();
   }
 
+  // Parts are partial implementation requests: one element of an artboard,
+  // saved in design/<slug>/parts.json and sent through the same design queue
+  // as a comment when a session is open.
+  function renderParts() {
+    if (!partsBox) { return; }
+    partsBox.innerHTML = "";
+    var design = current();
+    var countLine = document.getElementById("parts-count");
+    if (!design) {
+      if (countLine) { countLine.textContent = ""; }
+      return;
+    }
+    var list = (design.parts && design.parts.parts) || [];
+    var open = 0;
+    list.forEach(function (part) { if (part.status === "open") { open++; } });
+    if (countLine) { countLine.textContent = list.length ? open + " open · " + list.length + " total" : ""; }
+    if (!list.length) {
+      partsBox.appendChild(el("p", { className: "meta", textContent: "No parts yet. In Comment mode click an element in an artboard and choose Implement only this." }));
+      return;
+    }
+    list.forEach(function (part) {
+      var children = [];
+      children.push(el("div", { className: "meta comment-meta", textContent: part.file + " - " + part.selector }));
+      if (part.excerpt) {
+        children.push(el("div", { className: "meta comment-excerpt", textContent: "“" + part.excerpt + "”" }));
+      }
+      children.push(el("div", { className: "comment-body", textContent: part.note }));
+      children.push(el("div", { className: "meta comment-status", textContent: commentState(part) + (part.createdAt ? " · " + part.createdAt : "") }));
+      var actions = el("div", { className: "actions" });
+      if (part.status === "open") {
+        var resolveButton = el("button", { type: "button", textContent: "Resolve" });
+        resolveButton.addEventListener("click", function (event) { event.stopPropagation(); resolvePart_(part.id); });
+        actions.appendChild(resolveButton);
+      } else {
+        var reopenButton = el("button", { type: "button", textContent: "Reopen" });
+        reopenButton.addEventListener("click", function (event) { event.stopPropagation(); reopenPart_(part.id); });
+        actions.appendChild(reopenButton);
+      }
+      var copy = el("button", { type: "button", textContent: "Copy" });
+      copy.addEventListener("click", function (event) { event.stopPropagation(); copyPart(part); });
+      actions.appendChild(copy);
+      children.push(actions);
+      var card = el("div", { className: "comment part", title: "Partial implementation request" }, children);
+      card.setAttribute("data-status", part.status);
+      card.dataset.id = part.id;
+      partsBox.appendChild(card);
+    });
+  }
+
+  function savePart() {
+    if (!state.pending) { return; }
+    var note = text.value.trim() || "Implement only this element.";
+    api("api/design/" + state.slug + "/parts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        file: state.pending.file,
+        selector: state.pending.selector,
+        excerpt: state.pending.excerpt,
+        note: note,
+        send: true
+      })
+    }).then(function (part) {
+      popover.style.display = "none";
+      state.pending = null;
+      clearShot();
+      var message = part && part.sentAt ? "part sent: " + part.selector : "part saved; this canvas has no session to send it to";
+      return refreshPanels().then(function () {
+        setPanelTab("parts");
+        stateLine.textContent = message;
+      });
+    }).catch(function (error) { stateLine.textContent = error.message; });
+  }
+
+  function resolvePart_(id) {
+    api("api/design/" + state.slug + "/parts/" + id, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })
+      .then(refreshPanels)
+      .catch(function (error) { stateLine.textContent = error.message; });
+  }
+
+  function reopenPart_(id) {
+    api("api/design/" + state.slug + "/parts/" + id + "/reopen", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })
+      .then(refreshPanels)
+      .catch(function (error) { stateLine.textContent = error.message; });
+  }
+
+  function copyPart(part) {
+    copyToClipboard(part.file + " - " + part.selector + "\n" + part.note, "copied part " + part.id);
+  }
+
   function setPanelTab(tab) {
-    state.panelTab = tab === "quality" ? "quality" : "comments";
-    var commentsTab = document.getElementById("tab-comments");
-    var qualityTab = document.getElementById("tab-quality");
-    var commentsPanel = document.getElementById("comments-panel");
-    var qualityPanel = document.getElementById("quality-panel");
-    commentsTab.setAttribute("aria-selected", String(state.panelTab === "comments"));
-    qualityTab.setAttribute("aria-selected", String(state.panelTab === "quality"));
-    commentsPanel.hidden = state.panelTab !== "comments";
-    qualityPanel.hidden = state.panelTab !== "quality";
+    state.panelTab = tab === "quality" || tab === "parts" ? tab : "comments";
+    var tabs = { comments: "tab-comments", quality: "tab-quality", parts: "tab-parts" };
+    var panels = { comments: "comments-panel", quality: "quality-panel", parts: "parts-panel" };
+    Object.keys(tabs).forEach(function (name) {
+      document.getElementById(tabs[name]).setAttribute("aria-selected", String(state.panelTab === name));
+      document.getElementById(panels[name]).hidden = state.panelTab !== name;
+    });
     if (state.panelTab === "quality") {
       if (!Object.keys(state.quality).length) {
         runQualityChecks();
@@ -813,6 +937,7 @@
         renderQuality();
       }
     }
+    if (state.panelTab === "parts") { renderParts(); }
   }
 
   function jumpToComment(comment) {
@@ -1140,6 +1265,7 @@
   document.getElementById("comments-toggle").addEventListener("click", function () { setPanelCollapsed(!state.panelCollapsed); });
   document.getElementById("tab-comments").addEventListener("click", function () { setPanelTab("comments"); });
   document.getElementById("tab-quality").addEventListener("click", function () { setPanelTab("quality"); });
+  document.getElementById("tab-parts").addEventListener("click", function () { setPanelTab("parts"); });
   document.getElementById("quality-run").addEventListener("click", runQualityChecks);
 
   function moveViewToMinimap(event) {
@@ -1258,6 +1384,182 @@
     panes.style.transform = scale === 1 ? "none" : "scale(" + scale.toFixed(3) + ")";
     sizer.style.width = scale === 1 ? "" : Math.ceil(neededWidth * scale) + "px";
     sizer.style.height = scale === 1 ? "" : Math.ceil(panes.offsetHeight * scale) + "px";
+  }
+
+  // Export: the sandboxed artboard cannot be read as pixels, so PNG uses the
+  // browser's own tab capture (getDisplayMedia) and PDF uses its print dialog.
+  // Neither uploads anything: the artboard is prepared in this page at its own
+  // size and the browser does the rest.
+  var exportingPng = false;
+  var printCleanup = null;
+
+  function waitForPaint() {
+    return new Promise(function (resolve) {
+      if (window.requestAnimationFrame) {
+        window.requestAnimationFrame(function () {
+          window.requestAnimationFrame(function () { resolve(); });
+        });
+      } else {
+        setTimeout(resolve, 50);
+      }
+    });
+  }
+
+  function nextVideoFrame(video) {
+    return new Promise(function (resolve) {
+      if (video.requestVideoFrameCallback) {
+        video.requestVideoFrameCallback(function () { resolve(); });
+      } else {
+        setTimeout(resolve, 100);
+      }
+    });
+  }
+
+  function downloadBlob(blob, name) {
+    var url = window.URL.createObjectURL(blob);
+    var link = el("a", { href: url, download: name });
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    setTimeout(function () { window.URL.revokeObjectURL(url); }, 1000);
+  }
+
+  function exportArtboardPng(design, artboard) {
+    if (exportingPng) { return; }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+      stateLine.textContent = "Tab capture is not available in this browser; use your browser's screenshot tool instead.";
+      return;
+    }
+    if (artboard.width > window.innerWidth || artboard.height > window.innerHeight) {
+      stateLine.textContent = "The artboard is " + artboard.width + "×" + artboard.height + " px and this window is " + window.innerWidth + "×" + window.innerHeight + " px; make the window bigger to capture it at its own size.";
+      return;
+    }
+    exportingPng = true;
+    var stage = document.getElementById("export-stage");
+    stage.innerHTML = "";
+    var frame = el("iframe", { title: "Export " + artboard.title });
+    frame.setAttribute("sandbox", "allow-scripts");
+    frame.width = artboard.width;
+    frame.height = artboard.height;
+    frame.style.width = artboard.width + "px";
+    frame.style.height = artboard.height + "px";
+    var loaded = new Promise(function (resolve) {
+      frame.addEventListener("load", resolve, { once: true });
+    });
+    stage.appendChild(frame);
+    frame.src = design.urls[artboard.file];
+    document.body.classList.add("exporting");
+    stateLine.textContent = "Choose this canvas tab in the browser's capture selector.";
+    var stream = null;
+    function cleanup() {
+      document.body.classList.remove("exporting");
+      stage.innerHTML = "";
+      if (stream) {
+        stream.getTracks().forEach(function (track) { track.stop(); });
+        stream = null;
+      }
+      exportingPng = false;
+    }
+    // getDisplayMedia runs first, directly from the click, so the browser sees
+    // the user's gesture; the artboard loads while the capture chooser is open.
+    navigator.mediaDevices.getDisplayMedia({ video: { displaySurface: "browser" }, audio: false, preferCurrentTab: true }).then(function (media) {
+      stream = media;
+      var track = stream.getVideoTracks()[0];
+      var surface = track && track.getSettings ? track.getSettings().displaySurface : "";
+      if (surface && surface !== "browser") {
+        throw new Error("Choose this canvas tab in the browser's capture selector.");
+      }
+      var video = el("video");
+      video.muted = true;
+      video.srcObject = stream;
+      return video.play().then(function () {
+        return loaded;
+      }).then(function () {
+        return waitForPaint();
+      }).then(function () {
+        return nextVideoFrame(video);
+      }).then(function () {
+        return nextVideoFrame(video);
+      }).then(function () {
+        if (!video.videoWidth || !video.videoHeight) {
+          throw new Error("The captured frame has no dimensions.");
+        }
+        var rect = frame.getBoundingClientRect();
+        var sx = video.videoWidth / window.innerWidth;
+        var sy = video.videoHeight / window.innerHeight;
+        var canvas = el("canvas");
+        canvas.width = Math.round(rect.width);
+        canvas.height = Math.round(rect.height);
+        var context = canvas.getContext("2d");
+        if (!context) {
+          throw new Error("PNG export is not available.");
+        }
+        context.drawImage(video, rect.left * sx, rect.top * sy, rect.width * sx, rect.height * sy, 0, 0, canvas.width, canvas.height);
+        return new Promise(function (resolve) {
+          canvas.toBlob(resolve, "image/png");
+        });
+      });
+    }).then(function (blob) {
+      if (!blob) {
+        throw new Error("Could not encode the PNG.");
+      }
+      var name = artboard.file.replace(/\.[^.]+$/, "") + ".png";
+      downloadBlob(blob, name);
+      stateLine.textContent = "Exported " + name;
+    }).catch(function (error) {
+      stateLine.textContent = "Could not export the artboard. " + ((error && error.message) || "Capture was denied or failed.") + " Use your browser's screenshot tool instead.";
+    }).then(function () { cleanup(); }, function () { cleanup(); });
+  }
+
+  function exportArtboardPdf(design, artboard) {
+    if (printCleanup) { printCleanup(); }
+    var url = design.urls[artboard.file];
+    stateLine.textContent = "Preparing PDF for " + artboard.file + "…";
+    fetch(url, { cache: "no-store" }).then(function (response) {
+      if (!response.ok) {
+        throw new Error("HTTP " + response.status);
+      }
+      var holder = el("div");
+      holder.id = "print-holder";
+      var frame = el("iframe", { title: "Print " + artboard.title });
+      frame.setAttribute("sandbox", "allow-scripts");
+      frame.width = artboard.width;
+      frame.height = artboard.height;
+      frame.style.width = artboard.width + "px";
+      frame.style.height = artboard.height + "px";
+      holder.appendChild(frame);
+      var page = document.createElement("style");
+      page.id = "print-page";
+      page.textContent = "@page { size: " + artboard.width + "px " + artboard.height + "px; margin: 0; }";
+      document.body.appendChild(page);
+      document.body.appendChild(holder);
+      document.body.classList.add("printing");
+      function done() {
+        if (printCleanup !== done) { return; }
+        printCleanup = null;
+        window.removeEventListener("afterprint", done);
+        if (page.parentNode) { page.parentNode.removeChild(page); }
+        if (holder.parentNode) { holder.parentNode.removeChild(holder); }
+        document.body.classList.remove("printing");
+        stateLine.textContent = "";
+      }
+      printCleanup = done;
+      window.addEventListener("afterprint", done);
+      frame.addEventListener("load", function () {
+        try {
+          window.print();
+        } catch (error) {
+          done();
+          stateLine.textContent = "Could not print the artboard (" + ((error && error.message) || error) + "). Open it from design/ in your project instead.";
+          return;
+        }
+        stateLine.textContent = "Choose Save as PDF in the print dialog.";
+        setTimeout(done, 120000);
+      }, { once: true });
+      frame.src = url;
+    }).catch(function (error) {
+      stateLine.textContent = "Could not print the artboard (" + ((error && error.message) || error) + "). Open it from design/ in your project instead.";
+    });
   }
 
   // Navigation: the wheel pans, Ctrl/Cmd + wheel zooms at the pointer (a
@@ -1568,12 +1870,17 @@
     var fontSize = measured ? parseFloat(measured.fontSize) : 0;
     var rootSize = measured ? (parseFloat(measured.rootFontSize) || 16) : 16;
     var px;
-    if (unit === "px") { px = number; }
-    else if (unit === "rem") { px = number * rootSize; }
-    else if (unit === "em" || unit === "" || unit === "%") {
-      if (!fontSize) { return text; }
-      px = unit === "%" ? number * fontSize / 100 : (unit === "em" || unit === "") ? number * fontSize : number;
-    } else { return text; }
+    if (unit === "px") {
+      px = number;
+    } else if (unit === "rem") {
+      px = number * rootSize;
+    } else if (unit === "%") {
+      px = fontSize ? number * fontSize / 100 : NaN;
+    } else {
+      // em and a unitless line-height are multiples of the element's font size.
+      px = fontSize ? number * fontSize : NaN;
+    }
+    if (!isFinite(px)) { return text; }
     return String(Math.round(px * 1000) / 1000) + "px";
   }
 
@@ -1897,6 +2204,22 @@
     }
   }
 
+  // The canvas records the human's decision: the same handoff state the
+  // `odachi design handoff` command writes. Progress states and the preview
+  // URL stay with the agent through the command.
+  function implementThis(design, artboard) {
+    stateLine.textContent = "marking " + artboard.file + " for implementation…";
+    api("api/design/" + design.slug + "/handoff", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ file: artboard.file, note: "" })
+    }).then(function () {
+      return refreshPanels().then(function () {
+        stateLine.textContent = "handoff sent: " + artboard.file;
+      });
+    }).catch(function (error) { stateLine.textContent = error.message; });
+  }
+
   function refreshPanels() {
     var hadSystem = state.system;
     return reloadDesigns().then(function () {
@@ -1908,6 +2231,7 @@
       }
       updateBoardHeads();
       renderComments();
+      renderParts();
       refreshPins();
       updateMinimap();
     }).catch(function (error) { stateLine.textContent = error.message; });
@@ -1988,6 +2312,7 @@
   });
   document.getElementById("save").addEventListener("click", save);
   document.getElementById("cancel").addEventListener("click", function () { popover.style.display = "none"; state.pending = null; clearShot(); });
+  document.getElementById("part").addEventListener("click", savePart);
   document.getElementById("attach").addEventListener("click", function () { shotFile.click(); });
   shotFile.addEventListener("change", function () { setShot(shotFile.files && shotFile.files[0]); });
   text.addEventListener("paste", function (event) {
@@ -2154,7 +2479,7 @@
         return;
       }
       var names = message.data.split(",");
-      if (names.indexOf("comments") >= 0 || names.indexOf("handoffs") >= 0) { refreshPanels(); }
+      if (names.indexOf("comments") >= 0 || names.indexOf("handoffs") >= 0 || names.indexOf("parts") >= 0) { refreshPanels(); }
       if (names.indexOf("system.html") >= 0) {
         var systemFrame = boards.querySelector('iframe[data-system="true"]');
         if (systemFrame) {

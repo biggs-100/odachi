@@ -135,6 +135,17 @@ func RenderManifest(m Manifest) []byte {
 	return append(out, '\n')
 }
 
+// ValidFeatureDoc is the one shape a design's feature link takes: a relative
+// path under odd/tasks/ ending in .md, with no traversal. The manifest may name
+// a path; a handoff is what writes to it, so both the command and the canvas
+// check it with the same rule.
+func ValidFeatureDoc(feature string) bool {
+	if !strings.HasPrefix(feature, "odd/tasks/") || !strings.HasSuffix(feature, ".md") {
+		return false
+	}
+	return path.Clean(feature) == feature && !strings.Contains(feature, "..")
+}
+
 // ParseComments reads comments.json, refusing a version this package does not
 // know by name and a comment that cannot be applied: no file, no selector, no text.
 func ParseComments(raw []byte) (Comments, error) {
