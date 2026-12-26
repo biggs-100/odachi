@@ -27,3 +27,8 @@ R1 · ""siento que la experiencia no es tan comoda para el humano y tambien haz 
 
 ## History
 L1 · ""siento que la experiencia no es tan comoda para el humano y tambien haz una investigacion profunda en internet para ver si lo podemos mejorar""
+L2 · OFICIO · "PNG export uses the browser's tab capture and PDF export uses the browser's print dialog" (porque the sandboxed artboard cannot be read or rasterized by the canvas and no external rendering library is added)
+L3 · OFICIO · "the canvas handoff route writes the same state and feature history as odachi design handoff" (porque the canvas is another caller of the same files, never a second source of truth)
+L4 · OFICIO · "parts live in design/<slug>/parts.json with open/resolved, sentAt and resolvedAt like comments" (porque a part is a small request the agent reads from the folder and the canvas delivers through the same design queue)
+L5 · OFICIO · "the first /api/designs read seeds the watcher baseline" (porque the page has just been told what the system board is, so a board created after that answer must be announced as new)
+L6 · OFICIO · "numeric token matching normalizes CSS units and prefers the token kind of the measured property" (porque computed styles answer px while system.md keeps the source units, and one value can belong to radius and spacing)
