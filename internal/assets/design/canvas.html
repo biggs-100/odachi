@@ -68,6 +68,7 @@
   #compare .panes > div { flex:1; display:flex; flex-direction:column; min-width:0; }
   #compare iframe { flex:1; width:100%; border:1px solid var(--line); background:#fff; }
   #compare a { color:var(--accent); }
+  #insp-body { white-space:pre-line; font:12px/1.5 ui-monospace, monospace; word-break:break-word; }
   #popover { position:fixed; z-index:9; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px; width:280px; box-shadow:0 10px 30px rgba(0,0,0,.15); display:none; }
   #popover textarea { width:100%; min-height:64px; font:inherit; color:inherit; background:transparent; border:1px solid var(--line); border-radius:6px; padding:6px; }
   #popover .row { display:flex; gap:6px; justify-content:flex-end; margin-top:8px; }
@@ -157,12 +158,13 @@
     <div><h3>Running app</h3><iframe id="compare-app" title="Running app"></iframe></div>
   </div>
 </div>
-<div id="inspector" role="dialog" aria-label="Element inspection" style="position:fixed;right:12px;bottom:12px;z-index:9;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px;width:300px;box-shadow:0 10px 30px rgba(0,0,0,.15);display:none">
+<div id="inspector" role="dialog" aria-label="Element inspection" style="position:fixed;right:12px;bottom:12px;z-index:9;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px;width:340px;max-height:70vh;overflow:auto;box-shadow:0 10px 30px rgba(0,0,0,.15);display:none">
   <div class="meta" id="insp-target"></div>
   <div id="insp-body"></div>
   <div class="row" style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px">
-    <button id="insp-close">Close</button>
-    <button id="insp-fix">Ask agent to fix</button>
+    <button id="insp-copy" type="button">Copy</button>
+    <button id="insp-close" type="button">Close</button>
+    <button id="insp-fix" type="button">Ask agent to fix</button>
   </div>
 </div>
 <div id="popover">
@@ -203,7 +205,7 @@
   "use strict";
   var ZOOM_MIN = 0.05, ZOOM_MAX = 4;
   var VIEW_KEY = "odachi-design:view";
-  var state = { designs: [], slug: "", zoom: 1, comment: false, inspect: false, inspected: null, pending: null, shot: null, sendMode: "now", focus: null, restore: null, drag: null, dragMoved: false, system: "", layout: { version: 1, arrangement: "row", positions: {} }, boardDrag: null, sizeMode: "manifest", sizeCustom: { w: 1440, h: 900 }, autoFit: true, space: false, spaceDragged: false, minimap: false, panelCollapsed: false, commentFilter: "open" };
+  var state = { designs: [], slug: "", zoom: 1, comment: false, inspect: false, inspected: null, pending: null, shot: null, sendMode: "now", focus: null, restore: null, drag: null, dragMoved: false, system: "", layout: { version: 1, arrangement: "row", positions: {} }, boardDrag: null, sizeMode: "manifest", sizeCustom: { w: 1440, h: 900 }, autoFit: true, space: false, spaceDragged: false, minimap: false, panelCollapsed: false, commentFilter: "open", systemTokens: null, systemTokensLoading: null, panelTab: "comments", quality: {}, compare: null };
   var boards = document.getElementById("boards");
   var stage = document.getElementById("stage");
   var designSelect = document.getElementById("design");
@@ -573,8 +575,7 @@
     stateLine.textContent = "no pin visible for comment " + comment.id;
   }
 
-  function copyComment(comment) {
-    var text = comment.file + (comment.selector ? " - " + comment.selector : "") + "\n" + comment.comment;
+  function copyToClipboard(text, okMessage) {
     function fallback() {
       var area = el("textarea", { value: text });
       area.style.position = "fixed";
@@ -584,15 +585,20 @@
       var ok = false;
       try { ok = document.execCommand("copy"); } catch (error) { ok = false; }
       document.body.removeChild(area);
-      stateLine.textContent = ok ? "copied comment " + comment.id : "could not copy the comment";
+      stateLine.textContent = ok ? okMessage : "could not copy";
     }
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(text).then(function () {
-        stateLine.textContent = "copied comment " + comment.id;
+        stateLine.textContent = okMessage;
       }, fallback);
     } else {
       fallback();
     }
+  }
+
+  function copyComment(comment) {
+    var text = comment.file + (comment.selector ? " - " + comment.selector : "") + "\n" + comment.comment;
+    copyToClipboard(text, "copied comment " + comment.id);
   }
 
   // The layout is view state the server keeps: row/column/grid are classes on
@@ -1142,7 +1148,18 @@
           selector: data.selector,
           color: data.color,
           background: data.background,
-          fontFamily: data.fontFamily
+          fontFamily: data.fontFamily,
+          fontSize: data.fontSize,
+          fontWeight: data.fontWeight,
+          lineHeight: data.lineHeight,
+          letterSpacing: data.letterSpacing,
+          padding: data.padding,
+          margin: data.margin,
+          borderRadius: data.borderRadius,
+          width: data.width,
+          height: data.height,
+          largeText: data.largeText,
+          contrast: data.contrast
         });
         return;
       }
@@ -1201,35 +1218,143 @@
       + (match.source ? " · " + match.source : "");
   }
 
+  // Numeric tokens (size, spacing, radius) come from the token table the
+  // canvas already serves: GET api/system/tokens. One read per page keeps a
+  // click from asking the server again.
+  function loadSystemTokens() {
+    if (state.systemTokens) { return Promise.resolve(state.systemTokens); }
+    if (!state.systemTokensLoading) {
+      state.systemTokensLoading = api("api/system/tokens").then(function (body) {
+        state.systemTokens = { tokens: body.tokens || [], fonts: body.fonts || [] };
+        state.systemTokensLoading = null;
+        return state.systemTokens;
+      }).catch(function () {
+        state.systemTokens = { tokens: [], fonts: [], unavailable: true };
+        state.systemTokensLoading = null;
+        return state.systemTokens;
+      });
+    }
+    return state.systemTokensLoading;
+  }
+
+  function matchTokenValue(value) {
+    if (!state.systemTokens || !state.systemTokens.tokens) { return null; }
+    var wanted = String(value || "").trim().toLowerCase();
+    if (!wanted || wanted === "normal" || wanted === "auto") { return null; }
+    for (var i = 0; i < state.systemTokens.tokens.length; i++) {
+      var token = state.systemTokens.tokens[i];
+      if (String(token.value || "").trim().toLowerCase() === wanted) { return token; }
+    }
+    return null;
+  }
+
+  function tokenValueLine(label, value) {
+    var shown = value || "—";
+    if (state.systemTokens && state.systemTokens.unavailable) { return label + ": " + shown + " → system tokens unavailable"; }
+    var token = matchTokenValue(value);
+    return label + ": " + shown + " → " + (token ? token.name + " (" + token.value + ")" + (token.source ? " · " + token.source : "") : "no token");
+  }
+
+  function spacingLine(label, sides) {
+    if (!sides || !sides.length) { return label + ": —"; }
+    if (state.systemTokens && state.systemTokens.unavailable) { return label + ": " + sides.join(" ") + " → system tokens unavailable"; }
+    var unique = [];
+    sides.forEach(function (side) { if (unique.indexOf(side) < 0) { unique.push(side); } });
+    var parts = unique.map(function (side) {
+      var token = matchTokenValue(side);
+      return side + " → " + (token ? token.name : "no token");
+    });
+    return label + ": " + sides.join(" ") + " (" + parts.join("; ") + ")";
+  }
+
+  function contrastNeed(largeText) { return largeText ? 3 : 4.5; }
+
+  function contrastLine(contrast, largeText) {
+    if (!contrast) { return "Contrast: — (colors not measurable)"; }
+    var need = contrastNeed(largeText);
+    var passes = contrast.ratio >= need;
+    return "Contrast: " + contrast.text + ":1 (" + contrast.foreground + " on " + contrast.background + ") → WCAG AA "
+      + (passes ? "pass" : "fail") + " (needs " + need + ":1" + (largeText ? " for large text" : "") + ")";
+  }
+
+  function inspectionLines(measured, report) {
+    return [
+      tokenLine("Color", measured.color, report.color),
+      tokenLine("Background", measured.background, report.background),
+      "Font: " + (measured.fontFamily || "—") + " → "
+        + (report.fontFamily ? report.fontFamily.family + " · " + report.fontFamily.source : "no token"),
+      tokenValueLine("Font size", measured.fontSize),
+      tokenValueLine("Line height", measured.lineHeight),
+      tokenValueLine("Letter spacing", measured.letterSpacing),
+      spacingLine("Padding", measured.padding),
+      spacingLine("Margin", measured.margin),
+      tokenValueLine("Radius", measured.borderRadius),
+      "Box: " + (measured.width || 0) + "×" + (measured.height || 0) + " px",
+      contrastLine(measured.contrast, measured.largeText)
+    ];
+  }
+
+  function inspectionFindings(measured, report) {
+    var lines = [];
+    if (report.color && report.color.match !== "exact") { lines.push("Color " + measured.color + " is not a system token; closest is " + report.color.name + " (" + report.color.value + ")."); }
+    if (!report.color && measured.color && !isTransparent(measured.color)) { lines.push("Color " + measured.color + " has no system token."); }
+    if (report.background && report.background.match !== "exact") { lines.push("Background " + measured.background + " is not a system token; closest is " + report.background.name + " (" + report.background.value + ")."); }
+    if (!report.background && measured.background && !isTransparent(measured.background)) { lines.push("Background " + measured.background + " has no system token."); }
+    if (!report.fontFamily && measured.fontFamily) { lines.push("Font stack " + measured.fontFamily + " is not in the design system."); }
+    if (!(state.systemTokens && state.systemTokens.unavailable)) {
+      [["Font size", measured.fontSize], ["Line height", measured.lineHeight], ["Radius", measured.borderRadius]].forEach(function (pair) {
+        if (pair[1] && pair[1] !== "normal" && !matchTokenValue(pair[1])) {
+          lines.push(pair[0] + " " + pair[1] + " has no system token.");
+        }
+      });
+      [["Padding", measured.padding], ["Margin", measured.margin]].forEach(function (pair) {
+        var seen = [];
+        (pair[1] || []).forEach(function (side) {
+          if (side && side !== "0px" && seen.indexOf(side) < 0 && !matchTokenValue(side)) {
+            seen.push(side);
+            lines.push(pair[0] + " " + side + " has no system token.");
+          }
+        });
+      });
+    }
+    if (measured.contrast && measured.contrast.ratio < contrastNeed(measured.largeText)) {
+      lines.push("Contrast " + measured.contrast.text + ":1 (" + measured.contrast.foreground + " on " + measured.contrast.background + ") is below WCAG AA " + contrastNeed(measured.largeText) + ":1" + (measured.largeText ? " for large text" : "") + ".");
+    }
+    return lines;
+  }
+
   function inspectElement(measured) {
     state.inspected = measured;
     inspTarget.textContent = measured.file + " - " + measured.selector;
-    inspBody.textContent = "Color: " + (measured.color || "—")
-      + "\nBackground: " + (measured.background || "—")
-      + "\nFont: " + (measured.fontFamily || "—");
-    inspBody.style.whiteSpace = "pre-line";
+    inspBody.textContent = "Measuring " + measured.selector + "…";
     inspectorBox.style.display = "block";
-    api("api/system/match", {
+    var match = api("api/system/match", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ color: measured.color, background: measured.background, fontFamily: measured.fontFamily })
-    }).then(function (report) {
+    }).then(function (report) { return { report: report }; }, function (error) { return { error: error }; });
+    Promise.all([match, loadSystemTokens()]).then(function (results) {
       if (state.inspected !== measured) { return; }
-      state.inspected.report = report;
-      inspBody.textContent = [
-        tokenLine("Color", measured.color, report.color),
-        tokenLine("Background", measured.background, report.background),
-        "Font: " + (measured.fontFamily || "—") + " → "
-          + (report.fontFamily ? report.fontFamily.family + " · " + report.fontFamily.source : "no token")
-      ].join("\n");
-    }).catch(function (error) {
-      // A failed match is named as failed, never as pending: the panel says
-      // it and asks for a new click instead of dead-ending on "try again".
-      if (state.inspected !== measured) { return; }
-      measured.reportError = error.message;
-      inspBody.textContent = "The match failed: " + error.message + "\nClick the element again to retry.";
-      stateLine.textContent = error.message;
+      var outcome = results[0];
+      if (outcome.error) {
+        // A failed match is named as failed, never as pending: the panel says
+        // it and asks for a new click instead of dead-ending on "try again".
+        measured.reportError = outcome.error.message;
+        inspBody.textContent = "The match failed: " + outcome.error.message + "\nClick the element again to retry.";
+        stateLine.textContent = outcome.error.message;
+        return;
+      }
+      measured.report = outcome.report;
+      measured.lines = inspectionLines(measured, outcome.report);
+      measured.findings = inspectionFindings(measured, outcome.report);
+      inspBody.textContent = measured.lines.join("\n");
     });
+  }
+
+  function copyInspection() {
+    var m = state.inspected;
+    if (!m) { return; }
+    copyToClipboard(m.file + " - " + m.selector + "\n" + (m.lines || []).join("\n"), "copied inspection of " + m.selector);
   }
 
   // Ask agent to fix turns the mismatch into the comment a person would
@@ -1246,13 +1371,7 @@
     // become "has no system token" instructions for values that may match.
     if (m.reportError) { stateLine.textContent = "the match failed (" + m.reportError + "); click the element again"; return; }
     if (!m.report) { stateLine.textContent = "the measurement is still being matched; try again in a moment"; return; }
-    var report = m.report;
-    var lines = [];
-    if (report.color && report.color.match !== "exact") { lines.push("Color " + m.color + " is not a system token; closest is " + report.color.name + " (" + report.color.value + ")."); }
-    if (!report.color && m.color && !isTransparent(m.color)) { lines.push("Color " + m.color + " has no system token."); }
-    if (report.background && report.background.match !== "exact") { lines.push("Background " + m.background + " is not a system token; closest is " + report.background.name + " (" + report.background.value + ")."); }
-    if (!report.background && m.background && !isTransparent(m.background)) { lines.push("Background " + m.background + " has no system token."); }
-    if (!report.fontFamily && m.fontFamily) { lines.push("Font stack " + m.fontFamily + " is not in the design system."); }
+    var lines = m.findings || [];
     state.pending = { file: m.file, selector: m.selector, excerpt: (m.selector || "").slice(0, 80) };
     target.textContent = m.file + " - " + m.selector;
     text.value = lines.length ? lines.join(" ") : "Use the design system tokens on this element.";
@@ -1263,6 +1382,7 @@
     popover.style.top = "96px";
     text.focus();
   });
+  document.getElementById("insp-copy").addEventListener("click", copyInspection);
   document.getElementById("insp-close").addEventListener("click", function () {
     inspectorBox.style.display = "none";
     state.inspected = null;
