@@ -9,12 +9,14 @@ Release published and attested (workflow run `51700487724`, success), updated on
 2026-12-25 after **0554** (canvas navigation): PR #987 merged as `d3869815`,
 after 0553 (policy-branch hook, PR #985 merged as `4d05f4f4`) and 0552 (AI-era
 security, PR #981 merged as `b1ecefe5`, after the policy PR #982
-`policy/let-a-lens-cover-ai` merged as `a8cd6bff`). The installed binary on this
-machine is **0.88.1**, installed from the release with `scripts/install.ps1`; it
-carries 0552 but neither 0553 nor 0554, which are on `main` and unreleased. Every
+`policy/let-a-lens-cover-ai` merged as `a8cd6bff`), and on 2026-12-26 after
+**0555** (canvas review loop): PR #989 merged as `da710b83`, and the 0554
+handover PR #988 merged as `ee4d7a8f`. The installed binary on this machine is
+**0.88.1**, installed from the release with `scripts/install.ps1`; it carries
+0552 but none of 0553, 0554 or 0555, which are on `main` and unreleased. Every
 merged branch was cleaned: only `main` remains locally and in `origin`.
 
-total: 550 features · 1369 steps done of 1399 · 0 open questions
+total: 551 features · 1373 steps done of 1403 · 0 open questions
 
 ## The decision that waits
 
@@ -33,11 +35,25 @@ total: 550 features · 1369 steps done of 1399 · 0 open questions
    support (0548), PATH persistence in `odachi setup` with doctor check 23
    (0549), private mode verification with the WSL DrvFS refusal (0550) and the
    WSL edge items (0551). Features 0553 (policy-branch hook) and 0554 (canvas
-   navigation) are merged to `main` but not released; the next release
-   (v0.88.2) is owed only when the human asks for it.
+   navigation) and 0555 (canvas review loop) are merged to `main` but not
+   released; the next release (v0.88.2) is owed only when the human asks for
+   it.
 
 ## The last features
 
+- **0555** Canvas review loop: comments and handoffs refresh in place through
+  `refreshPanels()` (comments panel, pins, board badges and minimap update
+  without `render()`, without exiting focus and without rebuilding iframes);
+  sandboxed frames reload by assigning their own `src`;
+  `design/system.html` is watched (creation included) and reloads the system
+  board live, with a minimal `Shift+Esc` bridge to leave it; `All sizes` gives
+  each frame its own `.frame-unit` and `.pins` box; the comments panel gains
+  `Open (n)`/`Resolved (n)` filters, excerpt, date, sent/not sent status,
+  screenshot thumbnails, jump-to-pin, Copy, Reopen and a real `Send all (N)`;
+  new routes `GET api/design/<slug>/screenshots/<name>` (bare png/jpeg/gif/webp
+  names under `design/<slug>/.screenshots/` via `readInsideDesign`) and
+  `POST api/design/<slug>/comments/<id>/reopen`. Merged as PR #989
+  (`da710b83`); not released yet (v0.88.1 is installed).
 - **0554** Canvas navigation: the design canvas anchors `Ctrl/Cmd + wheel` zoom
   at the pointer, pans with the wheel, drag, `Space`+drag and middle-button drag
   (no double zoom over artboard shields), fits every board by its real width and
@@ -185,6 +201,16 @@ total: 550 features · 1369 steps done of 1399 · 0 open questions
   resetting the drag mark. Real-browser verification against a temporary design
   project (Chrome through the browse tools, served by the branch binary) is what
   validated them end to end.
+- **Sandboxed iframes are cross-origin (0555).** A frame with
+  `sandbox="allow-scripts"` and no `allow-same-origin` throws `SecurityError`
+  on `contentWindow.location.reload()`; assigning `frame.src = frame.src`
+  reloads it.
+- **A partial refresh must not capture design objects in iframe load handlers
+  (0555).** Call `current()` at load time, or an artboard reloaded after a live
+  comment loses the newly added pins.
+- **`odachi doctor` check 14 matches the exact totals string.** Use the line
+  `odachi summary` prints verbatim in this file; when it differs, the check
+  warns and names both strings.
 - **A canvas drag must clear focus explicitly.** `preventDefault()` on `mousedown`
   stops the shield from taking focus but also keeps the previously focused
   control focused; call `blurControl()` first and only then prevent the default.
@@ -303,20 +329,22 @@ total: 550 features · 1369 steps done of 1399 · 0 open questions
   `install.ps1` WSL hint, the `design open` fallback and explicit Git Bash
   resolution; the old status files under `.git/odachi/status` were removed and
   every merged branch was cleaned. `main` is the only local and remote branch.
-- v0.88.1 shipped 0552; 0553 and 0554 are merged on `main` and unreleased (a
-  v0.88.2 release is owed only when the human asks). The remaining doctor
+- v0.88.1 shipped 0552; 0553, 0554 and 0555 are merged on `main` and unreleased
+  (a v0.88.2 release is owed only when the human asks). The remaining doctor
   warnings are pre-existing (check 16: 6 rules without an enforcer; check 19: 17
   of 29 skills with no exam).
-- Next canvas slice (0555 · canvas-review-loop): split the comments refresh from
-  the full render so live comment/handoff updates never exit focus or reload every
-  iframe; watch `design/system.html` and let `Shift+Esc` leave the system board;
-  fix pins in `All sizes` (they all target the manifest frame's pin box); add
-  comment filters, jump-to-pin, sent status, reopen/copy, a screenshot preview
-  route and the `Send all (N)` count; decide whether to add a real JavaScript
-  behavior test harness.
-- Later canvas slices: inspector 2.0 (size, line-height, spacing, radius,
-  contrast, Copy, and the existing unused `GET api/system/tokens`); the Quality
-  tab with deterministic checks (contrast, alt, labels, heading order, target
-  size); PNG/PDF export; in-canvas handoff and parts; Compare scale-to-fit; then
-  ES/EN i18n, theme switch, `aria-live`/focus trap/reduced motion,
-  responsive/touch and possibly splitting `canvas.html` into embedded assets.
+- Next canvas slice (0556 · canvas-review-power): inspector 2.0 (size,
+  line-height, spacing, radius, contrast, Copy, and the existing unused
+  `GET api/system/tokens`); the Quality tab with deterministic checks (contrast,
+  alt, labels, heading order, target size); Compare scale-to-fit; and the four
+  non-blocking 0555 review follow-ups: a resolved card hides sent/not sent, the
+  first watcher poll can reload an already existing `system.html` once, the
+  symlink test should skip when symlinks are unavailable, and reopen tests
+  should pin `sentAt` preservation.
+- Then canvas-export-handoff: PNG/PDF export (HTML export already exists) and
+  in-canvas handoff with parts.
+- Later canvas slices: ES/EN i18n, theme switch, shortcut customization,
+  `aria-live`/focus trap/reduced motion, responsive/touch, a real JavaScript
+  behavior test harness (the canvas still only has substring tests in
+  `internal/assets/design/canvas_test.go`), and possibly splitting
+  `canvas.html` into embedded assets to drop the CSP `'unsafe-inline'`.
