@@ -22,3 +22,8 @@ R1 · ""siento que la experiencia no es tan comoda para el humano y tambien haz 
 
 ## History
 L1 · ""siento que la experiencia no es tan comoda para el humano y tambien haz una investigacion profunda en internet para ver si lo podemos mejorar""
+L2 · OFICIO · "the inspector matches numeric lengths against GET api/system/tokens on the page while color and font keep POST api/system/match" (porque the token table route already exists and keeping color/font matching in Go preserves its weighted distance and source evidence)
+L3 · OFICIO · "the Quality checks run inside each artboard's injected inspector" (porque sandboxed frames are cross-origin and the canvas cannot read their DOM)
+L4 · OFICIO · "Quality results are grouped per frame and clear on a full render, not on a partial refresh" (porque All sizes has one frame per size and comment refreshes must not rebuild frames or lose results)
+L5 · OFICIO · "Compare draws both panes at the artboard's real size and only offers Scale to fit when the pair is wider than the window" (porque 100 percent fidelity is the comparison's purpose and scaling is an explicit opt-in)
+L6 · OFICIO · "the first watcher poll seeds design/system.html silently" (porque an existing system board is already loaded by the page and must not reload on connect)
