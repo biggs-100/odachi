@@ -19,7 +19,7 @@ R1 · ""siento que la experiencia no es tan comoda para el humano y tambien haz 
 - ## Unreleased names it, patch (0557)
 
 ## Steps
-- [ ] T1 · Export artboards as PNG and PDF from the board header   R1 · route:inline
+- [x] T1 · Export artboards as PNG and PDF from the board header   R1 · route:inline · tree:d5b5119fc07ba7aa898095493f71af6fdfa1e790
 - [ ] T2 · Add the handoff route and Implement this in the canvas   R1 · route:inline
 - [ ] T3 · Add parts (domain, routes, Parts tab and Implement only this)   R1 · route:inline
 - [ ] T4 · Close the 0556 review follow-ups and document the protocol   R1 · route:inline
