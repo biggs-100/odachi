@@ -4375,3 +4375,35 @@
 ## Decisions taken
 - comments and handoffs refresh in place; only a manifest or design change rebuilds the boards
 - the screenshot route serves bare image names from the design's own screenshots folder through the existing token and loopback checks
+
+## 0556 · canvas-review-power
+
+## What must exist
+- "siento que la experiencia no es tan comoda para el humano y tambien haz una investigacion profunda en internet para ver si lo podemos mejorar"
+- the element inspector is a real design review tool: it measures size, line-height, spacing, radius and contrast; names the design token that owns each value (using the existing `GET api/system/tokens`); copies the report; and its fix comment names numeric mismatches and low contrast too
+- the canvas has a Quality tab with deterministic accessibility checks (contrast, alt text, form labels, heading order, target size) run inside every artboard, listing counts and findings per artboard, letting the human locate a finding on the page and turn it into a comment
+- Compare lays the artboard and the running app at the artboard's real size and scales both to fit when they are wider than the window
+- the four non-blocking 0555 review follow-ups are closed
+- every change stays inside the existing zero-dependency embedded canvas and its security model
+
+## Done when
+- the inspector shows font size, line height, padding, margin, border radius, element size and contrast ratio with a WCAG AA pass/fail verdict, and matches those lengths against the tokens from `GET api/system/tokens` (naming the token or saying `no token`)
+- the inspector has a Copy button that copies the measured report, and Ask agent to fix names every measured value without a matching token and a failing contrast
+- the sidebar has Comments and Quality tabs; Quality runs contrast (4.5:1, or 3:1 for large text), image alt text, form field labels, heading order and target size (24 px minimum, 44 px advice) checks in every artboard through the injected inspector, shows per-artboard counts and findings with selector, excerpt and detail, marks skipped or capped scans, scrolls to and outlines a finding on click, and offers to comment on it
+- Compare draws both panes at the artboard's width and height and offers a Scale to fit checkbox when the pair is wider than the window; checking it scales both panes to fit
+- a resolved comment card shows both its resolved state and sent/not sent; the first watcher poll does not announce an already-existing design/system.html; the screenshot symlink test skips when symlinks are unavailable; the reopen tests pin sentAt preservation
+- go test ./... is green and odachi check --run "go test ./..." is green
+- ## Unreleased names it, patch (0556)
+
+## Not included (first version)
+- no change to the canvas security model: token, Host and Origin checks, CSP, iframe sandbox, body caps and manifest allow-list stay as they are
+- no new external dependency, remote font, CDN or network request
+- no change to the design folder protocol or the design CLI verbs
+- no PNG or PDF export, no in-canvas handoff controls and no parts (next slice)
+- no Spanish translation, theme switcher, shortcut customization or responsive and touch layout
+- no new Node or browser test dependency in this feature
+
+## Decisions taken
+- the Quality checks run inside each artboard's injected inspector, because the sandboxed frame is cross-origin and the canvas cannot read its DOM
+- the inspector matches numeric tokens against `GET api/system/tokens` on the page; color and font matching keep using `POST api/system/match`
+- Compare keeps 100% by default for fidelity and only offers Scale to fit when the pair does not fit side by side
