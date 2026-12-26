@@ -10,7 +10,6 @@ package design
 
 import (
 	"fmt"
-	"path"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -335,16 +334,6 @@ func readDesigns(opts Options, files Files) ([]Design, *Result) {
 	return designs, nil
 }
 
-// validFeatureDoc is the one shape a design's feature link takes: a relative path
-// under odd/tasks/ ending in .md, with no traversal. The manifest may name a path;
-// the handoff is the one that writes to it, so it is the one that checks it.
-func validFeatureDoc(feature string) bool {
-	if !strings.HasPrefix(feature, "odd/tasks/") || !strings.HasSuffix(feature, ".md") {
-		return false
-	}
-	return path.Clean(feature) == feature && !strings.Contains(feature, "..")
-}
-
 // isSlug reports whether a folder name may be a design: the manifest names files,
 // not paths, and a design is a folder like 02-pricing-page.
 func isSlug(name string) bool {
@@ -409,7 +398,7 @@ func handoff(opts Options, files Files) Result {
 	feature := strings.TrimSpace(d.Manifest.Feature)
 	featurePath := ""
 	if feature != "" {
-		if !validFeatureDoc(feature) {
+		if !domain.ValidFeatureDoc(feature) {
 			return blocked("the design links " + feature + ": a feature is a task document under odd/tasks/, a relative .md path")
 		}
 		featurePath = filepath.Join(opts.Dir, filepath.FromSlash(feature))
@@ -459,20 +448,14 @@ func handoff(opts Options, files Files) Result {
 		preview = normalized
 	}
 
-	entry := d.Handoffs.Handoffs[file]
-	if entry.SentAt == "" {
-		entry.SentAt = opts.At
-	}
-	entry.Status = status
-	entry.UpdatedAt = opts.At
-	entry.Feature = d.Manifest.Feature
-	entry.Note = strings.TrimSpace(opts.Note)
-	if preview != "" {
-		entry.PreviewURL = preview
-	}
-	d.Handoffs.Version = domain.Version
-	d.Handoffs.Chosen = file
-	d.Handoffs.Handoffs[file] = entry
+	d.Handoffs = d.Handoffs.Apply(domain.HandoffDecision{
+		File:    file,
+		Feature: d.Manifest.Feature,
+		Note:    strings.TrimSpace(opts.Note),
+		Preview: preview,
+		Status:  status,
+		At:      opts.At,
+	})
 
 	statePath := filepath.Join(opts.Dir, filepath.FromSlash(domain.Dir), slug, domain.HandoffsFile)
 	if exists, err := files.Exists(statePath); err != nil {
@@ -501,12 +484,7 @@ func handoff(opts Options, files Files) Result {
 				altFiles = append(altFiles, artboard.File)
 			}
 		}
-		text := "design/" + slug + "/" + file + " chosen for this feature"
-		if len(altFiles) > 0 {
-			text += "; the alternatives are " + strings.Join(altFiles, ", ")
-		} else {
-			text += "; it is the only artboard"
-		}
+		text := domain.HandoffChosenText(slug, file, altFiles)
 		doc := taskdoc.Parse(string(raw))
 		doc = doc.AppendHistory(fmt.Sprintf("L%d · %q", doc.NextLine(), text))
 		if _, err := files.Backup(featurePath); err != nil {

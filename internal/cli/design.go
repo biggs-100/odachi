@@ -19,6 +19,7 @@ import (
 	appdesign "github.com/biggs-100/odachi/internal/app/design"
 	"github.com/biggs-100/odachi/internal/app/start"
 	assetsdesign "github.com/biggs-100/odachi/internal/assets/design"
+	domain "github.com/biggs-100/odachi/internal/domain/design"
 )
 
 // runDesign prints the designs a project keeps and the comments a person left on
@@ -109,7 +110,7 @@ func RunDesign(dir string, args []string, stdout, stderr io.Writer) int {
 		Status:  status,
 		Preview: preview,
 		Note:    note,
-		At:      time.Now().UTC().Format("2006-01-02T15:04:05.000Z"),
+		At:      time.Now().UTC().Format(domain.TimestampLayout),
 	}
 	if action == appdesign.ActionList {
 		sources, err := DesignSources(dir)

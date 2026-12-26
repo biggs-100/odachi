@@ -233,3 +233,149 @@ func TestTheCommentsFileRoundTrips(t *testing.T) {
 		t.Fatalf("the resolution did not survive: %+v", back.Comments[0])
 	}
 }
+
+const partsFixture = `{
+  "version": 1,
+  "parts": [
+    { "id": "p1", "file": "02-bold.html", "selector": "#cta", "excerpt": "Start", "note": "Only the button.", "createdAt": "2026-10-26T10:00:00.000Z", "status": "open", "sentAt": "2026-10-26T10:01:00.000Z", "resolvedAt": null },
+    { "id": "p2", "file": "02-bold.html", "selector": "h1", "note": "Only the title.", "createdAt": "2026-10-26T10:05:00.000Z", "status": "open", "sentAt": null, "resolvedAt": null }
+  ]
+}
+`
+
+// Resolving and reopening a part keeps every other field (including sentAt),
+// keeps the order, never mutates the original, and names missing ids.
+func TestResolveAndReopenAPartKeepsEveryOtherField(t *testing.T) {
+	got, err := design.ParseParts([]byte(partsFixture))
+	if err != nil {
+		t.Fatalf("ParseParts: %v", err)
+	}
+	if len(got.Parts) != 2 || got.Parts[0].ID != "p1" || got.Parts[1].ID != "p2" {
+		t.Fatalf("ParseParts = %+v", got.Parts)
+	}
+
+	resolved, missing := got.Resolve([]string{"p1", "nope"}, "2026-10-31T00:00:00.000Z")
+	if len(resolved.Parts) != 2 || resolved.Parts[0].Status != design.PartStatusResolved || resolved.Parts[0].ResolvedAt == nil {
+		t.Fatalf("Resolve = %+v", resolved.Parts)
+	}
+	if resolved.Parts[0].SentAt == nil || *resolved.Parts[0].SentAt != "2026-10-26T10:01:00.000Z" {
+		t.Errorf("Resolve changed sentAt: %+v", resolved.Parts[0])
+	}
+	if resolved.Parts[0].Note != "Only the button." || resolved.Parts[0].CreatedAt != "2026-10-26T10:00:00.000Z" {
+		t.Errorf("Resolve changed another field: %+v", resolved.Parts[0])
+	}
+	if resolved.Parts[1].Status != design.PartStatusOpen {
+		t.Errorf("a part nobody named changed: %+v", resolved.Parts[1])
+	}
+	if got.Parts[0].Status != design.PartStatusOpen {
+		t.Error("Resolve mutated the original list")
+	}
+	if len(missing) != 1 || missing[0] != "nope" {
+		t.Errorf("missing = %v, want [nope]", missing)
+	}
+
+	reopened, missing := resolved.Reopen([]string{"p1"})
+	if len(missing) != 0 {
+		t.Errorf("Reopen missing = %v, want none", missing)
+	}
+	if reopened.Parts[0].Status != design.PartStatusOpen || reopened.Parts[0].ResolvedAt != nil {
+		t.Errorf("Reopen = %+v", reopened.Parts[0])
+	}
+	if reopened.Parts[0].SentAt == nil || *reopened.Parts[0].SentAt != "2026-10-26T10:01:00.000Z" {
+		t.Errorf("Reopen changed sentAt: %+v", reopened.Parts[0])
+	}
+
+	rendered := string(design.RenderParts(reopened))
+	if !strings.Contains(rendered, `"sentAt": "2026-10-26T10:01:00.000Z"`) || !strings.Contains(rendered, `"resolvedAt": null`) {
+		t.Errorf("RenderParts lost a field:\n%s", rendered)
+	}
+	again, err := design.ParseParts([]byte(rendered))
+	if err != nil {
+		t.Fatalf("ParseParts(RenderParts): %v", err)
+	}
+	if len(again.Parts) != 2 || again.Parts[1].SentAt != nil {
+		t.Errorf("round trip changed a part: %+v", again.Parts)
+	}
+}
+
+// A parts file with an unknown version or an unusable entry is refused by name.
+func TestPartsRefuseUnknownVersionAndUnusableEntries(t *testing.T) {
+	bad := []struct {
+		name string
+		raw  string
+	}{
+		{"version", `{"version": 9, "parts": []}`},
+		{"json", `{"version": 1, "parts": [}`},
+		{"id", `{"version": 1, "parts": [{"id": "", "file": "a.html", "selector": "h1", "note": "x", "status": "open"}]}`},
+		{"file", `{"version": 1, "parts": [{"id": "p", "file": "", "selector": "h1", "note": "x", "status": "open"}]}`},
+		{"selector", `{"version": 1, "parts": [{"id": "p", "file": "a.html", "selector": "", "note": "x", "status": "open"}]}`},
+		{"note", `{"version": 1, "parts": [{"id": "p", "file": "a.html", "selector": "h1", "note": " ", "status": "open"}]}`},
+		{"status", `{"version": 1, "parts": [{"id": "p", "file": "a.html", "selector": "h1", "note": "x", "status": "done"}]}`},
+	}
+	for _, test := range bad {
+		if _, err := design.ParseParts([]byte(test.raw)); err == nil {
+			t.Errorf("%s: ParseParts accepted %s", test.name, test.raw)
+		}
+	}
+}
+
+// The feature link is a relative .md under odd/tasks/ and nothing else; the
+// command and the canvas use the same rule.
+func TestValidFeatureDocAcceptsOnlyOddTasksMarkdown(t *testing.T) {
+	for _, good := range []string{"odd/tasks/pricing.md", "odd/tasks/0557-canvas-export-handoff.md"} {
+		if !design.ValidFeatureDoc(good) {
+			t.Errorf("ValidFeatureDoc(%q) = false, want true", good)
+		}
+	}
+	for _, bad := range []string{"", "brief.md", "odd/tasks/pricing.txt", "odd/tasks/../pricing.md", "odd/tasks/sub/../../pricing.md", "/odd/tasks/pricing.md", "odd/tasks/pricing.md "} {
+		if design.ValidFeatureDoc(bad) {
+			t.Errorf("ValidFeatureDoc(%q) = true, want false", bad)
+		}
+	}
+}
+
+// The command and the canvas record a handoff through the same transition: the
+// chosen artboard, the status (sent by default), the first SentAt kept and the
+// preview kept unless a new one is given.
+func TestHandoffDecisionAppliesAndKeepsSentAt(t *testing.T) {
+	initial := design.Handoffs{Version: 1, Handoffs: map[string]design.Handoff{}}
+	state := initial.Apply(design.HandoffDecision{File: "02-b.html", Feature: "odd/tasks/pricing.md", Note: "keep", At: "t1"})
+	if len(initial.Handoffs) != 0 || initial.Chosen != "" {
+		t.Errorf("Apply mutated the original state: %+v", initial)
+	}
+	entry := state.Handoffs["02-b.html"]
+	if state.Chosen != "02-b.html" || entry.Status != design.HandoffSent || entry.SentAt != "t1" || entry.UpdatedAt != "t1" || entry.Feature != "odd/tasks/pricing.md" || entry.Note != "keep" {
+		t.Fatalf("first Apply = %+v / %+v", state, entry)
+	}
+
+	state = state.Apply(design.HandoffDecision{File: "02-b.html", Status: design.HandoffInProgress, Preview: "http://localhost:3000", Note: "working", At: "t2"})
+	entry = state.Handoffs["02-b.html"]
+	if entry.SentAt != "t1" {
+		t.Errorf("Apply changed the first SentAt: %+v", entry)
+	}
+	if entry.UpdatedAt != "t2" || entry.Status != design.HandoffInProgress || entry.PreviewURL != "http://localhost:3000" || entry.Note != "working" {
+		t.Errorf("second Apply = %+v", entry)
+	}
+
+	// A new chosen artboard keeps the previous entry untouched and the old
+	// preview only survives when no new one is given.
+	state = state.Apply(design.HandoffDecision{File: "01-a.html", At: "t3"})
+	if state.Chosen != "01-a.html" || state.Handoffs["01-a.html"].Status != design.HandoffSent || state.Handoffs["01-a.html"].SentAt != "t3" {
+		t.Errorf("third Apply = %+v", state)
+	}
+	if state.Handoffs["02-b.html"].PreviewURL != "http://localhost:3000" {
+		t.Errorf("another artboard's handoff changed: %+v", state.Handoffs["02-b.html"])
+	}
+}
+
+// The feature History sentence is the same for the command and the canvas.
+func TestHandoffChosenTextNamesAlternativesOrTheOnlyArtboard(t *testing.T) {
+	withTwo := design.HandoffChosenText("pricing", "02-b.html", []string{"01-a.html"})
+	if withTwo != "design/pricing/02-b.html chosen for this feature; the alternatives are 01-a.html" {
+		t.Errorf("HandoffChosenText with alternatives = %q", withTwo)
+	}
+	only := design.HandoffChosenText("pricing", "01-a.html", nil)
+	if only != "design/pricing/01-a.html chosen for this feature; it is the only artboard" {
+		t.Errorf("HandoffChosenText alone = %q", only)
+	}
+}

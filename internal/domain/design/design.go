@@ -21,6 +21,10 @@ import (
 // format nobody can migrate.
 const Version = 1
 
+// TimestampLayout is the UTC layout every moment recorded in a design file
+// (comments, handoffs, parts) uses.
+const TimestampLayout = "2006-01-02T15:04:05.000Z"
+
 // Dir is the folder a project keeps its designs in, next to brief.md.
 const Dir = "design"
 
@@ -133,6 +137,17 @@ func RenderManifest(m Manifest) []byte {
 		panic("design: a manifest a struct cannot encode: " + err.Error())
 	}
 	return append(out, '\n')
+}
+
+// ValidFeatureDoc is the one shape a design's feature link takes: a relative
+// path under odd/tasks/ ending in .md, with no traversal. The manifest may name
+// a path; a handoff is what writes to it, so both the command and the canvas
+// check it with the same rule.
+func ValidFeatureDoc(feature string) bool {
+	if !strings.HasPrefix(feature, "odd/tasks/") || !strings.HasSuffix(feature, ".md") {
+		return false
+	}
+	return path.Clean(feature) == feature && !strings.Contains(feature, "..")
 }
 
 // ParseComments reads comments.json, refusing a version this package does not

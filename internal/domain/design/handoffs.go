@@ -41,6 +41,63 @@ type Handoffs struct {
 	Handoffs map[string]Handoff `json:"handoffs"`
 }
 
+// HandoffDecision is one decision recorded for an artboard. Both the command
+// (`odachi design handoff`) and the canvas's Implement this use it, so the two
+// writers can never disagree about the state they write.
+type HandoffDecision struct {
+	File    string
+	Feature string
+	Note    string
+	Preview string
+	Status  string
+	At      string
+}
+
+// Apply records one decision on a copy of the state: the artboard becomes the
+// chosen one, its status is the requested one (sent by default), SentAt is set
+// only the first time, UpdatedAt is now, the feature and note are written and a
+// non-empty preview URL replaces the old one.
+func (h Handoffs) Apply(in HandoffDecision) Handoffs {
+	// Clone the map before writing: a Go map is a header, so assigning into the
+	// caller's map would mutate the previous state behind its back.
+	copied := make(map[string]Handoff, len(h.Handoffs)+1)
+	for file, entry := range h.Handoffs {
+		copied[file] = entry
+	}
+	h.Handoffs = copied
+	entry := h.Handoffs[in.File]
+	if entry.SentAt == "" {
+		entry.SentAt = in.At
+	}
+	status := in.Status
+	if status == "" {
+		status = HandoffSent
+	}
+	entry.Status = status
+	entry.UpdatedAt = in.At
+	entry.Feature = in.Feature
+	entry.Note = in.Note
+	if in.Preview != "" {
+		entry.PreviewURL = in.Preview
+	}
+	h.Version = Version
+	h.Chosen = in.File
+	h.Handoffs[in.File] = entry
+	return h
+}
+
+// HandoffChosenText is the feature-document History entry both writers append
+// when an artboard is chosen.
+func HandoffChosenText(slug, file string, alternatives []string) string {
+	text := "design/" + slug + "/" + file + " chosen for this feature"
+	if len(alternatives) > 0 {
+		text += "; the alternatives are " + strings.Join(alternatives, ", ")
+	} else {
+		text += "; it is the only artboard"
+	}
+	return text
+}
+
 // ParseHandoffs reads the file a person or an agent wrote, refusing a status the
 // canvas cannot draw and a preview that is not loopback. An unknown version is
 // refused by name, like the other two files.
