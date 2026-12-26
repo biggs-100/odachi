@@ -11,12 +11,15 @@ after 0553 (policy-branch hook, PR #985 merged as `4d05f4f4`) and 0552 (AI-era
 security, PR #981 merged as `b1ecefe5`, after the policy PR #982
 `policy/let-a-lens-cover-ai` merged as `a8cd6bff`), and on 2026-12-26 after
 **0555** (canvas review loop): PR #989 merged as `da710b83`, and the 0554
-handover PR #988 merged as `ee4d7a8f`. The installed binary on this machine is
-**0.88.1**, installed from the release with `scripts/install.ps1`; it carries
-0552 but none of 0553, 0554 or 0555, which are on `main` and unreleased. Every
+handover PR #988 merged as `ee4d7a8f`, and again on 2026-12-26 after
+**0556** (canvas review power): PR #991 merged as `f395ddf5`, the 0555 handover
+PR #990 merged as `a32a1c4c`, and **0557** (canvas export and handoff): PR #992
+merged as `adf2c0b2`. The installed binary on this machine is **0.88.1**,
+installed from the release with `scripts/install.ps1`; it carries 0552 but none
+of 0553, 0554, 0555, 0556 or 0557, which are on `main` and unreleased. Every
 merged branch was cleaned: only `main` remains locally and in `origin`.
 
-total: 551 features · 1373 steps done of 1403 · 0 open questions
+total: 553 features · 1382 steps done of 1412 · 0 open questions
 
 ## The decision that waits
 
@@ -34,13 +37,50 @@ total: 551 features · 1373 steps done of 1403 · 0 open questions
    carries the AI-era security update (0552) on top of the WSL work: WSL
    support (0548), PATH persistence in `odachi setup` with doctor check 23
    (0549), private mode verification with the WSL DrvFS refusal (0550) and the
-   WSL edge items (0551). Features 0553 (policy-branch hook) and 0554 (canvas
-   navigation) and 0555 (canvas review loop) are merged to `main` but not
-   released; the next release (v0.88.2) is owed only when the human asks for
-   it.
+   WSL edge items (0551). Features 0553 (policy-branch hook), 0554 (canvas
+   navigation), 0555 (canvas review loop), 0556 (canvas review power) and
+   0557 (canvas export and handoff) are merged to `main` but not released; the
+   next release (v0.88.2) is owed only when the human asks for it.
 
 ## The last features
 
+- **0557** Canvas export and handoff: every artboard header now offers
+  `Export PNG` (browser tab capture through `getDisplayMedia` with
+  `preferCurrentTab`, staged at the artboard's own size, timeouts and
+  track-ended handling, served check, cropped and downloaded as `<name>.png`)
+  and `Export PDF` (offscreen copy printed at the artboard's size with `@page`
+  and `window.print()`, cleaned up on `afterprint`) beside `Export HTML`.
+  `Implement this` records the same handoff state as
+  `odachi design handoff <slug>/<artboard>` through
+  `POST api/design/<slug>/handoff` (chosen, sent, sentAt, updatedAt, feature,
+  note, plus the linked feature's History line) and refreshes the badges live.
+  In Comment mode `Implement only this` saves a part in
+  `design/<slug>/parts.json` and queues it through the existing design queue
+  when a session is open; the sidebar gains a `Parts` tab with sent/not sent
+  state, `Send (N)`, Resolve/Reopen and Copy. Adds `POST /parts`,
+  `POST /parts/send`, `POST /parts/<id>` and `POST /parts/<id>/reopen`; the
+  watcher announces `parts`. Closes the three non-blocking 0556 findings
+  (watcher baseline seeded by the first `/api/designs` read, unused `rgbText`
+  removed, unreachable `normalizeLength` branch removed) and documents
+  `handoffs.json` and `parts.json` in `skills/design/references/files.md`.
+  Merged as PR #992 (`adf2c0b2`); not released yet (v0.88.1 is installed).
+- **0556** Canvas review power: the element inspector now measures font size,
+  font weight, line height, letter spacing, padding, margin, border radius,
+  box and WCAG contrast ratio (4.5:1, or 3:1 for large text, compositing
+  translucent backgrounds and ancestor opacity), matches numeric lengths
+  against `GET api/system/tokens` (normalizing px/rem/em/%/unitless and
+  preferring the token category of the measured property), adds `Copy`, and
+  names every unmatched length and failing contrast in `Ask agent to fix`.
+  The sidebar gains a `Quality` tab with deterministic checks (contrast, target
+  size under 24 px as failure and under 44 px as advice, alt text, form
+  labels, heading order) run inside every artboard, grouped per frame, with
+  unmeasured counts, caps reported with real counts, `Show` (scroll and
+  outline) and `Comment` (prefilled popover). `Compare` draws both panes at
+  the artboard's real size and offers `Scale to fit` when the pair is wider
+  than the window. Closes the four 0555 review follow-ups. The injected
+  inspector moved from `server.go` to
+  `internal/adapters/designserver/inspector.go`. Merged as PR #991
+  (`f395ddf5`); not released yet (v0.88.1 is installed).
 - **0555** Canvas review loop: comments and handoffs refresh in place through
   `refreshPanels()` (comments panel, pins, board badges and minimap update
   without `render()`, without exiting focus and without rebuilding iframes);
@@ -208,6 +248,21 @@ total: 551 features · 1373 steps done of 1403 · 0 open questions
 - **A partial refresh must not capture design objects in iframe load handlers
   (0555).** Call `current()` at load time, or an artboard reloaded after a live
   comment loses the newly added pins.
+- **A bundled skill rule has a 300-character limit (0556/0557).** A rule line
+  over 300 characters fails `TestSkillsCheckIsGreenInThisRepo` and
+  `TestEmbeddedSkillsAreStructurallyValid`; any skill edit also changes
+  `skills:payload` in `internal/archtest/contracts.baseline`, which must be
+  raised on purpose.
+- **The canvas inspector's `backgroundOf` is not the element's own background
+  (0556).** It falls back to the white page and composites ancestors, so it is
+  for the contrast ratio only; token matching and the fix comment read
+  `style.backgroundColor`.
+- **A sandboxed iframe's `load` fires for error pages too (0557).** PNG export
+  checks that the artboard URL answers `response.ok` before capturing.
+- **Browser capture and print need timeouts and a track-ended race (0557).**
+  `getDisplayMedia`, `video.play`, iframe load and `requestVideoFrameCallback`
+  can never settle if the user stops sharing; `withTimeout` plus a `track`
+  `ended` promise, with cleanup in both outcomes, keeps the canvas visible.
 - **`odachi doctor` check 14 matches the exact totals string.** Use the line
   `odachi summary` prints verbatim in this file; when it differs, the check
   warns and names both strings.
@@ -329,22 +384,20 @@ total: 551 features · 1373 steps done of 1403 · 0 open questions
   `install.ps1` WSL hint, the `design open` fallback and explicit Git Bash
   resolution; the old status files under `.git/odachi/status` were removed and
   every merged branch was cleaned. `main` is the only local and remote branch.
-- v0.88.1 shipped 0552; 0553, 0554 and 0555 are merged on `main` and unreleased
-  (a v0.88.2 release is owed only when the human asks). The remaining doctor
-  warnings are pre-existing (check 16: 6 rules without an enforcer; check 19: 17
-  of 29 skills with no exam).
-- Next canvas slice (0556 · canvas-review-power): inspector 2.0 (size,
-  line-height, spacing, radius, contrast, Copy, and the existing unused
-  `GET api/system/tokens`); the Quality tab with deterministic checks (contrast,
-  alt, labels, heading order, target size); Compare scale-to-fit; and the four
-  non-blocking 0555 review follow-ups: a resolved card hides sent/not sent, the
-  first watcher poll can reload an already existing `system.html` once, the
-  symlink test should skip when symlinks are unavailable, and reopen tests
-  should pin `sentAt` preservation.
-- Then canvas-export-handoff: PNG/PDF export (HTML export already exists) and
-  in-canvas handoff with parts.
-- Later canvas slices: ES/EN i18n, theme switch, shortcut customization,
-  `aria-live`/focus trap/reduced motion, responsive/touch, a real JavaScript
-  behavior test harness (the canvas still only has substring tests in
-  `internal/assets/design/canvas_test.go`), and possibly splitting
-  `canvas.html` into embedded assets to drop the CSP `'unsafe-inline'`.
+- v0.88.1 shipped 0552; 0553, 0554, 0555, 0556 and 0557 are merged on `main`
+  and unreleased (a v0.88.2 release is owed only when the human asks). The
+  remaining doctor warnings are pre-existing (check 16: 6 rules without an
+  enforcer; check 19: 17 of 29 skills with no exam).
+- Next canvas slice (0558 · canvas-polish): ES/EN i18n, theme switch,
+  shortcut customization, `aria-live` announcements, focus trap in dialogs,
+  `prefers-reduced-motion`, responsive/touch layout, and deciding whether to
+  add a real JavaScript behavior test harness (the canvas still only has
+  substring tests in `internal/assets/design/canvas_test.go`).
+- Non-blocking readability follow-ups from the approved 0557 review: extract one
+  queue-and-rollback helper shared by `addComment`/`addPart` and
+  `sendComments`/`sendParts`; split `exportArtboardPng` into named stages; and
+  unify the canvas handoff commit flow (`internal/adapters/designserver/handoff.go`)
+  with `internal/app/design/design.go`'s `handoff` (the command appends History
+  every time while the canvas dedupes only a repeated last line).
+- Later canvas slice: splitting `canvas.html` into embedded assets to drop the
+  CSP `'unsafe-inline'`.
