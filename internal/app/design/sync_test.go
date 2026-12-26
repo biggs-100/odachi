@@ -56,7 +56,8 @@ func TestSyncWithoutSourcesRefuses(t *testing.T) {
 // over: the decision stays visible in the instruction.
 func TestHandoffNamesTheArtboardAndItsAlternatives(t *testing.T) {
 	files := newFakeFiles().
-		put("design/pricing/design.json", `{"title":"Pricing","brief":"for students","feature":"odd/tasks/pricing.md","artboards":[{"file":"01-a.html","title":"Table","tradeoff":"dense","width":1440,"height":900},{"file":"02-b.html","title":"Hero","tradeoff":"focus","width":1440,"height":900}]}`)
+		put("design/pricing/design.json", `{"title":"Pricing","brief":"for students","feature":"odd/tasks/pricing.md","artboards":[{"file":"01-a.html","title":"Table","tradeoff":"dense","width":1440,"height":900},{"file":"02-b.html","title":"Hero","tradeoff":"focus","width":1440,"height":900}]}`).
+		put("odd/tasks/pricing.md", "# pricing\n\n## History\nL1 · \"start\"\n")
 
 	got := appdesign.Run(appdesign.Options{Dir: "raiz", Action: appdesign.ActionHandoff, Slug: "pricing/02-b.html"}, files)
 

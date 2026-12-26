@@ -17,7 +17,6 @@ import (
 
 	domain "github.com/biggs-100/odachi/internal/domain/design"
 	"github.com/biggs-100/odachi/internal/domain/oneline"
-	"github.com/biggs-100/odachi/internal/domain/taskdoc"
 )
 
 // Exit codes follow the rest of the verbs.
@@ -395,18 +394,6 @@ func handoff(opts Options, files Files) Result {
 		return blocked(file + " is not an artboard of " + slug + ": the artboards are " + strings.Join(names, ", "))
 	}
 
-	feature := strings.TrimSpace(d.Manifest.Feature)
-	featurePath := ""
-	if feature != "" {
-		if !domain.ValidFeatureDoc(feature) {
-			return blocked("the design links " + feature + ": a feature is a task document under odd/tasks/, a relative .md path")
-		}
-		featurePath = filepath.Join(opts.Dir, filepath.FromSlash(feature))
-		if _, err := files.Read(featurePath); err != nil {
-			return blocked("the design links " + feature + ", and that document cannot be read: " + oneLine(err.Error()))
-		}
-	}
-
 	alternatives := []string{}
 	for i, artboard := range d.Manifest.Artboards {
 		if i == chosen {
@@ -429,72 +416,31 @@ func handoff(opts Options, files Files) Result {
 	}
 	lines = append(lines, "the artboard is a direction; the code is the proof.")
 
-	status := strings.TrimSpace(opts.Status)
-	if status == "" {
-		status = domain.HandoffSent
-	}
-	switch status {
-	case domain.HandoffSent, domain.HandoffInProgress, domain.HandoffImplemented:
-	default:
-		return blocked("a handoff is " + domain.HandoffSent + ", " + domain.HandoffInProgress + " or " + domain.HandoffImplemented + ": " + status + " is none of them")
-	}
-
-	preview := ""
-	if strings.TrimSpace(opts.Preview) != "" {
-		normalized, err := domain.LoopbackURL(opts.Preview)
-		if err != nil {
-			return blocked(err.Error())
-		}
-		preview = normalized
+	written, err := CommitHandoff(opts.Dir, HandoffCommit{
+		Slug:     slug,
+		Manifest: d.Manifest,
+		Handoffs: d.Handoffs,
+		File:     file,
+		Status:   opts.Status,
+		Preview:  opts.Preview,
+		Note:     opts.Note,
+		At:       opts.At,
+	}, files)
+	if err != nil {
+		return blocked(err.Error())
 	}
 
-	d.Handoffs = d.Handoffs.Apply(domain.HandoffDecision{
-		File:    file,
-		Feature: d.Manifest.Feature,
-		Note:    strings.TrimSpace(opts.Note),
-		Preview: preview,
-		Status:  status,
-		At:      opts.At,
-	})
-
-	statePath := filepath.Join(opts.Dir, filepath.FromSlash(domain.Dir), slug, domain.HandoffsFile)
-	if exists, err := files.Exists(statePath); err != nil {
-		return blocked("could not read " + statePath + ": " + oneLine(err.Error()))
-	} else if exists {
-		if _, err := files.Backup(statePath); err != nil {
-			return blocked("could not back up " + statePath + " before rewriting it: " + oneLine(err.Error()))
-		}
+	lines = append(lines, "state: "+written.Status+" (chosen "+file+")")
+	if written.Preview != "" {
+		lines = append(lines, "preview: "+written.Preview+" (the canvas compares it)")
 	}
-	if err := files.Write(statePath, domain.RenderHandoffs(d.Handoffs)); err != nil {
-		return blocked("could not write " + statePath + ": " + oneLine(err.Error()))
+	if written.FeaturePath != "" {
+		if written.FeatureLogged {
+			lines = append(lines, "logged in "+strings.TrimSpace(d.Manifest.Feature))
+		} else {
+			lines = append(lines, "already logged in "+strings.TrimSpace(d.Manifest.Feature))
+		}
 	}
 
-	lines = append(lines, "state: "+status+" (chosen "+file+")")
-	if preview != "" {
-		lines = append(lines, "preview: "+preview+" (the canvas compares it)")
-	}
-	if feature != "" {
-		raw, err := files.Read(featurePath)
-		if err != nil {
-			return blocked("the handoff is recorded, and the feature document cannot be read: " + oneLine(err.Error()))
-		}
-		altFiles := []string{}
-		for i, artboard := range d.Manifest.Artboards {
-			if i != chosen {
-				altFiles = append(altFiles, artboard.File)
-			}
-		}
-		text := domain.HandoffChosenText(slug, file, altFiles)
-		doc := taskdoc.Parse(string(raw))
-		doc = doc.AppendHistory(fmt.Sprintf("L%d · %q", doc.NextLine(), text))
-		if _, err := files.Backup(featurePath); err != nil {
-			return blocked("the handoff is recorded, and the feature document could not be backed up: " + oneLine(err.Error()))
-		}
-		if err := files.Write(featurePath, []byte(doc.Render())); err != nil {
-			return blocked("the handoff is recorded, and the feature document could not be written: " + oneLine(err.Error()))
-		}
-		lines = append(lines, "logged in "+feature)
-	}
-
-	return Result{Code: CodeOK, Message: "handoff " + path, Lines: lines, Files: []string{filepath.ToSlash(statePath)}, Designs: designs}
+	return Result{Code: CodeOK, Message: "handoff " + path, Lines: lines, Files: []string{filepath.ToSlash(written.StatePath)}, Designs: designs}
 }

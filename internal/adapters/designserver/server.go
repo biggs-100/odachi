@@ -458,23 +458,38 @@ func (s *Server) addComment(w http.ResponseWriter, r *http.Request, slug string)
 		return
 	}
 
+	queueError := ""
 	if in.Send {
 		// Persist first, then queue: a message the plugin delivers for a comment the
 		// file never recorded is a comment nobody can apply or resolve.
-		if queued, err := s.enqueue(comment.ID, comment.CreatedAt, commentQueueText(slug, comment)); err == nil && queued {
-			comment.SentAt = &now
-			comments.Comments[len(comments.Comments)-1].SentAt = &now
-			if err := s.writeComments(slug, comments); err != nil {
-				// The comment is saved; the message goes too, so an unsent note is not
-				// delivered twice. A failed removal is the next session's queue.
-				s.dequeue(comment.ID)
+		last := len(comments.Comments) - 1
+		_, queueErr := s.queueOne(
+			queueEntry{index: last, id: comment.ID, createdAt: comment.CreatedAt, text: commentQueueText(slug, comment)},
+			func(index int, sentAt string) {
+				comments.Comments[index].SentAt = &sentAt
+				comment.SentAt = &sentAt
+			},
+			func() {
+				comments.Comments[last].SentAt = nil
 				comment.SentAt = nil
-			}
+			},
+			func() error { return s.writeComments(slug, comments) },
+			now,
+		)
+		if queueErr != nil {
+			queueError = queueErr.Error()
 		}
 	}
 	s.writeMu.Unlock()
 	s.broadcast("comments")
-	writeJSON(w, http.StatusCreated, comment)
+	writeJSON(w, http.StatusCreated, commentReply{Comment: comment, QueueError: queueError})
+}
+
+// commentReply is what POST /comments answers: the saved comment flat, with the
+// queue error named when a session exists but the delivery could not be queued.
+type commentReply struct {
+	domain.Comment
+	QueueError string `json:"queueError,omitempty"`
 }
 
 // sendComments queues every open comment nobody sent yet: the Collect mode saves
@@ -495,37 +510,26 @@ func (s *Server) sendComments(w http.ResponseWriter, r *http.Request, slug strin
 	}
 
 	now := time.Now().UTC().Format(domain.TimestampLayout)
-	queued := 0
-	queuedIDs := []string{}
+	entries := []queueEntry{}
 	for i := range comments.Comments {
 		comment := &comments.Comments[i]
 		if comment.Status != domain.StatusOpen || comment.SentAt != nil {
 			continue
 		}
-		sent, err := s.enqueue(comment.ID, comment.CreatedAt, commentQueueText(slug, *comment))
-		if err != nil {
-			for _, id := range queuedIDs {
-				s.dequeue(id)
-			}
-			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "the comments were saved but not queued: " + err.Error()})
-			return
-		}
-		if sent {
-			comment.SentAt = &now
-			queued++
-			queuedIDs = append(queuedIDs, comment.ID)
-		}
+		entries = append(entries, queueEntry{index: i, id: comment.ID, createdAt: comment.CreatedAt, text: commentQueueText(slug, *comment)})
 	}
-	if len(queuedIDs) > 0 {
-		if err := s.writeComments(slug, comments); err != nil {
-			// Nothing was marked sent, so nothing may be delivered: remove the
-			// messages this pass queued, and let the human send again.
-			for _, id := range queuedIDs {
-				s.dequeue(id)
-			}
-			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "the comments were not marked sent; nothing was delivered: " + err.Error()})
+	queued, err := s.queueBatch(entries,
+		func(index int, sentAt string) { comments.Comments[index].SentAt = &sentAt },
+		func() error { return s.writeComments(slug, comments) },
+		now)
+	if err != nil {
+		var failure *queueFailure
+		if errors.As(err, &failure) && failure.stage == queueEnqueue {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "the comments were saved but not queued: " + failure.Error()})
 			return
 		}
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "the comments were not marked sent; nothing was delivered: " + err.Error()})
+		return
 	}
 	s.broadcast("comments")
 	writeJSON(w, http.StatusOK, map[string]any{

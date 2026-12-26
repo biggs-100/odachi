@@ -5,9 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>odachi design</title>
 <style>
-  :root { color-scheme: light dark; --bg:#fafafa; --ink:#1b1b1b; --muted:#6b6b6b; --line:#e3e3e3; --accent:#7c3aed; --panel:#fff; --aside:clamp(260px,28vw,320px); }
+  :root { color-scheme: light; --bg:#fafafa; --ink:#1b1b1b; --muted:#6b6b6b; --line:#e3e3e3; --accent:#7c3aed; --panel:#fff; --aside:clamp(260px,28vw,320px); }
   body.panel-collapsed { --aside:0px; }
-  @media (prefers-color-scheme: dark) { :root { --bg:#141414; --ink:#ececec; --muted:#9a9a9a; --line:#2c2c2c; --panel:#1c1c1c; } }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { color-scheme: dark; --bg:#141414; --ink:#ececec; --muted:#9a9a9a; --line:#2c2c2c; --panel:#1c1c1c; } }
+  :root[data-theme="dark"] { color-scheme: dark; --bg:#141414; --ink:#ececec; --muted:#9a9a9a; --line:#2c2c2c; --panel:#1c1c1c; }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; } }
   * { box-sizing: border-box; }
   body { margin:0; font: 14px/1.4 ui-sans-serif, system-ui, sans-serif; background:var(--bg); color:var(--ink); height:100vh; display:flex; flex-direction:column; }
   header { display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; padding:10px 14px; border-bottom:1px solid var(--line); flex:0 0 auto; }
@@ -17,7 +19,7 @@
   button, select { font:inherit; color:inherit; background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:5px 10px; cursor:pointer; }
   button[aria-pressed="true"] { border-color:var(--accent); color:var(--accent); }
   main { flex:1; display:flex; min-height:0; }
-  #stage { flex:1; overflow:auto; position:relative; cursor:grab; background: repeating-conic-gradient(from 0deg, transparent 0 20px, rgba(125,125,125,.04) 20px 40px); }
+  #stage { flex:1; overflow:auto; position:relative; cursor:grab; touch-action:none; background: repeating-conic-gradient(from 0deg, transparent 0 20px, rgba(125,125,125,.04) 20px 40px); }
   body.dragging #stage { cursor:grabbing; }
   #boards { display:flex; gap:40px; padding:40px; align-items:flex-start; transform-origin: top left; }
   #boards.layout-column { flex-direction:column; }
@@ -108,7 +110,10 @@
   dialog dt { color:var(--muted); white-space:nowrap; }
   dialog dd { margin:0; }
   kbd { font:12px ui-monospace, monospace; background:var(--bg); border:1px solid var(--line); border-radius:4px; padding:1px 5px; }
-  .dialog-actions { display:flex; justify-content:flex-end; }
+  .shortcut-key { width:2.4em; text-align:center; font:12px ui-monospace, monospace; padding:1px 2px; text-transform:uppercase; }
+  dialog p.meta { margin:0 0 10px; color:var(--muted); font-size:12px; }
+  #shortcuts-error { min-height:1.2em; margin:0 0 8px; color:#b91c1c; font-size:12px; }
+  .dialog-actions { display:flex; justify-content:flex-end; gap:8px; }
   #minimap { position:fixed; right:calc(var(--aside) + 16px); bottom:14px; z-index:8; width:200px; padding:8px; background:var(--panel); border:1px solid var(--line); border-radius:8px; box-shadow:0 8px 24px rgba(0,0,0,.18); }
   #minimap-map { position:relative; width:184px; height:110px; background:var(--bg); border:1px solid var(--line); border-radius:4px; overflow:hidden; cursor:pointer; }
   .minimap-board { position:absolute; background:rgba(124,58,237,.22); border:1px solid rgba(124,58,237,.55); border-radius:2px; pointer-events:none; }
@@ -131,36 +136,45 @@
 <body>
 <header>
   <h1>odachi design</h1>
-  <select id="design" aria-label="design"></select>
-  <button id="back" title="Leave focus and return to the canvas (Shift+Esc)">Back to canvas</button>
-  <button id="mode" aria-pressed="false" aria-keyshortcuts="C" title="Click an element in an artboard to leave a comment (C)">Comment mode</button>
-  <button id="inspect-mode" aria-pressed="false" aria-keyshortcuts="I" title="Click an element to measure it against the design system (I)">Inspect</button>
-  <select id="size-mode" aria-label="size" title="Viewport size every artboard is drawn at">
-    <option value="manifest">Manifest</option>
-    <option value="phone">Phone</option>
-    <option value="tablet">Tablet</option>
-    <option value="desktop">Desktop</option>
-    <option value="all">All sizes</option>
-    <option value="custom">Custom</option>
+  <select id="design" aria-label="design" data-i18n-aria-label="design"></select>
+  <button id="back" title="Leave focus and return to the canvas (Shift+Esc)" data-i18n-title="Leave focus and return to the canvas (Shift+Esc)" data-i18n="Back to canvas">Back to canvas</button>
+  <button id="mode" aria-pressed="false" aria-keyshortcuts="C" data-i18n="Comment mode">Comment mode</button>
+  <button id="inspect-mode" aria-pressed="false" aria-keyshortcuts="I" data-i18n="Inspect">Inspect</button>
+  <select id="size-mode" aria-label="size" data-i18n-aria-label="size" title="Viewport size every artboard is drawn at" data-i18n-title="Viewport size every artboard is drawn at">
+    <option value="manifest" data-i18n="Manifest">Manifest</option>
+    <option value="phone" data-i18n="Phone">Phone</option>
+    <option value="tablet" data-i18n="Tablet">Tablet</option>
+    <option value="desktop" data-i18n="Desktop">Desktop</option>
+    <option value="all" data-i18n="All sizes">All sizes</option>
+    <option value="custom" data-i18n="Custom">Custom</option>
   </select>
   <span id="size-custom" style="display:none;gap:6px;align-items:center">
-    <input id="size-custom-w" type="number" min="240" max="2560" step="1" value="1440" style="width:72px" aria-label="custom width">
+    <input id="size-custom-w" type="number" min="240" max="2560" step="1" value="1440" style="width:72px" aria-label="custom width" data-i18n-aria-label="custom width">
     <span aria-hidden="true">×</span>
-    <input id="size-custom-h" type="number" min="240" max="2560" step="1" value="900" style="width:72px" aria-label="custom height">
+    <input id="size-custom-h" type="number" min="240" max="2560" step="1" value="900" style="width:72px" aria-label="custom height" data-i18n-aria-label="custom height">
   </span>
-  <select id="layout-mode" aria-label="layout" title="How the boards are arranged on the canvas">
-    <option value="row">Row</option>
-    <option value="column">Column</option>
-    <option value="grid">Grid</option>
-    <option value="free">Free</option>
+  <select id="layout-mode" aria-label="layout" data-i18n-aria-label="layout" title="How the boards are arranged on the canvas" data-i18n-title="How the boards are arranged on the canvas">
+    <option value="row" data-i18n="Row">Row</option>
+    <option value="column" data-i18n="Column">Column</option>
+    <option value="grid" data-i18n="Grid">Grid</option>
+    <option value="free" data-i18n="Free">Free</option>
   </select>
-  <button id="fit" aria-keyshortcuts="F 0" title="Fit every artboard to the window (F or 0)">Fit</button>
-  <button id="zoom-out" aria-label="zoom out" aria-keyshortcuts="-" title="Zoom out (-)">&minus;</button>
+  <select id="theme" aria-label="Theme" data-i18n-aria-label="Theme" title="Light, dark or follow the system" data-i18n-title="Light, dark or follow the system">
+    <option value="auto" data-i18n="Auto">Auto</option>
+    <option value="light" data-i18n="Light">Light</option>
+    <option value="dark" data-i18n="Dark">Dark</option>
+  </select>
+  <select id="lang" aria-label="Language" data-i18n-aria-label="Language">
+    <option value="en">English</option>
+    <option value="es">Español</option>
+  </select>
+  <button id="fit" aria-keyshortcuts="F 0" data-i18n="Fit">Fit</button>
+  <button id="zoom-out" aria-label="zoom out" data-i18n-aria-label="zoom out" aria-keyshortcuts="-" title="Zoom out (-)" data-i18n-title="Zoom out (-)">&minus;</button>
   <span id="zoom" style="min-width:48px;text-align:center">100%</span>
-  <button id="zoom-in" aria-label="zoom in" aria-keyshortcuts="+" title="Zoom in (+)">+</button>
-  <button id="minimap-toggle" aria-pressed="false" aria-keyshortcuts="M" title="Show or hide the minimap (M)">Minimap</button>
-  <button id="comments-toggle" aria-pressed="true" aria-keyshortcuts="]" title="Show or hide the comments panel (])">Comments</button>
-  <button id="shortcuts-open" aria-label="Keyboard shortcuts" aria-keyshortcuts="?" title="Keyboard shortcuts (?)">?</button>
+  <button id="zoom-in" aria-label="zoom in" data-i18n-aria-label="zoom in" aria-keyshortcuts="+" title="Zoom in (+)" data-i18n-title="Zoom in (+)">+</button>
+  <button id="minimap-toggle" aria-pressed="false" aria-keyshortcuts="M" data-i18n="Minimap">Minimap</button>
+  <button id="comments-toggle" aria-pressed="true" aria-keyshortcuts="]" data-i18n="Comments">Comments</button>
+  <button id="shortcuts-open" aria-label="Keyboard shortcuts" data-i18n-aria-label="Keyboard shortcuts" aria-keyshortcuts="?">?</button>
   <span class="spacer"></span>
   <span id="state" style="color:var(--muted);font-size:12px"></span>
 </header>
@@ -168,19 +182,19 @@
 <main>
   <div id="stage"><div id="boards"></div></div>
   <aside>
-    <div id="panel-tabs" role="tablist" aria-label="Canvas panel">
-      <button id="tab-comments" type="button" role="tab" aria-selected="true" aria-controls="comments-panel">Comments</button>
-      <button id="tab-quality" type="button" role="tab" aria-selected="false" aria-controls="quality-panel">Quality</button>
-      <button id="tab-parts" type="button" role="tab" aria-selected="false" aria-controls="parts-panel">Parts</button>
+    <div id="panel-tabs" role="tablist" aria-label="Canvas panel" data-i18n-aria-label="Canvas panel">
+      <button id="tab-comments" type="button" role="tab" aria-selected="true" aria-controls="comments-panel" data-i18n="Comments">Comments</button>
+      <button id="tab-quality" type="button" role="tab" aria-selected="false" aria-controls="quality-panel" data-i18n="Quality">Quality</button>
+      <button id="tab-parts" type="button" role="tab" aria-selected="false" aria-controls="parts-panel" data-i18n="Parts">Parts</button>
     </div>
     <div id="comments-panel" role="tabpanel" aria-labelledby="tab-comments">
-      <h3>Comments <span id="count" style="color:var(--muted);font-weight:400"></span></h3>
+      <h3><span data-i18n="Comments">Comments</span> <span id="count" style="color:var(--muted);font-weight:400"></span></h3>
       <div id="modes">
-        <label><input type="radio" name="send" value="now" checked> Send now</label>
-        <label><input type="radio" name="send" value="collect"> Collect</label>
-        <button id="send-all" title="Send every collected comment">Send all (0)</button>
+        <label><input type="radio" name="send" value="now" checked> <span data-i18n="Send now">Send now</span></label>
+        <label><input type="radio" name="send" value="collect"> <span data-i18n="Collect">Collect</span></label>
+        <button id="send-all" title="Send every collected comment" data-i18n-title="Send every collected comment">Send all (0)</button>
       </div>
-      <div id="filters" role="group" aria-label="Show comments">
+      <div id="filters" role="group" aria-label="Show comments" data-i18n-aria-label="Show comments">
         <button id="filter-open" type="button" aria-pressed="true">Open (0)</button>
         <button id="filter-resolved" type="button" aria-pressed="false">Resolved (0)</button>
       </div>
@@ -188,89 +202,401 @@
     </div>
     <div id="quality-panel" role="tabpanel" aria-labelledby="tab-quality" hidden>
       <div id="quality-toolbar">
-        <button id="quality-run" type="button">Run checks</button>
+        <button id="quality-run" type="button" data-i18n="Run checks">Run checks</button>
         <span id="quality-summary"></span>
       </div>
       <div id="quality"></div>
     </div>
     <div id="parts-panel" role="tabpanel" aria-labelledby="tab-parts" hidden>
-      <h3>Parts <span id="parts-count" style="color:var(--muted);font-weight:400"></span></h3>
+      <h3><span data-i18n="Parts">Parts</span> <span id="parts-count" style="color:var(--muted);font-weight:400"></span></h3>
       <div id="parts-toolbar">
-        <button id="parts-send" type="button" title="Send every open unsent part to the session">Send (0)</button>
+        <button id="parts-send" type="button" title="Send every open unsent part to the session" data-i18n-title="Send every open unsent part to the session">Send (0)</button>
       </div>
       <div id="parts"></div>
     </div>
   </aside>
 </main>
-<section id="minimap" aria-label="Minimap" hidden>
-  <div id="minimap-map" role="img" aria-label="Position of the visible area among the artboards. Click or drag to move the view."></div>
+<section id="minimap" aria-label="Minimap" data-i18n-aria-label="Minimap" hidden>
+  <div id="minimap-map" role="img" aria-label="Position of the visible area among the artboards. Click or drag to move the view." data-i18n-aria-label="Position of the visible area among the artboards. Click or drag to move the view."></div>
 </section>
-<div id="compare" role="dialog" aria-label="Compare the artboard with the running app">
+<div id="compare" role="dialog" aria-modal="true" aria-label="Compare the artboard with the running app" data-i18n-aria-label="Compare the artboard with the running app">
   <header>
-    <button id="compare-back">Back to canvas</button>
-    <label id="compare-fit-field"><input id="compare-fit" type="checkbox"> Scale to fit</label>
+    <button id="compare-back" data-i18n="Back to canvas">Back to canvas</button>
+    <label id="compare-fit-field"><input id="compare-fit" type="checkbox"> <span data-i18n="Scale to fit">Scale to fit</span></label>
     <span class="spacer"></span>
-    <a id="compare-open" target="_blank" rel="noreferrer">Open the app in a new tab</a>
+    <a id="compare-open" target="_blank" rel="noreferrer" data-i18n="Open the app in a new tab">Open the app in a new tab</a>
   </header>
   <div id="compare-scroll">
     <div id="compare-sizer">
       <div class="panes" id="compare-panes">
-        <div><h3>Artboard</h3><iframe id="compare-artboard" sandbox="allow-scripts" title="Artboard"></iframe></div>
-        <div><h3>Running app</h3><iframe id="compare-app" title="Running app"></iframe></div>
+        <div><h3 data-i18n="Artboard">Artboard</h3><iframe id="compare-artboard" sandbox="allow-scripts" title="Artboard" data-i18n-title="Artboard"></iframe></div>
+        <div><h3 data-i18n="Running app">Running app</h3><iframe id="compare-app" title="Running app" data-i18n-title="Running app"></iframe></div>
       </div>
     </div>
   </div>
 </div>
-<div id="inspector" role="dialog" aria-label="Element inspection" style="position:fixed;right:12px;bottom:12px;z-index:9;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px;width:340px;max-height:70vh;overflow:auto;box-shadow:0 10px 30px rgba(0,0,0,.15);display:none">
+<div id="inspector" role="dialog" aria-label="Element inspection" data-i18n-aria-label="Element inspection" style="position:fixed;right:12px;bottom:12px;z-index:9;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px;width:340px;max-height:70vh;overflow:auto;box-shadow:0 10px 30px rgba(0,0,0,.15);display:none">
   <div class="meta" id="insp-target"></div>
   <div id="insp-body"></div>
   <div class="row" style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px">
-    <button id="insp-copy" type="button">Copy</button>
-    <button id="insp-close" type="button">Close</button>
-    <button id="insp-fix" type="button">Ask agent to fix</button>
+    <button id="insp-copy" type="button" data-i18n="Copy">Copy</button>
+    <button id="insp-close" type="button" data-i18n="Close">Close</button>
+    <button id="insp-fix" type="button" data-i18n="Ask agent to fix">Ask agent to fix</button>
   </div>
 </div>
 <div id="popover">
   <div class="meta" id="target"></div>
-  <textarea id="text" placeholder="What should change here?"></textarea>
+  <textarea id="text" placeholder="What should change here?" data-i18n-placeholder="What should change here?"></textarea>
   <div class="row">
-    <button id="attach" type="button" title="Attach a screenshot of what you saw (file or paste)">Attach screenshot</button>
+    <button id="attach" type="button" title="Attach a screenshot of what you saw (file or paste)" data-i18n-title="Attach a screenshot of what you saw (file or paste)" data-i18n="Attach screenshot">Attach screenshot</button>
     <span id="shot-name" style="margin-right:auto;color:var(--muted)"></span>
     <input id="shot-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
   </div>
   <div class="row">
-    <button id="part" type="button" title="Build only this element in the project; the text is an optional note">Implement only this</button>
-    <button id="cancel">Cancel</button>
+    <button id="part" type="button" title="Build only this element in the project; the text is an optional note" data-i18n-title="Build only this element in the project; the text is an optional note" data-i18n="Implement only this">Implement only this</button>
+    <button id="cancel" data-i18n="Cancel">Cancel</button>
     <button id="save">Save comment</button>
   </div>
 </div>
 <dialog id="shortcuts" aria-labelledby="shortcuts-title">
-  <h2 id="shortcuts-title">Keyboard shortcuts</h2>
+  <h2 id="shortcuts-title" data-i18n="Keyboard shortcuts">Keyboard shortcuts</h2>
+  <p class="meta" data-i18n="Change a letter or symbol in its box to rebind it; fixed keys stay as shown.">Change a letter or symbol in its box to rebind it; fixed keys stay as shown.</p>
   <dl>
-    <dt><kbd>V</kbd></dt><dd>Navigate: leave Comment and Inspect</dd>
-    <dt><kbd>C</kbd></dt><dd>Comment mode</dd>
-    <dt><kbd>I</kbd></dt><dd>Inspect an element against the design system</dd>
-    <dt><kbd>F</kbd> / <kbd>0</kbd></dt><dd>Fit every artboard</dd>
-    <dt><kbd>+</kbd> / <kbd>-</kbd></dt><dd>Zoom in and out</dd>
-    <dt><kbd>&larr;</kbd> <kbd>&uarr;</kbd> <kbd>&darr;</kbd> <kbd>&rarr;</kbd></dt><dd>Pan (hold Shift for a larger step)</dd>
-    <dt><kbd>M</kbd></dt><dd>Show or hide the minimap</dd>
-    <dt><kbd>]</kbd></dt><dd>Show or hide the comments panel</dd>
-    <dt><kbd>Space</kbd> + drag</dt><dd>Pan from anywhere, even over an artboard</dd>
-    <dt><kbd>Enter</kbd> / <kbd>Space</kbd></dt><dd>Focus the artboard that has keyboard focus</dd>
-    <dt><kbd>Shift</kbd> + <kbd>Esc</kbd></dt><dd>Back to canvas from a focused artboard or Compare</dd>
-    <dt><kbd>Esc</kbd></dt><dd>Close a dialog, the comment box or Compare</dd>
-    <dt><kbd>?</kbd></dt><dd>Show this list</dd>
+    <dt><input class="shortcut-key" data-action="navigate" type="text" maxlength="1" aria-label="Shortcut for Navigate"></dt><dd data-i18n="Navigate: leave Comment and Inspect">Navigate: leave Comment and Inspect</dd>
+    <dt><input class="shortcut-key" data-action="comment" type="text" maxlength="1" aria-label="Shortcut for Comment mode"></dt><dd data-i18n="Comment mode">Comment mode</dd>
+    <dt><input class="shortcut-key" data-action="inspect" type="text" maxlength="1" aria-label="Shortcut for Inspect"></dt><dd data-i18n="Inspect an element against the design system">Inspect an element against the design system</dd>
+    <dt><input class="shortcut-key" data-action="fit" type="text" maxlength="1" aria-label="Shortcut for Fit"> / <kbd>0</kbd></dt><dd data-i18n="Fit every artboard">Fit every artboard</dd>
+    <dt><kbd>+</kbd> / <kbd>-</kbd></dt><dd data-i18n="Zoom in and out">Zoom in and out</dd>
+    <dt><kbd>&larr;</kbd> <kbd>&uarr;</kbd> <kbd>&darr;</kbd> <kbd>&rarr;</kbd></dt><dd data-i18n="Pan (hold Shift for a larger step)">Pan (hold Shift for a larger step)</dd>
+    <dt><input class="shortcut-key" data-action="minimap" type="text" maxlength="1" aria-label="Shortcut for Minimap"></dt><dd data-i18n="Show or hide the minimap">Show or hide the minimap</dd>
+    <dt><input class="shortcut-key" data-action="panel" type="text" maxlength="1" aria-label="Shortcut for Comments panel"></dt><dd data-i18n="Show or hide the comments panel">Show or hide the comments panel</dd>
+    <dt><kbd>Space</kbd> + drag</dt><dd data-i18n="Pan from anywhere, even over an artboard">Pan from anywhere, even over an artboard</dd>
+    <dt><kbd>Enter</kbd> / <kbd>Space</kbd></dt><dd data-i18n="Focus the artboard that has keyboard focus">Focus the artboard that has keyboard focus</dd>
+    <dt><kbd>Shift</kbd> + <kbd>Esc</kbd></dt><dd data-i18n="Back to canvas from a focused artboard or Compare">Back to canvas from a focused artboard or Compare</dd>
+    <dt><kbd>Esc</kbd></dt><dd data-i18n="Close a dialog, the comment box or Compare">Close a dialog, the comment box or Compare</dd>
+    <dt><input class="shortcut-key" data-action="help" type="text" maxlength="1" aria-label="Shortcut for Keyboard shortcuts"></dt><dd data-i18n="Show this list">Show this list</dd>
   </dl>
-  <div class="dialog-actions"><button id="shortcuts-close">Close</button></div>
+  <div id="shortcuts-error" role="alert"></div>
+  <div class="dialog-actions">
+    <button id="shortcuts-reset" type="button" data-i18n="Reset shortcuts">Reset shortcuts</button>
+    <button id="shortcuts-close" type="button" data-i18n="Close">Close</button>
+  </div>
 </dialog>
 <div id="export-stage" aria-hidden="true"></div>
+<div id="announcer" role="status" aria-live="polite" aria-atomic="true" style="position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0"></div>
 
 <script>
 (function () {
   "use strict";
   var ZOOM_MIN = 0.05, ZOOM_MAX = 4;
   var VIEW_KEY = "odachi-design:view";
-  var state = { designs: [], slug: "", zoom: 1, comment: false, inspect: false, inspected: null, pending: null, shot: null, sendMode: "now", focus: null, restore: null, drag: null, dragMoved: false, system: "", layout: { version: 1, arrangement: "row", positions: {} }, boardDrag: null, sizeMode: "manifest", sizeCustom: { w: 1440, h: 900 }, autoFit: true, space: false, spaceDragged: false, minimap: false, panelCollapsed: false, commentFilter: "open", systemTokens: null, panelTab: "comments", quality: {}, compare: null };
+  var DEFAULT_KEYS = { navigate: "v", comment: "c", inspect: "i", fit: "f", minimap: "m", panel: "]", help: "?" };
+  var SHORTCUT_ACTIONS = [
+    { id: "navigate", label: "Navigate: leave Comment and Inspect", aria: "Shortcut for Navigate" },
+    { id: "comment", label: "Comment mode", aria: "Shortcut for Comment mode" },
+    { id: "inspect", label: "Inspect an element against the design system", aria: "Shortcut for Inspect" },
+    { id: "fit", label: "Fit every artboard", aria: "Shortcut for Fit" },
+    { id: "minimap", label: "Show or hide the minimap", aria: "Shortcut for Minimap" },
+    { id: "panel", label: "Show or hide the comments panel", aria: "Shortcut for Comments panel" },
+    { id: "help", label: "Show this list", aria: "Shortcut for Keyboard shortcuts" }
+  ];
+  // Fixed keys that stay as they are; a rebindable key may not collide with them.
+  var RESERVED_KEYS = ["0", "+", "-", "=", "_", " ", "arrowleft", "arrowright", "arrowup", "arrowdown", "escape", "enter", "tab"];
+
+  // Spanish UI dictionary, keyed by the English source string the code carries.
+  // A missing entry falls back to English instead of leaving blank UI.
+  var ES = {
+    "Back to canvas": "Volver al lienzo",
+    "Leave focus and return to the canvas (Shift+Esc)": "Salir del foco y volver al lienzo (Shift+Esc)",
+    "Comment mode": "Modo comentario",
+    "Inspect": "Inspeccionar",
+    "Theme": "Tema",
+    "Light, dark or follow the system": "Claro, oscuro o seguir al sistema",
+    "Language": "Idioma",
+    "design": "diseño",
+    "Auto": "Automático",
+    "Light": "Claro",
+    "Dark": "Oscuro",
+    "size": "tamaño",
+    "Viewport size every artboard is drawn at": "Tamaño de ventana al que se dibuja cada lámina",
+    "Manifest": "Manifiesto",
+    "Phone": "Teléfono",
+    "Tablet": "Tablet",
+    "Desktop": "Escritorio",
+    "All sizes": "Todos los tamaños",
+    "Custom": "Personalizado",
+    "custom width": "ancho personalizado",
+    "custom height": "alto personalizado",
+    "layout": "disposición",
+    "How the boards are arranged on the canvas": "Cómo se ordenan las láminas en el lienzo",
+    "Row": "Fila",
+    "Column": "Columna",
+    "Grid": "Cuadrícula",
+    "Free": "Libre",
+    "Fit": "Ajustar",
+    "zoom out": "alejar",
+    "Zoom out (-)": "Alejar (-)",
+    "zoom in": "acercar",
+    "Zoom in (+)": "Acercar (+)",
+    "Minimap": "Minimapa",
+    "Comments": "Comentarios",
+    "Keyboard shortcuts": "Atajos de teclado",
+    "Canvas panel": "Panel del lienzo",
+    "Quality": "Calidad",
+    "Parts": "Partes",
+    "Send now": "Enviar ahora",
+    "Collect": "Acumular",
+    "Send every collected comment": "Enviar todos los comentarios acumulados",
+    "Show comments": "Mostrar comentarios",
+    "Run checks": "Ejecutar chequeos",
+    "Send every open unsent part to the session": "Enviar todas las partes abiertas sin enviar a la sesión",
+    "Position of the visible area among the artboards. Click or drag to move the view.": "Posición del área visible entre las láminas. Haz clic o arrastra para mover la vista.",
+    "Compare the artboard with the running app": "Comparar la lámina con la app en ejecución",
+    "Scale to fit": "Ajustar a la ventana",
+    "Open the app in a new tab": "Abrir la app en una pestaña nueva",
+    "Artboard": "Lámina",
+    "Running app": "App en ejecución",
+    "Element inspection": "Inspección de elemento",
+    "Copy": "Copiar",
+    "Close": "Cerrar",
+    "Ask agent to fix": "Pedir al agente que lo arregle",
+    "What should change here?": "¿Qué debería cambiar aquí?",
+    "Attach a screenshot of what you saw (file or paste)": "Adjuntar una captura de lo que viste (archivo o pegar)",
+    "Attach screenshot": "Adjuntar captura",
+    "Build only this element in the project; the text is an optional note": "Construir solo este elemento en el proyecto; el texto es una nota opcional",
+    "Implement only this": "Implementar solo esto",
+    "Cancel": "Cancelar",
+    "Change a letter or symbol in its box to rebind it; fixed keys stay as shown.": "Cambia una letra o símbolo en su casilla para reasignarlo; las teclas fijas quedan como se muestran.",
+    "Navigate: leave Comment and Inspect": "Navegar: salir de Comentario e Inspeccionar",
+    "Inspect an element against the design system": "Inspeccionar un elemento contra el sistema de diseño",
+    "Fit every artboard": "Ajustar todas las láminas",
+    "Zoom in and out": "Acercar y alejar",
+    "Pan (hold Shift for a larger step)": "Desplazar (mantén Shift para un paso mayor)",
+    "Show or hide the minimap": "Mostrar u ocultar el minimapa",
+    "Show or hide the comments panel": "Mostrar u ocultar el panel de comentarios",
+    "Pan from anywhere, even over an artboard": "Desplazar desde cualquier lugar, incluso sobre una lámina",
+    "Focus the artboard that has keyboard focus": "Enfocar la lámina que tiene el foco del teclado",
+    "Back to canvas from a focused artboard or Compare": "Volver al lienzo desde una lámina enfocada o Comparar",
+    "Close a dialog, the comment box or Compare": "Cerrar un diálogo, el cuadro de comentario o Comparar",
+    "Show this list": "Mostrar esta lista",
+    "Reset shortcuts": "Restablecer atajos",
+    "Click an element in an artboard to leave a comment ({key})": "Haz clic en un elemento de una lámina para dejar un comentario ({key})",
+    "Click an element to measure it against the design system ({key})": "Haz clic en un elemento para medirlo contra el sistema de diseño ({key})",
+    "Fit every artboard to the window ({key} or 0)": "Ajustar todas las láminas a la ventana ({key} o 0)",
+    "Show or hide the minimap ({key})": "Mostrar u ocultar el minimapa ({key})",
+    "Show or hide the comments panel ({key})": "Mostrar u ocultar el panel de comentarios ({key})",
+    "Keyboard shortcuts ({key})": "Atajos de teclado ({key})",
+    "Click or press Enter to focus": "Haz clic o pulsa Enter para enfocar",
+    "Click or press Enter to focus; drag to pan; Ctrl/Cmd + wheel to zoom": "Haz clic o pulsa Enter para enfocar; arrastra para mover; Ctrl/Cmd + rueda para zoom",
+    "Focus the Design system artboard": "Enfocar la lámina del sistema de diseño",
+    "Focus artboard: {title}": "Enfocar lámina: {title}",
+    "Click to show this comment's pin": "Haz clic para mostrar el pin de este comentario",
+    "Partial implementation request": "Solicitud de implementación parcial",
+    "Implement only this element.": "Implementar solo este elemento.",
+    "Comment on {selector}": "Comentario en {selector}",
+    "Quality checks finished: 1 finding.": "Chequeos terminados: 1 hallazgo.",
+    "Quality checks finished: {count} findings.": "Chequeos terminados: {count} hallazgos.",
+    "the artboard could not be read": "no se pudo leer la lámina",
+    "on": "sobre",
+    "Shortcut for Navigate": "Atajo para Navegar",
+    "Shortcut for Comment mode": "Atajo para Modo comentario",
+    "Shortcut for Inspect": "Atajo para Inspeccionar",
+    "Shortcut for Fit": "Atajo para Ajustar",
+    "Shortcut for Minimap": "Atajo para Minimapa",
+    "Shortcut for Comments panel": "Atajo para Panel de comentarios",
+    "Shortcut for Keyboard shortcuts": "Atajo para Atajos de teclado",
+    // board headers and canvas
+    "no screenshot": "sin captura",
+    "Chosen": "Elegida",
+    "alternative": "alternativa",
+    "Implementing…": "Implementando…",
+    "sent": "enviado",
+    "implemented": "implementada",
+    "Compare": "Comparar",
+    "Implement this": "Implementar esta",
+    "Export PNG": "Exportar PNG",
+    "Export PDF": "Exportar PDF",
+    "Export HTML": "Exportar HTML",
+    "Choose this artboard for implementation and mark the handoff sent": "Elegir esta lámina para implementación y marcar el handoff como enviado",
+    "Download {file} as a PNG at its own size (uses the browser's tab capture)": "Descargar {file} como PNG a su tamaño real (usa la captura de pestaña del navegador)",
+    "Print {file} at its own size; save it as PDF from the print dialog": "Imprimir {file} a su tamaño real; guarda como PDF desde el diálogo de impresión",
+    "Download {file} exactly as it is on disk, without the inspector": "Descargar {file} tal como está en disco, sin el inspector",
+    "Design system": "Sistema de diseño",
+    "the tokens every artboard follows": "los tokens que siguen todas las láminas",
+    "no design in design/ yet": "todavía no hay un diseño en design/",
+    // comments and parts
+    "page": "página",
+    "not sent": "no enviado",
+    "resolved": "resuelto",
+    "Resolve": "Resolver",
+    "Reopen": "Reabrir",
+    "Open ({count})": "Abiertos ({count})",
+    "Resolved ({count})": "Resueltos ({count})",
+    "{count} open": "{count} abiertos",
+    "Send all ({count})": "Enviar todo ({count})",
+    "Send ({count})": "Enviar ({count})",
+    "{open} open · {total} total": "{open} abiertos · {total} en total",
+    "No parts yet. In Comment mode click an element in an artboard and choose Implement only this.": "Aún no hay partes. En modo Comentario haz clic en un elemento de una lámina y elige Implementar solo esto.",
+    // quality
+    "Contrast": "Contraste",
+    "Target size": "Tamaño de objetivo",
+    "Alt text": "Texto alternativo",
+    "Labels": "Etiquetas",
+    "Headings": "Encabezados",
+    "Running…": "Revisando…",
+    "finding": "hallazgo",
+    "findings": "hallazgos",
+    "unmeasured": "sin medir",
+    "checking…": "revisando…",
+    "No artboard to check yet.": "Aún no hay láminas para revisar.",
+    "An artboard reloaded; run checks again to refresh its findings.": "Una lámina se recargó; ejecuta los chequeos de nuevo para actualizar sus hallazgos.",
+    "Run checks to scan contrast, alt text, labels, heading order and target size in every artboard.": "Ejecuta los chequeos para revisar contraste, texto alternativo, etiquetas, orden de encabezados y tamaño de objetivo en todas las láminas.",
+    "Checking…": "Revisando…",
+    "No answer from the artboard; reload it and run checks again.": "La lámina no respondió; recárgala y ejecuta los chequeos de nuevo.",
+    "problem": "problema",
+    "problems": "problemas",
+    "advice": "aviso",
+    "ok": "ok",
+    "Contrast could not be measured on 1 text element (a gradient, transparency or an unreadable color is in the way).": "No se pudo medir el contraste en 1 elemento de texto (hay un degradado, transparencia o un color ilegible de por medio).",
+    "Contrast could not be measured on {count} text elements (a gradient, transparency or an unreadable color is in the way).": "No se pudo medir el contraste en {count} elementos de texto (hay un degradado, transparencia o un color ilegible de por medio).",
+    "Only the first {count} elements were checked (the artboard has more).": "Solo se revisaron los primeros {count} elementos (la lámina tiene más).",
+    "Only the first {count} text elements were checked for contrast.": "Solo se revisaron los primeros {count} elementos de texto para contraste.",
+    "Show": "Mostrar",
+    "Comment": "Comentar",
+    "No findings.": "Sin hallazgos.",
+    "Showing {shown} of {total} findings; fix these and run checks again.": "Mostrando {shown} de {total} hallazgos; corrige estos y ejecuta los chequeos de nuevo.",
+    "that artboard is no longer on the canvas": "esa lámina ya no está en el lienzo",
+    "shown on the artboard: {selector}": "mostrado en la lámina: {selector}",
+    "element not found on the artboard: {selector}": "elemento no encontrado en la lámina: {selector}",
+    "Low contrast": "Contraste bajo",
+    "Small touch target": "Objetivo táctil pequeño",
+    "Touch target under 44 px": "Objetivo táctil menor de 44 px",
+    "Image without alt text": "Imagen sin texto alternativo",
+    "Form field without a label": "Campo de formulario sin etiqueta",
+    "Heading level skipped": "Nivel de encabezado saltado",
+    "\"{text}\" is {ratio} : 1 ({foreground} on {background}); WCAG AA needs {needed} : 1{large}.": "\"{text}\" tiene {ratio} : 1 ({foreground} sobre {background}); WCAG AA pide {needed} : 1{large}.",
+    "{subject} is {width} × {height} px; WCAG 2.2 asks for {min} × {min} px, or enough space around it that a {min} px circle on it touches no other target.": "{subject} mide {width} × {height} px; WCAG 2.2 pide {min} × {min} px, o espacio alrededor suficiente para que un círculo de {min} px sobre él no toque otro objetivo.",
+    "{subject} is {width} × {height} px; {advised} × {advised} px is recommended for touch.": "{subject} mide {width} × {height} px; se recomiendan {advised} × {advised} px para táctil.",
+    "{source} has no alt attribute. Describe it, or use alt=\"\" if it is decorative.": "{source} no tiene atributo alt. Descríbela, o usa alt=\"\" si es decorativa.",
+    "The image": "La imagen",
+    "The {field}{hint} has no label. Add a <label for>, aria-label or aria-labelledby; a placeholder is not a label.": "El {field}{hint} no tiene etiqueta. Agrega <label for>, aria-label o aria-labelledby; un placeholder no es una etiqueta.",
+    "h{level} \"{text}\" follows h{previous}: {missing} {is} missing.": "h{level} \"{text}\" sigue a h{previous}: faltan {missing}.",
+    "is": "es",
+    "are": "son",
+    "select": "select",
+    "text area": "área de texto",
+    "text field": "campo de texto",
+    "email field": "campo de correo",
+    "password field": "campo de contraseña",
+    "number field": "campo numérico",
+    "search field": "campo de búsqueda",
+    "tel field": "campo de teléfono",
+    "url field": "campo de URL",
+    "checkbox field": "casilla de verificación",
+    "radio field": "botón de opción",
+    "date field": "campo de fecha",
+    "{type} field": "campo {type}",
+    " for large text": " para texto grande",
+    // actions, status and copy
+    "copied comment {id}": "comentario copiado {id}",
+    "copied part {id}": "parte copiada {id}",
+    "copied inspection of {selector}": "inspección copiada de {selector}",
+    "could not copy": "no se pudo copiar",
+    "no pin visible for comment {id}": "no hay pin visible para el comentario {id}",
+    "layout not loaded: {error}": "no se cargó la disposición: {error}",
+    "marking {file} for implementation…": "marcando {file} para implementación…",
+    "handoff sent: {file}": "handoff enviado: {file}",
+    "saved; this canvas has no session to send it to": "guardado; este lienzo no tiene sesión a la que enviarlo",
+    "saved; no session to send them to": "guardados; no hay sesión a la que enviarlos",
+    "Save & send": "Guardar y enviar",
+    "{count} comment(s) sent": "{count} comentario(s) enviado(s)",
+    "{count} part(s) sent": "{count} parte(s) enviada(s)",
+    "part sent: {selector}": "parte enviada: {selector}",
+    "part saved, not queued: {error}": "parte guardada, sin encolar: {error}",
+    "part saved; send it with Send in Parts": "parte guardada; envíala con Enviar en Partes",
+    "part saved; this canvas has no session to send it to": "parte guardada; este lienzo no tiene sesión para enviarla",
+    "could not read that screenshot": "no se pudo leer esa captura",
+    "that screenshot is past 5 MB; the canvas refuses it here": "esa captura supera 5 MB; el lienzo la rechaza aquí",
+    "screenshot": "captura",
+    "focused at 100%; Shift+Esc returns": "enfocado al 100%; Shift+Esc vuelve",
+    "{slug} - {count} comments": "{slug} - {count} comentarios",
+    // hints
+    "Navigate: scroll or drag to pan, Ctrl/Cmd + wheel zooms. Click an artboard to focus it at 100%.": "Navegar: desplaza o arrastra para mover, Ctrl/Cmd + rueda hace zoom. Haz clic en una lámina para enfocarla al 100%.",
+    "Comment mode: click an element in an artboard. Clicks do not follow links. Esc leaves.": "Modo comentario: haz clic en un elemento de una lámina. Los clics no siguen enlaces. Esc sale.",
+    "Inspect mode: click an element to measure it against design/system.md. Esc leaves.": "Modo inspección: haz clic en un elemento para medirlo contra design/system.md. Esc sale.",
+    // export and print
+    "Tab capture is not available in this browser; use your browser's screenshot tool instead.": "La captura de pestaña no está disponible en este navegador; usa la herramienta de captura del navegador.",
+    "The artboard is {width}×{height} px and this window is {winWidth}×{winHeight} px; make the window bigger to capture it at its own size.": "La lámina mide {width}×{height} px y esta ventana mide {winWidth}×{winHeight} px; agranda la ventana para capturarla a su tamaño real.",
+    "Choose this canvas tab in the browser's capture selector.": "Elige esta pestaña del lienzo en el selector de captura del navegador.",
+    "Exported {name}": "Exportado {name}",
+    "Could not export the artboard. {reason} Use your browser's screenshot tool instead.": "No se pudo exportar la lámina. {reason} Usa la herramienta de captura del navegador.",
+    "Capture was denied or failed.": "La captura fue denegada o falló.",
+    "Could not encode the PNG.": "No se pudo codificar el PNG.",
+    "The captured frame has no dimensions.": "El cuadro capturado no tiene dimensiones.",
+    "PNG export is not available.": "La exportación a PNG no está disponible.",
+    "The capture stopped before the artboard could be read.": "La captura se detuvo antes de poder leer la lámina.",
+    "The capture did not start in time.": "La captura no inició a tiempo.",
+    "The artboard did not load in time.": "La lámina no cargó a tiempo.",
+    "The canvas did not paint in time.": "El lienzo no se dibujó a tiempo.",
+    "The capture did not paint a frame in time.": "La captura no dibujó un cuadro a tiempo.",
+    "The PNG could not be encoded in time.": "El PNG no se pudo codificar a tiempo.",
+    "The artboard answered HTTP {status}.": "La lámina respondió HTTP {status}.",
+    "The artboard did not answer in time.": "La lámina no respondió a tiempo.",
+    "Preparing PDF for {file}…": "Preparando PDF de {file}…",
+    "Choose Save as PDF in the print dialog.": "Elige Guardar como PDF en el diálogo de impresión.",
+    "Could not print the artboard ({reason}). Open it from design/ in your project instead.": "No se pudo imprimir la lámina ({reason}). Ábrela desde design/ en tu proyecto.",
+    // inspector
+    "Measuring {selector}…": "Midiendo {selector}…",
+    "The match failed: {error}\nClick the element again to retry.": "La comparación falló: {error}\nHaz clic de nuevo en el elemento para reintentar.",
+    "the match failed ({error}); click the element again": "la comparación falló ({error}); haz clic de nuevo en el elemento",
+    "the measurement is still being matched; try again in a moment": "la medición todavía se está comparando; intenta de nuevo en un momento",
+    "Color": "Color",
+    "Background": "Fondo",
+    "Font": "Fuente",
+    "Font size": "Tamaño de fuente",
+    "Line height": "Altura de línea",
+    "Letter spacing": "Espaciado entre letras",
+    "Padding": "Relleno",
+    "Margin": "Margen",
+    "Radius": "Radio",
+    "Box": "Caja",
+    "no token": "sin token",
+    "system tokens unavailable": "tokens del sistema no disponibles",
+    "exact": "exacto",
+    "nearest": "más cercano",
+    "WCAG AA pass": "WCAG AA cumple",
+    "WCAG AA fail": "WCAG AA no cumple",
+    "needs {need}:1{large}": "necesita {need}:1{large}",
+    "colors not measurable": "colores no medibles",
+    "Color {value} is not a system token; closest is {name} ({token}).": "El color {value} no es un token del sistema; el más cercano es {name} ({token}).",
+    "Color {value} has no system token.": "El color {value} no tiene token del sistema.",
+    "Background {value} is not a system token; closest is {name} ({token}).": "El fondo {value} no es un token del sistema; el más cercano es {name} ({token}).",
+    "Background {value} has no system token.": "El fondo {value} no tiene token del sistema.",
+    "Font stack {value} is not in the design system.": "La fuente {value} no está en el sistema de diseño.",
+    "{label} {value} has no system token.": "{label} {value} no tiene token del sistema.",
+    "Contrast {ratio}:1 ({foreground} on {background}) is below WCAG AA {need}:1{large}.": "El contraste {ratio}:1 ({foreground} sobre {background}) está por debajo de WCAG AA {need}:1{large}.",
+    "Use the design system tokens on this element.": "Usa los tokens del sistema de diseño en este elemento.",
+    // shortcuts and preferences
+    "A shortcut is one character.": "Un atajo es un solo carácter.",
+    "That key is reserved; choose another one.": "Esa tecla está reservada; elige otra.",
+    "That key is already used by {action}.": "Esa tecla ya la usa {action}.",
+    "Shortcut changed: {action} is now {key}": "Atajo cambiado: {action} ahora es {key}",
+    "Shortcuts reset to the defaults.": "Atajos restablecidos a los valores por defecto.",
+    "Theme: {theme}": "Tema: {theme}",
+    "Language: {language}": "Idioma: {language}"
+  };
+
+  function t(text, vars) {
+    var out = state.lang === "es" && Object.prototype.hasOwnProperty.call(ES, text) ? ES[text] : text;
+    if (vars) {
+      out = out.replace(/\{(\w+)\}/g, function (_, name) {
+        return vars[name] != null ? String(vars[name]) : "{" + name + "}";
+      });
+    }
+    return out;
+  }
+
+  var state = { designs: [], slug: "", zoom: 1, comment: false, inspect: false, inspected: null, pending: null, shot: null, sendMode: "now", focus: null, restore: null, drag: null, dragMoved: false, system: "", layout: { version: 1, arrangement: "row", positions: {} }, boardDrag: null, sizeMode: "manifest", sizeCustom: { w: 1440, h: 900 }, autoFit: true, space: false, spaceDragged: false, minimap: false, panelCollapsed: false, commentFilter: "open", systemTokens: null, panelTab: "comments", quality: {}, compare: null, theme: "auto", lang: "en", keys: { navigate: "v", comment: "c", inspect: "i", fit: "f", minimap: "m", panel: "]", help: "?" } };
   var boards = document.getElementById("boards");
   var stage = document.getElementById("stage");
   var designSelect = document.getElementById("design");
@@ -320,7 +646,10 @@
           sendMode: state.sendMode,
           inspect: state.inspect,
           minimap: state.minimap,
-          panelCollapsed: state.panelCollapsed
+          panelCollapsed: state.panelCollapsed,
+          theme: state.theme,
+          lang: state.lang,
+          keys: state.keys
         }));
       } catch (error) {
         // A browser that blocks storage keeps the view for this page only.
@@ -339,8 +668,225 @@
     if (savedPrefs.inspect === true) { state.inspect = true; }
     if (savedPrefs.minimap === true) { state.minimap = true; }
     if (savedPrefs.panelCollapsed === true) { state.panelCollapsed = true; }
+    if (["auto", "light", "dark"].indexOf(savedPrefs.theme) >= 0) { state.theme = savedPrefs.theme; }
+    if (savedPrefs.lang === "es") { state.lang = "es"; }
+    state.keys = loadShortcutKeys(savedPrefs.keys);
     state.autoFit = savedPrefs.autoFit !== false;
   }
+
+  // Static interface text is tagged with data-i18n attributes and its English
+  // original is captured once; applyLanguage writes the chosen language back
+  // without touching boards or iframes.
+  var i18nText = [];
+  var i18nTitles = [];
+  var i18nAria = [];
+  var i18nPlaceholders = [];
+
+  function collectI18n() {
+    function collect(selector, attribute, list) {
+      Array.prototype.forEach.call(document.querySelectorAll(selector), function (node) {
+        list.push({ node: node, en: attribute ? node.getAttribute(attribute) : node.textContent });
+      });
+    }
+    collect("[data-i18n]", "", i18nText);
+    collect("[data-i18n-title]", "title", i18nTitles);
+    collect("[data-i18n-aria-label]", "aria-label", i18nAria);
+    collect("[data-i18n-placeholder]", "placeholder", i18nPlaceholders);
+  }
+
+  function applyI18n() {
+    i18nText.forEach(function (item) { item.node.textContent = t(item.en); });
+    i18nTitles.forEach(function (item) { item.node.setAttribute("title", t(item.en)); });
+    i18nAria.forEach(function (item) { item.node.setAttribute("aria-label", t(item.en)); });
+    i18nPlaceholders.forEach(function (item) { item.node.setAttribute("placeholder", t(item.en)); });
+  }
+
+  function applyLanguage() {
+    document.documentElement.lang = state.lang === "es" ? "es" : "en";
+    var select = document.getElementById("lang");
+    if (select) { select.value = state.lang; }
+    applyI18n();
+    updateShortcutUI();
+    updateHint();
+    updateSaveLabel();
+    updateSendAllLabel();
+    updateBoardHeads();
+    renderComments();
+    renderQuality();
+    renderParts();
+    if (state.inspected && state.inspected.report) {
+      state.inspected.lines = inspectionLines(state.inspected, state.inspected.report);
+      state.inspected.findings = inspectionFindings(state.inspected, state.inspected.report);
+      inspBody.textContent = state.inspected.lines.join("\n");
+    }
+  }
+
+  document.getElementById("lang").addEventListener("change", function (event) {
+    state.lang = event.target.value === "es" ? "es" : "en";
+    savePrefs();
+    applyLanguage();
+    announce(t("Language: {language}", { language: state.lang === "es" ? "Español" : "English" }));
+  });
+
+  // Single-key shortcuts: seven actions are rebindable, each to one printable
+  // character that does not collide with a reserved or already-bound key. The
+  // English default is kept; a stored binding is read only when it is valid.
+  function copyDefaultKeys() {
+    var keys = {};
+    SHORTCUT_ACTIONS.forEach(function (action) { keys[action.id] = DEFAULT_KEYS[action.id]; });
+    return keys;
+  }
+
+  function normalizeShortcut(raw) {
+    var value = String(raw == null ? "" : raw);
+    if (value.length !== 1) { return ""; }
+    var lowered = value.toLowerCase();
+    return lowered === " " ? "" : lowered;
+  }
+
+  function shortcutLabel(key) {
+    return key === " " ? "Space" : String(key || "").toUpperCase();
+  }
+
+  function actionLabel(id) {
+    for (var i = 0; i < SHORTCUT_ACTIONS.length; i++) {
+      if (SHORTCUT_ACTIONS[i].id === id) { return t(SHORTCUT_ACTIONS[i].label); }
+    }
+    return id;
+  }
+
+  function validShortcutFor(actionID, raw) {
+    var key = normalizeShortcut(raw);
+    if (!key) { return { error: t("A shortcut is one character.") }; }
+    if (RESERVED_KEYS.indexOf(key) >= 0) { return { error: t("That key is reserved; choose another one.") }; }
+    for (var i = 0; i < SHORTCUT_ACTIONS.length; i++) {
+      var action = SHORTCUT_ACTIONS[i];
+      if (action.id !== actionID && state.keys[action.id] === key) {
+        return { error: t("That key is already used by {action}.", { action: t(action.label) }) };
+      }
+    }
+    return { key: key };
+  }
+
+  function loadShortcutKeys(saved) {
+    var keys = copyDefaultKeys();
+    if (!saved || typeof saved !== "object") { return keys; }
+    var used = {};
+    SHORTCUT_ACTIONS.forEach(function (action) {
+      var key = normalizeShortcut(saved[action.id]);
+      if (key && RESERVED_KEYS.indexOf(key) < 0 && !used[key]) {
+        keys[action.id] = key;
+        used[key] = true;
+      }
+    });
+    // A default that collides with a loaded binding is not a valid set: start over.
+    var seen = {};
+    for (var i = 0; i < SHORTCUT_ACTIONS.length; i++) {
+      var id = SHORTCUT_ACTIONS[i].id;
+      if (seen[keys[id]]) { return copyDefaultKeys(); }
+      seen[keys[id]] = true;
+    }
+    return keys;
+  }
+
+  // Theme is a view preference: auto follows prefers-color-scheme, light and
+  // dark override it through the root data-theme attribute the CSS keys on.
+  function applyTheme() {
+    if (state.theme === "auto") {
+      document.documentElement.removeAttribute("data-theme");
+    } else {
+      document.documentElement.setAttribute("data-theme", state.theme);
+    }
+    var select = document.getElementById("theme");
+    if (select) { select.value = state.theme; }
+  }
+
+  document.getElementById("theme").addEventListener("change", function (event) {
+    state.theme = event.target.value;
+    applyTheme();
+    savePrefs();
+    announce(t("Theme: {theme}", { theme: t(state.theme === "auto" ? "Auto" : state.theme === "light" ? "Light" : "Dark") }));
+  });
+  applyTheme();
+  updateShortcutUI();
+
+  // The announcer is the screen-reader channel: visible messages also go to a
+  // polite live region, cleared first so the same sentence is announced twice.
+  function announce(message) {
+    var node = document.getElementById("announcer");
+    if (!node || !message) { return; }
+    node.textContent = "";
+    setTimeout(function () { node.textContent = String(message); }, 30);
+  }
+
+  // One visible status line and one announcement: action feedback uses both.
+  function say(message) {
+    stateLine.textContent = message;
+    announce(message);
+  }
+
+  function updateShortcutUI() {
+    var inputs = document.querySelectorAll(".shortcut-key");
+    for (var i = 0; i < inputs.length; i++) {
+      var input = inputs[i];
+      var id = input.dataset.action;
+      input.value = shortcutLabel(state.keys[id]);
+      for (var j = 0; j < SHORTCUT_ACTIONS.length; j++) {
+        if (SHORTCUT_ACTIONS[j].id === id) { input.setAttribute("aria-label", t(SHORTCUT_ACTIONS[j].aria)); }
+      }
+    }
+    function set(id, value) {
+      var node = document.getElementById(id);
+      if (node) { node.setAttribute("aria-keyshortcuts", value); }
+    }
+    set("mode", shortcutLabel(state.keys.comment));
+    set("inspect-mode", shortcutLabel(state.keys.inspect));
+    set("fit", shortcutLabel(state.keys.fit) + " 0");
+    set("minimap-toggle", shortcutLabel(state.keys.minimap));
+    set("comments-toggle", shortcutLabel(state.keys.panel));
+    set("shortcuts-open", shortcutLabel(state.keys.help));
+    document.getElementById("mode").title = t("Click an element in an artboard to leave a comment ({key})", { key: shortcutLabel(state.keys.comment) });
+    document.getElementById("inspect-mode").title = t("Click an element to measure it against the design system ({key})", { key: shortcutLabel(state.keys.inspect) });
+    document.getElementById("fit").title = t("Fit every artboard to the window ({key} or 0)", { key: shortcutLabel(state.keys.fit) });
+    document.getElementById("minimap-toggle").title = t("Show or hide the minimap ({key})", { key: shortcutLabel(state.keys.minimap) });
+    document.getElementById("comments-toggle").title = t("Show or hide the comments panel ({key})", { key: shortcutLabel(state.keys.panel) });
+    document.getElementById("shortcuts-open").title = t("Keyboard shortcuts ({key})", { key: shortcutLabel(state.keys.help) });
+  }
+
+  function rebindShortcut(input) {
+    var actionID = input.dataset.action;
+    var checked = validShortcutFor(actionID, input.value);
+    var errorLine = document.getElementById("shortcuts-error");
+    if (checked.error) {
+      input.value = shortcutLabel(state.keys[actionID]);
+      errorLine.textContent = checked.error;
+      announce(checked.error);
+      return;
+    }
+    state.keys[actionID] = checked.key;
+    errorLine.textContent = "";
+    savePrefs();
+    updateShortcutUI();
+    announce(t("Shortcut changed: {action} is now {key}", { action: actionLabel(actionID), key: shortcutLabel(checked.key) }));
+  }
+
+  var shortcutInputs = document.querySelectorAll(".shortcut-key");
+  for (var si = 0; si < shortcutInputs.length; si++) {
+    shortcutInputs[si].addEventListener("change", function (event) { rebindShortcut(event.target); });
+    shortcutInputs[si].addEventListener("keydown", function (event) {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        event.target.blur();
+      }
+    });
+  }
+  document.getElementById("shortcuts-reset").addEventListener("click", function () {
+    state.keys = copyDefaultKeys();
+    document.getElementById("shortcuts-error").textContent = "";
+    savePrefs();
+    updateShortcutUI();
+    announce(t("Shortcuts reset to the defaults."));
+  });
 
   function api(path, options) {
     return fetch(path, options || {}).then(function (response) {
@@ -380,7 +926,27 @@
   }
 
   function sizeLabel(size) {
-    return size.label + " " + size.w + "×" + size.h;
+    return t(size.label) + " " + size.w + "×" + size.h;
+  }
+
+  // The English size label and numbers stay on the frame so a language switch
+  // can re-render the label without rebuilding the frame.
+  function tagSize(frame, size) {
+    frame.dataset.sizeLabel = size.label;
+    frame.dataset.sizeW = String(size.w);
+    frame.dataset.sizeH = String(size.h);
+  }
+
+  function frameSizeLabel(entry) {
+    if (entry.sizeLabel) { return t(entry.sizeLabel) + " " + entry.sizeW + "×" + entry.sizeH; }
+    return entry.size || "";
+  }
+
+  function handoffLabel(status) {
+    if (status === "in_progress") { return t("Implementing…"); }
+    if (status === "sent") { return t("sent"); }
+    if (status === "implemented") { return t("implemented"); }
+    return status;
   }
 
   // The artboard header reads handoff state, so a live handoff change can redraw
@@ -392,39 +958,39 @@
     head.textContent = artboard.title;
     head.appendChild(el("small", { textContent: artboard.tradeoff }));
     if (!artboard.screenshot) {
-      head.appendChild(el("small", { className: "gap", textContent: "no screenshot" }));
+      head.appendChild(el("small", { className: "gap", textContent: t("no screenshot") }));
     }
     if (chosen) {
-      head.appendChild(el("span", { className: "badge", textContent: "Chosen" }));
+      head.appendChild(el("span", { className: "badge", textContent: t("Chosen") }));
     } else if (handoffs.chosen) {
-      head.appendChild(el("small", { className: "gap", textContent: "alternative" }));
+      head.appendChild(el("small", { className: "gap", textContent: t("alternative") }));
     }
     if (entry) {
-      head.appendChild(el("span", { className: "badge", textContent: entry.status === "in_progress" ? "Implementing…" : entry.status }));
+      head.appendChild(el("span", { className: "badge", textContent: handoffLabel(entry.status) }));
     }
     if (entry && entry.previewUrl) {
-      var compare = el("button", { className: "compare", type: "button", textContent: "Compare" });
+      var compare = el("button", { className: "compare", type: "button", textContent: t("Compare") });
       compare.addEventListener("mousedown", function (event) { event.stopPropagation(); });
       compare.addEventListener("click", function () { compareWith(design, artboard, entry.previewUrl); });
       head.appendChild(compare);
     }
     if (!chosen) {
-      var implement = el("button", { className: "handoff", type: "button", textContent: "Implement this", title: "Choose this artboard for implementation and mark the handoff sent" });
+      var implement = el("button", { className: "handoff", type: "button", textContent: t("Implement this"), title: t("Choose this artboard for implementation and mark the handoff sent") });
       implement.addEventListener("mousedown", function (event) { event.stopPropagation(); });
       implement.addEventListener("click", function () { implementThis(design, artboard); });
       head.appendChild(implement);
     }
-    var exportPng = el("button", { className: "export-png", type: "button", textContent: "Export PNG", title: "Download " + artboard.file + " as a PNG at its own size (uses the browser's tab capture)" });
+    var exportPng = el("button", { className: "export-png", type: "button", textContent: t("Export PNG"), title: t("Download {file} as a PNG at its own size (uses the browser's tab capture)", { file: artboard.file }) });
     exportPng.addEventListener("mousedown", function (event) { event.stopPropagation(); });
     exportPng.addEventListener("click", function () { exportArtboardPng(design, artboard); });
     head.appendChild(exportPng);
-    var exportPdf = el("button", { className: "export-pdf", type: "button", textContent: "Export PDF", title: "Print " + artboard.file + " at its own size; save it as PDF from the print dialog" });
+    var exportPdf = el("button", { className: "export-pdf", type: "button", textContent: t("Export PDF"), title: t("Print {file} at its own size; save it as PDF from the print dialog", { file: artboard.file }) });
     exportPdf.addEventListener("mousedown", function (event) { event.stopPropagation(); });
     exportPdf.addEventListener("click", function () { exportArtboardPdf(design, artboard); });
     head.appendChild(exportPdf);
     var exportLink = el("a", {
-      textContent: "Export HTML",
-      title: "Download " + artboard.file + " exactly as it is on disk, without the inspector",
+      textContent: t("Export HTML"),
+      title: t("Download {file} exactly as it is on disk, without the inspector", { file: artboard.file }),
       href: "api/design/" + design.slug + "/export/" + artboard.file,
       download: artboard.file
     });
@@ -449,26 +1015,27 @@
     boards.innerHTML = "";
     applyLayout();
     if (state.system) {
-      var systemFrame = el("iframe", { title: "Design system" });
+      var systemFrame = el("iframe", { title: t("Design system") });
       systemFrame.setAttribute("sandbox", "allow-scripts");
       var systemSize = state.sizeMode === "all" ? { w: 1440, h: 900, label: "Manifest" } : sizeFor({ width: 1440, height: 900 });
       systemFrame.width = systemSize.w;
       systemFrame.height = systemSize.h;
       systemFrame.setAttribute("data-size", sizeLabel(systemSize));
+      tagSize(systemFrame, systemSize);
       systemFrame.dataset.system = "true";
       systemFrame.src = state.system;
-      var systemShield = el("div", { className: "shield", title: "Click or press Enter to focus" });
+      var systemShield = el("div", { className: "shield", title: t("Click or press Enter to focus") });
       var systemBoard = el("div", { className: "board" }, [
-        el("h2", { textContent: "Design system" }, [el("small", { textContent: "the tokens every artboard follows" })]),
+        el("h2", { textContent: t("Design system") }, [el("small", { textContent: t("the tokens every artboard follows") })]),
         el("div", { className: "frame-wrap" }, [systemFrame, systemShield])
       ]);
-      bindShield(systemShield, systemBoard, "Focus the Design system artboard");
+      bindShield(systemShield, systemBoard, t("Focus the Design system artboard"));
       systemBoard.dataset.layoutKey = "system";
       boards.appendChild(systemBoard);
     }
     var design = current();
     if (!design) {
-      if (!state.system) { stateLine.textContent = "no design in design/ yet"; }
+      if (!state.system) { say(t("no design in design/ yet")); }
       renderComments();
       renderQuality();
       renderParts();
@@ -487,6 +1054,7 @@
       frame.width = drawn.w;
       frame.height = drawn.h;
       frame.setAttribute("data-size", sizeLabel(drawn));
+      tagSize(frame, drawn);
       frame.dataset.file = artboard.file;
       frame.dataset.slug = design.slug;
       frame.src = design.urls[artboard.file];
@@ -494,7 +1062,7 @@
       // In navigation the shield owns the pointer: the wheel zooms, the drag pans
       // and a click focuses. In comment mode it goes away so the page receives the
       // click and its own inspector names the element.
-      var shield = el("div", { className: "shield", title: "Click or press Enter to focus; drag to pan; Ctrl/Cmd + wheel to zoom" });
+      var shield = el("div", { className: "shield", title: t("Click or press Enter to focus; drag to pan; Ctrl/Cmd + wheel to zoom") });
       var pinBox = el("div", { className: "pins" });
       frame.__pins = pinBox;
       var wrapChildren = [el("div", { className: "frame-unit" }, [frame, pinBox])];
@@ -503,11 +1071,12 @@
         // side by side inside this board. Each frame has its own unit and its
         // own pins box, so a coordinate measured inside one frame lands on it.
         [SIZE_PRESETS.phone, SIZE_PRESETS.tablet].forEach(function (preset) {
-          var extra = el("iframe", { title: artboard.title + " (" + preset.label + ")" });
+          var extra = el("iframe", { title: artboard.title + " (" + t(preset.label) + ")" });
           extra.setAttribute("sandbox", "allow-scripts");
           extra.width = preset.w;
           extra.height = preset.h;
           extra.setAttribute("data-size", sizeLabel(preset));
+          tagSize(extra, preset);
           extra.dataset.file = artboard.file;
           extra.dataset.slug = design.slug;
           extra.src = design.urls[artboard.file];
@@ -524,7 +1093,8 @@
         drawn = { w: artboard.width, h: artboard.height, label: "Manifest" };
         frame.width = drawn.w;
         frame.height = drawn.h;
-        frame.setAttribute("data-size", "All sizes (Phone 390×844 · Tablet 820×1180 · Manifest " + artboard.width + "×" + artboard.height + ")");
+        frame.setAttribute("data-size", t("All sizes") + " (" + t("Phone") + " 390×844 · " + t("Tablet") + " 820×1180 · " + t("Manifest") + " " + artboard.width + "×" + artboard.height + ")");
+        tagSize(frame, drawn);
       }
       var wrap = el("div", { className: "frame-wrap", style: "display:flex;gap:16px;align-items:flex-start" }, wrapChildren.concat([shield]));
       frame.addEventListener("load", function () {
@@ -540,7 +1110,7 @@
       board.dataset.file = artboard.file;
       board.dataset.slug = design.slug;
       board.dataset.layoutKey = artboard.file;
-      bindShield(shield, board, "Focus artboard: " + artboard.title);
+      bindShield(shield, board, t("Focus artboard: {title}", { title: artboard.title }));
       head.addEventListener("mousedown", function (event) { onBoardDragStart(event, board, artboard.file); });
       shield.addEventListener("mousedown", onDragStart);
       boards.appendChild(board);
@@ -562,8 +1132,8 @@
   // A resolved comment still says whether it was sent: the resolved filter must
   // not hide the delivery state a reviewer needs to know.
   function commentState(comment) {
-    var delivery = comment.sentAt ? "sent" : "not sent";
-    return comment.status === "resolved" ? "resolved · " + delivery : delivery;
+    var delivery = t(comment.sentAt ? "sent" : "not sent");
+    return comment.status === "resolved" ? t("resolved") + " · " + delivery : delivery;
   }
 
   // One review card for comments and parts: metadata, excerpt, extra nodes
@@ -572,7 +1142,7 @@
   function reviewCard(item, bodyText, extra, actions, options) {
     options = options || {};
     var children = [];
-    children.push(el("div", { className: "meta comment-meta", textContent: item.file + " - " + (item.selector || "page") }));
+    children.push(el("div", { className: "meta comment-meta", textContent: item.file + " - " + (item.selector || t("page")) }));
     if (item.excerpt) {
       children.push(el("div", { className: "meta comment-excerpt", textContent: "“" + item.excerpt + "”" }));
     }
@@ -590,15 +1160,15 @@
   function reviewActions(item, resolve, reopen, copy) {
     var actions = el("div", { className: "actions" });
     if (item.status === "open") {
-      var resolveButton = el("button", { type: "button", textContent: "Resolve" });
+      var resolveButton = el("button", { type: "button", textContent: t("Resolve") });
       resolveButton.addEventListener("click", function (event) { event.stopPropagation(); resolve(item.id); });
       actions.appendChild(resolveButton);
     } else {
-      var reopenButton = el("button", { type: "button", textContent: "Reopen" });
+      var reopenButton = el("button", { type: "button", textContent: t("Reopen") });
       reopenButton.addEventListener("click", function (event) { event.stopPropagation(); reopen(item.id); });
       actions.appendChild(reopenButton);
     }
-    var copyButton = el("button", { type: "button", textContent: "Copy" });
+    var copyButton = el("button", { type: "button", textContent: t("Copy") });
     copyButton.addEventListener("click", function (event) { event.stopPropagation(); copy(item); });
     actions.appendChild(copyButton);
     return actions;
@@ -619,8 +1189,8 @@
     });
     var openFilter = document.getElementById("filter-open");
     var resolvedFilter = document.getElementById("filter-resolved");
-    openFilter.textContent = "Open (" + open + ")";
-    resolvedFilter.textContent = "Resolved (" + resolved + ")";
+    openFilter.textContent = t("Open ({count})", { count: open });
+    resolvedFilter.textContent = t("Resolved ({count})", { count: resolved });
     openFilter.setAttribute("aria-pressed", String(state.commentFilter === "open"));
     resolvedFilter.setAttribute("aria-pressed", String(state.commentFilter === "resolved"));
 
@@ -643,13 +1213,13 @@
       }
       var actions = reviewActions(comment, resolve_, reopen_, copyComment);
       var card = reviewCard(comment, comment.comment, extra, actions, {
-        title: "Click to show this comment's pin",
+        title: t("Click to show this comment's pin"),
         onClick: function () { jumpToComment(comment); }
       });
       commentsBox.appendChild(card);
     });
-    count.textContent = open + " open";
-    if (!state.focus) { stateLine.textContent = design.slug + " - " + list.length + " comments"; }
+    count.textContent = t("{count} open", { count: open });
+    if (!state.focus) { stateLine.textContent = t("{slug} - {count} comments", { slug: design.slug, count: list.length }); }
     updateSendAllLabel();
   }
 
@@ -662,7 +1232,7 @@
       });
     }
     var button = document.getElementById("send-all");
-    button.textContent = "Send all (" + unsent + ")";
+    button.textContent = t("Send all ({count})", { count: unsent });
     button.disabled = unsent === 0;
   }
 
@@ -671,6 +1241,7 @@
   // sizes has one frame per size) and survive comment refreshes; a full render
   // clears them because the frames were rebuilt.
   var QUALITY_NAMES = { contrast: "Contrast", target: "Target size", alt: "Alt text", label: "Labels", heading: "Headings" };
+  function qualityName(id) { return t(QUALITY_NAMES[id] || id); }
 
   function qualityKey(frame) {
     return (frame.dataset.file || "") + "|" + (frame.getAttribute("data-size") || "");
@@ -692,7 +1263,7 @@
     var run = state.qualityRun;
     frames.forEach(function (frame) {
       var key = qualityKey(frame);
-      state.quality[key] = { key: key, file: frame.dataset.file, size: frame.getAttribute("data-size") || "", status: "pending", issues: [], checks: [], scanned: 0, capped: false, textScanned: 0, textCapped: false };
+      state.quality[key] = { key: key, file: frame.dataset.file, size: frame.getAttribute("data-size") || "", sizeLabel: frame.dataset.sizeLabel || "", sizeW: frame.dataset.sizeW || "", sizeH: frame.dataset.sizeH || "", status: "pending", issues: [], checks: [], scanned: 0, capped: false, textScanned: 0, textCapped: false };
       try {
         frame.contentWindow.postMessage({ type: "odachi:quality" }, "*");
       } catch (error) {
@@ -724,6 +1295,69 @@
     if (state.panelTab === "quality") { renderQuality(); }
   }
 
+  // Quality findings arrive from the injected inspector as a kind plus variables;
+  // the wording lives here so the same finding reads in English or Spanish.
+  var FIELD_KINDS = {
+    text: "text field", email: "email field", password: "password field", number: "number field",
+    search: "search field", tel: "tel field", url: "url field", checkbox: "checkbox field",
+    radio: "radio field", date: "date field"
+  };
+
+  function fieldKindLabel(field, type) {
+    if (field === "select") { return t("select"); }
+    if (field === "textarea") { return t("text area"); }
+    var kind = type || "text";
+    return FIELD_KINDS[kind] ? t(FIELD_KINDS[kind]) : t("{type} field", { type: kind });
+  }
+
+  function qualityIssueTitle(issue) {
+    switch (issue.kind) {
+      case "contrast": return t("Low contrast");
+      case "targetSmall": return t("Small touch target");
+      case "targetAdvised": return t("Touch target under 44 px");
+      case "alt": return t("Image without alt text");
+      case "label": return t("Form field without a label");
+      case "heading": return t("Heading level skipped");
+      default: return issue.title || issue.kind || "";
+    }
+  }
+
+  function qualityIssueDetail(issue) {
+    var v = issue.vars || {};
+    switch (issue.kind) {
+      case "contrast":
+        return t("\"{text}\" is {ratio} : 1 ({foreground} on {background}); WCAG AA needs {needed} : 1{large}.", {
+          text: v.text || "",
+          ratio: v.ratio || "",
+          foreground: v.foreground || "",
+          background: v.background || "",
+          needed: v.needed || 4.5,
+          large: v.large ? t(" for large text") : ""
+        });
+      case "targetSmall":
+        return t("{subject} is {width} × {height} px; WCAG 2.2 asks for {min} × {min} px, or enough space around it that a {min} px circle on it touches no other target.", v);
+      case "targetAdvised":
+        return t("{subject} is {width} × {height} px; {advised} × {advised} px is recommended for touch.", v);
+      case "alt":
+        return t("{source} has no alt attribute. Describe it, or use alt=\"\" if it is decorative.", { source: v.source || t("The image") });
+      case "label":
+        return t("The {field}{hint} has no label. Add a <label for>, aria-label or aria-labelledby; a placeholder is not a label.", {
+          field: fieldKindLabel(v.field, v.type),
+          hint: v.hint ? ' "' + v.hint + '"' : ""
+        });
+      case "heading":
+        return t("h{level} \"{text}\" follows h{previous}: {missing} {is} missing.", {
+          level: v.level,
+          text: v.text || "",
+          previous: v.previous,
+          missing: v.missing || "",
+          is: v.count === 1 ? t("is") : t("are")
+        });
+      default:
+        return issue.detail || "";
+    }
+  }
+
   function renderQuality() {
     if (!qualityBox) { return; }
     qualityBox.innerHTML = "";
@@ -739,40 +1373,40 @@
     var runButton = document.getElementById("quality-run");
     var summary = document.getElementById("quality-summary");
     if (runButton) {
-      runButton.textContent = pending ? "Running…" : "Run checks";
+      runButton.textContent = pending ? t("Running…") : t("Run checks");
       runButton.disabled = pending > 0;
     }
     if (summary) {
       summary.textContent = entries.length
-        ? findings + " finding" + (findings === 1 ? "" : "s")
-          + (unmeasuredTotal ? " · " + unmeasuredTotal + " unmeasured" : "")
-          + (pending ? " · " + pending + " checking…" : "")
+        ? findings + " " + t(findings === 1 ? "finding" : "findings")
+          + (unmeasuredTotal ? " · " + unmeasuredTotal + " " + t("unmeasured") : "")
+          + (pending ? " · " + pending + " " + t("checking…") : "")
         : "";
     }
     if (!boards.querySelectorAll("iframe[data-file]").length) {
-      qualityBox.appendChild(el("p", { className: "meta", textContent: "No artboard to check yet." }));
+      qualityBox.appendChild(el("p", { className: "meta", textContent: t("No artboard to check yet.") }));
       return;
     }
     if (!entries.length) {
       if (state.qualityStale) {
-        qualityBox.appendChild(el("p", { className: "meta", textContent: "An artboard reloaded; run checks again to refresh its findings." }));
+        qualityBox.appendChild(el("p", { className: "meta", textContent: t("An artboard reloaded; run checks again to refresh its findings.") }));
       }
-      qualityBox.appendChild(el("p", { className: "meta", textContent: "Run checks to scan contrast, alt text, labels, heading order and target size in every artboard." }));
+      qualityBox.appendChild(el("p", { className: "meta", textContent: t("Run checks to scan contrast, alt text, labels, heading order and target size in every artboard.") }));
       return;
     }
     if (state.qualityStale) {
-      qualityBox.appendChild(el("p", { className: "meta", textContent: "An artboard reloaded; run checks again to refresh its findings." }));
+      qualityBox.appendChild(el("p", { className: "meta", textContent: t("An artboard reloaded; run checks again to refresh its findings.") }));
     }
     entries.forEach(function (entry) {
       var section = el("section", { className: "quality-board" });
-      section.appendChild(el("h4", { textContent: entry.file + " · " + entry.size }));
+      section.appendChild(el("h4", { textContent: entry.file + " · " + frameSizeLabel(entry) }));
       if (entry.status === "pending") {
-        section.appendChild(el("div", { className: "meta", textContent: "Checking…" }));
+        section.appendChild(el("div", { className: "meta", textContent: t("Checking…") }));
         qualityBox.appendChild(section);
         return;
       }
       if (entry.status === "timeout") {
-        section.appendChild(el("div", { className: "meta", textContent: "No answer from the artboard; reload it and run checks again." }));
+        section.appendChild(el("div", { className: "meta", textContent: t("No answer from the artboard; reload it and run checks again.") }));
         qualityBox.appendChild(section);
         return;
       }
@@ -785,51 +1419,56 @@
         var chip = el("span");
         if (check.count > 0) {
           chip.className = "quality-chip fail";
-          chip.textContent = QUALITY_NAMES[check.id] + ": " + check.count + " problem" + (check.count === 1 ? "" : "s");
+          chip.textContent = qualityName(check.id) + ": " + check.count + " " + t(check.count === 1 ? "problem" : "problems");
         } else if (check.advice > 0) {
           chip.className = "quality-chip advice";
-          chip.textContent = QUALITY_NAMES[check.id] + ": " + check.advice + " advice";
+          chip.textContent = qualityName(check.id) + ": " + check.advice + " " + t("advice");
         } else if ((check.skipped || 0) > 0) {
           chip.className = "quality-chip advice";
-          chip.textContent = QUALITY_NAMES[check.id] + ": " + check.skipped + " unmeasured";
+          chip.textContent = qualityName(check.id) + ": " + check.skipped + " " + t("unmeasured");
         } else {
           chip.className = "quality-chip ok";
-          chip.textContent = QUALITY_NAMES[check.id] + ": ok";
+          chip.textContent = qualityName(check.id) + ": " + t("ok");
         }
         chips.appendChild(chip);
       });
       section.appendChild(chips);
       if (unmeasured > 0) {
-        section.appendChild(el("div", { className: "meta", textContent: "Contrast could not be measured on " + unmeasured + " text element" + (unmeasured === 1 ? "" : "s") + " (a gradient, transparency or an unreadable color is in the way)." }));
+        var unmeasuredText = unmeasured === 1
+          ? t("Contrast could not be measured on 1 text element (a gradient, transparency or an unreadable color is in the way).")
+          : t("Contrast could not be measured on {count} text elements (a gradient, transparency or an unreadable color is in the way).", { count: unmeasured });
+        section.appendChild(el("div", { className: "meta", textContent: unmeasuredText }));
       }
       if (entry.capped) {
-        section.appendChild(el("div", { className: "meta", textContent: "Only the first " + entry.scanned + " elements were checked (the artboard has more)." }));
+        section.appendChild(el("div", { className: "meta", textContent: t("Only the first {count} elements were checked (the artboard has more).", { count: entry.scanned }) }));
       }
       if (entry.textCapped) {
-        section.appendChild(el("div", { className: "meta", textContent: "Only the first " + entry.textScanned + " text elements were checked for contrast." }));
+        section.appendChild(el("div", { className: "meta", textContent: t("Only the first {count} text elements were checked for contrast.", { count: entry.textScanned }) }));
       }
       entry.issues.forEach(function (issue) {
+        var title = qualityIssueTitle(issue);
+        var detail = qualityIssueDetail(issue);
         var card = el("div", { className: "quality-issue" });
         card.setAttribute("data-severity", issue.severity);
-        card.appendChild(el("div", { className: "quality-title", textContent: issue.title + " · " + issue.selector }));
+        card.appendChild(el("div", { className: "quality-title", textContent: title + " · " + issue.selector }));
         if (issue.excerpt) {
           card.appendChild(el("div", { className: "meta", textContent: "“" + issue.excerpt + "”" }));
         }
-        card.appendChild(el("div", { className: "quality-detail", textContent: issue.detail }));
+        card.appendChild(el("div", { className: "quality-detail", textContent: detail }));
         var actions = el("div", { className: "actions" });
-        var show = el("button", { type: "button", textContent: "Show" });
+        var show = el("button", { type: "button", textContent: t("Show") });
         show.addEventListener("click", function () { showQualityIssue(entry, issue); });
         actions.appendChild(show);
-        var ask = el("button", { type: "button", textContent: "Comment" });
+        var ask = el("button", { type: "button", textContent: t("Comment") });
         ask.addEventListener("click", function () { commentOnIssue(entry, issue); });
         actions.appendChild(ask);
         card.appendChild(actions);
         section.appendChild(card);
       });
       if (entry.status === "done" && !entry.issues.length) {
-        section.appendChild(el("div", { className: "meta", textContent: "No findings." }));
+        section.appendChild(el("div", { className: "meta", textContent: t("No findings.") }));
       } else if (declared > entry.issues.length) {
-        section.appendChild(el("div", { className: "meta", textContent: "Showing " + entry.issues.length + " of " + declared + " findings; fix these and run checks again." }));
+        section.appendChild(el("div", { className: "meta", textContent: t("Showing {shown} of {total} findings; fix these and run checks again.", { shown: entry.issues.length, total: declared }) }));
       }
       qualityBox.appendChild(section);
     });
@@ -837,14 +1476,14 @@
 
   function showQualityIssue(entry, issue) {
     var frame = findQualityFrame(entry.key);
-    if (!frame) { stateLine.textContent = "that artboard is no longer on the canvas"; return; }
+    if (!frame) { say(t("that artboard is no longer on the canvas")); return; }
     frame.contentWindow.postMessage({ type: "odachi:quality-show", selector: issue.selector }, "*");
   }
 
   function commentOnIssue(entry, issue) {
     state.pending = { file: entry.file, selector: issue.selector, excerpt: (issue.excerpt || "").slice(0, 80) };
     target.textContent = entry.file + " - " + issue.selector;
-    text.value = issue.title + ": " + issue.detail;
+    text.value = qualityIssueTitle(issue) + ": " + qualityIssueDetail(issue);
     clearShot();
     popover.style.display = "block";
     popover.style.left = "24px";
@@ -863,7 +1502,7 @@
     var sendButton = document.getElementById("parts-send");
     if (!design) {
       if (countLine) { countLine.textContent = ""; }
-      if (sendButton) { sendButton.textContent = "Send (0)"; sendButton.disabled = true; }
+      if (sendButton) { sendButton.textContent = t("Send ({count})", { count: 0 }); sendButton.disabled = true; }
       return;
     }
     var list = (design.parts && design.parts.parts) || [];
@@ -872,20 +1511,20 @@
       if (part.status === "open") { open++; }
       if (part.status === "open" && !part.sentAt) { unsent++; }
     });
-    if (countLine) { countLine.textContent = list.length ? open + " open · " + list.length + " total" : ""; }
+    if (countLine) { countLine.textContent = list.length ? t("{open} open · {total} total", { open: open, total: list.length }) : ""; }
     if (sendButton) {
-      sendButton.textContent = "Send (" + unsent + ")";
+      sendButton.textContent = t("Send ({count})", { count: unsent });
       sendButton.disabled = unsent === 0;
     }
     if (!list.length) {
-      partsBox.appendChild(el("p", { className: "meta", textContent: "No parts yet. In Comment mode click an element in an artboard and choose Implement only this." }));
+      partsBox.appendChild(el("p", { className: "meta", textContent: t("No parts yet. In Comment mode click an element in an artboard and choose Implement only this.") }));
       return;
     }
     list.forEach(function (part) {
       var actions = reviewActions(part, resolvePart_, reopenPart_, copyPart);
       partsBox.appendChild(reviewCard(part, part.note, [], actions, {
         className: "part",
-        title: "Partial implementation request"
+        title: t("Partial implementation request")
       }));
     });
   }
@@ -906,7 +1545,7 @@
     var button = document.getElementById("part");
     button.disabled = true;
     if (!state.pending.partId) { state.pending.partId = newPartID(); }
-    var note = text.value.trim() || "Implement only this element.";
+    var note = text.value.trim() || t("Implement only this element.");
     api("api/design/" + state.slug + "/parts", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -925,20 +1564,20 @@
       clearShot();
       var message;
       if (part.sentAt) {
-        message = "part sent: " + part.selector;
+        message = t("part sent: {selector}", { selector: part.selector });
       } else if (reply && reply.queueError) {
-        message = "part saved, not queued: " + reply.queueError;
+        message = t("part saved, not queued: {error}", { error: reply.queueError });
       } else if (reply && reply.session) {
-        message = "part saved; send it with Send in Parts";
+        message = t("part saved; send it with Send in Parts");
       } else {
-        message = "part saved; this canvas has no session to send it to";
+        message = t("part saved; this canvas has no session to send it to");
       }
       return refreshPanels().then(function () {
         setPanelTab("parts");
-        stateLine.textContent = message;
+        say(message);
       });
     }).catch(function (error) {
-      stateLine.textContent = error.message;
+      say(error.message);
     }).then(function () {
       state.partPending = false;
       button.disabled = false;
@@ -951,25 +1590,25 @@
       headers: { "Content-Type": "application/json" },
       body: "{}"
     }).then(function (result) {
-      var message = result.session ? (result.queued + " part(s) sent") : "saved; no session to send them to";
-      return refreshPanels().then(function () { stateLine.textContent = message; });
-    }).catch(function (error) { stateLine.textContent = error.message; });
+      var message = result.session ? t("{count} part(s) sent", { count: result.queued }) : t("saved; no session to send them to");
+      return refreshPanels().then(function () { say(message); });
+    }).catch(function (error) { say(error.message); });
   }
 
   function resolvePart_(id) {
     api("api/design/" + state.slug + "/parts/" + id, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })
       .then(refreshPanels)
-      .catch(function (error) { stateLine.textContent = error.message; });
+      .catch(function (error) { say(error.message); });
   }
 
   function reopenPart_(id) {
     api("api/design/" + state.slug + "/parts/" + id + "/reopen", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })
       .then(refreshPanels)
-      .catch(function (error) { stateLine.textContent = error.message; });
+      .catch(function (error) { say(error.message); });
   }
 
   function copyPart(part) {
-    copyToClipboard(part.file + " - " + part.selector + "\n" + part.note, "copied part " + part.id);
+    copyToClipboard(part.file + " - " + part.selector + "\n" + part.note, t("copied part {id}", { id: part.id }));
   }
 
   function setPanelTab(tab) {
@@ -1006,7 +1645,7 @@
         break;
       }
     }
-    stateLine.textContent = "no pin visible for comment " + comment.id;
+    say(t("no pin visible for comment {id}", { id: comment.id }));
   }
 
   function copyToClipboard(text, okMessage) {
@@ -1019,11 +1658,11 @@
       var ok = false;
       try { ok = document.execCommand("copy"); } catch (error) { ok = false; }
       document.body.removeChild(area);
-      stateLine.textContent = ok ? okMessage : "could not copy";
+      say(ok ? okMessage : t("could not copy"));
     }
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(text).then(function () {
-        stateLine.textContent = okMessage;
+        say(okMessage);
       }, fallback);
     } else {
       fallback();
@@ -1032,7 +1671,7 @@
 
   function copyComment(comment) {
     var text = comment.file + (comment.selector ? " - " + comment.selector : "") + "\n" + comment.comment;
-    copyToClipboard(text, "copied comment " + comment.id);
+    copyToClipboard(text, t("copied comment {id}", { id: comment.id }));
   }
 
   // The layout is view state the server keeps: row/column/grid are classes on
@@ -1087,7 +1726,7 @@
     }).catch(function (error) {
       // A failed read is not "no layout": saveLayout refuses to overwrite
       // what it could not read, so one transport error cannot erase it.
-      stateLine.textContent = "layout not loaded: " + error.message;
+      say(t("layout not loaded: {error}", { error: error.message }));
       applyLayout();
     });
   }
@@ -1098,7 +1737,7 @@
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(state.layout)
-    }).catch(function (error) { stateLine.textContent = error.message; });
+    }).catch(function (error) { say(error.message); });
   }
 
   function blurControl() {
@@ -1395,7 +2034,7 @@
   function compareWith(design, artboard, previewUrl) {
     var artboardFrame = document.getElementById("compare-artboard");
     var appFrame = document.getElementById("compare-app");
-    state.compare = { width: artboard.width, height: artboard.height };
+    state.compare = { width: artboard.width, height: artboard.height, restore: document.activeElement };
     artboardFrame.width = artboard.width;
     artboardFrame.height = artboard.height;
     appFrame.width = artboard.width;
@@ -1407,13 +2046,47 @@
     compareBox.style.display = "flex";
     layoutCompare();
     updateMinimap();
+    document.getElementById("compare-back").focus();
   }
 
   function closeCompare() {
+    var restore = state.compare && state.compare.restore;
     compareBox.style.display = "none";
     state.compare = null;
     updateMinimap();
+    if (restore && document.contains(restore) && typeof restore.focus === "function") { restore.focus(); }
   }
+
+  // Keeps Tab and Shift+Tab inside the modal Compare dialog: focus leaves the
+  // last control to the first and comes back from the first to the last.
+  function trapFocus(container, event) {
+    var nodes = container.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), iframe, [tabindex]:not([tabindex="-1"])');
+    var focusable = [];
+    for (var i = 0; i < nodes.length; i++) {
+      if (nodes[i].getClientRects().length > 0) { focusable.push(nodes[i]); }
+    }
+    if (!focusable.length) { return; }
+    var first = focusable[0];
+    var last = focusable[focusable.length - 1];
+    var active = document.activeElement;
+    if (event.shiftKey) {
+      if (active === first || !container.contains(active)) {
+        event.preventDefault();
+        last.focus();
+      }
+    } else if (active === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
+
+  // The keydown trap cannot see Tab pressed inside a cross-origin iframe, so a
+  // focus that lands outside Compare while it is open is brought back in.
+  document.addEventListener("focusin", function (event) {
+    if (!compareOpen() || compareBox.contains(event.target)) { return; }
+    var first = compareBox.querySelector('button:not([disabled]), a[href], input:not([disabled]), iframe');
+    if (first) { first.focus(); }
+  });
 
   function layoutCompare() {
     var compare = state.compare;
@@ -1479,7 +2152,7 @@
         setTimeout(resolve, 100);
       }
     });
-    return withTimeout(frame, 1500, "The capture did not paint a frame in time.");
+    return withTimeout(frame, 1500, t("The capture did not paint a frame in time."));
   }
 
   function downloadBlob(blob, name) {
@@ -1491,17 +2164,16 @@
     setTimeout(function () { window.URL.revokeObjectURL(url); }, 1000);
   }
 
-  function exportArtboardPng(design, artboard) {
-    if (exportingPng) { return; }
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
-      stateLine.textContent = "Tab capture is not available in this browser; use your browser's screenshot tool instead.";
-      return;
-    }
-    if (artboard.width > window.innerWidth || artboard.height > window.innerHeight) {
-      stateLine.textContent = "The artboard is " + artboard.width + "×" + artboard.height + " px and this window is " + window.innerWidth + "×" + window.innerHeight + " px; make the window bigger to capture it at its own size.";
-      return;
-    }
-    exportingPng = true;
+  // PNG export has three stages, each with one owner for its browser
+  // dependency and its cleanup obligation:
+  //   1. stageExportFrame: an offscreen sandboxed copy of the artboard at its
+  //      own size, plus a served check (a frame's load event also fires for an
+  //      error page).
+  //   2. captureExportFrame: negotiate the tab capture and wait until it has
+  //      painted the staged frame, racing the track's ended event.
+  //   3. cropExportFrame: crop the captured frame to the artboard rectangle and
+  //      encode it as PNG.
+  function stageExportFrame(design, artboard) {
     var stage = document.getElementById("export-stage");
     stage.innerHTML = "";
     var frame = el("iframe", { title: "Export " + artboard.title });
@@ -1515,16 +2187,93 @@
     });
     stage.appendChild(frame);
     frame.src = design.urls[artboard.file];
-    // A frame's load event also fires for an error page, so the artboard is
-    // checked first: the server answers 404 for a missing or unlisted file.
     var served = fetch(design.urls[artboard.file], { cache: "no-store" }).then(function (response) {
-      if (!response.ok) { return { error: "The artboard answered HTTP " + response.status + "." }; }
+      if (!response.ok) {
+        return { error: t("The artboard answered HTTP {status}.", { status: response.status }) };
+      }
       return {};
     }, function (error) {
-      return { error: (error && error.message) || "the artboard could not be read" };
+      return { error: (error && error.message) || t("the artboard could not be read") };
     });
+    return { frame: frame, loaded: loaded, served: served };
+  }
+
+  function captureExportFrame(stream, staged) {
+    var track = stream.getVideoTracks()[0];
+    if (!track || track.readyState === "ended") {
+      return Promise.reject(new Error(t("The capture stopped before the artboard could be read.")));
+    }
+    var stopped = new Promise(function (_, reject) {
+      track.addEventListener("ended", function () {
+        reject(new Error(t("The capture stopped before the artboard could be read.")));
+      }, { once: true });
+    });
+    stopped.catch(function () {});
+    function live(promise) {
+      return Promise.race([promise, stopped]);
+    }
+    var surface = track.getSettings ? track.getSettings().displaySurface : "";
+    if (surface && surface !== "browser") {
+      return Promise.reject(new Error(t("Choose this canvas tab in the browser's capture selector.")));
+    }
+    var video = el("video");
+    video.muted = true;
+    video.srcObject = stream;
+    return live(withTimeout(video.play(), 3000, t("The capture did not start in time."))).then(function () {
+      return live(Promise.all([
+        withTimeout(staged.loaded, 5000, t("The artboard did not load in time.")),
+        withTimeout(staged.served, 5000, t("The artboard did not answer in time."))
+      ]));
+    }).then(function (results) {
+      if (results[1] && results[1].error) {
+        throw new Error(results[1].error);
+      }
+    }).then(function () {
+      return live(withTimeout(waitForPaint(), 2000, t("The canvas did not paint in time.")));
+    }).then(function () {
+      return live(nextVideoFrame(video));
+    }).then(function () {
+      return live(nextVideoFrame(video));
+    }).then(function () {
+      return video;
+    });
+  }
+
+  function cropExportFrame(video, frame) {
+    if (!video.videoWidth || !video.videoHeight) {
+      return Promise.reject(new Error(t("The captured frame has no dimensions.")));
+    }
+    var rect = frame.getBoundingClientRect();
+    var sx = video.videoWidth / window.innerWidth;
+    var sy = video.videoHeight / window.innerHeight;
+    var canvas = el("canvas");
+    canvas.width = Math.round(rect.width);
+    canvas.height = Math.round(rect.height);
+    var context = canvas.getContext("2d");
+    if (!context) {
+      return Promise.reject(new Error(t("PNG export is not available.")));
+    }
+    context.drawImage(video, rect.left * sx, rect.top * sy, rect.width * sx, rect.height * sy, 0, 0, canvas.width, canvas.height);
+    return withTimeout(new Promise(function (resolve) {
+      canvas.toBlob(resolve, "image/png");
+    }), 5000, t("The PNG could not be encoded in time."));
+  }
+
+  function exportArtboardPng(design, artboard) {
+    if (exportingPng) { return; }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+      say(t("Tab capture is not available in this browser; use your browser's screenshot tool instead."));
+      return;
+    }
+    if (artboard.width > window.innerWidth || artboard.height > window.innerHeight) {
+      say(t("The artboard is {width}×{height} px and this window is {winWidth}×{winHeight} px; make the window bigger to capture it at its own size.", { width: artboard.width, height: artboard.height, winWidth: window.innerWidth, winHeight: window.innerHeight }));
+      return;
+    }
+    exportingPng = true;
+    var stage = document.getElementById("export-stage");
+    var staged = stageExportFrame(design, artboard);
     document.body.classList.add("exporting");
-    stateLine.textContent = "Choose this canvas tab in the browser's capture selector.";
+    say(t("Choose this canvas tab in the browser's capture selector."));
     var stream = null;
     function cleanup() {
       document.body.classList.remove("exporting");
@@ -1539,70 +2288,19 @@
     // the user's gesture; the artboard loads while the capture chooser is open.
     navigator.mediaDevices.getDisplayMedia({ video: { displaySurface: "browser" }, audio: false, preferCurrentTab: true }).then(function (media) {
       stream = media;
-      var track = stream.getVideoTracks()[0];
-      if (!track || track.readyState === "ended") {
-        throw new Error("The capture stopped before the artboard could be read.");
-      }
-      var stopped = new Promise(function (_, reject) {
-        track.addEventListener("ended", function () {
-          reject(new Error("The capture stopped before the artboard could be read."));
-        }, { once: true });
-      });
-      stopped.catch(function () {});
-      function live(promise) {
-        return Promise.race([promise, stopped]);
-      }
-      var surface = track.getSettings ? track.getSettings().displaySurface : "";
-      if (surface && surface !== "browser") {
-        throw new Error("Choose this canvas tab in the browser's capture selector.");
-      }
-      var video = el("video");
-      video.muted = true;
-      video.srcObject = stream;
-      return live(withTimeout(video.play(), 3000, "The capture did not start in time.")).then(function () {
-        return live(Promise.all([
-          withTimeout(loaded, 5000, "The artboard did not load in time."),
-          withTimeout(served, 5000, "The artboard did not answer in time.")
-        ]));
-      }).then(function (results) {
-        if (results[1] && results[1].error) {
-          throw new Error(results[1].error);
-        }
-      }).then(function () {
-        return live(withTimeout(waitForPaint(), 2000, "The canvas did not paint in time."));
-      }).then(function () {
-        return live(nextVideoFrame(video));
-      }).then(function () {
-        return live(nextVideoFrame(video));
-      }).then(function () {
-        if (!video.videoWidth || !video.videoHeight) {
-          throw new Error("The captured frame has no dimensions.");
-        }
-        var rect = frame.getBoundingClientRect();
-        var sx = video.videoWidth / window.innerWidth;
-        var sy = video.videoHeight / window.innerHeight;
-        var canvas = el("canvas");
-        canvas.width = Math.round(rect.width);
-        canvas.height = Math.round(rect.height);
-        var context = canvas.getContext("2d");
-        if (!context) {
-          throw new Error("PNG export is not available.");
-        }
-        context.drawImage(video, rect.left * sx, rect.top * sy, rect.width * sx, rect.height * sy, 0, 0, canvas.width, canvas.height);
-        return withTimeout(new Promise(function (resolve) {
-          canvas.toBlob(resolve, "image/png");
-        }), 5000, "The PNG could not be encoded in time.");
+      return captureExportFrame(stream, staged).then(function (video) {
+        return cropExportFrame(video, staged.frame);
       });
     }).then(function (blob) {
       if (!blob) {
-        throw new Error("Could not encode the PNG.");
+        throw new Error(t("Could not encode the PNG."));
       }
       var name = artboard.file.replace(/\.[^.]+$/, "") + ".png";
       downloadBlob(blob, name);
-      stateLine.textContent = "Exported " + name;
+      say(t("Exported {name}", { name: name }));
     }).catch(function (error) {
-      stateLine.textContent = "Could not export the artboard. " + ((error && error.message) || "Capture was denied or failed.") + " Use your browser's screenshot tool instead.";
-    }).then(function () { cleanup(); }, function () { cleanup(); });
+      say(t("Could not export the artboard. {reason} Use your browser's screenshot tool instead.", { reason: (error && error.message) || t("Capture was denied or failed.") }));
+    }).then(cleanup, cleanup);
   }
 
   function exportArtboardPdf(design, artboard) {
@@ -1610,8 +2308,8 @@
     if (printCleanup) { printCleanup(); }
     exportingPdf = true;
     var url = design.urls[artboard.file];
-    stateLine.textContent = "Preparing PDF for " + artboard.file + "…";
-    withTimeout(fetch(url, { cache: "no-store" }), 5000, "The artboard did not answer in time.").then(function (response) {
+    say(t("Preparing PDF for {file}…", { file: artboard.file }));
+    withTimeout(fetch(url, { cache: "no-store" }), 5000, t("The artboard did not answer in time.")).then(function (response) {
       if (!response.ok) {
         throw new Error("HTTP " + response.status);
       }
@@ -1646,23 +2344,23 @@
         frame.addEventListener("load", resolve, { once: true });
       });
       frame.src = url;
-      withTimeout(loaded, 5000, "The artboard did not load in time.").then(function () {
+      withTimeout(loaded, 5000, t("The artboard did not load in time.")).then(function () {
         try {
           window.print();
         } catch (error) {
           done();
-          stateLine.textContent = "Could not print the artboard (" + ((error && error.message) || error) + "). Open it from design/ in your project instead.";
+          say(t("Could not print the artboard ({reason}). Open it from design/ in your project instead.", { reason: (error && error.message) || error }));
           return;
         }
-        stateLine.textContent = "Choose Save as PDF in the print dialog.";
+        say(t("Choose Save as PDF in the print dialog."));
         setTimeout(done, 120000);
       }).catch(function (error) {
         done();
-        stateLine.textContent = "Could not print the artboard (" + ((error && error.message) || error) + "). Open it from design/ in your project instead.";
+        say(t("Could not print the artboard ({reason}). Open it from design/ in your project instead.", { reason: (error && error.message) || error }));
       });
     }).catch(function (error) {
       exportingPdf = false;
-      stateLine.textContent = "Could not print the artboard (" + ((error && error.message) || error) + "). Open it from design/ in your project instead.";
+      say(t("Could not print the artboard ({reason}). Open it from design/ in your project instead.", { reason: (error && error.message) || error }));
     });
   }
 
@@ -1759,7 +2457,7 @@
     for (var i = 0; i < all.length; i++) { all[i].classList.remove("focused"); }
     board.classList.add("focused");
     board.scrollIntoView({ block: "center", inline: "center" });
-    stateLine.textContent = "focused at 100%; Shift+Esc returns";
+    say(t("focused at 100%; Shift+Esc returns"));
     updateMinimap();
   }
 
@@ -1799,7 +2497,7 @@
     if (!box) { return; }
     box.innerHTML = "";
     pins.forEach(function (pin) {
-      var node = el("button", { type: "button", className: "pin", title: "Comment on " + pin.selector });
+      var node = el("button", { type: "button", className: "pin", title: t("Comment on {selector}", { selector: pin.selector }) });
       node.dataset.id = pin.id;
       node.dataset.status = pin.status;
       node.style.left = pin.x + "px";
@@ -1857,15 +2555,33 @@
         state.quality[qk].textScanned = data.textScanned || 0;
         state.quality[qk].textCapped = data.textCapped === true;
         renderQuality();
+        var pendingLeft = 0, totalFindings = 0;
+        Object.keys(state.quality).forEach(function (key) {
+          if (state.quality[key].status === "pending") { pendingLeft++; } else { totalFindings += state.quality[key].issues.length; }
+        });
+        if (!pendingLeft) {
+          announce(totalFindings === 1
+            ? t("Quality checks finished: 1 finding.")
+            : t("Quality checks finished: {count} findings.", { count: totalFindings }));
+        }
         return;
       }
       return;
     }
     if (data.type === "odachi:located") {
-      stateLine.textContent = data.found ? "shown on the artboard: " + data.selector : "element not found on the artboard: " + data.selector;
+      say(data.found
+        ? t("shown on the artboard: {selector}", { selector: data.selector })
+        : t("element not found on the artboard: {selector}", { selector: data.selector }));
       return;
     }
-    if (data.type === "odachi:blur") { exitFocus(); return; }
+    if (data.type === "odachi:blur") {
+      if (compareOpen()) {
+        closeCompare();
+      } else {
+        exitFocus();
+      }
+      return;
+    }
     if (data.type === "odachi:measured" && state.inspect) {
       var measuredFrames = boards.querySelectorAll("iframe");
       for (var mi = 0; mi < measuredFrames.length; mi++) {
@@ -1922,11 +2638,11 @@
   function setShot(file) {
     if (!file) { return; }
     if (file.size > 5 * 1024 * 1024) {
-      stateLine.textContent = "that screenshot is past 5 MB; the canvas refuses it here";
+      say(t("that screenshot is past 5 MB; the canvas refuses it here"));
       return;
     }
     state.shot = file;
-    shotName.textContent = file.name || "screenshot";
+    shotName.textContent = file.name || t("screenshot");
   }
 
   function clearShot() {
@@ -1939,9 +2655,9 @@
   // token, the nearest one (named as nearest, never exact), or no token at
   // all when the system holds nothing for that value.
   function tokenLine(label, measured, match) {
-    var line = label + ": " + (measured || "—") + " → ";
-    if (!match) { return line + "no token"; }
-    return line + match.name + " (" + match.match + ")"
+    var line = t(label) + ": " + (measured || "—") + " → ";
+    if (!match) { return line + t("no token"); }
+    return line + match.name + " (" + t(match.match) + ")"
       + (match.value ? " " + match.value : "")
       + (match.source ? " · " + match.source : "");
   }
@@ -2037,44 +2753,44 @@
 
   function tokenValueLine(label, value, measured) {
     var shown = value || "—";
-    if (state.systemTokens && state.systemTokens.unavailable) { return label + ": " + shown + " → system tokens unavailable"; }
+    if (state.systemTokens && state.systemTokens.unavailable) { return t(label) + ": " + shown + " → " + t("system tokens unavailable"); }
     var token = matchTokenValue(value, measured, label);
-    return label + ": " + shown + " → " + (token ? token.name + " (" + token.value + ")" + (token.source ? " · " + token.source : "") : "no token");
+    return t(label) + ": " + shown + " → " + (token ? token.name + " (" + token.value + ")" + (token.source ? " · " + token.source : "") : t("no token"));
   }
 
   function spacingLine(label, sides, measured) {
-    if (!sides || !sides.length) { return label + ": —"; }
-    if (state.systemTokens && state.systemTokens.unavailable) { return label + ": " + sides.join(" ") + " → system tokens unavailable"; }
+    if (!sides || !sides.length) { return t(label) + ": —"; }
+    if (state.systemTokens && state.systemTokens.unavailable) { return t(label) + ": " + sides.join(" ") + " → " + t("system tokens unavailable"); }
     var unique = [];
     sides.forEach(function (side) { if (unique.indexOf(side) < 0) { unique.push(side); } });
     var parts = unique.map(function (side) {
       var token = matchTokenValue(side, measured, label);
-      return side + " → " + (token ? token.name : "no token");
+      return side + " → " + (token ? token.name : t("no token"));
     });
-    return label + ": " + sides.join(" ") + " (" + parts.join("; ") + ")";
+    return t(label) + ": " + sides.join(" ") + " (" + parts.join("; ") + ")";
   }
 
   function contrastLine(contrast, largeText) {
-    if (!contrast) { return "Contrast: — (colors not measurable)"; }
+    if (!contrast) { return t("Contrast") + ": — (" + t("colors not measurable") + ")"; }
     var need = contrast.need;
     var passes = contrast.ratio >= need;
-    return "Contrast: " + contrast.text + ":1 (" + contrast.foreground + " on " + contrast.background + ") → WCAG AA "
-      + (passes ? "pass" : "fail") + " (needs " + need + ":1" + (largeText ? " for large text" : "") + ")";
+    return t("Contrast") + ": " + contrast.text + ":1 (" + contrast.foreground + " " + t("on") + " " + contrast.background + ") → "
+      + t(passes ? "WCAG AA pass" : "WCAG AA fail") + " (" + t("needs {need}:1{large}", { need: need, large: largeText ? t(" for large text") : "" }) + ")";
   }
 
   function inspectionLines(measured, report) {
     return [
       tokenLine("Color", measured.color, report.color),
       tokenLine("Background", measured.background, report.background),
-      "Font: " + (measured.fontFamily || "—") + " → "
-        + (report.fontFamily ? report.fontFamily.family + " · " + report.fontFamily.source : "no token"),
+      t("Font") + ": " + (measured.fontFamily || "—") + " → "
+        + (report.fontFamily ? report.fontFamily.family + " · " + report.fontFamily.source : t("no token")),
       tokenValueLine("Font size", measured.fontSize, measured),
       tokenValueLine("Line height", measured.lineHeight, measured),
       tokenValueLine("Letter spacing", measured.letterSpacing, measured),
       spacingLine("Padding", measured.padding, measured),
       spacingLine("Margin", measured.margin, measured),
       tokenValueLine("Radius", measured.borderRadius, measured),
-      "Box: " + (measured.width || 0) + "×" + (measured.height || 0) + " px",
+      t("Box") + ": " + (measured.width || 0) + "×" + (measured.height || 0) + " px",
       contrastLine(measured.contrast, measured.largeText)
     ];
   }
@@ -2087,15 +2803,15 @@
 
   function inspectionFindings(measured, report) {
     var lines = [];
-    if (report.color && report.color.match !== "exact") { lines.push("Color " + measured.color + " is not a system token; closest is " + report.color.name + " (" + report.color.value + ")."); }
-    if (!report.color && measured.color && !isTransparent(measured.color)) { lines.push("Color " + measured.color + " has no system token."); }
-    if (report.background && report.background.match !== "exact") { lines.push("Background " + measured.background + " is not a system token; closest is " + report.background.name + " (" + report.background.value + ")."); }
-    if (!report.background && measured.background && !isTransparent(measured.background)) { lines.push("Background " + measured.background + " has no system token."); }
-    if (!report.fontFamily && measured.fontFamily) { lines.push("Font stack " + measured.fontFamily + " is not in the design system."); }
+    if (report.color && report.color.match !== "exact") { lines.push(t("Color {value} is not a system token; closest is {name} ({token}).", { value: measured.color, name: report.color.name, token: report.color.value })); }
+    if (!report.color && measured.color && !isTransparent(measured.color)) { lines.push(t("Color {value} has no system token.", { value: measured.color })); }
+    if (report.background && report.background.match !== "exact") { lines.push(t("Background {value} is not a system token; closest is {name} ({token}).", { value: measured.background, name: report.background.name, token: report.background.value })); }
+    if (!report.background && measured.background && !isTransparent(measured.background)) { lines.push(t("Background {value} has no system token.", { value: measured.background })); }
+    if (!report.fontFamily && measured.fontFamily) { lines.push(t("Font stack {value} is not in the design system.", { value: measured.fontFamily })); }
     if (!(state.systemTokens && state.systemTokens.unavailable)) {
       [["Font size", measured.fontSize], ["Line height", measured.lineHeight], ["Letter spacing", measured.letterSpacing], ["Radius", measured.borderRadius]].forEach(function (pair) {
         if (isUnmatchedLength(pair[0], pair[1], measured)) {
-          lines.push(pair[0] + " " + pair[1] + " has no system token.");
+          lines.push(t("{label} {value} has no system token.", { label: t(pair[0]), value: pair[1] }));
         }
       });
       [["Padding", measured.padding], ["Margin", measured.margin]].forEach(function (pair) {
@@ -2103,13 +2819,19 @@
         (pair[1] || []).forEach(function (side) {
           if (seen.indexOf(side) < 0 && isUnmatchedLength(pair[0], side, measured)) {
             seen.push(side);
-            lines.push(pair[0] + " " + side + " has no system token.");
+            lines.push(t("{label} {value} has no system token.", { label: t(pair[0]), value: side }));
           }
         });
       });
     }
     if (measured.contrast && measured.contrast.ratio < measured.contrast.need) {
-      lines.push("Contrast " + measured.contrast.text + ":1 (" + measured.contrast.foreground + " on " + measured.contrast.background + ") is below WCAG AA " + measured.contrast.need + ":1" + (measured.largeText ? " for large text" : "") + ".");
+      lines.push(t("Contrast {ratio}:1 ({foreground} on {background}) is below WCAG AA {need}:1{large}.", {
+        ratio: measured.contrast.text,
+        foreground: measured.contrast.foreground,
+        background: measured.contrast.background,
+        need: measured.contrast.need,
+        large: measured.largeText ? t(" for large text") : ""
+      }));
     }
     return lines;
   }
@@ -2117,7 +2839,7 @@
   function inspectElement(measured) {
     state.inspected = measured;
     inspTarget.textContent = measured.file + " - " + measured.selector;
-    inspBody.textContent = "Measuring " + measured.selector + "…";
+    inspBody.textContent = t("Measuring {selector}…", { selector: measured.selector });
     inspectorBox.style.display = "block";
     var match = api("api/system/match", {
       method: "POST",
@@ -2131,8 +2853,8 @@
         // A failed match is named as failed, never as pending: the panel says
         // it and asks for a new click instead of dead-ending on "try again".
         measured.reportError = outcome.error.message;
-        inspBody.textContent = "The match failed: " + outcome.error.message + "\nClick the element again to retry.";
-        stateLine.textContent = outcome.error.message;
+        inspBody.textContent = t("The match failed: {error}\nClick the element again to retry.", { error: outcome.error.message });
+        say(outcome.error.message);
         return;
       }
       measured.report = outcome.report;
@@ -2145,7 +2867,7 @@
   function copyInspection() {
     var m = state.inspected;
     if (!m) { return; }
-    copyToClipboard(m.file + " - " + m.selector + "\n" + (m.lines || []).join("\n"), "copied inspection of " + m.selector);
+    copyToClipboard(m.file + " - " + m.selector + "\n" + (m.lines || []).join("\n"), t("copied inspection of {selector}", { selector: m.selector }));
   }
 
   // Ask agent to fix turns the mismatch into the comment a person would
@@ -2160,12 +2882,12 @@
     if (!m) { return; }
     // Untouched until the match answered: an early or failed answer must not
     // become "has no system token" instructions for values that may match.
-    if (m.reportError) { stateLine.textContent = "the match failed (" + m.reportError + "); click the element again"; return; }
-    if (!m.report) { stateLine.textContent = "the measurement is still being matched; try again in a moment"; return; }
+    if (m.reportError) { say(t("the match failed ({error}); click the element again", { error: m.reportError })); return; }
+    if (!m.report) { say(t("the measurement is still being matched; try again in a moment")); return; }
     var lines = m.findings || [];
     state.pending = { file: m.file, selector: m.selector, excerpt: (m.selector || "").slice(0, 80) };
     target.textContent = m.file + " - " + m.selector;
-    text.value = lines.length ? lines.join(" ") : "Use the design system tokens on this element.";
+    text.value = lines.length ? lines.join(" ") : t("Use the design system tokens on this element.");
     clearShot();
     inspectorBox.style.display = "none";
     popover.style.display = "block";
@@ -2182,11 +2904,11 @@
   function updateHint() {
     var hint = document.getElementById("hint");
     if (state.inspect) {
-      hint.textContent = "Inspect mode: click an element to measure it against design/system.md. Esc leaves.";
+      hint.textContent = t("Inspect mode: click an element to measure it against design/system.md. Esc leaves.");
     } else if (state.comment) {
-      hint.textContent = "Comment mode: click an element in an artboard. Clicks do not follow links. Esc leaves.";
+      hint.textContent = t("Comment mode: click an element in an artboard. Clicks do not follow links. Esc leaves.");
     } else {
-      hint.textContent = "Navigate: scroll or drag to pan, Ctrl/Cmd + wheel zooms. Click an artboard to focus it at 100%.";
+      hint.textContent = t("Navigate: scroll or drag to pan, Ctrl/Cmd + wheel zooms. Click an artboard to focus it at 100%.");
     }
   }
 
@@ -2201,6 +2923,7 @@
       frames[i].contentWindow.postMessage({ type: "odachi:comment-mode", on: on }, "*");
     }
     savePrefs();
+    announce(t(state.comment ? "Comment mode: click an element in an artboard. Clicks do not follow links. Esc leaves." : "Navigate: scroll or drag to pan, Ctrl/Cmd + wheel zooms. Click an artboard to focus it at 100%."));
   }
 
   function setInspectMode(on) {
@@ -2216,6 +2939,7 @@
     }
     if (!on) { inspectorBox.style.display = "none"; state.inspected = null; }
     savePrefs();
+    announce(t(state.inspect ? "Inspect mode: click an element to measure it against design/system.md. Esc leaves." : "Navigate: scroll or drag to pan, Ctrl/Cmd + wheel zooms. Click an artboard to focus it at 100%."));
   }
   document.getElementById("inspect-mode").addEventListener("click", function () { setInspectMode(!state.inspect); });
 
@@ -2223,7 +2947,7 @@
     if (!state.pending || !text.value.trim()) { return; }
     if (!state.shot) { sendComment(""); return; }
     var reader = new FileReader();
-    reader.onerror = function () { stateLine.textContent = "could not read that screenshot"; };
+    reader.onerror = function () { say(t("could not read that screenshot")); };
     reader.onload = function () { sendComment(String(reader.result).split(",", 2)[1] || ""); };
     reader.readAsDataURL(state.shot);
   }
@@ -2245,17 +2969,19 @@
       popover.style.display = "none";
       state.pending = null;
       clearShot();
-      if (state.sendMode === "now" && (!comment || !comment.sentAt)) {
-        stateLine.textContent = "saved; this canvas has no session to send it to";
+      if (state.sendMode === "now" && comment && comment.queueError) {
+        say(t("part saved, not queued: {error}", { error: comment.queueError }));
+      } else if (state.sendMode === "now" && (!comment || !comment.sentAt)) {
+        say(t("saved; this canvas has no session to send it to"));
       }
       refreshPanels();
-    }).catch(function (error) { stateLine.textContent = error.message; });
+    }).catch(function (error) { say(error.message); });
   }
 
   function resolve_(id) {
     api("api/design/" + state.slug + "/comments/" + id, { method: "POST" })
       .then(refreshPanels)
-      .catch(function (error) { stateLine.textContent = error.message; });
+      .catch(function (error) { say(error.message); });
   }
 
   function reopen_(id) {
@@ -2265,7 +2991,7 @@
       body: "{}"
     })
       .then(refreshPanels)
-      .catch(function (error) { stateLine.textContent = error.message; });
+      .catch(function (error) { say(error.message); });
   }
 
   function reloadDesigns() {
@@ -2316,17 +3042,17 @@
     state.handoffPending = true;
     var button = boards.querySelector('.board[data-file="' + artboard.file + '"] button.handoff');
     if (button) { button.disabled = true; }
-    stateLine.textContent = "marking " + artboard.file + " for implementation…";
+    say(t("marking {file} for implementation…", { file: artboard.file }));
     api("api/design/" + design.slug + "/handoff", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ file: artboard.file, note: "" })
     }).then(function () {
       return refreshPanels().then(function () {
-        stateLine.textContent = "handoff sent: " + artboard.file;
+        say(t("handoff sent: {file}", { file: artboard.file }));
       });
     }).catch(function (error) {
-      stateLine.textContent = error.message;
+      say(error.message);
     }).then(function () {
       state.handoffPending = false;
       if (button && button.parentNode) { button.disabled = false; }
@@ -2347,13 +3073,13 @@
       renderParts();
       refreshPins();
       updateMinimap();
-    }).catch(function (error) { stateLine.textContent = error.message; });
+    }).catch(function (error) { say(error.message); });
   }
 
   function refresh() {
     return reloadDesigns().then(function () {
       return loadLayout(state.slug).then(render);
-    }).catch(function (error) { stateLine.textContent = error.message; });
+    }).catch(function (error) { say(error.message); });
   }
 
   designSelect.addEventListener("change", function () {
@@ -2379,15 +3105,15 @@
     });
   }
   function updateSaveLabel() {
-    document.getElementById("save").textContent = state.sendMode === "now" ? "Save & send" : "Collect";
+    document.getElementById("save").textContent = state.sendMode === "now" ? t("Save & send") : t("Collect");
   }
   document.getElementById("send-all").addEventListener("click", function () {
     api("api/design/" + state.slug + "/send", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })
       .then(function (result) {
-        stateLine.textContent = result.session ? (result.queued + " comment(s) sent") : "saved; no session to send them to";
+        say(result.session ? t("{count} comment(s) sent", { count: result.queued }) : t("saved; no session to send them to"));
         refreshPanels();
       })
-      .catch(function (error) { stateLine.textContent = error.message; });
+      .catch(function (error) { say(error.message); });
   });
   document.getElementById("filter-open").addEventListener("click", function () {
     state.commentFilter = "open";
@@ -2400,8 +3126,88 @@
   document.getElementById("back").addEventListener("click", exitFocus);
   stage.addEventListener("wheel", onWheel, { passive: false });
   stage.addEventListener("mousedown", onDragStart);
+
+  // Touch: one finger pans, two fingers pinch to zoom around their midpoint,
+  // and a tap (no movement) on an artboard still focuses it. The stage owns the
+  // gestures through touch-action: none, so the browser neither scrolls nor
+  // zooms the page under the canvas.
+  var touchGesture = null;
+  function touchDistance(a, b) { return Math.max(1, Math.sqrt(Math.pow(a.clientX - b.clientX, 2) + Math.pow(a.clientY - b.clientY, 2))); }
+
+  function onTouchStart(event) {
+    if (state.focus) { return; }
+    if (event.touches.length === 1) {
+      var touch = event.touches[0];
+      var shield = event.target && event.target.closest ? event.target.closest(".shield") : null;
+      touchGesture = {
+        mode: "pan",
+        x: touch.clientX,
+        y: touch.clientY,
+        left: stage.scrollLeft,
+        top: stage.scrollTop,
+        moved: false,
+        shield: shield
+      };
+      event.preventDefault();
+    } else if (event.touches.length === 2) {
+      var a = event.touches[0];
+      var b = event.touches[1];
+      touchGesture = {
+        mode: "pinch",
+        distance: touchDistance(a, b),
+        zoom: state.zoom
+      };
+      event.preventDefault();
+    }
+  }
+
+  function onTouchMove(event) {
+    if (!touchGesture || state.focus) { return; }
+    if (touchGesture.mode === "pan" && event.touches.length === 1) {
+      var touch = event.touches[0];
+      var dx = touch.clientX - touchGesture.x;
+      var dy = touch.clientY - touchGesture.y;
+      if (Math.abs(dx) + Math.abs(dy) > 4) { touchGesture.moved = true; }
+      stage.scrollLeft = touchGesture.left - dx;
+      stage.scrollTop = touchGesture.top - dy;
+      state.autoFit = false;
+      event.preventDefault();
+    } else if (touchGesture.mode === "pinch" && event.touches.length === 2) {
+      var a = event.touches[0];
+      var b = event.touches[1];
+      var midX = (a.clientX + b.clientX) / 2;
+      var midY = (a.clientY + b.clientY) / 2;
+      zoomAt(midX, midY, touchGesture.zoom * (touchDistance(a, b) / touchGesture.distance));
+      event.preventDefault();
+    }
+  }
+
+  function onTouchEnd(event) {
+    if (!touchGesture) { return; }
+    if (event.touches.length === 0) {
+      var gesture = touchGesture;
+      touchGesture = null;
+      savePrefs();
+      if (gesture.mode === "pan" && !gesture.moved && gesture.shield && !state.comment && !state.inspect) {
+        var board = gesture.shield.closest(".board");
+        if (board) { enterFocus(board); }
+      }
+    } else if (touchGesture.mode === "pinch" && event.touches.length === 1) {
+      var touch = event.touches[0];
+      touchGesture = { mode: "pan", x: touch.clientX, y: touch.clientY, left: stage.scrollLeft, top: stage.scrollTop, moved: true, shield: null };
+    }
+  }
+
+  stage.addEventListener("touchstart", onTouchStart, { passive: false });
+  stage.addEventListener("touchmove", onTouchMove, { passive: false });
+  stage.addEventListener("touchend", onTouchEnd);
+  stage.addEventListener("touchcancel", onTouchEnd);
   stage.addEventListener("scroll", function () { updateMinimap(); savePrefs(); });
 
+  collectI18n();
+  applyI18n();
+  document.documentElement.lang = state.lang === "es" ? "es" : "en";
+  document.getElementById("lang").value = state.lang;
   document.getElementById("size-mode").value = state.sizeMode;
   document.getElementById("size-custom").style.display = state.sizeMode === "custom" ? "inline-flex" : "none";
   document.getElementById("size-custom-w").value = state.sizeCustom.w;
@@ -2500,6 +3306,10 @@
         event.preventDefault();
       }
     }
+    if (event.key === "Tab" && compareOpen()) {
+      trapFocus(compareBox, event);
+      return;
+    }
     if (event.shiftKey && event.key === "Escape") {
       if (compareOpen()) {
         closeCompare();
@@ -2527,25 +3337,25 @@
     if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.repeat) { return; }
     if (state.focus || shortcutsOpen() || compareOpen() || popoverOpen() || isTyping(event)) { return; }
 
-    var key = event.key;
-    if (key === "v" || key === "V") {
+    var key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+    if (key === state.keys.navigate) {
       setCommentMode(false);
       setInspectMode(false);
-    } else if (key === "c" || key === "C") {
+    } else if (key === state.keys.comment) {
       setCommentMode(!state.comment);
-    } else if (key === "i" || key === "I") {
+    } else if (key === state.keys.inspect) {
       setInspectMode(!state.inspect);
-    } else if (key === "f" || key === "F" || key === "0") {
+    } else if (key === state.keys.fit || key === "0") {
       fitAll();
     } else if (key === "+" || key === "=") {
       zoomCenter(1.25);
     } else if (key === "-" || key === "_") {
       zoomCenter(0.8);
-    } else if (key === "m" || key === "M") {
+    } else if (key === state.keys.minimap) {
       setMinimap(!state.minimap);
-    } else if (key === "]") {
+    } else if (key === state.keys.panel) {
       setPanelCollapsed(!state.panelCollapsed);
-    } else if (key === "?") {
+    } else if (key === state.keys.help) {
       openShortcuts();
     } else if (key === "ArrowLeft" || key === "ArrowRight" || key === "ArrowUp" || key === "ArrowDown") {
       var step = event.shiftKey ? 200 : 50;
@@ -2644,7 +3454,7 @@
       stage.scrollLeft = savedPrefs.scrollLeft;
       stage.scrollTop = savedPrefs.scrollTop;
     }
-  }).catch(function (error) { stateLine.textContent = error.message; });
+  }).catch(function (error) { say(error.message); });
 })();
 </script>
 </body>

@@ -226,7 +226,6 @@ const inspector = `<script>(function () {
   var ADVISED_TARGET = 44;
   var SKIPPED_TAGS = { html: 1, head: 1, meta: 1, link: 1, script: 1, style: 1, noscript: 1, template: 1, title: 1, base: 1 };
   var UNLABELED_INPUTS = { hidden: 1, submit: 1, button: 1, reset: 1, image: 1 };
-  var LABEL_HINT = "Add a <label for>, aria-label or aria-labelledby; a placeholder is not a label.";
 
   function isShown(element, style) {
     if (style.display === "none" || style.visibility === "hidden" || style.visibility === "collapse" || parseFloat(style.opacity) === 0) { return false; }
@@ -269,12 +268,6 @@ const inspector = `<script>(function () {
     return false;
   }
 
-  function fieldKind(element) {
-    if (element.localName === "select") { return "select"; }
-    if (element.localName === "textarea") { return "text area"; }
-    return (element.getAttribute("type") || "text").toLowerCase() + " field";
-  }
-
   function headingLevel(element) {
     var match = /^h([1-6])$/.exec(element.localName);
     if (match) { return Number(match[1]); }
@@ -289,13 +282,15 @@ const inspector = `<script>(function () {
     var all = eligible.slice(0, MAX_SCAN);
     var found = {};
     CHECKS.forEach(function (id) { found[id] = { count: 0, advice: 0, skipped: 0, failures: [], advised: [] }; });
-    function add(check, severity, title, detail, element) {
+    // A finding carries a machine kind and its variables, never an English
+    // sentence: the canvas renders the wording in the chosen language.
+    function add(check, severity, kind, vars, element) {
       var entry = found[check];
       var fail = severity === "fail";
       var list = fail ? entry.failures : entry.advised;
       if (fail) { entry.count++; } else { entry.advice++; }
       if (list.length >= (fail ? MAX_FAILURES : MAX_ADVICE)) { return; }
-      list.push({ check: check, severity: severity, title: title, detail: detail, selector: selectorFor(element), excerpt: clip(squeeze(element.textContent), 80) });
+      list.push({ check: check, severity: severity, kind: kind, vars: vars, selector: selectorFor(element), excerpt: clip(squeeze(element.textContent), 80) });
     }
     var labelledIds = null;
     function labelled() {
@@ -332,7 +327,7 @@ const inspector = `<script>(function () {
           var large = isLargeText(style);
           var needed = large ? AA_LARGE : AA_NORMAL;
           if (ratio.ratio < needed) {
-            add("contrast", "fail", "Low contrast", '"' + clip(text, 40) + '" is ' + ratio.text + " : 1 (" + hexOf(seen.foreground) + " on " + hexOf(seen.background) + "); WCAG AA needs " + needed + " : 1" + (large ? " for large text" : "") + ".", element);
+            add("contrast", "fail", "contrast", { text: clip(text, 40), ratio: ratio.text, foreground: hexOf(seen.foreground), background: hexOf(seen.background), needed: needed, large: large }, element);
           }
         }
       }
@@ -343,9 +338,9 @@ const inspector = `<script>(function () {
         var height = Math.round(box.height);
         var subject = subjectOf(element);
         if (width < MIN_TARGET || height < MIN_TARGET) {
-          add("target", "fail", "Small touch target", subject + " is " + width + " × " + height + " px; WCAG 2.2 asks for " + MIN_TARGET + " × " + MIN_TARGET + " px, or enough space around it that a " + MIN_TARGET + " px circle on it touches no other target.", element);
+          add("target", "fail", "targetSmall", { subject: subject, width: width, height: height, min: MIN_TARGET }, element);
         } else if (width < ADVISED_TARGET || height < ADVISED_TARGET) {
-          add("target", "advice", "Touch target under 44 px", subject + " is " + width + " × " + height + " px; " + ADVISED_TARGET + " × " + ADVISED_TARGET + " px is recommended for touch.", element);
+          add("target", "advice", "targetAdvised", { subject: subject, width: width, height: height, advised: ADVISED_TARGET }, element);
         }
       }
 
@@ -354,12 +349,12 @@ const inspector = `<script>(function () {
       if ((tag === "img" || (tag === "input" && type === "image")) && element.getClientRects().length > 0 && !element.hasAttribute("alt") && role !== "presentation" && role !== "none" && element.getAttribute("aria-hidden") !== "true") {
         var src = element.getAttribute("src") || "";
         var source = src.indexOf("data:") === 0 ? "" : src.split(/[?#]/)[0].split("/").pop();
-        add("alt", "fail", "Image without alt text", (source ? clip(source, 60) : "The image") + ' has no alt attribute. Describe it, or use alt="" if it is decorative.', element);
+        add("alt", "fail", "alt", { source: source ? clip(source, 60) : "" }, element);
       }
 
       if (shown && (tag === "select" || tag === "textarea" || (tag === "input" && !UNLABELED_INPUTS[type])) && !hasAccessibleLabel(element, labelled)) {
         var hint = squeeze(element.getAttribute("placeholder"));
-        add("label", "fail", "Form field without a label", "The " + fieldKind(element) + (hint ? ' "' + clip(hint, 40) + '"' : "") + " has no label. " + LABEL_HINT, element);
+        add("label", "fail", "label", { field: tag === "input" ? "input" : tag, type: tag === "input" ? (type || "text") : "", hint: hint ? clip(hint, 40) : "" }, element);
       }
 
       var level = shown ? headingLevel(element) : 0;
@@ -367,7 +362,7 @@ const inspector = `<script>(function () {
         if (previousHeading > 0 && level > previousHeading + 1) {
           var missing = [];
           for (var step = previousHeading + 1; step < level; step++) { missing.push("h" + step); }
-          add("heading", "fail", "Heading level skipped", "h" + level + ' "' + clip(squeeze(element.textContent), 40) + '" follows h' + previousHeading + ": " + missing.join(", ") + " " + (missing.length === 1 ? "is" : "are") + " missing.", element);
+          add("heading", "fail", "heading", { level: level, previous: previousHeading, text: clip(squeeze(element.textContent), 40), missing: missing.join(", "), count: missing.length }, element);
         }
         previousHeading = level;
       }
