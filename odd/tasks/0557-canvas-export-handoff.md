@@ -22,7 +22,7 @@ R1 · ""siento que la experiencia no es tan comoda para el humano y tambien haz 
 - [x] T1 · Export artboards as PNG and PDF from the board header   R1 · route:inline · tree:d5b5119fc07ba7aa898095493f71af6fdfa1e790
 - [x] T2 · Add the handoff route and Implement this in the canvas   R1 · route:inline · tree:021d46c1f3f42b86b8b8d6f573a1ae65f7200773
 - [x] T3 · Add parts (domain, routes, Parts tab and Implement only this)   R1 · route:inline · tree:83d8b6c1ff88ff8373b51f115868b5777d68244c
-- [ ] T4 · Close the 0556 review follow-ups and document the protocol   R1 · route:inline
+- [x] T4 · Close the 0556 review follow-ups and document the protocol   R1 · route:inline · tree:a645930c8c19d8199da67039650762cb0102f8c6
 - [ ] T5 · Cover the slice with tests, name it in the changelog and close with proof   R1 · route:inline
 
 ## History
