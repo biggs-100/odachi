@@ -68,7 +68,7 @@ var VerbCatalog = []verb{
 	{
 		Name: "summary",
 		Usage: []string{
-			`  odachi summary`,
+			`  odachi summary [--all | --feature N | --limit N] [--json]`,
 		},
 		example: "odachi summary",
 	},
