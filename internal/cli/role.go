@@ -33,7 +33,7 @@ func RunRole(dir string, args []string, stdout, stderr io.Writer) int {
 		case "--json":
 			asJSON = true
 		case "-h", "--help":
-			Usage(stdout)
+			UsageFor("role", stdout)
 			return start.CodeOK
 		default:
 			kept = append(kept, arg)

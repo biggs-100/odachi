@@ -282,7 +282,7 @@ func TestVerifyHelpNamesTheModelFlag(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit = %d, want 0 (stderr: %s)", code, errOut)
 	}
-	section, found := between(out, "verify flags:", "plan flags:")
+	section, found := between(out, "verify flags:", "full manual:")
 	if !found {
 		t.Fatalf("the help has no verify section:\n%s", out)
 	}
@@ -302,7 +302,7 @@ func TestVerifyHelpNamesThePassEnvFlag(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit = %d, want 0 (stderr: %s)", code, errOut)
 	}
-	section, found := between(out, "verify flags:", "plan flags:")
+	section, found := between(out, "verify flags:", "full manual:")
 	if !found {
 		t.Fatalf("the help has no verify section:\n%s", out)
 	}
@@ -322,7 +322,7 @@ func TestVerifyHelpNamesTheSilenceFlag(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit = %d, want 0 (stderr: %s)", code, errOut)
 	}
-	section, found := between(out, "verify flags:", "plan flags:")
+	section, found := between(out, "verify flags:", "full manual:")
 	if !found {
 		t.Fatalf("the help has no verify section:\n%s", out)
 	}

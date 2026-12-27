@@ -61,6 +61,14 @@ func runIn(dir string, args []string, stdin io.Reader, stdout, stderr io.Writer)
 		return start.CodeOK
 	}
 
+	// `odachi -h` is the full manual; `odachi <verb> -h` is that verb's short
+	// help. Intercepting the top-level ask here keeps the two from collapsing
+	// into one another through the default start dispatch.
+	if len(args) == 1 && (args[0] == "-h" || args[0] == "-help" || args[0] == "--help") {
+		cli.Usage(stdout)
+		return start.CodeOK
+	}
+
 	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
 		return cli.RunStart(dir, args, stdin, stdout, stderr)
 	}

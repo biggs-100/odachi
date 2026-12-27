@@ -40,7 +40,7 @@ func RunSkills(dir string, args []string, stdout, stderr io.Writer) int {
 
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			Usage(stdout)
+			UsageFor("skills", stdout)
 			return start.CodeOK
 		}
 		_, _ = fmt.Fprintln(stderr, "odachi: invalid flag: "+OneLine(err.Error())+"; run odachi skills -h to see the flags")
@@ -197,7 +197,7 @@ func RunSkill(dir string, args []string, stdout, stderr io.Writer) int {
 
 	if err := flags.Parse(flagArgs); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			Usage(stdout)
+			UsageFor("skill", stdout)
 			return start.CodeOK
 		}
 		_, _ = fmt.Fprintln(stderr, "odachi: invalid flag: "+OneLine(err.Error())+"; run odachi skill new -h to see the flags")

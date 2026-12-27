@@ -62,7 +62,7 @@ func RunReview(dir string, args []string, stdout, stderr io.Writer) int {
 
 	if err := flags.Parse(WithoutEmptyLens(args)); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			Usage(stdout)
+			UsageFor("review", stdout)
 			return start.CodeOK
 		}
 		_, _ = fmt.Fprintln(stderr, "odachi: invalid flag: "+OneLine(err.Error())+"; run odachi review -h to see the flags")
@@ -463,7 +463,7 @@ func RunUndo(dir string, args []string, stdout, stderr io.Writer) int {
 
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			Usage(stdout)
+			UsageFor("undo", stdout)
 			return start.CodeOK
 		}
 		_, _ = fmt.Fprintln(stderr, "odachi: invalid flag: "+OneLine(err.Error())+"; run odachi undo -h to see the flags")
@@ -500,7 +500,7 @@ func RunClean(dir string, args []string, stdout, stderr io.Writer) int {
 
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			Usage(stdout)
+			UsageFor("clean", stdout)
 			return start.CodeOK
 		}
 		_, _ = fmt.Fprintln(stderr, "odachi: invalid flag: "+OneLine(err.Error())+"; run odachi clean -h to see the flags")

@@ -71,7 +71,7 @@ func Run(dir string, args []string, stdin io.Reader, stdout, stderr io.Writer) i
 
 	if len(args) > 0 {
 		if len(args) == 1 && (args[0] == "-h" || args[0] == "--help") {
-			cli.Usage(stdout)
+			cli.UsageFor("tui", stdout)
 			return start.CodeOK
 		}
 		_, _ = fmt.Fprintln(stderr, "odachi: tui takes no flags: odachi tui")
