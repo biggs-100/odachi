@@ -15,7 +15,7 @@ R1 · "odachi gasta demasiados tokens; reduce el gasto sin perder calidad con un
 
 ## Steps
 - [x] T1 · Compact summary by default with --all, --feature and --limit   R1 · route:inline · tree:a83ce48ad0f8e89236ad1d082f6155ff4df268cf
-- [ ] T2 · Add progress --brief and point drive and AGENTS at the feature block   R1 · route:inline
+- [x] T2 · Add progress --brief and point drive and AGENTS at the feature block   R1 · route:inline · tree:30a4e39a98f3ba481eda733c8ad453d13eb18087
 - [ ] T3 · Diet the review prompt with bounded carried rows and lens-stable prefix   R1 · route:inline
 - [ ] T4 · Bound review --all with a limit and a truncated note   R1 · route:inline
 - [ ] T5 · Print concise per-verb help while odachi -h keeps the manual   R1 · route:inline
