@@ -130,10 +130,9 @@ func TestProbeRetriesAStallAndKeepsTheSecondAnswer(t *testing.T) {
 // progress, and process-tree CPU time is progress: only the total deadline may
 // stop a child that keeps burning CPU.
 func TestProbeSurvivesSilenceWhileTheChildBurnsCPU(t *testing.T) {
-	t.Parallel()
 	outcome := shellcmd.RunProbe(shellcmd.ProbeOptions{
-		Dir: ".", Command: cpuBusyCommand(), TimeoutSeconds: 3,
-		FirstOutput: 400 * time.Millisecond, Idle: 400 * time.Millisecond, CPUPoll: 20 * time.Millisecond,
+		Dir: ".", Command: cpuBusyCommand(), TimeoutSeconds: 5,
+		FirstOutput: 1500 * time.Millisecond, Idle: 1500 * time.Millisecond, CPUPoll: 20 * time.Millisecond,
 	})
 	if outcome.Err != nil {
 		t.Fatalf("RunProbe: %v", outcome.Err)

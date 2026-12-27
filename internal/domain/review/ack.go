@@ -21,6 +21,11 @@ import (
 	"time"
 )
 
+// AckSchema is the verdict schema from which an approved verdict carries its
+// acknowledgement. An approval written at or above this schema with no record
+// is partial: it answered only some of the required lenses.
+const AckSchema = 15
+
 // Acknowledgement is the record an approved verdict carries about its own
 // finality: the token the tool generated when it stored the verdict, and the
 // instant the ack sealed it.

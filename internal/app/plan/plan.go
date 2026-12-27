@@ -428,8 +428,9 @@ func sliceVerdict(current tasks.Document, opts Options) (refusal, note string) {
 }
 
 // markDone closes a step and records the commit that closed it. Closing a
-// closed step is a no-op that writes nothing: the document is the memory of the
-// work, and re-marking it would rewrite that memory for no reason.
+// closed step without a new commit is a no-op that writes nothing; a different
+// --commit repairs the recorded tree, appends the old mark to the history and
+// keeps the document's memory of the work.
 //
 // It also names what the feature has authored since its base. The number cannot
 // stop this work any more -it is paid- so the close reports it and the limit the
@@ -472,10 +473,11 @@ func markDone(current tasks.Document, files Files, opts Options) Result {
 		}
 	}
 
-	// A step already done is the memory of work finished, and re-running the verb
-	// does not rewrite it. One exception: a step that closed with no mark can
-	// still be given the bytes it produced, because a record nobody can repair is
-	// a hole in the memory (0164).
+	// A step already done is the memory of work finished: re-running without a
+	// different mark writes nothing, and the same --commit is a no-op. A step
+	// that closed with no mark can still be given the bytes it produced (0164),
+	// and a mark the work moved past is replaced while the history keeps the old
+	// one.
 	if step.Done {
 		if given == "" {
 			if step.Commit != "" {

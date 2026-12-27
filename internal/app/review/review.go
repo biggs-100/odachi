@@ -3056,7 +3056,7 @@ func (r *runner) acknowledge() Result {
 			return blocked(fmt.Sprintf("the review of this tree cannot be read (%s): %s; write it again with odachi review --attach <file>",
 				rel, oneLine(err.Error())))
 		}
-		if stored.Ack != nil {
+		if stored.Ack != nil || (stored.Verdict == domain.Approved && stored.Schema >= domain.AckSchema) {
 			work, problem := r.worktree()
 			if problem != nil {
 				return *problem

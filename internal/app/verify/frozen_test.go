@@ -19,7 +19,8 @@ func storedRecordPath() string {
 }
 
 // TestTheVerifierRunsInsideItsFrozenCandidate: the command runs in the frozen
-// snapshot, not in the live worktree, the prompt names that directory and
+// snapshot, not in the live worktree, the prompt describes that working
+// directory as the frozen candidate without printing its absolute path and
 // forbids the worktree, and the rule that confines the verifier is written
 // beside the candidate where the client discovers it - the same freeze
 // `review` gives its reviewers.

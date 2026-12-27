@@ -48,10 +48,10 @@ func TestThePromptNamesTheFrozenCandidate(t *testing.T) {
 	}
 }
 
-// TestTheFrozenCandidateCostsAPathNotATree: the prompt grows by one directory
-// name, not by the bytes of the files the reviewer will read. A prompt that
-// carried the tree would grow with every candidate and press the same wall.
-func TestTheFrozenCandidateCostsAPathNotATree(t *testing.T) {
+// TestTheFrozenCandidateCostsNoPathAndNoTree: the prompt describes the working
+// directory with a fixed sentence, neither printing the absolute path a client
+// denies nor carrying the bytes of the files the reviewer will read.
+func TestTheFrozenCandidateCostsNoPathAndNoTree(t *testing.T) {
 	bare := review.Prompt(promptInput())
 	in := promptInput()
 	in.FrozenTree = "C:/temp/odachi-candidate-with-a-deliberately-long-name-0123456789"

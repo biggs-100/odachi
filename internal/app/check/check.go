@@ -2437,14 +2437,21 @@ func (r *runner) requireReview(base string) *Result {
 	if len(required) > 0 {
 		required = reviewdomain.Add(required, reviewdomain.LensesForRisk(risks))
 	}
+	next := r.nextReviewCmd(baseFlag(base))
+
+	rel, err := reviewdomain.Path(r.tree)
+	if err != nil {
+		problem := blocked(oneLine(err.Error()) + "; check the git tree and run odachi check again")
+		return &problem
+	}
+
 	if len(required) == 0 && base == "" {
-		rel, pathErr := reviewdomain.Path(r.tree)
-		if pathErr != nil {
-			problem := blocked(oneLine(pathErr.Error()) + "; check the git tree and run odachi check again")
+		exists, existErr := r.files.Exists(filepath.Join(r.opts.Store, filepath.FromSlash(rel)))
+		if existErr != nil {
+			problem := blocked("could not ask whether the verdict for this tree exists: " + oneLine(existErr.Error()) + "; check the permissions and run odachi check again")
 			return &problem
 		}
-		exists, existErr := r.files.Exists(filepath.Join(r.opts.Store, filepath.FromSlash(rel)))
-		if existErr != nil || !exists {
+		if !exists {
 			return nil
 		}
 		// A verdict already stored for this tree is still judged against the
@@ -2456,17 +2463,11 @@ func (r *runner) requireReview(base string) *Result {
 			if featureProblem != nil {
 				return featureProblem
 			}
-			required = reviewdomain.Add(featureRequired, reviewdomain.LensesForRisk(r.declaredRisks(featureBase)))
+			featureRisks := r.declaredRisks(featureBase)
+			required = reviewdomain.Add(featureRequired, reviewdomain.LensesForRisk(featureRisks))
+			risks = featureRisks
 			changed, diff = featureChanged, featureDiff
 		}
-	}
-
-	next := r.nextReviewCmd(baseFlag(base))
-
-	rel, err := reviewdomain.Path(r.tree)
-	if err != nil {
-		problem := blocked(oneLine(err.Error()) + "; check the git tree and run odachi check again")
-		return &problem
 	}
 
 	data, err := r.files.Read(filepath.Join(r.opts.Store, filepath.FromSlash(rel)))

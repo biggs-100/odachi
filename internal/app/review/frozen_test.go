@@ -625,7 +625,8 @@ func keys(files map[string][]byte) []string {
 }
 
 // TestTheReviewerGetsTheFrozenTree: exec freezes the tree the verdict names,
-// gives that directory to the reviewer in the prompt, and discards it when the
+// starts the reviewer in that directory, tells the prompt the working directory
+// is the candidate without printing its absolute path, and discards it when the
 // run ends. A prompt naming no snapshot leaves the reviewer blind; one naming a
 // different tree approves bytes it never judged.
 func TestTheReviewerGetsTheFrozenTree(t *testing.T) {

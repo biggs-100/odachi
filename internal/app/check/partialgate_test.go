@@ -1,6 +1,7 @@
 package check_test
 
 import (
+	"errors"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -86,5 +87,71 @@ func TestRequireReviewPassesAFullStoredVerdictOnADocsOnlyTree(t *testing.T) {
 
 	if got.Code != 0 {
 		t.Fatalf("full verdict via --require-review = %d/%q, want ready (%s)", got.Code, got.Reason, got.Message)
+	}
+}
+
+// TestRequireReviewFailsClosedWhenTheVerdictStoreErrors: a store that cannot be
+// asked whether a verdict exists is not "no verdict": a documents-only tree
+// must not pass --require-review because the existence probe failed.
+func TestRequireReviewFailsClosedWhenTheVerdictStoreErrors(t *testing.T) {
+	files, git := partialFeatureGate(t, "{}")
+	want := filepath.ToSlash(reviewPath(currentTree))
+	files.denyExists = func(path string) error {
+		if filepath.ToSlash(path) == want {
+			return errors.New("permission denied")
+		}
+		return nil
+	}
+
+	got := run(t, files, git, check.Options{RequireReview: true})
+
+	if got.Code == 0 {
+		t.Fatalf("an unreadable store passed --require-review: %s", got.Message)
+	}
+	for _, word := range []string{"could not ask whether the verdict", "permission denied"} {
+		if !strings.Contains(got.Message, word) {
+			t.Errorf("message = %q, want %q", got.Message, word)
+		}
+	}
+}
+
+// TestRequireReviewCountsDeclaredRiskLensInDocsOnlyCoverage: the feature's
+// commits declare security, so the risk lens is part of the evidence on the
+// documents-only branch too. A verdict that names both lenses but has no risk
+// row for the feature's file must fail coverage, not pass.
+func TestRequireReviewCountsDeclaredRiskLensInDocsOnlyCoverage(t *testing.T) {
+	const base = "8ee3e55f31ee50a088bb1f8aa8bca4afdbc40319"
+	const featureCode = "internal/app/thing.go"
+	files := newFakeFiles(readyFiles())
+	files.files[filepath.Join(dir, "odd", "tasks", "0007-turnos.md")] = []byte(reviewableDoc(base, false))
+	sealed, err := domainreview.Seal(domainreview.Verdict{
+		Reviewer: "claude",
+		Lenses:   []string{domainreview.Reliability, domainreview.Risk},
+		Passes:   []domainreview.Pass{{Path: featureCode, Blob: checkBlob, Lens: domainreview.Reliability}},
+	}, currentTree, base, reviewInstant)
+	if err != nil {
+		t.Fatalf("sealing the seeded verdict: %v", err)
+	}
+	files.files[reviewPath(currentTree)] = domainreview.Render(sealed)
+	git := &fakeGit{
+		tree:     currentTree,
+		changed:  []string{"odd/tasks/0007-turnos.md"},
+		blobs:    map[string]string{featureCode: checkBlob},
+		messages: []string{"change\n\nRisk: security\n"},
+		candidateByBase: map[string]fakeCandidate{
+			base: {
+				paths: []string{featureCode},
+				diff:  "diff --git a/internal/app/thing.go b/internal/app/thing.go\n--- a/internal/app/thing.go\n+++ b/internal/app/thing.go\n@@ -1 +1 @@\n-old\n+new\n",
+			},
+		},
+	}
+
+	got := run(t, files, git, check.Options{RequireReview: true})
+
+	if got.Code != 2 || got.Reason != check.ReasonReviewCoverage {
+		t.Fatalf("missing risk coverage = %d/%q, want the coverage reason (%s)", got.Code, got.Reason, got.Message)
+	}
+	if !strings.Contains(got.Message, featureCode) {
+		t.Errorf("message = %q, want the uncovered path %s", got.Message, featureCode)
 	}
 }
