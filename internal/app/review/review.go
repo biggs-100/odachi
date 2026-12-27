@@ -2608,6 +2608,9 @@ func (r *runner) stoppedWith(reason, output, rel string, savedBefore int, select
 		if len(missing) > 0 {
 			message += " (missing " + strings.Join(missing, ", ") + ")"
 		}
+		if saved < len(selected) || len(missing) > 0 {
+			message += "; the verdict is partial, not final"
+		}
 		lines := []string{message}
 		if kept != "" {
 			lines = append(lines, "the answer is kept in "+kept+": repair it and attach it again")
