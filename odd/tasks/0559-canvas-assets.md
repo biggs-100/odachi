@@ -26,3 +26,9 @@ R1 · ""completa todo lo del canvas para poder sacar la release""
 
 ## History
 L1 · ""completa todo lo del canvas para poder sacar la release""
+L2 · OFICIO · "the canvas stylesheet and script are served from the same origin under the canvas token" (porque script-src 'self' and style-src 'self' replace 'unsafe-inline' without a build step, CDN or network request)
+L3 · OFICIO · "the canvas page CSP refuses 'unsafe-inline' while artboardCSP keeps it" (porque the canvas is our own code, but artboards are agent-written markup that legitimately runs inline scripts and styles)
+L4 · OFICIO · "the PDF export inserts its @page rule into the canvas's same-origin stylesheet with CSSOM insertRule" (porque style-src 'self' refuses a dynamically created <style> element, while CSSOM edits to a same-origin stylesheet are allowed)
+L5 · OFICIO · "CommitHandoff takes a narrow HandoffFiles port: Exists, Read, Write and Backup" (porque the canvas adapter should declare only what a handoff needs, so canvasFiles drops List and any other caller can implement the port without the whole disk port)
+L6 · OFICIO · "the canvas address without the trailing slash redirects to the canonical /token/ address" (porque the page loads canvas.css and canvas.js relative to its own directory, and without the slash those relative links resolve outside the token path and 404)
+L7 · OFICIO · "the All sizes label is composed once from SIZE_PRESETS and the mode hint once in modeHint()" (porque duplicated literals drift when a preset or a wording changes, so the header, the frames, the Quality headings and the announcements read one source)
