@@ -28,8 +28,7 @@ func TestBlockForNovatoIsPinnedByteForByte(t *testing.T) {
 		"odachi is a binary and four plain-text artifacts —brief, task doc, proof and",
 		"profile—. The binary enforces the gate; the artifacts are the memory. The human",
 		"decides the vision and what is non-negotiable; the agent executes with craft. If",
-		"you are unsure where the context lives: `odachi progress --brief` prints the current",
-		"feature's `brief.md` block; read older blocks only when a decision needs them, `odd/tasks/` for the plan,",
+		"unsure where context lives: `odachi progress --brief` for vision, `odd/tasks/` for the plan,",
 		"the skills for the craft: `.agents/skills/`, this project's copy.",
 		"",
 		"Five hard rules. They are not advice: `odachi check` enforces them.",
@@ -231,7 +230,8 @@ func TestBlockSaysWhatOdachiIsAndWhereTheVoiceComesFrom(t *testing.T) {
 		"the artifacts are the memory",
 		"The human decides the vision and what is non-negotiable",
 		"the agent executes with craft",
-		"`odachi progress --brief` prints the current feature's `brief.md` block",
+		"`odachi progress --brief` for vision",
+
 		"`odd/tasks/` for the plan",
 		"the skills for the craft: `~/.agents/skills/`, the copy this machine keeps.",
 	} {
