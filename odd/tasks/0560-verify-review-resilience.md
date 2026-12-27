@@ -20,7 +20,7 @@ R1 · "odachi verify and the review close loop keep working in a real agent sess
 - ## Unreleased names it, patch (0560)
 
 ## Steps
-- [ ] T1 · Verify probe passes XDG config and data roots; verify help lists --pass-env   R1 · S2 · route:inline
+- [x] T1 · Verify probe passes XDG config and data roots; verify help lists --pass-env   R1 · S2 · route:inline · tree:fa7d269c3918a2e40ae3de31e6bbf57eb49fc091
 - [ ] T2 · Add verify --silence-seconds and reset its silence clock on CPU progress   R1 · S3 · route:inline
 - [ ] T3 · Say partial not final and resume missing lenses from the stored verdict   R1 · S4 · route:inline
 - [ ] T4 · Block a stored partial verdict in check --require-review against feature lenses   R1 · S5 · route:inline
