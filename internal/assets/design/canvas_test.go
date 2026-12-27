@@ -5,10 +5,57 @@ import (
 	"testing"
 )
 
+// canvasSource is everything the browser runs for the canvas: the markup, the
+// stylesheet and the script, which are served as three embedded files.
+func canvasSource() string {
+	return string(Canvas()) + "\n" + string(CanvasCSS()) + "\n" + string(CanvasJS())
+}
+
+// The canvas ships as three embedded files: the markup links its same-origin
+// stylesheet and script, so the canvas CSP can refuse inline code.
+func TestTheCanvasShipsAsMarkupStylesheetAndScript(t *testing.T) {
+	page := string(Canvas())
+	if !strings.Contains(page, `<link id="canvas-style" rel="stylesheet" href="canvas.css">`) {
+		t.Errorf("canvas.html does not link canvas.css")
+	}
+	if !strings.Contains(page, `<script src="canvas.js"></script>`) {
+		t.Errorf("canvas.html does not load canvas.js")
+	}
+	for _, forbidden := range []string{"<style", "<script>", `style="`, " onclick=", " onchange=", " onload="} {
+		if strings.Contains(page, forbidden) {
+			t.Errorf("canvas.html carries %q; the canvas CSP refuses inline code and styles", forbidden)
+		}
+	}
+	if strings.Contains(page, "function render()") {
+		t.Errorf("canvas.html still carries the inline script")
+	}
+	css := string(CanvasCSS())
+	for _, want := range []string{":root { color-scheme: light;", "@media (prefers-reduced-motion: reduce) {", "#inspector { position:fixed;", ".frame-wrap.all-sizes { display:flex;"} {
+		if !strings.Contains(css, want) {
+			t.Errorf("canvas.css does not carry %q", want)
+		}
+	}
+	if strings.Contains(css, "<style") || strings.Contains(css, "</style>") {
+		t.Errorf("canvas.css carries HTML style tags")
+	}
+	js := string(CanvasJS())
+	for _, want := range []string{"(function () {", `"use strict";`} {
+		if !strings.Contains(js, want) {
+			t.Errorf("canvas.js does not carry %q", want)
+		}
+	}
+	if !strings.HasSuffix(js, "})();\n") {
+		t.Errorf("canvas.js does not end with the closing IIFE")
+	}
+	if strings.Contains(js, "<script") || strings.Contains(js, "</script>") {
+		t.Errorf("canvas.js carries HTML script tags")
+	}
+}
+
 // The canvas can only name a gap it can see: the page reads the manifest's
 // screenshot and calls the artboard that has none by name (0176).
 func TestTheCanvasNamesAnArtboardWithoutAScreenshot(t *testing.T) {
-	page := string(Canvas())
+	page := canvasSource()
 	for _, want := range []string{"artboard.screenshot", "no screenshot"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the canvas does not carry %q", want)
@@ -31,7 +78,7 @@ func TestThePluginDeliversTheQueue(t *testing.T) {
 // server's show event, updates the URL in place, and re-renders. The artboards are
 // sandboxed, so the picker and the mode message are the only way in.
 func TestTheCanvasMovesOnAShowEvent(t *testing.T) {
-	page := string(Canvas())
+	page := canvasSource()
 	for _, want := range []string{"show:", "searchParams.set(\"design\"", "sandbox", "allow-scripts", "odachi:pick", "odachi:comment-mode", "Chosen", "Compare", "handoffs", "previewUrl", "Back to canvas", "odachi:pins", "odachi:blur", "Send all", "Collect", "enterFocus", "shiftKey", "Design system"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the canvas does not carry %q", want)
@@ -47,7 +94,7 @@ func TestTheCanvasMovesOnAShowEvent(t *testing.T) {
 // route, and the panel can turn a mismatch into the fix comment. Any missing
 // link leaves a button that does nothing.
 func TestTheCanvasInspectsAnElementAgainstTheSystem(t *testing.T) {
-	page := string(Canvas())
+	page := canvasSource()
 	for _, want := range []string{
 		`id="inspect-mode"`,
 		"odachi:inspect-mode",
@@ -67,7 +114,7 @@ func TestTheCanvasInspectsAnElementAgainstTheSystem(t *testing.T) {
 // persists a drag. A missing link means the layout the server saved is never
 // shown or never kept.
 func TestTheCanvasAppliesAndPersistsTheLayout(t *testing.T) {
-	page := string(Canvas())
+	page := canvasSource()
 	for _, want := range []string{
 		`id="layout-mode"`,
 		"layout-row",
@@ -86,7 +133,7 @@ func TestTheCanvasAppliesAndPersistsTheLayout(t *testing.T) {
 // Each board menu offers Export HTML against the export route: the download
 // is the one link, so a missing menu entry is an export nobody can reach.
 func TestTheCanvasOffersExportHTMLOnEachBoard(t *testing.T) {
-	page := string(Canvas())
+	page := canvasSource()
 	for _, want := range []string{
 		"Export HTML",
 		"/export/",
@@ -103,7 +150,7 @@ func TestTheCanvasOffersExportHTMLOnEachBoard(t *testing.T) {
 // sizes side by side — without ever touching the manifest, which stays the
 // size the design was authored at.
 func TestTheCanvasSizesAnArtboardByDevice(t *testing.T) {
-	page := string(Canvas())
+	page := canvasSource()
 	for _, want := range []string{
 		`id="size-mode"`,
 		"value=\"phone\"",
@@ -129,7 +176,7 @@ func TestTheCanvasSizesAnArtboardByDevice(t *testing.T) {
 // pointer, the wheel over an artboard is handled once (the shield has no wheel
 // listener of its own), Fit measures every board and the view is remembered.
 func TestTheCanvasAnchorsZoomFitsEveryBoardAndRemembersTheView(t *testing.T) {
-	page := string(Canvas())
+	page := canvasSource()
 	for _, want := range []string{
 		"var ZOOM_MIN = 0.05, ZOOM_MAX = 4;",
 		`var VIEW_KEY = "odachi-design:view";`,
@@ -166,7 +213,7 @@ func TestTheCanvasAnchorsZoomFitsEveryBoardAndRemembersTheView(t *testing.T) {
 // Enter or Space, single-key shortcuts cover the modes and navigation, and a
 // dialog lists them so the human can discover them.
 func TestTheCanvasIsKeyboardDrivenAndHasAShortcutsDialog(t *testing.T) {
-	page := string(Canvas())
+	page := canvasSource()
 	for _, want := range []string{
 		`id="shortcuts-open"`,
 		`aria-keyshortcuts="C"`,
@@ -204,7 +251,7 @@ func TestTheCanvasIsKeyboardDrivenAndHasAShortcutsDialog(t *testing.T) {
 // artboards are reloaded by assigning their own src because sandboxed frames are
 // cross-origin.
 func TestTheCanvasRefreshesCommentsWithoutRebuildingBoards(t *testing.T) {
-	page := string(Canvas())
+	page := canvasSource()
 	for _, want := range []string{
 		"function reloadDesigns() {",
 		"function refreshPanels() {",
@@ -238,7 +285,7 @@ func TestTheCanvasRefreshesCommentsWithoutRebuildingBoards(t *testing.T) {
 // The comments panel is a review surface: filters with counts, excerpt, date,
 // sent state, screenshot previews, reopen and copy, and the real Send all count.
 func TestTheCommentsPanelShowsFiltersStatesScreenshotsAndActions(t *testing.T) {
-	page := string(Canvas())
+	page := canvasSource()
 	for _, want := range []string{
 		`id="filter-open"`,
 		`id="filter-resolved"`,
@@ -269,7 +316,7 @@ func TestTheCommentsPanelShowsFiltersStatesScreenshotsAndActions(t *testing.T) {
 // copies its report; Ask agent to fix names numeric mismatches and failing
 // contrast too.
 func TestTheInspectorMeasuresTypeSpacingRadiusAndContrast(t *testing.T) {
-	page := string(Canvas())
+	page := canvasSource()
 	for _, want := range []string{
 		`id="insp-copy"`,
 		"function loadSystemTokens() {",
@@ -315,7 +362,7 @@ func TestTheInspectorMeasuresTypeSpacingRadiusAndContrast(t *testing.T) {
 // accessibility checks, groups the findings per frame, lets the human show or
 // comment on one, and survives comment refreshes without a full render.
 func TestTheQualityTabRunsDeterministicAccessibilityChecks(t *testing.T) {
-	page := string(Canvas())
+	page := canvasSource()
 	for _, want := range []string{
 		`id="panel-tabs"`,
 		`id="tab-comments"`,
@@ -363,7 +410,7 @@ func TestTheQualityTabRunsDeterministicAccessibilityChecks(t *testing.T) {
 // when the pair is wider than the window; a resolved comment card keeps saying
 // whether it was sent.
 func TestCompareScalesToFitAndResolvedCardsShowDelivery(t *testing.T) {
-	page := string(Canvas())
+	page := canvasSource()
 	for _, want := range []string{
 		`id="compare-fit-field"`,
 		`id="compare-fit"`,
@@ -398,7 +445,7 @@ func TestCompareScalesToFitAndResolvedCardsShowDelivery(t *testing.T) {
 // and the panel collapses; the header wraps instead of overflowing at narrow
 // widths.
 func TestTheCanvasDrawsTheMinimapAndLetsThePanelCollapse(t *testing.T) {
-	page := string(Canvas())
+	page := canvasSource()
 	for _, want := range []string{
 		`id="minimap"`,
 		`id="minimap-map"`,
@@ -427,7 +474,7 @@ func TestTheCanvasDrawsTheMinimapAndLetsThePanelCollapse(t *testing.T) {
 // The single-key shortcuts can be rebound from the shortcuts dialog, refused
 // when reserved or duplicated, reset to the defaults and remembered in prefs.
 func TestTheKeyboardShortcutsAreCustomizableAndRemembered(t *testing.T) {
-	page := string(Canvas())
+	page := canvasSource()
 	for _, want := range []string{
 		`var DEFAULT_KEYS = { navigate: "v", comment: "c", inspect: "i", fit: "f", minimap: "m", panel: "]", help: "?" };`,
 		"var SHORTCUT_ACTIONS = [",
@@ -488,7 +535,7 @@ func TestTheKeyboardShortcutsAreCustomizableAndRemembered(t *testing.T) {
 
 // The theme switch is a persisted view preference and reduced motion is honored.
 func TestTheThemeSwitchAndReducedMotion(t *testing.T) {
-	page := string(Canvas())
+	page := canvasSource()
 	for _, want := range []string{
 		`id="theme"`,
 		`<option value="auto" data-i18n="Auto">Auto</option>`,
@@ -513,7 +560,7 @@ func TestTheThemeSwitchAndReducedMotion(t *testing.T) {
 // decision is recorded from the canvas through the same state the command
 // writes.
 func TestTheCanvasExportsPngAndPdfAndRecordsTheHandoff(t *testing.T) {
-	page := string(Canvas())
+	page := canvasSource()
 	for _, want := range []string{
 		`id="export-stage"`,
 		`holder.id = "print-holder";`,
@@ -544,7 +591,9 @@ func TestTheCanvasExportsPngAndPdfAndRecordsTheHandoff(t *testing.T) {
 		`if (exportingPdf) { return; }`,
 		`withTimeout(fetch(url, { cache: "no-store" }), 5000, t("The artboard did not answer in time."))`,
 		`withTimeout(loaded, 5000, t("The artboard did not load in time."))`,
-		`page.textContent = "@page { size: " + artboard.width + "px " + artboard.height + "px; margin: 0; }";`,
+		`return sheet.insertRule("@page { size: " + width + "px " + height + "px; margin: 0; }", sheet.cssRules.length);`,
+		`removePageRule(sheet, pageRule);`,
+		`var styleLink = document.getElementById("canvas-style");`,
 		`window.addEventListener("afterprint", done);`,
 		`window.print();`,
 		`t("Implement this")`,
@@ -564,7 +613,7 @@ func TestTheCanvasExportsPngAndPdfAndRecordsTheHandoff(t *testing.T) {
 // Parts are created from the picked element in Comment mode, listed in their
 // own tab, and resolved or reopened through the canvas routes.
 func TestTheCanvasShowsAndCreatesParts(t *testing.T) {
-	page := string(Canvas())
+	page := canvasSource()
 	for _, want := range []string{
 		`id="tab-parts"`,
 		`id="parts-panel"`,
@@ -608,7 +657,7 @@ func TestTheCanvasShowsAndCreatesParts(t *testing.T) {
 // The canvas speaks English and Spanish; the choice is remembered and applied
 // live to static labels, tabs and the dynamic panels without rebuilding boards.
 func TestTheCanvasSwitchesLanguageAndAnnouncesChanges(t *testing.T) {
-	page := string(Canvas())
+	page := canvasSource()
 	for _, want := range []string{
 		`id="lang"`,
 		`<option value="en">English</option>`,
@@ -649,15 +698,19 @@ func TestTheCanvasSwitchesLanguageAndAnnouncesChanges(t *testing.T) {
 		`stateLine.textContent = message;`,
 		`announce(message);`,
 		`function exitFocus(silent) {`,
-		`if (silent !== true) { silent = false; }`,
+		`var quiet = silent === true;`,
 		`say(t("Back to canvas"));`,
 		`if (state.focus) { exitFocus(true); }`,
 		`document.getElementById("back").addEventListener("click", function () { exitFocus(); });`,
 		`function updateSystemBoardLabels() {`,
-		`head.textContent = t("Design system");`,
+		`head.parentNode.replaceChild(systemBoardHead(), head);`,
+		`function systemBoardHead() {`,
+		`function allSizesLabel(width, height) {`,
+		`function modeHint() {`,
 		`updateSystemBoardLabels();`,
 		`function updateShieldLabels() {`,
-		`shield.setAttribute("aria-label", t("Focus artboard: {title}", { title: title }));`,
+		`shield.setAttribute("aria-label", artboardShieldLabel(title));`,
+		`function artboardShieldLabel(title) { return t("Focus artboard: {title}", { title: title }); }`,
 		`updateShieldLabels();`,
 		`"Quality checks finished, but 1 artboard did not answer.": "Los chequeos terminaron, pero 1 lámina no respondió.",`,
 		`"Quality checks finished, but {count} artboards did not answer.": "Los chequeos terminaron, pero {count} láminas no respondieron.",`,
@@ -679,7 +732,7 @@ func TestTheCanvasSwitchesLanguageAndAnnouncesChanges(t *testing.T) {
 // element that opened it when closed, including when Shift+Esc comes from the
 // sandboxed artboard.
 func TestCompareTrapsFocusAndRestoresIt(t *testing.T) {
-	page := string(Canvas())
+	page := canvasSource()
 	for _, want := range []string{
 		`id="compare" role="dialog" aria-modal="true"`,
 		`function trapFocus(container, event) {`,
@@ -703,7 +756,7 @@ func TestCompareTrapsFocusAndRestoresIt(t *testing.T) {
 // On a touch screen one finger pans the stage, two fingers pinch zoom at their
 // midpoint and a tap on an artboard still focuses it.
 func TestTheCanvasHandlesTouchGestures(t *testing.T) {
-	page := string(Canvas())
+	page := canvasSource()
 	for _, want := range []string{
 		`#stage { flex:1; overflow:auto; position:relative; cursor:grab; touch-action:none;`,
 		`body.has-focus #stage { touch-action:auto; }`,

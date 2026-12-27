@@ -24,22 +24,14 @@ const (
 	maxHandoffNote = 2000
 )
 
-// canvasFiles is the design server as the handoff commit's disk port: reads and
-// writes are the real files, and a backup goes to the clone store, never into
-// the project tree (outside a repository it falls back to a beside-file backup).
+// canvasFiles is the design server as the handoff commit's disk port: it
+// implements exactly the HandoffFiles port (Exists, Read, Write, Backup), so
+// reads and writes are the real files and a backup goes to the clone store,
+// never into the project tree (outside a repository it falls back to a
+// beside-file backup).
 type canvasFiles struct{ server *Server }
 
-func (f canvasFiles) List(dir string) ([]string, error) {
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return nil, err
-	}
-	names := make([]string, 0, len(entries))
-	for _, entry := range entries {
-		names = append(names, entry.Name())
-	}
-	return names, nil
-}
+var _ appdesign.HandoffFiles = canvasFiles{}
 
 func (f canvasFiles) Exists(path string) (bool, error) {
 	_, err := os.Stat(path)
