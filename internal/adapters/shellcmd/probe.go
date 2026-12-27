@@ -242,6 +242,7 @@ func cleanProbeEnv(dir string, pass []string) ([]string, func(), error) {
 		"programfiles": true, "programfiles(x86)": true, "programw6432": true,
 		"commonprogramfiles": true, "commonprogramfiles(x86)": true, "commonprogramw6432": true,
 		"programdata": true, "localappdata": true, "appdata": true, "xdg_cache_home": true,
+		"xdg_config_home": true, "xdg_data_home": true,
 		"golangci_lint_cache": true,
 	}
 	for _, name := range pass {

@@ -77,6 +77,35 @@ func TestAPassedVariableOverridesTheProbesOwn(t *testing.T) {
 	}
 }
 
+// TestProbeInheritsThePOSIXConfigurationRoots: a client that reads its agents
+// and credentials from XDG_CONFIG_HOME and XDG_DATA_HOME must find them inside
+// the probe; the clean environment keeps HOME and TEMP private, but the
+// configuration roots are the POSIX peers of Windows AppData and LocalAppData
+// and cross by default.
+func TestProbeInheritsThePOSIXConfigurationRoots(t *testing.T) {
+	config := t.TempDir()
+	data := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", config)
+	t.Setenv("XDG_DATA_HOME", data)
+
+	for _, tc := range []struct {
+		name, want string
+	}{
+		{"XDG_CONFIG_HOME", config},
+		{"XDG_DATA_HOME", data},
+	} {
+		outcome := shellcmd.RunProbe(shellcmd.ProbeOptions{
+			Dir: t.TempDir(), Command: envCommand(tc.name), TimeoutSeconds: 30,
+		})
+		if outcome.Err != nil || outcome.ExitCode != 0 {
+			t.Fatalf("%s probe = %+v", tc.name, outcome)
+		}
+		if got := strings.TrimSpace(outcome.Stdout); got != tc.want {
+			t.Errorf("%s = %q, want the parent's %q", tc.name, got, tc.want)
+		}
+	}
+}
+
 func TestProbeRetriesAStallAndKeepsTheSecondAnswer(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
