@@ -376,8 +376,9 @@ func RunProgress(dir string, args []string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("odachi progress", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 
-	var asJSON bool
+	var asJSON, brief bool
 	flags.BoolVar(&asJSON, "json", false, "machine output: the same report as one object")
+	flags.BoolVar(&brief, "brief", false, "print only the current feature's block from brief.md instead of the progress report")
 	featureFlag := flags.String("feature", "", "the feature number to report on, padded or not (default: the highest)")
 
 	if err := flags.Parse(args); err != nil {
@@ -397,6 +398,17 @@ func RunProgress(dir string, args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "odachi: "+OneLine(err.Error()))
 		return start.CodeBlocked
+	}
+
+	if brief {
+		result := progress.Run(progress.Options{Dir: dir, Feature: feature, Brief: true}, Files{}, Git{})
+		if asJSON {
+			return ReportProgressJSON(result, stdout, stderr)
+		}
+		for _, line := range redactDiagnostics(result.Lines) {
+			_, _ = fmt.Fprintln(stdout, line)
+		}
+		return result.Code
 	}
 
 	resolved, err := reviewapp.ResolvedConfig(dir, Files{}, ReviewModeCodec{})
@@ -433,7 +445,8 @@ func ReportProgressJSON(result progress.Result, stdout, stderr io.Writer) int {
 		Code    int             `json:"code"`
 		Message string          `json:"message"`
 		State   *progress.State `json:"state,omitempty"`
-	}{Code: result.Code, Message: result.Message, State: result.State}
+		Brief   string          `json:"brief,omitempty"`
+	}{Code: result.Code, Message: result.Message, State: result.State, Brief: result.Brief}
 
 	data, err := json.MarshalIndent(payload, "", "  ")
 	if err != nil {

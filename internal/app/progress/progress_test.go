@@ -623,3 +623,49 @@ func TestAReportSaysTheReviewWasWaived(t *testing.T) {
 		t.Errorf("the lines do not name the waiver:\n%s", lines)
 	}
 }
+
+// TestProgressBriefPrintsOnlyTheCurrentFeatureBlock: brief.md accumulates one
+// block per feature; --brief returns the current feature's block and leaves the
+// older visions out of the reader's context.
+func TestProgressBriefPrintsOnlyTheCurrentFeatureBlock(t *testing.T) {
+	p := newProject()
+	p.files.files[fullPath("brief.md")] = []byte("# proyecto\n\n## 0001-antiguo\n\n## What must exist\n- old vision\n\n## 0007-reserva\n\n## What must exist\n- reservar turnos\n\n## Not included (first version)\n- pagos\n")
+
+	result := p.run(progress.Options{Brief: true})
+
+	if result.Code != 0 {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+	block := strings.Join(result.Lines, "\n")
+	for _, want := range []string{"## 0007 - reserva", "## What must exist", "- reservar turnos", "- pagos"} {
+		if !strings.Contains(block, want) {
+			t.Errorf("--brief does not contain %q:\n%s", want, block)
+		}
+	}
+	if strings.Contains(block, "0001-antiguo") || strings.Contains(block, "old vision") {
+		t.Errorf("--brief leaked an older feature block:\n%s", block)
+	}
+	if result.Brief != block+"\n" {
+		t.Errorf("Brief = %q, want the printed block", result.Brief)
+	}
+}
+
+// TestProgressBriefExplainsALightFeatureWithoutABlock: a light feature writes
+// no brief block; --brief says so and shows its requirement instead of failing.
+func TestProgressBriefExplainsALightFeatureWithoutABlock(t *testing.T) {
+	p := newProject()
+	doc := "# reserva\nLight: yes\n\n## Requirements (verbatim, from the user)\nR1 \u00b7 \"reservar turnos\"\n\n## Steps\n- [ ] T1 \u00b7 reservar turnos   R1\n"
+	p.files.files[fullPath("odd/tasks/0007-reserva.md")] = []byte(doc)
+
+	result := p.run(progress.Options{Brief: true})
+
+	if result.Code != 0 {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+	block := strings.Join(result.Lines, "\n")
+	for _, want := range []string{"no brief block", "light feature", "reservar turnos"} {
+		if !strings.Contains(block, want) {
+			t.Errorf("--brief for a light feature does not say %q:\n%s", want, block)
+		}
+	}
+}

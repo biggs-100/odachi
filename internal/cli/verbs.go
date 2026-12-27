@@ -89,7 +89,7 @@ var VerbCatalog = []verb{
 	{
 		Name: "progress",
 		Usage: []string{
-			`  odachi progress`,
+			`  odachi progress [--feature N] [--brief] [--json]`,
 		},
 		example: "odachi progress",
 	},
