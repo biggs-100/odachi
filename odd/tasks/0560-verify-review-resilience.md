@@ -1,6 +1,8 @@
 # verify-review-resilience
 Base: 14472e19592bc896b8c354f783e912ad9bfc0a89
 Mirror: odd/0560-verify-review-resilience/tasks
+Exam: waived - the drive change is one documentation rule for unstaging the task doc before an amend and re-recording a closed step; no behaviour the drive exam measures changed, and the full suite covers it
+Authored: 656
 
 ## Requirements (verbatim, from the user)
 R1 · "odachi verify and the review close loop keep working in a real agent session: the verifier keeps its client configuration and survives silent work, a partial review is plainly resumable and never final, the gate refuses a verdict missing a required lens, a closed step's recorded tree can be corrected, prompts name the frozen candidate relatively, and review --ack explains a final approval"
@@ -28,7 +30,7 @@ R1 · "odachi verify and the review close loop keep working in a real agent sess
 - [x] T6 · Guide unstaging the task doc before an amend and drop undo's git revert hint   R1 · S6 · route:inline · tree:1153b349b3c83e03de8bf150e4ba08de3162cdac
 - [x] T7 · Name the frozen candidate by relative path in review and verify prompts   R1 · S7 · route:inline · tree:34bd19ac9cefc18364af5550084600f6ad23b276
 - [x] T8 · Explain final approval in review --ack; point to --show only for a token   R1 · S8 · route:inline · tree:7e7aa3169d90366484ae2ff22129ce10177e483b
-- [ ] T9 · Cover verify and review resilience with tests, changelog and proof   R1 · route:inline
+- [x] T9 · Cover verify and review resilience with tests, changelog and proof   R1 · route:inline · tree:15a072057477e2d069c8c731feace1cd834f4efa
 
 ## History
 L1 · "odachi verify and the review close loop keep working in a real agent session: the verifier keeps its client configuration and survives silent work, a partial review is plainly resumable and never final, the gate refuses a verdict missing a required lens, a closed step's recorded tree can be corrected, prompts name the frozen candidate relatively, and review --ack explains a final approval"
@@ -38,3 +40,7 @@ L4 · OFICIO · "a partial verdict is completed lens by lens and never acknowled
 L5 · OFICIO · "the frozen candidate is addressed relative to the command working directory" (porque the command already starts in the candidate and a client permission boundary denies absolute external paths)
 L6 · OFICIO · "an already done step recorded tree is repaired idempotently with --commit and keeps the old tree in history" (porque a rebase or a review fix amends the code commit and the task document must not carry a tree the work left behind)
 L7 · OFICIO · "check --require-review validates a stored partial verdict against the feature required lenses even on a documents-only tree" (porque the partial verdict is visible in the store and a clean worktree must not turn the gate silent)
+L8 · T9 corrected from tree:64e26d1 to tree:73c4a5e
+L9 · T9 corrected from tree:73c4a5e to tree:25352f8
+L10 · T9 corrected from tree:25352f8 to tree:62f94fd
+L11 · T9 corrected from tree:62f94fd to tree:15a0720
