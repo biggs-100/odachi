@@ -2438,7 +2438,27 @@ func (r *runner) requireReview(base string) *Result {
 		required = reviewdomain.Add(required, reviewdomain.LensesForRisk(risks))
 	}
 	if len(required) == 0 && base == "" {
-		return nil
+		rel, pathErr := reviewdomain.Path(r.tree)
+		if pathErr != nil {
+			problem := blocked(oneLine(pathErr.Error()) + "; check the git tree and run odachi check again")
+			return &problem
+		}
+		exists, existErr := r.files.Exists(filepath.Join(r.opts.Store, filepath.FromSlash(rel)))
+		if existErr != nil || !exists {
+			return nil
+		}
+		// A verdict already stored for this tree is still judged against the
+		// feature's own diff: a documents-only candidate asks for no lens of its
+		// own, but an open feature carries the base its review judges. A partial
+		// verdict must not pass because the tree stopped moving.
+		if featureBase, _, _, known := featureReview(r.feature); known && featureBase != "" {
+			featureRequired, featureChanged, featureDiff, featureProblem := r.reviewEvidence(featureBase)
+			if featureProblem != nil {
+				return featureProblem
+			}
+			required = reviewdomain.Add(featureRequired, reviewdomain.LensesForRisk(r.declaredRisks(featureBase)))
+			changed, diff = featureChanged, featureDiff
+		}
 	}
 
 	next := r.nextReviewCmd(baseFlag(base))
