@@ -68,9 +68,11 @@ func TestPlanSaysHowToRecordAMarkItCouldNot(t *testing.T) {
 	}
 }
 
-// TestPlanKeepsAMarkedStepUntouched: a good mark is the memory of the work, and
-// re-running the verb does not rewrite it.
-func TestPlanKeepsAMarkedStepUntouched(t *testing.T) {
+// TestPlanUpdatesAMarkedStepsTreeAndKeepsHistory: a review fix or a rebase
+// moves the bytes a closed step produced, and the recorded tree is repaired
+// idempotently while the history keeps the old one. Repeating the same commit
+// is the no-op that does not write.
+func TestPlanUpdatesAMarkedStepsTreeAndKeepsHistory(t *testing.T) {
 	files := project()
 
 	res := plan.Run(plan.Options{Dir: "raiz", Done: "T1", Commit: "other"}, files)
@@ -78,13 +80,31 @@ func TestPlanKeepsAMarkedStepUntouched(t *testing.T) {
 	if res.Code != plan.CodeOK {
 		t.Fatalf("Code = %d, want %d (message: %s)", res.Code, plan.CodeOK, res.Message)
 	}
-	if res.Message != "step T1 was already done"+mirrorSuffix {
-		t.Errorf("Message = %q, want the old sentence plus the mirror topic (0496)", res.Message)
+	for _, want := range []string{"T1", "4a1c9f", "other"} {
+		if !strings.Contains(res.Message, want) {
+			t.Errorf("Message = %q, want %q named", res.Message, want)
+		}
 	}
-	if len(files.wrote) != 0 {
-		t.Errorf("a marked step wrote %v", files.wrote)
+	if len(files.wrote) != 1 || len(files.backups) != 1 {
+		t.Errorf("wrote %v and backed up %v, want one write and one backup", files.wrote, files.backups)
 	}
-	if got := taskdoc.Parse(files.content(t)).Steps[0].Commit; got != "4a1c9f" {
-		t.Errorf("Commit = %q, want the mark that was already there", got)
+	doc := taskdoc.Parse(files.content(t))
+	step := doc.Steps[0]
+	if !step.Done || step.Commit != "other" {
+		t.Errorf("step = %+v, want done with the new mark", step)
+	}
+	if len(doc.History) < 2 || !strings.Contains(doc.History[len(doc.History)-1], "T1 corrected from 4a1c9f to other") {
+		t.Errorf("History = %v, want an old-to-new line", doc.History)
+	}
+
+	again := plan.Run(plan.Options{Dir: "raiz", Done: "T1", Commit: "other"}, files)
+	if again.Code != plan.CodeOK {
+		t.Fatalf("repeat Code = %d, want %d (message: %s)", again.Code, plan.CodeOK, again.Message)
+	}
+	if !strings.Contains(again.Message, "was already done") {
+		t.Errorf("repeat Message = %q, want it to say was already done", again.Message)
+	}
+	if len(files.wrote) != 1 || len(files.backups) != 1 {
+		t.Errorf("repeating the same commit wrote %v and backed up %v, want no second write", files.wrote, files.backups)
 	}
 }

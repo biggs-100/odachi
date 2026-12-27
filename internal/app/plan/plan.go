@@ -477,14 +477,14 @@ func markDone(current tasks.Document, files Files, opts Options) Result {
 	// still be given the bytes it produced, because a record nobody can repair is
 	// a hole in the memory (0164).
 	if step.Done {
-		switch {
-		case step.Commit != "":
-			return Result{
-				Code:    CodeOK,
-				Message: fmt.Sprintf("step %s was already done · mirror to %s", id, mirrorTopic(current)),
-				Task:    current.Rel,
+		if given == "" {
+			if step.Commit != "" {
+				return Result{
+					Code:    CodeOK,
+					Message: fmt.Sprintf("step %s was already done · mirror to %s", id, mirrorTopic(current)),
+					Task:    current.Rel,
+				}
 			}
-		case given == "":
 			return Result{
 				Code: CodeOK,
 				Message: fmt.Sprintf("step %s was already done with no mark; pass --commit <sha> to record the tree it produced · mirror to %s",
@@ -494,9 +494,20 @@ func markDone(current tasks.Document, files Files, opts Options) Result {
 		}
 
 		mark := canonicalMark(opts, given)
+		if step.Commit == mark {
+			return Result{
+				Code:    CodeOK,
+				Message: fmt.Sprintf("step %s was already done · mirror to %s", id, mirrorTopic(current)),
+				Task:    current.Rel,
+			}
+		}
 		grown, err := current.Doc.Record(id, mark)
 		if err != nil {
 			return blocked(oneLine(err.Error()) + " (en " + current.Rel + ")")
+		}
+		if step.Commit != "" {
+			grown.History = append(grown.History, fmt.Sprintf("L%d · %s corrected from %s to %s",
+				len(grown.History)+1, id, shortMark(step.Commit), shortMark(mark)))
 		}
 		// This repair is a write like any other first plan over a document
 		// whose base is none or the empty-tree placeholder: doneBase
@@ -510,6 +521,9 @@ func markDone(current tasks.Document, files Files, opts Options) Result {
 			return blocked(err.Error())
 		}
 		message := fmt.Sprintf("step %s already done · recorded %s", id, shortMark(mark))
+		if step.Commit != "" {
+			message = fmt.Sprintf("step %s updated · %s -> %s", id, shortMark(step.Commit), shortMark(mark))
+		}
 		message += closeGuidance(current, id, opts)
 		message += " · mirror to " + topic
 		return Result{

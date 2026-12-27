@@ -1035,7 +1035,7 @@ func TestPlanDoneThatStagedNothingNamesNoPhantomCommit(t *testing.T) {
 	files := project()
 	git := &stagingGit{fakeGit: fakeGit{head: "aaa", worktree: "aaa"}}
 
-	res := plan.Run(plan.Options{Dir: "raiz", Done: "T1", Commit: "deadbee", Git: git}, files)
+	res := plan.Run(plan.Options{Dir: "raiz", Done: "T1", Commit: "4a1c9f", Git: git}, files)
 
 	if res.Code != plan.CodeOK {
 		t.Fatalf("Code = %d, want %d (message: %s)", res.Code, plan.CodeOK, res.Message)
