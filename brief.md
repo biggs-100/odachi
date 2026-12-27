@@ -4558,3 +4558,28 @@
 - A verdict is final only when it covers every lens the feature's diff requires; a partial verdict is completed lens by lens and is never acknowledged
 - The frozen candidate is addressed relative to the command's working directory because the candidate is the working directory
 - Repairing the recorded tree of a step already done is a record update, not a new close, and it keeps the old tree in history
+
+## 0561 · odachi-gasta-demasiados
+
+## What must exist
+- odachi gasta demasiados tokens; reduce el gasto sin perder calidad con un summary compacto por defecto, el bloque actual del brief, un prompt de review sin contexto repetido y ayuda por verbo con review --all acotado
+
+## Done when
+- odachi summary without flags prints totals plus only the newest five features and any feature with unfinished steps or open questions, with a pointer to --all/--feature/--limit; --all prints every feature, --feature N prints one, --limit N sets the window
+- odachi progress --brief prints only the current feature's brief.md block (or says a light feature has no brief block and shows its requirement), and drive and AGENTS.md direct agents to it instead of reading the whole accumulated brief.md
+- the review prompt drops historical check findings, clips carried finding Why to 240 runes with a marker, groups carried clean passes by path, and keeps the common prefix identical across lens prompts; tests pin the carried section size and prompt ordering
+- odachi review --all prints a bounded newest window by default (20; --limit N changes it, --limit 0 prints every verdict) and says when it truncated; odachi <verb> -h prints concise verb help under 4KB with that verb's synopsis and flags while odachi -h keeps the full manual
+- go test ./... is green and odachi check --run "go test ./..." is green
+- ## Unreleased names it, patch (0561)
+
+## Not included (first version)
+- no change to the frozen candidate, review verdict schema, approval derivation, or evidence store
+- no client-side compaction, daemon, network call, or token telemetry
+- no change to brief.md accumulation or older feature blocks
+- no change to review splitting or max_prompt_kb defaults
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: no rush.
+- Wants to learn: how gentle-shell bounds prompts and outputs with measured byte budgets.

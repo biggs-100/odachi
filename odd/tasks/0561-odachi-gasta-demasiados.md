@@ -1,0 +1,25 @@
+# odachi-gasta-demasiados
+Base: 1ea971e56ecb6dcd2cb2a54d63839b1a64fc6040
+Mirror: odd/0561-odachi-gasta-demasiados/tasks
+
+## Requirements (verbatim, from the user)
+R1 · "odachi gasta demasiados tokens; reduce el gasto sin perder calidad con un summary compacto por defecto, el bloque actual del brief, un prompt de review sin contexto repetido y ayuda por verbo con review --all acotado"
+
+## Done when
+- odachi summary without flags prints totals plus only the newest five features and any feature with unfinished steps or open questions, with a pointer to --all/--feature/--limit; --all prints every feature, --feature N prints one, --limit N sets the window
+- odachi progress --brief prints only the current feature's brief.md block (or says a light feature has no brief block and shows its requirement), and drive and AGENTS.md direct agents to it instead of reading the whole accumulated brief.md
+- the review prompt drops historical check findings, clips carried finding Why to 240 runes with a marker, groups carried clean passes by path, and keeps the common prefix identical across lens prompts; tests pin the carried section size and prompt ordering
+- odachi review --all prints a bounded newest window by default (20; --limit N changes it, --limit 0 prints every verdict) and says when it truncated; odachi <verb> -h prints concise verb help under 4KB with that verb's synopsis and flags while odachi -h keeps the full manual
+- go test ./... is green and odachi check --run "go test ./..." is green
+- ## Unreleased names it, patch (0561)
+
+## Steps
+- [ ] T1 · Compact summary by default with --all, --feature and --limit   R1 · route:inline
+- [ ] T2 · Add progress --brief and point drive and AGENTS at the feature block   R1 · route:inline
+- [ ] T3 · Diet the review prompt with bounded carried rows and lens-stable prefix   R1 · route:inline
+- [ ] T4 · Bound review --all with a limit and a truncated note   R1 · route:inline
+- [ ] T5 · Print concise per-verb help while odachi -h keeps the manual   R1 · route:inline
+- [ ] T6 · Cover the token diet in CHANGELOG and pin output budgets   R1 · route:inline
+
+## History
+L1 · "odachi gasta demasiados tokens; reduce el gasto sin perder calidad con un summary compacto por defecto, el bloque actual del brief, un prompt de review sin contexto repetido y ayuda por verbo con review --all acotado"
