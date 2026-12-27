@@ -13,13 +13,14 @@ security, PR #981 merged as `b1ecefe5`, after the policy PR #982
 **0555** (canvas review loop): PR #989 merged as `da710b83`, and the 0554
 handover PR #988 merged as `ee4d7a8f`, and again on 2026-12-26 after
 **0556** (canvas review power): PR #991 merged as `f395ddf5`, the 0555 handover
-PR #990 merged as `a32a1c4c`, and **0557** (canvas export and handoff): PR #992
-merged as `adf2c0b2`. The installed binary on this machine is **0.88.1**,
+PR #990 merged as `a32a1c4c`, **0557** (canvas export and handoff): PR #992
+merged as `adf2c0b2`, and on 2026-12-27 after **0558** (canvas polish): PR #994
+merged as `23f38eaa`. The installed binary on this machine is **0.88.1**,
 installed from the release with `scripts/install.ps1`; it carries 0552 but none
-of 0553, 0554, 0555, 0556 or 0557, which are on `main` and unreleased. Every
-merged branch was cleaned: only `main` remains locally and in `origin`.
+of 0553, 0554, 0555, 0556, 0557 or 0558, which are on `main` and unreleased.
+Every merged branch was cleaned: only `main` remains locally and in `origin`.
 
-total: 553 features · 1382 steps done of 1412 · 0 open questions
+total: 554 features · 1389 steps done of 1419 · 0 open questions
 
 ## The decision that waits
 
@@ -38,12 +39,40 @@ total: 553 features · 1382 steps done of 1412 · 0 open questions
    support (0548), PATH persistence in `odachi setup` with doctor check 23
    (0549), private mode verification with the WSL DrvFS refusal (0550) and the
    WSL edge items (0551). Features 0553 (policy-branch hook), 0554 (canvas
-   navigation), 0555 (canvas review loop), 0556 (canvas review power) and
-   0557 (canvas export and handoff) are merged to `main` but not released; the
-   next release (v0.88.2) is owed only when the human asks for it.
+   navigation), 0555 (canvas review loop), 0556 (canvas review power), 0557
+   (canvas export and handoff) and 0558 (canvas polish) are merged to `main`
+   but not released; the next release (v0.88.2) is owed only when the human
+   asks for it.
 
 ## The last features
 
+- **0558** Canvas polish: a `Theme` select (`Auto`/`Light`/`Dark`, persisted
+  as `theme`, switching CSS variables with `data-theme`) and
+  `prefers-reduced-motion` support; a `Language` select (`English`/`Español`,
+  persisted as `lang`) that translates the whole canvas live through a Spanish
+  dictionary keyed by the English source, with static `data-i18n` attributes
+  and `t(text, vars)` for dynamic strings; rebindable single-key shortcuts
+  (`Navigate`, `Comment`, `Inspect`, `Fit`, `Minimap`, `Comments panel`,
+  `Shortcuts help`) edited in the shortcuts dialog with reserved/duplicate
+  refusal, `Reset shortcuts` and persistence as `keys`; a hidden
+  `aria-live="polite"` announcer (`#announcer`) for action statuses and a
+  Compare focus trap with focus restore (including `Shift+Esc` from the
+  artboard); touch support (one-finger pan, two-finger pinch at the midpoint,
+  tap to focus, controls keep their native clicks, `touchcancel` discards); and
+  Quality findings sent by the injected inspector as structured `kind`/`vars`
+  (`contrast`, `targetSmall`, `targetAdvised`, `alt`, `label`, `heading`) so
+  the canvas renders them in either language. Closes the 0557 readability
+  follow-ups: `internal/adapters/designserver/queue.go` shares `queueOne` and
+  `queueBatch` between comments and parts (queue errors are reported, parts get
+  `POST /parts/send` and `Send (N)`), `exportArtboardPng` is split into
+  `stageExportFrame`/`captureExportFrame`/`cropExportFrame`, and
+  `internal/app/design/handoff.go`'s `CommitHandoff` is the one write path for
+  the command and the canvas (with the CLI now passing `Disk(dir)` so its
+  backups land in the clone store). Adds
+  `internal/assets/design/canvas_rules_test.go`, a Node-backed pure-JS test
+  (skipped without node) covering `normalizeLength`, `commentState` and ES
+  dictionary coverage. Merged as PR #994 (`23f38eaa`); not released yet
+  (v0.88.1 is installed).
 - **0557** Canvas export and handoff: every artboard header now offers
   `Export PNG` (browser tab capture through `getDisplayMedia` with
   `preferCurrentTab`, staged at the artboard's own size, timeouts and
@@ -263,6 +292,29 @@ total: 553 features · 1382 steps done of 1412 · 0 open questions
   `getDisplayMedia`, `video.play`, iframe load and `requestVideoFrameCallback`
   can never settle if the user stops sharing; `withTimeout` plus a `track`
   `ended` promise, with cleanup in both outcomes, keeps the canvas visible.
+- **A Go test file named `*_js_test.go` is never built on normal platforms
+  (0558).** `_js` is a GOOS suffix (GopherJS/JS target), so the Node-backed
+  pure-JS test had to be named `canvas_rules_test.go`. It extracts the real
+  `t`, `normalizeLength`, `commentState` and `ES` from the embedded page and
+  skips when `node` is absent.
+- **Never call `preventDefault()` on `touchstart` for touches on controls
+  (0558).** It suppresses the browser's synthesized `click`, so taps on board
+  header buttons and pins died. Only the artboard shield and empty canvas start
+  a touch gesture; controls keep the native click. `touchcancel` must discard
+  the gesture without focusing.
+- **A keydown trap cannot see Tab pressed inside a cross-origin iframe (0558).**
+  Compare traps Tab on the parent document and also listens to `focusin`,
+  pulling focus back if it lands outside the dialog; `Shift+Esc` inside the
+  sandboxed artboard arrives through the injected `odachi:blur` message, which
+  closes Compare when it is open.
+- **A modal `<dialog>` needs both `cancel` and keydown care (0558).** Escape in
+  a shortcut input is a reserved-key refusal, so the input keydown stops
+  propagation and the dialog's `cancel` listener prevents the native close while
+  a shortcut input is focused; Escape elsewhere still closes the dialog.
+- **`window.print` and `getDisplayMedia` cannot be driven from the browse
+  tools (0558).** PDF wiring was verified by stubbing `window.print` in the page's
+  main world; PNG was verified with a synthetic `canvas.captureStream()` stream
+  and by stopping its track.
 - **`odachi doctor` check 14 matches the exact totals string.** Use the line
   `odachi summary` prints verbatim in this file; when it differs, the check
   warns and names both strings.
@@ -384,20 +436,18 @@ total: 553 features · 1382 steps done of 1412 · 0 open questions
   `install.ps1` WSL hint, the `design open` fallback and explicit Git Bash
   resolution; the old status files under `.git/odachi/status` were removed and
   every merged branch was cleaned. `main` is the only local and remote branch.
-- v0.88.1 shipped 0552; 0553, 0554, 0555, 0556 and 0557 are merged on `main`
-  and unreleased (a v0.88.2 release is owed only when the human asks). The
-  remaining doctor warnings are pre-existing (check 16: 6 rules without an
+- v0.88.1 shipped 0552; 0553, 0554, 0555, 0556, 0557 and 0558 are merged on
+  `main` and unreleased (a v0.88.2 release is owed only when the human asks).
+  The remaining doctor warnings are pre-existing (check 16: 6 rules without an
   enforcer; check 19: 17 of 29 skills with no exam).
-- Next canvas slice (0558 · canvas-polish): ES/EN i18n, theme switch,
-  shortcut customization, `aria-live` announcements, focus trap in dialogs,
-  `prefers-reduced-motion`, responsive/touch layout, and deciding whether to
-  add a real JavaScript behavior test harness (the canvas still only has
-  substring tests in `internal/assets/design/canvas_test.go`).
-- Non-blocking readability follow-ups from the approved 0557 review: extract one
-  queue-and-rollback helper shared by `addComment`/`addPart` and
-  `sendComments`/`sendParts`; split `exportArtboardPng` into named stages; and
-  unify the canvas handoff commit flow (`internal/adapters/designserver/handoff.go`)
-  with `internal/app/design/design.go`'s `handoff` (the command appends History
-  every time while the canvas dedupes only a repeated last line).
+- Non-blocking readability follow-ups from the approved 0558 review, none of
+  them blocking: compose the `All sizes` label once from `SIZE_PRESETS` instead
+  of twice with literal dimensions; share the hint strings between
+  `updateHint()` and the mode announcements; clarify the `exitFocus` silent flag
+  (`if (silent !== true)` is a no-op); narrow `canvasFiles` in
+  `internal/adapters/designserver/handoff.go` to the four methods
+  `CommitHandoff` uses (`Exists`, `Read`, `Write`, `Backup`) instead of the
+  whole `Files` port; and share the shield/system label functions between
+  `render()` and `applyLanguage()`.
 - Later canvas slice: splitting `canvas.html` into embedded assets to drop the
   CSP `'unsafe-inline'`.
