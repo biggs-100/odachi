@@ -14,13 +14,15 @@ security, PR #981 merged as `b1ecefe5`, after the policy PR #982
 handover PR #988 merged as `ee4d7a8f`, and again on 2026-12-26 after
 **0556** (canvas review power): PR #991 merged as `f395ddf5`, the 0555 handover
 PR #990 merged as `a32a1c4c`, **0557** (canvas export and handoff): PR #992
-merged as `adf2c0b2`, and on 2026-12-27 after **0558** (canvas polish): PR #994
-merged as `23f38eaa`. The installed binary on this machine is **0.88.1**,
-installed from the release with `scripts/install.ps1`; it carries 0552 but none
-of 0553, 0554, 0555, 0556, 0557 or 0558, which are on `main` and unreleased.
-Every merged branch was cleaned: only `main` remains locally and in `origin`.
+merged as `adf2c0b2`, on 2026-12-27 after **0558** (canvas polish): PR #994
+merged as `23f38eaa`, and after **0559** (canvas assets): PR #995 merged as
+`65c9769d`, followed by the **v0.88.2** release: release PR #996 merged as
+`57abfd45`, tag `v0.88.2` pushed, GitHub Release published and attested
+(workflow run `52056494900`, success), and the installed binary is **0.88.2**
+from `scripts/install.ps1`; it carries 0553 through 0559. Every merged branch
+was cleaned: only `main` remains locally and in `origin`.
 
-total: 554 features · 1389 steps done of 1419 · 0 open questions
+total: 555 features · 1393 steps done of 1423 · 0 open questions
 
 ## The decision that waits
 
@@ -34,17 +36,48 @@ total: 554 features · 1389 steps done of 1419 · 0 open questions
    draw and again on three draws, recorded in `docs/probe-precision.md`. What it
    still cannot say: the 7 seeded noise rows are unclassified by the tool, and
    free-model draws are not a trend.
-2. **No release is pending.** v0.88.1 is published and installed, and it
-   carries the AI-era security update (0552) on top of the WSL work: WSL
-   support (0548), PATH persistence in `odachi setup` with doctor check 23
-   (0549), private mode verification with the WSL DrvFS refusal (0550) and the
-   WSL edge items (0551). Features 0553 (policy-branch hook), 0554 (canvas
-   navigation), 0555 (canvas review loop), 0556 (canvas review power), 0557
-   (canvas export and handoff) and 0558 (canvas polish) are merged to `main`
-   but not released; the next release (v0.88.2) is owed only when the human
-   asks for it.
+2. **No release is pending.** v0.88.2 is published and installed, and it
+   carries the policy-branch hook fix (0553) and the canvas comfort series:
+   navigation (0554), review loop (0555), review power (0556), export and
+   handoff (0557), polish (0558) and embedded assets without `'unsafe-inline'`
+   (0559), on top of v0.88.1's AI-era security update (0552) and the WSL work
+   (0548-0551). The next release is owed only when the human asks for it.
 
 ## The last features
+
+- **0559** Canvas assets: the canvas is served as three embedded files -
+  `canvas.html` (markup only, linking `canvas.css` and loading `canvas.js`),
+  `canvas.css` and `canvas.js` - exposed by `internal/assets/design` as
+  `Canvas()`, `CanvasCSS()` and `CanvasJS()`. `designserver` gains
+  `Options.CanvasCSS`/`Options.CanvasJS` and
+  `internal/adapters/designserver/assets.go` serves `/canvas.css`
+  (`text/css; charset=utf-8`) and `/canvas.js`
+  (`text/javascript; charset=utf-8`) under the canvas token with
+  `X-Content-Type-Options: nosniff` and `Cache-Control: no-store`;
+  `internal/cli/design.go` wires all three. The canvas address without the
+  trailing slash redirects (307) to `/token/` so the relative asset links
+  resolve. `canvasCSP` drops `'unsafe-inline'`: `script-src 'self'; style-src
+  'self'` (the artboard CSP keeps `'unsafe-inline'` because artboards are
+  agent-written inline markup). The eleven inline style attributes moved to
+  `canvas.css`, the artboard frame wrapper uses `.artboard-frames`, and Export
+  PDF inserts its `@page { size: Wpx Hpx; margin: 0; }` rule into the canvas's
+  own stylesheet with CSSOM `insertRule` (removed with `deleteRule` in
+  `done()`) instead of creating a dynamic `<style>` element. Closes the five
+  non-blocking 0558 review follow-ups: `allSizesLabel()` composes the All sizes
+  label once from `SIZE_PRESETS`; `modeHint()` is shared by `updateHint()` and
+  the mode announcements; `exitFocus` uses `var quiet = silent === true`;
+  `CommitHandoff` takes the narrow `HandoffFiles` port (so `canvasFiles`
+  implements only `Exists`, `Read`, `Write`, `Backup`); and `systemBoardHead()`,
+  `systemShieldTitle()`, `systemShieldLabel()`, `artboardShieldTitle()` and
+  `artboardShieldLabel()` are shared between `render()` and `applyLanguage()`.
+  Tests: `canvas_test.go` reads the three files through `canvasSource()` and
+  pins no inline code or style; `canvas_rules_test.go` reads `canvas.js` and
+  covers `allSizesLabel` and `modeHint`; new
+  `internal/adapters/designserver/assets_test.go` covers the asset routes,
+  headers, exact bytes, CSP, token gate and redirect;
+  `cmd/odachi/design_detached_test.go` fetches the page and both assets from
+  the detached CLI server; `size.baseline` moved `server.go` from 1124 to 1139.
+  Merged as PR #995 (`65c9769d`); released in v0.88.2.
 
 - **0558** Canvas polish: a `Theme` select (`Auto`/`Light`/`Dark`, persisted
   as `theme`, switching CSS variables with `data-theme`) and
@@ -315,6 +348,27 @@ total: 554 features · 1389 steps done of 1419 · 0 open questions
   tools (0558).** PDF wiring was verified by stubbing `window.print` in the page's
   main world; PNG was verified with a synthetic `canvas.captureStream()` stream
   and by stopping its track.
+- **`style-src 'self'` refuses a `<style>` element created at runtime (0559).**
+  Export PDF used to create one for `@page`; it now inserts the rule into the
+  canvas's own same-origin stylesheet with `sheet.insertRule` and removes it
+  with `deleteRule` in `done()`. CSSOM edits to a same-origin stylesheet and
+  `element.style` changes are allowed under `style-src 'self'`; inline
+  `style="..."` attributes and `<style>` elements are not, and the canvas
+  markup has neither.
+- **The canvas page loads its stylesheet and script relative to its own
+  directory (0559).** `/token` without the trailing slash would resolve them to
+  `/canvas.css` and `/canvas.js` and 404, so the middleware redirects (307) to
+  `/token/` keeping the query.
+- **`odachi review --exec` splits an oversized prompt into parts (0559).** A
+  405 KB prompt over the 400 KB limit ran as two parts with all four lenses; a
+  fix after review is re-judged with `odachi review --since <tree>`, and
+  inherited missing rows are completed with `--fill --because "<why>"` (the
+  fill names the extra lens and writes a scope record). A non-blocking causal
+  WARNING stays in the sealed verdict; commit the fix and say so in the PR.
+- **Do not truncate a proof command's output with `Select-Object -First`
+  (0559).** Closing the pipe terminates `odachi check --run` before the undo row
+  and leaves `.git/odachi/lock`; redirect the output to a file and let it
+  finish.
 - **`odachi doctor` check 14 matches the exact totals string.** Use the line
   `odachi summary` prints verbatim in this file; when it differs, the check
   warns and names both strings.
@@ -436,18 +490,10 @@ total: 554 features · 1389 steps done of 1419 · 0 open questions
   `install.ps1` WSL hint, the `design open` fallback and explicit Git Bash
   resolution; the old status files under `.git/odachi/status` were removed and
   every merged branch was cleaned. `main` is the only local and remote branch.
-- v0.88.1 shipped 0552; 0553, 0554, 0555, 0556, 0557 and 0558 are merged on
-  `main` and unreleased (a v0.88.2 release is owed only when the human asks).
-  The remaining doctor warnings are pre-existing (check 16: 6 rules without an
+- v0.88.2 shipped 0553 through 0559 and the installed binary is 0.88.2. The
+  remaining doctor warnings are pre-existing (check 16: 6 rules without an
   enforcer; check 19: 17 of 29 skills with no exam).
-- Non-blocking readability follow-ups from the approved 0558 review, none of
-  them blocking: compose the `All sizes` label once from `SIZE_PRESETS` instead
-  of twice with literal dimensions; share the hint strings between
-  `updateHint()` and the mode announcements; clarify the `exitFocus` silent flag
-  (`if (silent !== true)` is a no-op); narrow `canvasFiles` in
-  `internal/adapters/designserver/handoff.go` to the four methods
-  `CommitHandoff` uses (`Exists`, `Read`, `Write`, `Backup`) instead of the
-  whole `Files` port; and share the shield/system label functions between
-  `render()` and `applyLanguage()`.
-- Later canvas slice: splitting `canvas.html` into embedded assets to drop the
-  CSP `'unsafe-inline'`.
+- The canvas series is complete: the five 0558 follow-ups and the
+  embedded-assets split landed in 0559, with proof `proof/0559-canvas-assets.txt`
+  for verdict `8dc8f56c`. Optional cleanup: `odachi clean --apply` would free
+  32.4 MB in 1383 store files.
