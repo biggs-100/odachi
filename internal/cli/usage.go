@@ -56,8 +56,9 @@ review flags:
   --show          which verdict exists for this tree, or that there is none; also prices the review it would run
   --ack token     seal this tree's pending approval with the token the store printed;
                   until then the gate does not count the verdict
-  --all           every verdict the clone's store holds, newest first: the tree a
-                  correction is named after comes from here
+  --all           the newest verdicts the clone's store holds, newest first: the
+                  tree a correction is named after comes from here (default 20)
+  --limit n       with --all: how many newest verdicts to list (0 lists every one)
   --since tree    correct the verdict for that tree: the prompt is only what moved since
                   those bytes, and the stored verdict carries its rows
   --lens s        explicit lens: risk | readability | reliability | resilience | all
