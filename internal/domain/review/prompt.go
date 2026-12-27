@@ -152,9 +152,6 @@ func Prompt(in PromptInput) string {
 	var out strings.Builder
 
 	out.WriteString("# odachi review · tree " + in.Tree + " · base " + in.Base)
-	if names := lensNames(in.Lenses); len(names) > 0 {
-		out.WriteString(" · lenses " + strings.Join(names, ", "))
-	}
 	if in.Of > 1 {
 		out.WriteString(" · part " + strconv.Itoa(in.Part) + " of " + strconv.Itoa(in.Of))
 	}
@@ -184,10 +181,6 @@ func Prompt(in PromptInput) string {
 			for _, row := range in.CorrectionFindings {
 				out.WriteString("- " + row + "\n")
 			}
-		}
-		if len(in.PreservedLenses) > 0 {
-			out.WriteString("\nPasses preserved from that verdict (no active finding and no moved path touches them): " +
-				strings.Join(in.PreservedLenses, ", ") + "\n")
 		}
 		out.WriteString("\n")
 	}
@@ -253,7 +246,7 @@ func Prompt(in PromptInput) string {
 	out.WriteString("6. One pass per lens, exhaustive: do not loop.\n")
 	out.WriteString("\n")
 
-	out.WriteString(lensSection(in.Lenses, in.Scope))
+	out.WriteString(lensSection(in.Lenses, in.Scope, in.PreservedLenses))
 	out.WriteString(carriedSection(in.Known, in.KnownPasses))
 
 	out.WriteString("## What to return\n")
@@ -289,22 +282,28 @@ func Prompt(in PromptInput) string {
 // lensSection is the block that turns one generic prompt into a specialist's,
 // without repeating the six rules: they are stated once, above, and every lens
 // inherits them.
-func lensSection(lenses []Lens, scope *Scope) string {
-	if len(lenses) == 0 {
+func lensSection(lenses []Lens, scope *Scope, preservedLenses []string) string {
+	if len(lenses) == 0 && len(preservedLenses) == 0 {
 		return ""
 	}
 
 	var out strings.Builder
 	out.WriteString("## The lenses of this tree\n")
-	if scope == nil {
-		out.WriteString("The lenses were chosen by the diff's evidence, not by anyone's taste. Make one pass per lens,\n")
-		out.WriteString("in the order of this list, and report each finding only once.\n\n")
-	} else {
-		// The evidence did not choose all of them: somebody added a lens on
-		// purpose, and a prompt that says otherwise asks the reviewer to judge a
-		// question nobody asked.
-		out.WriteString(scopeLine(*scope))
-		out.WriteString("Make one pass per lens, in the order of this list, and report each finding only once.\n\n")
+	if len(lenses) > 0 {
+		if scope == nil {
+			out.WriteString("The lenses were chosen by the diff's evidence, not by anyone's taste. Make one pass per lens,\n")
+			out.WriteString("in the order of this list, and report each finding only once.\n\n")
+		} else {
+			// The evidence did not choose all of them: somebody added a lens on
+			// purpose, and a prompt that says otherwise asks the reviewer to judge a
+			// question nobody asked.
+			out.WriteString(scopeLine(*scope))
+			out.WriteString("Make one pass per lens, in the order of this list, and report each finding only once.\n\n")
+		}
+	}
+	if len(preservedLenses) > 0 {
+		out.WriteString("Passes preserved from that verdict (no active finding and no moved path touches them): " +
+			strings.Join(preservedLenses, ", ") + "\n\n")
 	}
 
 	for _, lens := range lenses {
@@ -335,15 +334,6 @@ func scopeLine(scope Scope) string {
 	return line + ". The addition is deliberate and is part of the question.\n"
 }
 
-// lensNames is the names of the lenses, in the order given.
-func lensNames(lenses []Lens) []string {
-	names := make([]string, 0, len(lenses))
-	for _, lens := range lenses {
-		names = append(names, lens.Name)
-	}
-	return names
-}
-
 // stripFrontmatter removes the `---` block a lens file starts with. The
 // frontmatter is registry metadata; a model that reads it spends attention on a
 // `name:` field that adds nothing to the review.
@@ -368,7 +358,30 @@ func stripFrontmatter(body string) string {
 // this section shows -the clean rows of paths nobody touched- so the heading says what it
 // carries and not what the store holds. No carried rows means no section: the prompt stays
 // byte-identical to what it always was.
+// carriedWhyLimit is the rune limit for one carried finding's explanation. A
+// long lint transcript or paragraph in Why used to be repeated on every lens and
+// every later review; the first 240 runes keep the actionable sentence and a
+// marker says the rest was clipped.
+const carriedWhyLimit = 240
+
+func clipCarriedWhy(text string) string {
+	runes := []rune(text)
+	if len(runes) <= carriedWhyLimit {
+		return text
+	}
+	return string(runes[:carriedWhyLimit]) + "... [clipped]"
+}
+
 func carriedSection(known []Finding, carried []Pass) string {
+	kept := make([]Finding, 0, len(known))
+	for _, finding := range known {
+		// Deterministic checks are re-measured on every run and reported in the
+		// checks section; old transcripts of other trees are not carried here.
+		if strings.TrimSpace(finding.Check) == "" {
+			kept = append(kept, finding)
+		}
+	}
+	known = kept
 	if len(known) == 0 && len(carried) == 0 {
 		return ""
 	}
@@ -382,13 +395,6 @@ func carriedSection(known []Finding, carried []Pass) string {
 	// know what not to re-report, and the second copy teaches it nothing: the row
 	// is written once, in the order the store lists it.
 	written := make(map[string]bool, len(known)+len(carried))
-	row := func(line string) {
-		if written[line] {
-			return
-		}
-		written[line] = true
-		out.WriteString(line)
-	}
 	dismissed := false
 	for _, finding := range known {
 		where := finding.Path
@@ -399,20 +405,51 @@ func carriedSection(known []Finding, carried []Pass) string {
 		if finding.Lens != "" {
 			who = finding.Lens + ", "
 		}
+		reasoning := finding.Why
+		prefix := "- " + where + " (" + who + string(finding.Severity) + ") "
 		if IsDismissed(finding) {
 			dismissed = true
-			row("- " + where + " (" + who + string(finding.Severity) + ") dismissed: " + finding.Reason + "\n")
+			reasoning = finding.Reason
+			prefix = "- " + where + " (" + who + string(finding.Severity) + ") dismissed: "
+		}
+		key := prefix + reasoning + "\n"
+		if written[key] {
 			continue
 		}
-		row("- " + where + " (" + who + string(finding.Severity) + ") " + finding.Why + "\n")
+		written[key] = true
+		out.WriteString(prefix + clipCarriedWhy(reasoning) + "\n")
 	}
+
+	// Clean rows repeat (path, lens) pairs across inherited verdicts; one line
+	// per path keeps every pair while paying the path once.
+	type cleanGroup struct {
+		path   string
+		lenses []string
+		seen   map[string]bool
+	}
+	var groups []*cleanGroup
+	byPath := make(map[string]*cleanGroup)
 	for _, pass := range carried {
-		who := pass.Lens
-		if who == "" {
-			who = "?"
+		lens := pass.Lens
+		if lens == "" {
+			lens = "?"
 		}
-		row("- " + pass.Path + " (" + who + ") audited clean\n")
+		group := byPath[pass.Path]
+		if group == nil {
+			group = &cleanGroup{path: pass.Path, seen: make(map[string]bool)}
+			byPath[pass.Path] = group
+			groups = append(groups, group)
+		}
+		if group.seen[lens] {
+			continue
+		}
+		group.seen[lens] = true
+		group.lenses = append(group.lenses, lens)
 	}
+	for _, group := range groups {
+		out.WriteString("- " + group.path + " (" + strings.Join(group.lenses, ", ") + ") audited clean\n")
+	}
+
 	out.WriteString("\nDo not re-report the findings above in \"findings\": the verdict inherits\n")
 	out.WriteString("them as they are, with their receipts. Report a finding only when a defect\n")
 	out.WriteString("is new to this candidate, and leave \"passes\" without the clean rows above;\n")

@@ -754,29 +754,28 @@ func (s *fakeShell) RunInput(dir, command, input string, timeoutSeconds int) (st
 	return s.answerLocked(input, dir, command, timeoutSeconds)
 }
 
-// lensAsked reads the lens a prompt asks about, from the header the builder
-// writes: "# odachi review · tree <tree> · base <base> · lenses <name>". A prompt
-// that asks about no lens or about several answers "", because the call is not
-// one unit of one lens.
+// lensAsked reads the lens a prompt asks about, from the lenses section the
+// builder writes ("## The lenses of this tree" followed by "### <name>"). The
+// shared header is lens-neutral so provider prefix caching can reuse it. A
+// prompt that asks about no lens or about several answers "", because the call
+// is not one unit of one lens.
 func lensAsked(input string) string {
-	for _, line := range strings.Split(input, "\n") {
-		if !strings.HasPrefix(line, "# odachi review · ") {
-			continue
-		}
-		_, field, ok := strings.Cut(line, " · lenses ")
-		if !ok {
-			return ""
-		}
-		if cut := strings.Index(field, " · "); cut >= 0 {
-			field = field[:cut]
-		}
-		field = strings.TrimSpace(field)
-		if strings.Contains(field, ",") {
-			return ""
-		}
-		return field
+	const marker = "## The lenses of this tree\n"
+	start := strings.Index(input, marker)
+	if start < 0 {
+		return ""
 	}
-	return ""
+	rest := input[start+len(marker):]
+	var lenses []string
+	for _, line := range strings.Split(rest, "\n") {
+		if strings.HasPrefix(line, "### ") {
+			lenses = append(lenses, strings.TrimSpace(strings.TrimPrefix(line, "### ")))
+		}
+	}
+	if len(lenses) != 1 {
+		return ""
+	}
+	return lenses[0]
 }
 
 // takeLocked is the script entry one call gets. A round's calls run at the same

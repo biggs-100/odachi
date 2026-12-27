@@ -790,6 +790,21 @@ func (r *runner) promptInput(cand candidate, selected []string) (domain.PromptIn
 	if problem != nil {
 		return domain.PromptInput{}, problem
 	}
+	// Deterministic checks are re-measured for this candidate before the prompt
+	// is built; carrying their historical transcripts here only repeated old
+	// tool output in every lens. Keep the prompt's known findings to code rows.
+	if len(known) > 0 {
+		kept := make([]domain.Finding, 0, len(known))
+		for _, finding := range known {
+			if strings.TrimSpace(finding.Check) == "" {
+				kept = append(kept, finding)
+			}
+		}
+		if len(kept) == 0 {
+			kept = nil
+		}
+		known = kept
+	}
 
 	// The prompt must not claim the evidence chose lenses somebody added: the
 	// lenses section states what the evidence asked for and what --lens added on
