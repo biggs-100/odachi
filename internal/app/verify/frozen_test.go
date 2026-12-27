@@ -36,7 +36,10 @@ func TestTheVerifierRunsInsideItsFrozenCandidate(t *testing.T) {
 	if shell.dir != git.frozenCandidate() {
 		t.Errorf("the verifier ran in %q, want the frozen candidate %q", shell.dir, git.frozenCandidate())
 	}
-	for _, want := range []string{"## The frozen candidate", "Read only this directory: " + git.frozenCandidate(), "Do not read the live worktree"} {
+	if strings.Contains(shell.input, git.frozenCandidate()) {
+		t.Errorf("the prompt carries the absolute frozen path %q:\n%s", git.frozenCandidate(), shell.input)
+	}
+	for _, want := range []string{"## The frozen candidate", "working directory", "relative path", "Do not read the live worktree"} {
 		if !strings.Contains(shell.input, want) {
 			t.Errorf("the prompt does not name %q:\n%s", want, shell.input)
 		}

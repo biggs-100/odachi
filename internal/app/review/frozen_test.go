@@ -641,8 +641,13 @@ func TestTheReviewerGetsTheFrozenTree(t *testing.T) {
 	if got := p.git.archived; len(got) != 1 || got[0] != currentTree {
 		t.Errorf("archived = %v, want the verdict's tree %q", got, currentTree)
 	}
-	if !strings.Contains(p.shell.input, p.git.candidateDir) {
-		t.Errorf("the reviewer's prompt does not name the frozen directory:\n%s", p.shell.input)
+	if strings.Contains(p.shell.input, p.git.candidateDir) {
+		t.Errorf("the reviewer's prompt carries the absolute frozen path %q:\n%s", p.git.candidateDir, p.shell.input)
+	}
+	for _, want := range []string{"## The frozen candidate", "working directory", "relative path"} {
+		if !strings.Contains(p.shell.input, want) {
+			t.Errorf("the reviewer's prompt does not carry %q:\n%s", want, p.shell.input)
+		}
 	}
 	if got := p.git.discarded; len(got) != 1 || got[0] != p.git.run {
 		t.Errorf("discarded = %v, want %q", got, p.git.run)
