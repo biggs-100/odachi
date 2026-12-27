@@ -193,8 +193,13 @@ func TestALegacyVerdictIsFinalAndNeedsNoAck(t *testing.T) {
 	if result.Code != review.CodeBlocked {
 		t.Fatalf("code = %d, want 1 (%s)", result.Code, result.Message)
 	}
-	if !strings.Contains(result.Message, "final") {
-		t.Errorf("message = %q, want it to say the verdict is already final", result.Message)
+	for _, want := range []string{"final", "needs no acknowledgement"} {
+		if !strings.Contains(result.Message, want) {
+			t.Errorf("message = %q, want it to say the verdict is already final and needs no acknowledgement", result.Message)
+		}
+	}
+	if strings.Contains(result.Message, "odachi review --show") {
+		t.Errorf("message = %q, want no --show pointer for an already final verdict", result.Message)
 	}
 	if got := string(p.files.files[storePath(currentTree)]); got != legacy {
 		t.Error("the refusal rewrote a legacy verdict")
