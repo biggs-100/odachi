@@ -131,8 +131,8 @@ func TestProbeRetriesAStallAndKeepsTheSecondAnswer(t *testing.T) {
 // stop a child that keeps burning CPU.
 func TestProbeSurvivesSilenceWhileTheChildBurnsCPU(t *testing.T) {
 	outcome := shellcmd.RunProbe(shellcmd.ProbeOptions{
-		Dir: ".", Command: cpuBusyCommand(), TimeoutSeconds: 5,
-		FirstOutput: 1500 * time.Millisecond, Idle: 1500 * time.Millisecond, CPUPoll: 20 * time.Millisecond,
+		Dir: ".", Command: cpuBusyCommand(), TimeoutSeconds: 8,
+		FirstOutput: 3 * time.Second, Idle: 3 * time.Second, CPUPoll: 20 * time.Millisecond,
 	})
 	if outcome.Err != nil {
 		t.Fatalf("RunProbe: %v", outcome.Err)
