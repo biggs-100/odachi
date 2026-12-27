@@ -25,6 +25,9 @@ func TestPlanUpdatesADoneStepsTreeWithTheCommitItWasGiven(t *testing.T) {
 	if !slices.Equal(git.staged, []string{taskRel}) {
 		t.Errorf("staged %v, want [%s]", git.staged, taskRel)
 	}
+	if !strings.Contains(res.Message, "git restore --staged "+taskRel) {
+		t.Errorf("Message = %q, want the amend guidance naming git restore --staged %s", res.Message, taskRel)
+	}
 	doc := taskdoc.Parse(files.content(t))
 	if got := doc.Steps[0].Commit; got != "tree:"+tree {
 		t.Errorf("Commit = %q, want tree:%s", got, tree)

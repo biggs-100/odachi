@@ -15,6 +15,8 @@ internal/app/init/init_test.go 887
 internal/app/init/init.go 1072
 internal/app/lease/recover_test.go 1625
 internal/app/pack/pack_test.go 1247
+# why: 0560 - plan --done updates a closed step's recorded tree and its amend guidance
+internal/app/plan/plan.go 805
 internal/app/plan/plan_test.go 1055
 internal/app/review/checks.go 860
 internal/app/review/checks_test.go 1474

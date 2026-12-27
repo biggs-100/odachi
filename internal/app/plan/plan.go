@@ -676,6 +676,7 @@ func closeGuidance(current tasks.Document, id string, opts Options) string {
 	}
 	return " · the task doc is staged, so one proof run on this tree suffices · " + nextProof +
 		" · then odachi review --show, odachi review --exec \"<command>\" and odachi review --ack <token> when review mode is on" +
+		" · before amending the code commit for a review finding, unstage the task doc with git restore --staged " + current.Rel + " so it never enters the amend" +
 		correction +
 		fmt.Sprintf(" · then commit the staged task doc as docs(%04d): record %s done", current.Number, id)
 }
