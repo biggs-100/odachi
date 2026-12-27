@@ -428,8 +428,9 @@ func sliceVerdict(current tasks.Document, opts Options) (refusal, note string) {
 }
 
 // markDone closes a step and records the commit that closed it. Closing a
-// closed step is a no-op that writes nothing: the document is the memory of the
-// work, and re-marking it would rewrite that memory for no reason.
+// closed step without a new commit is a no-op that writes nothing; a different
+// --commit repairs the recorded tree, appends the old mark to the history and
+// keeps the document's memory of the work.
 //
 // It also names what the feature has authored since its base. The number cannot
 // stop this work any more -it is paid- so the close reports it and the limit the
@@ -452,13 +453,11 @@ func markDone(current tasks.Document, files Files, opts Options) Result {
 	// stops naming a tree the work left behind (0166).
 	if step.Done && current.Doc.Light && given != "" {
 		mark := canonicalMark(opts, given)
-		if mark != step.Commit {
-			grown, err := current.Doc.Record(id, mark)
-			if err != nil {
-				return blocked(oneLine(err.Error()) + " (en " + current.Rel + ")")
+		if !sameMark(step.Commit, mark) {
+			grown, problem := recordRepairedStep(current, id, step.Commit, mark)
+			if problem != nil {
+				return *problem
 			}
-			grown.History = append(grown.History, fmt.Sprintf("L%d · %s corrected from %s to %s",
-				len(grown.History)+1, id, shortMark(step.Commit), shortMark(mark)))
 			topic := stampMirror(current, &grown)
 			if err := tasks.SaveWithBackup(files, current, grown); err != nil {
 				return blocked(err.Error())
@@ -472,19 +471,20 @@ func markDone(current tasks.Document, files Files, opts Options) Result {
 		}
 	}
 
-	// A step already done is the memory of work finished, and re-running the verb
-	// does not rewrite it. One exception: a step that closed with no mark can
-	// still be given the bytes it produced, because a record nobody can repair is
-	// a hole in the memory (0164).
+	// A step already done is the memory of work finished: re-running without a
+	// different mark writes nothing, and the same --commit is a no-op. A step
+	// that closed with no mark can still be given the bytes it produced (0164),
+	// and a mark the work moved past is replaced while the history keeps the old
+	// one.
 	if step.Done {
-		switch {
-		case step.Commit != "":
-			return Result{
-				Code:    CodeOK,
-				Message: fmt.Sprintf("step %s was already done · mirror to %s", id, mirrorTopic(current)),
-				Task:    current.Rel,
+		if given == "" {
+			if step.Commit != "" {
+				return Result{
+					Code:    CodeOK,
+					Message: fmt.Sprintf("step %s was already done · mirror to %s", id, mirrorTopic(current)),
+					Task:    current.Rel,
+				}
 			}
-		case given == "":
 			return Result{
 				Code: CodeOK,
 				Message: fmt.Sprintf("step %s was already done with no mark; pass --commit <sha> to record the tree it produced · mirror to %s",
@@ -494,9 +494,16 @@ func markDone(current tasks.Document, files Files, opts Options) Result {
 		}
 
 		mark := canonicalMark(opts, given)
-		grown, err := current.Doc.Record(id, mark)
-		if err != nil {
-			return blocked(oneLine(err.Error()) + " (en " + current.Rel + ")")
+		if sameMark(step.Commit, mark) {
+			return Result{
+				Code:    CodeOK,
+				Message: fmt.Sprintf("step %s was already done · mirror to %s", id, mirrorTopic(current)),
+				Task:    current.Rel,
+			}
+		}
+		grown, problem := recordRepairedStep(current, id, step.Commit, mark)
+		if problem != nil {
+			return *problem
 		}
 		// This repair is a write like any other first plan over a document
 		// whose base is none or the empty-tree placeholder: doneBase
@@ -510,6 +517,9 @@ func markDone(current tasks.Document, files Files, opts Options) Result {
 			return blocked(err.Error())
 		}
 		message := fmt.Sprintf("step %s already done · recorded %s", id, shortMark(mark))
+		if step.Commit != "" {
+			message = fmt.Sprintf("step %s updated · %s -> %s", id, shortMark(step.Commit), shortMark(mark))
+		}
 		message += closeGuidance(current, id, opts)
 		message += " · mirror to " + topic
 		return Result{
@@ -662,6 +672,7 @@ func closeGuidance(current tasks.Document, id string, opts Options) string {
 	}
 	return " · the task doc is staged, so one proof run on this tree suffices · " + nextProof +
 		" · then odachi review --show, odachi review --exec \"<command>\" and odachi review --ack <token> when review mode is on" +
+		" · before amending the code commit for a review finding, unstage the task doc with git restore --staged " + current.Rel + " so it never enters the amend" +
 		correction +
 		fmt.Sprintf(" · then commit the staged task doc as docs(%04d): record %s done", current.Number, id)
 }
@@ -741,6 +752,37 @@ func committedTree(opts Options) (string, string) {
 		return "", "the tree was not recorded: the worktree is not the commit; pass --commit <sha> to record it"
 	}
 	return "tree:" + head, ""
+}
+
+// recordRepairedStep rewrites a done step's tree mark and appends the old mark
+// to the history when there was one: the light and general repair lanes share
+// this record update.
+func recordRepairedStep(current tasks.Document, id, oldMark, mark string) (taskdoc.TaskDoc, *Result) {
+	grown, err := current.Doc.Record(id, mark)
+	if err != nil {
+		problem := blocked(oneLine(err.Error()) + " (en " + current.Rel + ")")
+		return grown, &problem
+	}
+	if oldMark != "" {
+		grown.History = append(grown.History, fmt.Sprintf("L%d · %s corrected from %s to %s",
+			len(grown.History)+1, id, shortMark(oldMark), shortMark(mark)))
+	}
+	return grown, nil
+}
+
+// sameMark reports whether two recorded marks name the same tree: an existing
+// short `tree:` prefix and the full tree the commit expands to are one mark,
+// so repeating --commit stays a no-op.
+func sameMark(recorded, canonical string) bool {
+	if recorded == canonical {
+		return true
+	}
+	short, okShort := strings.CutPrefix(recorded, "tree:")
+	full, okFull := strings.CutPrefix(canonical, "tree:")
+	if !okShort || !okFull || short == "" || full == "" {
+		return false
+	}
+	return strings.HasPrefix(full, short) || strings.HasPrefix(short, full)
 }
 
 // shortMark is what the message prints: a tree or a commit in the seven characters

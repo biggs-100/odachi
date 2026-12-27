@@ -4515,3 +4515,46 @@
 - the canvas stylesheet and script are served from the same origin under the canvas token, so the page policy can use 'self' instead of 'unsafe-inline'
 - the PDF @page rule is inserted into the same-origin stylesheet through CSSOM, because a dynamically created `<style>` element is refused by style-src 'self'
 - CommitHandoff takes a narrow HandoffFiles port (Exists, Read, Write, Backup) so the canvas adapter declares only what a handoff needs
+
+## 0560 · verify-review-resilience
+
+## What must exist
+- odachi verify and the review close loop keep working in a real agent session: the verifier keeps its client configuration and survives silent work, a partial review is plainly resumable and never final, the gate refuses a verdict missing a required lens, a closed step's recorded tree can be corrected, prompts name the frozen candidate relatively, and review --ack explains a final approval
+- odachi verify passes the client configuration environment to the verifier: XDG_CONFIG_HOME and XDG_DATA_HOME join the probe allowlist beside the Windows AppData roots, and --pass-env (including HOME) is documented in verify help
+- the verifier's silence clock is configurable with --silence-seconds and resets on process-tree CPU progress, so a verifier that is working in silence is not stopped at the 120-second default
+- a partial review says plainly that the stored verdict is not final, names the missing lens, and hands over the exact command that resumes only that lens; resuming merges the answer into the stored verdict without re-asking the answered lenses
+- odachi check --require-review refuses a stored approved verdict that misses a required lens, even when the checked tree only changes documents
+- odachi plan --done on a step already done updates its recorded tree idempotently, the close guidance says how to unstage the task document before amending code, and undo --artifact stops printing the git revert hint
+- the review and verify prompts name the frozen candidate by the relative current directory instead of an absolute path the client denies
+- odachi review --ack tells an already final approval apart from a wrong token and only points to --show when a token exists to read
+
+## Done when
+- odachi verify -h lists --pass-env <names> and --silence-seconds <n> in its flags block
+- a verify probe with --pass-env HOME reads the parent's HOME, while an unnamed parent secret and an unnamed temp stay in the private scratch; XDG_CONFIG_HOME and XDG_DATA_HOME reach the verifier without --pass-env
+- a probe whose child burns CPU silently past the silence budget is not stopped by the silence clock, and a probe with no output and no CPU progress still stops with the silence message; --silence-seconds n sets both silence budgets and 0 disables the silence clock
+- the review stop message for a timed-out or failed lens says "partial" and "not final", names the missing lens, and its next line is a runnable odachi review --lens <missing> --exec "<your reviewer command>" command
+- running that resume command against a tree holding a partial verdict merges the new lens into the stored verdict without re-asking the lenses already answered, and the stored partial remains without an ack token
+- odachi check --require-review on a tree with a stored partial approved verdict that misses reliability refuses with the missing-lens reason and names odachi review --lens reliability; the same tree with all four lenses passes
+- odachi plan --done T1 --commit <sha> on a T1 already done with an older tree records the new tree and appends an old-to-new history line; repeating the same --commit is a no-op; the plan close output names git restore --staged for the amend case and drive says the same
+- odachi undo --artifact <task document> restores the document (or says there is no backup) and prints no git revert hint
+- the review prompt and the verify prompt contain no absolute path of the frozen run directory, and both still run with the frozen candidate as the working directory
+- odachi review --ack on a final approval says it is already final and needs no acknowledgement and does not point to --show for a token; a wrong token still names odachi review --show
+- go test ./... is green and odachi check --run "go test ./..." is green
+- ## Unreleased names it, patch (0560)
+
+## Not included (first version)
+- no change to the probe's clean-environment boundary for secrets: HOME stays a private scratch unless the human names it with --pass-env - back when a client without XDG support must run and a measured need appears
+- no client-specific environment presets or agent flags in odachi: only generic environment names cross the probe - back when a second client needs a different root and the duplication hurts
+- no change to the review verdict schema or the rule that derives approval: the fix is coverage, messages and entry paths - back when a persisted per-lens timeout or retry policy needs a field
+- no automatic rewrite or pruning of stored verdicts: a partial verdict stays on disk and resuming merges into it - back when an existing stored file is measured broken
+- no automatic per-file split and no lower default prompt budget: splitting stays the explicit budget the project configures - back when one oversized candidate repeats across projects
+- no change to the normal close order or the proof tree binding a staged task document: only tree repair and guidance change - back when a human asks to prove an unstaged document
+- no git mutation in undo and no history rewrite: undo keeps restoring only odachi artifacts - back when a human asks undo to revert a commit
+- no live-worktree read by reviewer or verifier: the frozen read-only view stays the only tree - back when a measured candidate cannot express its read through the working directory
+
+## Decisions taken
+- The POSIX configuration roots cross the probe allowlist by default because Windows AppData and LocalAppData already do, while HOME stays isolated until --pass-env HOME names it
+- The silence clock measures progress from output bytes and process-tree CPU time, and the total timeout remains the only hard stop
+- A verdict is final only when it covers every lens the feature's diff requires; a partial verdict is completed lens by lens and is never acknowledged
+- The frozen candidate is addressed relative to the command's working directory because the candidate is the working directory
+- Repairing the recorded tree of a step already done is a record update, not a new close, and it keeps the old tree in history

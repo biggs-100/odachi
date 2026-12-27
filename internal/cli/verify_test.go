@@ -6,9 +6,35 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/biggs-100/odachi/internal/domain/taskdoc"
 )
+
+// TestVerifySilenceSecondsSetsBothSilenceBudgets: --silence-seconds n is the
+// single silence budget the verifier exposes; zero disables the silence clock
+// and leaves --timeout as the only stop, and a negative value is refused
+// naming the flag.
+func TestVerifySilenceSecondsSetsBothSilenceBudgets(t *testing.T) {
+	for _, tc := range []struct {
+		seconds int
+		want    time.Duration
+	}{
+		{0, 0},
+		{45, 45 * time.Second},
+	} {
+		first, idle, err := verifySilence(tc.seconds)
+		if err != nil {
+			t.Fatalf("verifySilence(%d): %v", tc.seconds, err)
+		}
+		if first != tc.want || idle != tc.want {
+			t.Errorf("verifySilence(%d) = %s/%s, want %s for both", tc.seconds, first, idle, tc.want)
+		}
+	}
+	if _, _, err := verifySilence(-1); err == nil || !strings.Contains(err.Error(), "--silence-seconds") {
+		t.Errorf("verifySilence(-1) error = %v, want a refusal naming --silence-seconds", err)
+	}
+}
 
 // verifyStepDoc is a document with three steps tied to two requirements: the
 // step a scoped verification closes reads its own text and its own tied

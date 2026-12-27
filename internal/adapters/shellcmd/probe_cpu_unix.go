@@ -1,4 +1,4 @@
-//go:build !windows
+//go:build !windows && !linux
 
 package shellcmd
 
@@ -45,20 +45,4 @@ func processTreeCPU(pid int) uint64 {
 		return total
 	}
 	return sum(pid)
-}
-
-// parseCPUTime reads ps time forms: [dd-]hh:mm:ss or mm:ss, in 100ns units.
-func parseCPUTime(value string) uint64 {
-	days := uint64(0)
-	if head, tail, ok := strings.Cut(value, "-"); ok {
-		days, _ = strconv.ParseUint(head, 10, 64)
-		value = tail
-	}
-	parts := strings.Split(value, ":")
-	var seconds uint64
-	for _, part := range parts {
-		n, _ := strconv.ParseUint(part, 10, 64)
-		seconds = seconds*60 + n
-	}
-	return (days*24*60*60 + seconds) * 10_000_000
 }

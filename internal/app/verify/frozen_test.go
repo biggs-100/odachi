@@ -19,7 +19,8 @@ func storedRecordPath() string {
 }
 
 // TestTheVerifierRunsInsideItsFrozenCandidate: the command runs in the frozen
-// snapshot, not in the live worktree, the prompt names that directory and
+// snapshot, not in the live worktree, the prompt describes that working
+// directory as the frozen candidate without printing its absolute path and
 // forbids the worktree, and the rule that confines the verifier is written
 // beside the candidate where the client discovers it - the same freeze
 // `review` gives its reviewers.
@@ -36,7 +37,10 @@ func TestTheVerifierRunsInsideItsFrozenCandidate(t *testing.T) {
 	if shell.dir != git.frozenCandidate() {
 		t.Errorf("the verifier ran in %q, want the frozen candidate %q", shell.dir, git.frozenCandidate())
 	}
-	for _, want := range []string{"## The frozen candidate", "Read only this directory: " + git.frozenCandidate(), "Do not read the live worktree"} {
+	if strings.Contains(shell.input, git.frozenCandidate()) {
+		t.Errorf("the prompt carries the absolute frozen path %q:\n%s", git.frozenCandidate(), shell.input)
+	}
+	for _, want := range []string{"## The frozen candidate", "working directory", "relative path", "Do not read the live worktree"} {
 		if !strings.Contains(shell.input, want) {
 			t.Errorf("the prompt does not name %q:\n%s", want, shell.input)
 		}

@@ -91,3 +91,31 @@ func TestAStoredPartialApprovalCarriesNoAckToken(t *testing.T) {
 		t.Errorf("a partial stored approval carries ack token %q", stored.AckToken())
 	}
 }
+
+// TestAStoredPartialApprovalWithoutAckTokenRefusesAckAsPartial: the partial
+// record clears its acknowledgement, so acking it reaches the final branch
+// unless the guard reads the missing lenses too. It must say the verdict is
+// partial and name the missing lens, never that it is already final.
+func TestAStoredPartialApprovalWithoutAckTokenRefusesAckAsPartial(t *testing.T) {
+	p := newProject()
+	p.host.model = "host/default"
+	p.shell.perLens = map[string]fakeAnswer{
+		"risk":        {output: `{"findings":[],"inspection":{"status":"completed","paths":["a.go"]},"passes":[{"path":"a.go","lens":"risk"}]}`},
+		"reliability": {output: "boom", exitCode: 1},
+	}
+
+	p.run(review.Options{Exec: "revisor --model {model}", Lens: "risk", Because: "partial review"})
+
+	acked := p.run(review.Options{Ack: "deadbeef"})
+	if acked.Code != review.CodeBlocked {
+		t.Fatalf("ack of a partial verdict = %d, want blocked (%s)", acked.Code, acked.Message)
+	}
+	for _, want := range []string{"partial", "missing lenses: reliability", "odachi review --lens reliability"} {
+		if !strings.Contains(acked.Message, want) {
+			t.Errorf("message = %q, want %q", acked.Message, want)
+		}
+	}
+	if strings.Contains(acked.Message, "already final") {
+		t.Errorf("message = %q, want the partial refusal, not the final-approval one", acked.Message)
+	}
+}

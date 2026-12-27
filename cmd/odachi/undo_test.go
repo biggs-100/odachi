@@ -196,8 +196,8 @@ func TestUndoRestoresTheLastArtifactOdachiWrote(t *testing.T) {
 	if want := "restored " + briefRel + " from " + before[0] + "; what was there was left in "; !strings.Contains(stdout, want) {
 		t.Errorf("stdout = %q, want it to say %q", stdout, want)
 	}
-	if !strings.Contains(stdout, "git revert <sha>") {
-		t.Errorf("stdout = %q, want it to name git revert <sha> as what undo does not do", stdout)
+	if strings.Contains(stdout, "git revert") || strings.Contains(stdout, "I did not touch git") {
+		t.Errorf("stdout = %q, want no git revert hint from an artifact undo", stdout)
 	}
 	if got := readRel(t, dir, briefRel); got != written {
 		t.Errorf("%s = %q, want the bytes odachi wrote back", briefRel, got)

@@ -89,11 +89,18 @@ verify flags:
                   it the verb prints the prompt and runs nobody
   --model id      the model that replaces {model} in --exec (default: the verify key in
                   odd/review.toml, then the model of the session odachi runs in)
+  --pass-env s    comma-separated environment names the verifier may inherit from the
+                  caller; HOME stays a private scratch unless named here, and
+                  XDG_CONFIG_HOME and XDG_DATA_HOME already cross for clients that read
+                  agents and credentials from them
   --feature N     the feature number whose words the verifier reads (default: the newest),
                   for the close that lands after a newer feature opened
   --step Tn       judge only that step and its tied requirement, not the whole
                   feature (default: the whole feature); --feature picks the
                   document the step is read from
+  --silence-seconds n  seconds the verifier may stay silent before the silence clock
+                  stops it (default 120); process-tree CPU progress counts as work,
+                  and 0 disables the silence clock, leaving --timeout as the only stop
   --timeout n     seconds the verifier may take (default 1800)
 
 plan flags:

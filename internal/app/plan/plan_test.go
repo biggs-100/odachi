@@ -443,7 +443,7 @@ const (
 	// staged, so the one command it names is the proof that stands, and the
 	// staged doc still owes its record commit -docs(0001): record T2 done for
 	// the feature and step these tests close.
-	stagedClose = " · the task doc is staged, so one proof run on this tree suffices · next: odachi check --run \"<command>\" · then odachi review --show, odachi review --exec \"<command>\" and odachi review --ack <token> when review mode is on · if review finds a finding after all steps closed: odachi plan \"<fix>\" --req <req> --correction, commit the code as fix(NNNN) with its own proof and review, and keep this docs commit separate · then commit the staged task doc as docs(0001): record T2 done"
+	stagedClose = " · the task doc is staged, so one proof run on this tree suffices · next: odachi check --run \"<command>\" · then odachi review --show, odachi review --exec \"<command>\" and odachi review --ack <token> when review mode is on · before amending the code commit for a review finding, unstage the task doc with git restore --staged odd/tasks/0001-reserva-de-turno.md so it never enters the amend · if review finds a finding after all steps closed: odachi plan \"<fix>\" --req <req> --correction, commit the code as fix(NNNN) with its own proof and review, and keep this docs commit separate · then commit the staged task doc as docs(0001): record T2 done"
 	// mirrorSuffix is the clause every plan success appends since 0496: the
 	// seed feature mirrors to this topic.
 	mirrorSuffix = " · mirror to odd/reserva-de-turno/tasks"
@@ -1035,7 +1035,7 @@ func TestPlanDoneThatStagedNothingNamesNoPhantomCommit(t *testing.T) {
 	files := project()
 	git := &stagingGit{fakeGit: fakeGit{head: "aaa", worktree: "aaa"}}
 
-	res := plan.Run(plan.Options{Dir: "raiz", Done: "T1", Commit: "deadbee", Git: git}, files)
+	res := plan.Run(plan.Options{Dir: "raiz", Done: "T1", Commit: "4a1c9f", Git: git}, files)
 
 	if res.Code != plan.CodeOK {
 		t.Fatalf("Code = %d, want %d (message: %s)", res.Code, plan.CodeOK, res.Message)

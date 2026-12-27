@@ -185,9 +185,17 @@ func runProbeOnce(dir, command, input string, timeoutSeconds int, env []string, 
 			select {
 			case <-ticker.C:
 				now := processTreeCPU(cmd.Process.Pid)
-				if now != last {
+				switch {
+				case now > last:
 					last = now
 					cpuAdvanced.Store(true)
+					// CPU growth is work: a child compiling or thinking in
+					// silence is alive, and the silence clock counts it.
+					ping()
+				case now < last:
+					// A child exited and its CPU left the tree's sum; reset the
+					// baseline without counting that drop as progress.
+					last = now
 				}
 			case <-stopCPU:
 				return
@@ -242,6 +250,7 @@ func cleanProbeEnv(dir string, pass []string) ([]string, func(), error) {
 		"programfiles": true, "programfiles(x86)": true, "programw6432": true,
 		"commonprogramfiles": true, "commonprogramfiles(x86)": true, "commonprogramw6432": true,
 		"programdata": true, "localappdata": true, "appdata": true, "xdg_cache_home": true,
+		"xdg_config_home": true, "xdg_data_home": true,
 		"golangci_lint_cache": true,
 	}
 	for _, name := range pass {

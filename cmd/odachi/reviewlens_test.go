@@ -326,7 +326,7 @@ func TestCheckRequireReviewNamesTheMissingLens(t *testing.T) {
 
 	// A verdict stored before lenses existed does not cover the lens this change
 	// requires. It is the same artefact a human can write by hand, so the gate
-	// has to name it and say how to redo it.
+	// has to name it and say how to resume it without deleting what is stored.
 	blackLensVerdict(t, dir)
 
 	code, _, errOut := runDir(t, dir, []string{"check", "--require-review"}, "")
@@ -337,8 +337,11 @@ func TestCheckRequireReviewNamesTheMissingLens(t *testing.T) {
 	if !strings.Contains(errOut, "reliability") {
 		t.Errorf("stderr %q does not name the missing lens", errOut)
 	}
-	if !strings.Contains(errOut, "delete") || !strings.Contains(errOut, ".json") {
-		t.Errorf("stderr %q does not say how to redo the verdict", errOut)
+	if !strings.Contains(errOut, "keep the verdict") || !strings.Contains(errOut, "odachi review --lens reliability") || !strings.Contains(errOut, ".json") {
+		t.Errorf("stderr %q does not say how to resume the verdict", errOut)
+	}
+	if strings.Contains(errOut, "delete ") {
+		t.Errorf("stderr %q still tells the human to delete the stored verdict", errOut)
 	}
 }
 

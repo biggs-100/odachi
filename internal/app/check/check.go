@@ -2437,16 +2437,37 @@ func (r *runner) requireReview(base string) *Result {
 	if len(required) > 0 {
 		required = reviewdomain.Add(required, reviewdomain.LensesForRisk(risks))
 	}
-	if len(required) == 0 && base == "" {
-		return nil
-	}
-
 	next := r.nextReviewCmd(baseFlag(base))
 
 	rel, err := reviewdomain.Path(r.tree)
 	if err != nil {
 		problem := blocked(oneLine(err.Error()) + "; check the git tree and run odachi check again")
 		return &problem
+	}
+
+	if len(required) == 0 && base == "" {
+		exists, existErr := r.files.Exists(filepath.Join(r.opts.Store, filepath.FromSlash(rel)))
+		if existErr != nil {
+			problem := blocked("could not ask whether the verdict for this tree exists: " + oneLine(existErr.Error()) + "; check the permissions and run odachi check again")
+			return &problem
+		}
+		if !exists {
+			return nil
+		}
+		// A verdict already stored for this tree is still judged against the
+		// feature's own diff: a documents-only candidate asks for no lens of its
+		// own, but an open feature carries the base its review judges. A partial
+		// verdict must not pass because the tree stopped moving.
+		if featureBase, _, _, known := featureReview(r.feature); known && featureBase != "" {
+			featureRequired, featureChanged, featureDiff, featureProblem := r.reviewEvidence(featureBase)
+			if featureProblem != nil {
+				return featureProblem
+			}
+			featureRisks := r.declaredRisks(featureBase)
+			required = reviewdomain.Add(featureRequired, reviewdomain.LensesForRisk(featureRisks))
+			risks = featureRisks
+			changed, diff = featureChanged, featureDiff
+		}
 	}
 
 	data, err := r.files.Read(filepath.Join(r.opts.Store, filepath.FromSlash(rel)))
@@ -3181,20 +3202,20 @@ func blockVote(findings []reviewdomain.Finding, answers reviewdomain.Answers, fi
 // which command produces a new verdict; the gate never deletes anything itself.
 func (r *runner) lensMissing(missing []string, rel, base string) Result {
 	message := fmt.Sprintf("missing the %s lens in this tree's review (%s)", missing[0], rel)
-	next := r.nextReviewCmd(baseFlag(base))
-	lensExtra := "--lens " + missing[0]
+	lensExtra := "--lens " + strings.Join(missing, ",")
 	if flag := baseFlag(base); flag != "" {
 		lensExtra = flag + " " + lensExtra
 	}
+	resume := r.nextReviewCmd(lensExtra)
 	return Result{
 		Code:    int(gate.NeedsDecision),
 		Reason:  ReasonReviewLensMissing,
 		Message: message,
-		Next:    next,
+		Next:    resume,
 		Lines: []string{
 			message,
-			"a verdict is not rewritten: delete " + rel + " and run " + r.nextReviewCmd(lensExtra),
-			"next: " + next,
+			"keep the verdict the store holds and resume the missing lens with " + resume,
+			"next: " + resume,
 		},
 	}
 }

@@ -309,8 +309,8 @@ func TestRestoreBacksUpTheCurrentStateFirst(t *testing.T) {
 	if res.Message != want {
 		t.Errorf("Message = %q, want %q", res.Message, want)
 	}
-	if !strings.Contains(strings.Join(res.Lines, "\n"), "git revert <sha>") {
-		t.Errorf("Lines = %v; the undo output must say that code is git revert <sha>", res.Lines)
+	if lines := strings.Join(res.Lines, "\n"); strings.Contains(lines, "git revert") || strings.Contains(lines, "I did not touch git") {
+		t.Errorf("Lines = %v; an artifact undo must not print the git revert hint", res.Lines)
 	}
 	if len(res.Files) != 0 && !slices.Contains(res.Files, briefRel) {
 		t.Errorf("Files = %v, want %s in it", res.Files, briefRel)

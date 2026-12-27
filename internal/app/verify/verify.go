@@ -502,12 +502,12 @@ func prompt(opts Options, tree, frozen string, c canary.Canary) string {
 			b.WriteString("\n")
 		}
 	}
-	if dir := strings.TrimSpace(frozen); dir != "" {
+	if strings.TrimSpace(frozen) != "" {
 		b.WriteString("## The frozen candidate\n\n")
-		b.WriteString("Read only this directory: " + dir + "\n")
+		b.WriteString("The working directory is a read-only frozen copy of the candidate: read files by relative path from it, and never build an absolute path to it.\n")
 		b.WriteString("It is a read-only view materialized from Git objects, including files the candidate did not\n")
 		b.WriteString("touch: callers, tests and configuration. Read it to check a claim before you\n")
-		b.WriteString("make it. Do not read the live worktree, git history, or any other path.\n")
+		b.WriteString("make it. Do not read the live worktree, git history, or any other path outside the working directory.\n")
 		b.WriteString("Installed dependency directories are linked read-only into this scratch when present;\n")
 		b.WriteString("never install into or write to them. A probe that needs a missing compiler, package\n")
 		b.WriteString("manager or dependency is unverified: name the exact command and that absence instead of measuring the live tree.\n")

@@ -77,6 +77,35 @@ func TestAPassedVariableOverridesTheProbesOwn(t *testing.T) {
 	}
 }
 
+// TestProbeInheritsThePOSIXConfigurationRoots: a client that reads its agents
+// and credentials from XDG_CONFIG_HOME and XDG_DATA_HOME must find them inside
+// the probe; the clean environment keeps HOME and TEMP private, but the
+// configuration roots are the POSIX peers of Windows AppData and LocalAppData
+// and cross by default.
+func TestProbeInheritsThePOSIXConfigurationRoots(t *testing.T) {
+	config := t.TempDir()
+	data := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", config)
+	t.Setenv("XDG_DATA_HOME", data)
+
+	for _, tc := range []struct {
+		name, want string
+	}{
+		{"XDG_CONFIG_HOME", config},
+		{"XDG_DATA_HOME", data},
+	} {
+		outcome := shellcmd.RunProbe(shellcmd.ProbeOptions{
+			Dir: t.TempDir(), Command: envCommand(tc.name), TimeoutSeconds: 30,
+		})
+		if outcome.Err != nil || outcome.ExitCode != 0 {
+			t.Fatalf("%s probe = %+v", tc.name, outcome)
+		}
+		if got := strings.TrimSpace(outcome.Stdout); got != tc.want {
+			t.Errorf("%s = %q, want the parent's %q", tc.name, got, tc.want)
+		}
+	}
+}
+
 func TestProbeRetriesAStallAndKeepsTheSecondAnswer(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -93,6 +122,26 @@ func TestProbeRetriesAStallAndKeepsTheSecondAnswer(t *testing.T) {
 	}
 	if outcome.Receipt.Attempts != 2 || !strings.Contains(outcome.Stdout, "recovered") {
 		t.Errorf("attempts=%d stdout=%q, want recovered on the second bounded attempt", outcome.Receipt.Attempts, outcome.Stdout)
+	}
+}
+
+// TestProbeSurvivesSilenceWhileTheChildBurnsCPU: a verifier that compiles or
+// reasons is working even when it prints nothing. The silence clock measures
+// progress, and process-tree CPU time is progress: only the total deadline may
+// stop a child that keeps burning CPU.
+func TestProbeSurvivesSilenceWhileTheChildBurnsCPU(t *testing.T) {
+	outcome := shellcmd.RunProbe(shellcmd.ProbeOptions{
+		Dir: ".", Command: cpuBusyCommand(), TimeoutSeconds: 8,
+		FirstOutput: 3 * time.Second, Idle: 3 * time.Second, CPUPoll: 20 * time.Millisecond,
+	})
+	if outcome.Err != nil {
+		t.Fatalf("RunProbe: %v", outcome.Err)
+	}
+	if outcome.Stop == shellcmd.StopSilence {
+		t.Fatalf("a child burning CPU was stopped by the silence clock: %+v", outcome.Receipt)
+	}
+	if outcome.Stop != shellcmd.StopDeadline {
+		t.Errorf("Stop = %v, want the total deadline for a child that never answered", outcome.Stop)
 	}
 }
 

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"time"
 
 	"github.com/biggs-100/odachi/internal/adapters/shellcmd"
 	reviewapp "github.com/biggs-100/odachi/internal/app/review"
@@ -16,6 +17,16 @@ import (
 	reviewdomain "github.com/biggs-100/odachi/internal/domain/review"
 	"github.com/biggs-100/odachi/internal/domain/taskdoc"
 )
+
+// verifySilence turns --silence-seconds into the two silence budgets the probe
+// takes; zero disables the silence clock and leaves --timeout as the only stop.
+func verifySilence(seconds int) (time.Duration, time.Duration, error) {
+	if seconds < 0 {
+		return 0, 0, fmt.Errorf("--silence-seconds must be zero or more seconds (0 disables the silence clock)")
+	}
+	budget := time.Duration(seconds) * time.Second
+	return budget, budget, nil
+}
 
 // splitNames reads a comma-separated flag into the names it carries, in order,
 // without blanks: the probe wants names, not a sentence.
@@ -44,11 +55,13 @@ func RunVerify(dir string, args []string, stdout, stderr io.Writer) int {
 		stepFlag    string
 		passEnvFlag string
 		timeout     int
+		silence     int
 	)
 
 	flags.StringVar(&execFlag, "exec", "", "run this command with the prompt on stdin (and {prompt} as a path to it) and store the record it answers")
 	flags.StringVar(&ModelFlag, "model", "", "model that replaces {model} in --exec (default: the verify key in odd/review.toml, or the session's)")
 	flags.StringVar(&passEnvFlag, "pass-env", "", "comma-separated environment names the verifier may inherit; the probe keeps its clean environment for every other name")
+	flags.IntVar(&silence, "silence-seconds", int(shellcmd.FirstOutputTimeout/time.Second), "seconds the verifier may stay silent before the silence clock stops it (0 disables the silence clock and leaves --timeout as the only stop; process-tree CPU progress counts as work)")
 	flags.IntVar(&timeout, "timeout", verifyapp.DefaultTimeout, "seconds the verifier may take")
 	// The newest document is the default, as it always was; the flag exists for
 	// the close that lands after a newer feature opened, where the words that have
@@ -76,17 +89,21 @@ func RunVerify(dir string, args []string, stdout, stderr io.Writer) int {
 		return start.CodeBlocked
 	}
 
+	firstOutput, idle, silenceErr := verifySilence(silence)
+	if silenceErr != nil {
+		_, _ = fmt.Fprintln(stderr, "odachi: "+OneLine(silenceErr.Error())+"; run odachi verify -h to see the flags")
+		return start.CodeBlocked
+	}
 	opts := verifyapp.Options{
 		Dir:            dir,
 		Store:          StoreRoot(dir),
 		Exec:           execFlag,
 		PassEnv:        splitNames(passEnvFlag),
 		TimeoutSeconds: timeout,
-		// The silence budgets are the adapter's own numbers, read from the
-		// constants its clock uses: the sentence the verb prints and the clock
-		// that stopped the run cannot drift apart.
-		FirstOutput: shellcmd.FirstOutputTimeout,
-		Idle:        shellcmd.IdleTimeout,
+		// The silence budgets come from one flag so a human sets one number;
+		// the shipped default is the adapter's own constant.
+		FirstOutput: firstOutput,
+		Idle:        idle,
 	}
 
 	// The feature's own words. A project with no task document has nothing to

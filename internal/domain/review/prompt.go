@@ -204,12 +204,12 @@ func Prompt(in PromptInput) string {
 	}
 	out.WriteString("\n")
 
-	if dir := strings.TrimSpace(in.FrozenTree); dir != "" {
+	if strings.TrimSpace(in.FrozenTree) != "" {
 		out.WriteString("## The frozen candidate\n\n")
-		out.WriteString("Read only this directory: " + dir + "\n")
+		out.WriteString("The working directory is a read-only frozen copy of the candidate: read files by relative path from it, and never build an absolute path to it.\n")
 		out.WriteString("It is a read-only view materialized from Git objects, including files the diff did not\n")
 		out.WriteString("touch: callers, tests and configuration. Read it to check a claim before you\n")
-		out.WriteString("make it. Do not read the live worktree, git history, or any other path.\n")
+		out.WriteString("make it. Do not read the live worktree, git history, or any other path outside the working directory.\n")
 		out.WriteString("Declared checks may have read-only dependency links; never install into them.\n")
 		out.WriteString("A command that needs a missing prerequisite names that absence\n")
 		out.WriteString("instead of measuring the live tree.\n\n")

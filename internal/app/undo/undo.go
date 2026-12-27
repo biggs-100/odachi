@@ -11,8 +11,8 @@
 // both into the store without rewriting them.
 //
 // undo never touches git. The code is the human's and git's; a tool that starts
-// choosing commits to revert becomes exactly what this one criticises, so the
-// message names `git revert <sha>` and runs nothing.
+// choosing commits to revert becomes exactly what this one criticises, so it
+// restores only odachi artifacts and runs no git command.
 package undo
 
 import (
@@ -40,10 +40,6 @@ const (
 // dateFormat is how a backup's date reads in the list: to the minute, because
 // two writes in the same hour are the normal case.
 const dateFormat = "2006-01-02 15:04"
-
-// codeHint is the one thing undo does not do. Naming it costs a line; executing
-// git would cost the tool its reason to exist.
-const codeHint = "I did not touch git: undoing code is yours, with git revert <sha>"
 
 // Options is one `odachi undo` invocation.
 type Options struct {
@@ -426,7 +422,7 @@ func restore(dir string, found []undodomain.Backup, files Files) Result {
 		// would print the same backup name as both the source and the result.
 		if bytes.Equal(current, data) {
 			message := fmt.Sprintf("no changes: %s was already the same as %s", chosen.Artifact, label)
-			return Result{Code: CodeOK, Message: message, Lines: []string{message, codeHint}}
+			return Result{Code: CodeOK, Message: message, Lines: []string{message}}
 		}
 
 		made, err := files.Backup(artifactPath)
@@ -454,7 +450,7 @@ func restore(dir string, found []undodomain.Backup, files Files) Result {
 	return Result{
 		Code:    CodeOK,
 		Message: message,
-		Lines:   []string{message, codeHint},
+		Lines:   []string{message},
 		Files:   affected,
 	}
 }
@@ -481,7 +477,7 @@ func removeArtifact(dir, artifact string, files Files) Result {
 	}
 	if !exists {
 		message := fmt.Sprintf("no changes: %s is already gone", rel)
-		return Result{Code: CodeOK, Message: message, Lines: []string{message, codeHint}}
+		return Result{Code: CodeOK, Message: message, Lines: []string{message}}
 	}
 
 	made, err := files.Backup(artifactPath)
@@ -494,7 +490,7 @@ func removeArtifact(dir, artifact string, files Files) Result {
 
 	label := relativeBackup(dir, made)
 	message := fmt.Sprintf("removed %s; its bytes are kept in %s", rel, label)
-	return Result{Code: CodeOK, Message: message, Lines: []string{message, codeHint}, Files: []string{rel, label}}
+	return Result{Code: CodeOK, Message: message, Lines: []string{message}, Files: []string{rel, label}}
 }
 
 func collect(dir, store string, files Files) Result {

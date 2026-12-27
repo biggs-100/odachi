@@ -8,20 +8,25 @@ import (
 )
 
 // TestThePromptNamesTheFrozenCandidate: a reviewer allowed to read gets one
-// exact directory - the tree the verdict names - and no other source. Without
-// it the printed form must not claim the reviewer can read files. The frozen
-// copy carries no installed dependencies, so the prompt must not invite a
-// compiler to run inside it: a command that needs one names its absence
-// instead of quietly measuring the live tree.
+// exact tree - the tree the verdict names - and no other source. The candidate
+// is the command's working directory, so the prompt reads it by relative path
+// and never prints the absolute snapshot path a client's permission gate
+// refuses. Without a frozen tree the printed form must not claim the reviewer
+// can read files. The frozen copy carries no installed dependencies, so the
+// prompt must not invite a compiler to run inside it: a command that needs one
+// names its absence instead of quietly measuring the live tree.
 func TestThePromptNamesTheFrozenCandidate(t *testing.T) {
 	in := promptInput()
 	in.FrozenTree = "C:/temp/odachi-candidate-abc"
 	prompt := review.Prompt(in)
 
+	if strings.Contains(prompt, in.FrozenTree) {
+		t.Errorf("the prompt carries the absolute frozen path %q:\n%s", in.FrozenTree, prompt)
+	}
 	for _, want := range []string{
 		"## The frozen candidate",
-		in.FrozenTree,
-		"Read only this directory",
+		"working directory",
+		"relative path",
 	} {
 		if !strings.Contains(prompt, want) {
 			t.Errorf("the prompt does not carry %q:\n%s", want, prompt)
@@ -43,10 +48,10 @@ func TestThePromptNamesTheFrozenCandidate(t *testing.T) {
 	}
 }
 
-// TestTheFrozenCandidateCostsAPathNotATree: the prompt grows by one directory
-// name, not by the bytes of the files the reviewer will read. A prompt that
-// carried the tree would grow with every candidate and press the same wall.
-func TestTheFrozenCandidateCostsAPathNotATree(t *testing.T) {
+// TestTheFrozenCandidateCostsNoPathAndNoTree: the prompt describes the working
+// directory with a fixed sentence, neither printing the absolute path a client
+// denies nor carrying the bytes of the files the reviewer will read.
+func TestTheFrozenCandidateCostsNoPathAndNoTree(t *testing.T) {
 	bare := review.Prompt(promptInput())
 	in := promptInput()
 	in.FrozenTree = "C:/temp/odachi-candidate-with-a-deliberately-long-name-0123456789"
@@ -54,7 +59,10 @@ func TestTheFrozenCandidateCostsAPathNotATree(t *testing.T) {
 
 	growth := len(frozen) - len(bare)
 	if growth > 1024 {
-		t.Errorf("the frozen candidate added %d bytes; it must name a path, not carry the tree", growth)
+		t.Errorf("the frozen candidate added %d bytes; it must describe the working directory, not carry the tree", growth)
+	}
+	if strings.Contains(frozen, in.FrozenTree) {
+		t.Errorf("the prompt carries the absolute frozen path %q:\n%s", in.FrozenTree, frozen)
 	}
 	if strings.Contains(frozen, "package main") || strings.Contains(frozen, "func ") {
 		t.Error("the prompt carries file contents instead of the directory to read")

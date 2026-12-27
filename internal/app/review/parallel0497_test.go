@@ -160,10 +160,13 @@ func TestATimedOutLensLeavesTheAnswersTheOthersGaveAndNamesTheBudget(t *testing.
 	if result.Code == review.CodeOK {
 		t.Fatalf("code = 0, want blocked: one lens timed out (%s)", result.Message)
 	}
-	for _, want := range []string{"did not finish in 7s", "saved 3 of 4", "missing risk"} {
+	for _, want := range []string{"did not finish in 7s", "saved 3 of 4", "missing risk", "partial, not final"} {
 		if !strings.Contains(result.Message, want) {
 			t.Errorf("message = %q, want %q named", result.Message, want)
 		}
+	}
+	if want := `next: odachi review --lens risk --timeout 7 --exec "<your reviewer command>"`; !slices.Contains(result.Lines, want) {
+		t.Errorf("lines %v do not carry the runnable resume command %q", result.Lines, want)
 	}
 	riskCalls := 0
 	for _, asked := range shell.seen() {

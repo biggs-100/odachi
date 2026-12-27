@@ -2608,6 +2608,9 @@ func (r *runner) stoppedWith(reason, output, rel string, savedBefore int, select
 		if len(missing) > 0 {
 			message += " (missing " + strings.Join(missing, ", ") + ")"
 		}
+		if saved < len(selected) || len(missing) > 0 {
+			message += "; the verdict is partial, not final"
+		}
 		lines := []string{message}
 		if kept != "" {
 			lines = append(lines, "the answer is kept in "+kept+": repair it and attach it again")
@@ -3053,7 +3056,7 @@ func (r *runner) acknowledge() Result {
 			return blocked(fmt.Sprintf("the review of this tree cannot be read (%s): %s; write it again with odachi review --attach <file>",
 				rel, oneLine(err.Error())))
 		}
-		if stored.Ack != nil {
+		if stored.Ack != nil || (stored.Verdict == domain.Approved && stored.Schema >= domain.AckSchema) {
 			work, problem := r.worktree()
 			if problem != nil {
 				return *problem
@@ -3066,7 +3069,16 @@ func (r *runner) acknowledge() Result {
 
 		sealed, replayed, err = domain.Acknowledge(stored, r.opts.Ack, r.opts.Now)
 		if err != nil {
-			return blocked(oneLine(err.Error()) + "; read the valid token with odachi review --show")
+			switch {
+			case stored.Ack == nil && stored.Verdict == domain.Approved:
+				return blocked(oneLine(err.Error()) + "; a verdict that is already final needs no acknowledgement; --ack only seals a pending approval")
+			case stored.Ack == nil:
+				return blocked(oneLine(err.Error()) + "; a verdict that asks for changes is answered by a fix; --ack only seals a pending approval")
+			case stored.AckToken() == "":
+				return blocked(oneLine(err.Error()) + "; run odachi review again to mint a fresh acknowledgement token")
+			default:
+				return blocked(oneLine(err.Error()) + "; read the valid token with odachi review --show")
+			}
 		}
 		if replayed {
 			break
