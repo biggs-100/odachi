@@ -21,7 +21,7 @@ R1 · ""completa todo lo del canvas para poder sacar la release""
 ## Steps
 - [x] T1 · Embed canvas.css and canvas.js and serve them same-origin under the canvas token   R1 · route:inline · tree:514c7b2c4ab95545a314b149c4c85ed9b80bbf97
 - [x] T2 · Drop 'unsafe-inline' from the canvas CSP and move inline styles and the print rule   R1 · route:inline · tree:91bf0d9bbd3196bed1f174c1e2484b4ebbdd6f1e
-- [ ] T3 · Close the five 0558 readability follow-ups in the canvas and design server   R1 · route:inline
+- [x] T3 · Close the five 0558 readability follow-ups in the canvas and design server   R1 · route:inline · tree:b5c0bb59a9a3905f4a9e045453ba3e49f8b2a12d
 - [ ] T4 · Cover the asset split with tests, name it in the changelog and close with proof   R1 · route:inline
 
 ## History
