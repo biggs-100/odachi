@@ -319,7 +319,7 @@ func TestEveryServedPageCarriesItsContentSecurityPolicy(t *testing.T) {
 		path     string
 		contains []string
 	}{
-		{"the canvas page", "/", []string{"default-src 'none'", "frame-src 'self'", "127.0.0.1:*", "[::1]:*"}},
+		{"the canvas page", "/", []string{"default-src 'none'", "script-src 'self'", "style-src 'self'", "frame-src 'self'", "127.0.0.1:*", "[::1]:*"}},
 		{"an artboard", "/artboard/pricing/01-a.html", []string{"default-src 'none'", "connect-src 'none'", "script-src 'unsafe-inline' " + origin}},
 		{"the system board", "/system", []string{"default-src 'none'", "connect-src 'none'"}},
 	}

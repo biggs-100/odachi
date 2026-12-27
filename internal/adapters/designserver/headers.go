@@ -5,16 +5,18 @@ package designserver
 // survives an artboard opened without the canvas around it.
 //
 // canvasCSP pins the canvas page itself: nothing loads by default, its own
-// inline script and style run, the API and the reload stream stay same-origin,
-// and frame-src admits exactly the two things the page frames — the artboards
-// it serves ('self') and the loopback preview Compare puts beside them. A
-// page elsewhere still cannot frame the canvas (frame-ancestors 'none').
+// stylesheet and script load from the same origin ('self', never
+// 'unsafe-inline': the page carries no inline code), the API and the reload
+// stream stay same-origin, and frame-src admits exactly the two things the page
+// frames — the artboards it serves ('self') and the loopback preview Compare
+// puts beside them. A page elsewhere still cannot frame the canvas
+// (frame-ancestors 'none').
 //
 // artboardCSP pins agent-written markup: the artboard runs its own inline
 // script and style, embeds data: images, and connects nowhere — an artboard
 // that needs the network is a page that breaks tomorrow, not a mockup.
 const (
-	canvasCSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-src 'self' http://127.0.0.1:* http://localhost:* http://[::1]:*; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+	canvasCSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-src 'self' http://127.0.0.1:* http://localhost:* http://[::1]:*; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 	// assetCSP pins a vendored file opened on its own: it is not a document, and
 	// navigating to it must not turn it into one.
 	assetCSP = "default-src 'none'; base-uri 'none'; form-action 'none'"

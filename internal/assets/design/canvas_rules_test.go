@@ -23,12 +23,16 @@ func TestTheCanvasPureRulesBehave(t *testing.T) {
 	if err := os.WriteFile(pagePath, Canvas(), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	jsPath := filepath.Join(dir, "canvas.js")
+	if err := os.WriteFile(jsPath, CanvasJS(), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	scriptPath := filepath.Join(dir, "canvas-rules-check.js")
 	if err := os.WriteFile(scriptPath, []byte(canvasRulesCheck), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
-	cmd := exec.Command(node, scriptPath, pagePath)
+	cmd := exec.Command(node, scriptPath, pagePath, jsPath)
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("node %s: %v\n%s", scriptPath, err, output)
@@ -39,12 +43,13 @@ func TestTheCanvasPureRulesBehave(t *testing.T) {
 }
 
 // canvasRulesCheck extracts the real functions and the real ES dictionary from
-// the embedded canvas page (never a copy) and exercises them.
+// the embedded canvas script (never a copy) and exercises them; the markup is
+// read separately for the static translation keys.
 const canvasRulesCheck = `
 const fs = require("fs");
 const assert = require("assert");
 const html = fs.readFileSync(process.argv[2], "utf8");
-const source = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+const source = fs.readFileSync(process.argv[3], "utf8");
 const lines = source.split("\n");
 
 function block(startPredicate, endPredicate, name) {
@@ -74,6 +79,15 @@ const state = { lang: "en" };
 const t = new Function("state", "ES", fn("t") + "\nreturn t;")(state, ES);
 const normalizeLength = new Function(fn("normalizeLength") + "\nreturn normalizeLength;")();
 const commentState = new Function("t", fn("commentState") + "\nreturn commentState;")(t);
+const SIZE_PRESETS = new Function("return " + block(
+  (line) => line.startsWith("  var SIZE_PRESETS = {"),
+  (line) => line === "  };",
+  "SIZE_PRESETS"
+).replace(/^  var SIZE_PRESETS = /, ""))();
+const sizeLabel = new Function("t", "SIZE_PRESETS", fn("sizeLabel") + "\nreturn sizeLabel;")(t, SIZE_PRESETS);
+const allSizesLabel = new Function("t", "SIZE_PRESETS", "sizeLabel", fn("allSizesLabel") + "\nreturn allSizesLabel;")(t, SIZE_PRESETS, sizeLabel);
+const modeState = { inspect: false, comment: false };
+const modeHint = new Function("state", "t", fn("modeHint") + "\nreturn modeHint;")(modeState, t);
 
 // 1. Lengths in different CSS units normalize to px before comparing.
 const measured = { fontSize: "16px", rootFontSize: "16px" };
@@ -113,14 +127,39 @@ assert.strictEqual(commentState({ status: "open", sentAt: "t" }), "sent");
 assert.strictEqual(commentState({ status: "resolved", sentAt: "t" }), "resolved · sent");
 assert.strictEqual(commentState({ status: "resolved", sentAt: null }), "resolved · not sent");
 
-// 4. Every static data-i18n string has a Spanish entry.
+// 4. The All sizes label is composed from SIZE_PRESETS, in both languages.
+state.lang = "en";
+assert.strictEqual(allSizesLabel(1440, 900), "All sizes (Phone 390×844 · Tablet 820×1180 · Manifest 1440×900)");
+state.lang = "es";
+assert.strictEqual(allSizesLabel(1440, 900), "Todos los tamaños (Teléfono 390×844 · Tablet 820×1180 · Manifiesto 1440×900)");
+SIZE_PRESETS.phone.w = 375;
+SIZE_PRESETS.phone.h = 812;
+state.lang = "en";
+assert.strictEqual(allSizesLabel(1440, 900), "All sizes (Phone 375×812 · Tablet 820×1180 · Manifest 1440×900)");
+SIZE_PRESETS.phone.w = 390;
+SIZE_PRESETS.phone.h = 844;
+
+// 5. The visible hint and the mode announcements share one source.
+state.lang = "en";
+assert.strictEqual(modeHint(), "Navigate: scroll or drag to pan, Ctrl/Cmd + wheel zooms. Click an artboard to focus it at 100%.");
+modeState.comment = true;
+assert.strictEqual(modeHint(), "Comment mode: click an element in an artboard. Clicks do not follow links. Esc leaves.");
+modeState.inspect = true;
+assert.strictEqual(modeHint(), "Inspect mode: click an element to measure it against design/system.md. Esc leaves.");
+modeState.comment = false;
+modeState.inspect = false;
+state.lang = "es";
+assert.strictEqual(modeHint(), "Navegar: desplaza o arrastra para mover, Ctrl/Cmd + rueda hace zoom. Haz clic en una lámina para enfocarla al 100%.");
+state.lang = "en";
+
+// 6. Every static data-i18n string has a Spanish entry.
 const staticKeys = new Set();
 for (const m of html.matchAll(/data-i18n="([^"]+)"/g)) staticKeys.add(m[1]);
 for (const m of html.matchAll(/data-i18n-(?:title|aria-label|placeholder)="([^"]+)"/g)) staticKeys.add(m[1]);
 const missingStatic = [...staticKeys].filter((key) => !Object.prototype.hasOwnProperty.call(ES, key));
 assert.deepStrictEqual(missingStatic, [], "data-i18n keys missing from ES");
 
-// 5. Every literal first argument of t(...) has a Spanish entry too.
+// 7. Every literal first argument of t(...) has a Spanish entry too.
 function firstArg(index) {
   let depth = 0, quote = null;
   for (let i = index; i < source.length; i++) {

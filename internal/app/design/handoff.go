@@ -39,13 +39,23 @@ type HandoffRefusal struct{ Message string }
 
 func (r *HandoffRefusal) Error() string { return r.Message }
 
+// HandoffFiles is the part of the disk port a handoff commit uses: it reads
+// and writes files and takes a backup. Files satisfies it, and a caller that
+// only commits a handoff declares no more than this.
+type HandoffFiles interface {
+	Exists(path string) (bool, error)
+	Read(path string) ([]byte, error)
+	Write(path string, data []byte) error
+	Backup(path string) (string, error)
+}
+
 // CommitHandoff records one decision in design/<slug>/handoffs.json, backing up
 // the existing file first, and appends the chosen artboard to the linked feature
 // document's History with the same sentence the command has always written. A
 // retry of the very same decision (the last History line is identical) does not
 // add a second line; choosing another artboard and coming back logs the new
 // choice. It is the one write path shared by the command and the canvas.
-func CommitHandoff(dir string, in HandoffCommit, files Files) (HandoffWritten, error) {
+func CommitHandoff(dir string, in HandoffCommit, files HandoffFiles) (HandoffWritten, error) {
 	slug := strings.TrimSpace(in.Slug)
 	file := strings.TrimSpace(in.File)
 	status := strings.TrimSpace(in.Status)

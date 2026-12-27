@@ -36,6 +36,10 @@ type Options struct {
 	Slug string
 	// Canvas is the page served at /.
 	Canvas []byte
+	// CanvasCSS is the stylesheet served at /canvas.css.
+	CanvasCSS []byte
+	// CanvasJS is the script served at /canvas.js.
+	CanvasJS []byte
 }
 
 // Server is a canvas over one project. One server serves one project: a second
@@ -129,6 +133,8 @@ const (
 func (s *Server) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", s.page)
+	mux.HandleFunc(canvasCSSPath, s.canvasCSS)
+	mux.HandleFunc(canvasJSPath, s.canvasJS)
 	mux.HandleFunc("/api/health", s.health)
 	mux.HandleFunc("/api/designs", s.designs)
 	mux.HandleFunc("/api/design/", s.design)
@@ -152,14 +158,23 @@ func (s *Server) routes() http.Handler {
 		}
 		r.URL.Path = strings.TrimPrefix(r.URL.Path, prefix)
 		if r.URL.Path == "" {
-			r.URL.Path = "/"
+			// The page loads its stylesheet and script relative to its own
+			// directory, so the address without the trailing slash redirects
+			// to the canonical one instead of breaking those links.
+			target := prefix + "/"
+			if r.URL.RawQuery != "" {
+				target += "?" + r.URL.RawQuery
+			}
+			http.Redirect(w, r, target, http.StatusTemporaryRedirect)
+			return
 		}
 		mux.ServeHTTP(w, r)
 	})
 }
 
-// page serves the canvas. It is one file with its script inline: no build, no CDN,
-// and the same instinct the artboards follow.
+// page serves the canvas: the markup only, with its stylesheet and script
+// embedded and served from the same origin. No build, no CDN, and the same
+// instinct the artboards follow.
 func (s *Server) page(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path != "/" {
 		http.NotFound(w, r)

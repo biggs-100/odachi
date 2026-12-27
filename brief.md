@@ -4481,3 +4481,37 @@
 - the Spanish dictionary is keyed by the English source string; English stays the literal in the code, and a missing entry falls back to English rather than blank UI
 - Quality findings travel from the sandboxed artboard as structured kinds and variables, because the canvas renders their wording in the chosen language
 - one shared queue helper owns the "persist before deliver" invariant and one shared handoff commit function owns state plus feature log for both writers
+
+## 0559 · canvas-assets
+
+## What must exist
+- "completa todo lo del canvas para poder sacar la release"
+- the canvas page is served from three embedded files -canvas.html, canvas.css and canvas.js- under the canvas token, with no build step, CDN or remote asset
+- the canvas page's Content-Security-Policy no longer allows inline script or inline style: script-src 'self' and style-src 'self'
+- the five non-blocking readability follow-ups from the approved 0558 review are closed
+- the existing canvas behavior, security model and design folder protocol stay the same, and the suite covers the split
+
+## Done when
+- internal/assets/design embeds canvas.html, canvas.css and canvas.js separately and exposes Canvas(), CanvasCSS() and CanvasJS(); canvas.html carries a `<link rel="stylesheet" href="canvas.css">` and a `<script src="canvas.js"></script>`, with no inline `<style>` block and no inline script body
+- designserver serves the stylesheet at /canvas.css (Content-Type text/css; charset=utf-8) and the script at /canvas.js (Content-Type text/javascript; charset=utf-8) under its token, both with X-Content-Type-Options nosniff and Cache-Control no-store, while a request without the token is refused; `odachi design open` wires all three embedded assets into the server
+- the canvas address without the trailing slash redirects to the canonical `/token/` address, so the relative stylesheet and script links resolve
+- canvasCSP is `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-src 'self' http://127.0.0.1:* http://localhost:* http://[::1]:*; frame-ancestors 'none'; base-uri 'none'; form-action 'none'` - no `'unsafe-inline'` anywhere in the canvas policy; artboardCSP stays as it is because artboards are agent-written markup with inline scripts and styles
+- the canvas markup has no `style="..."` attributes and no inline event handlers: the eleven static inline styles move to canvas.css, and the All sizes frame wrapper uses a class instead of an inline style
+- Export PDF no longer creates a dynamic `<style>` element: it inserts the `@page { size: Wpx Hpx; margin: 0; }` rule into the canvas's same-origin stylesheet with CSSOM insertRule and removes it in done()
+- the five 0558 follow-ups are closed: the All sizes label is composed once from SIZE_PRESETS; the hint strings are shared between updateHint() and the mode announcements; the exitFocus silent flag is explicit (`silent === true`) instead of the no-op normalization; canvasFiles only implements the four methods CommitHandoff uses (Exists, Read, Write, Backup) through a narrow HandoffFiles interface; and the shield and Design system label functions are shared between render() and the language refresh
+- the canvas contract tests read the page, stylesheet and script together; the Node-backed test extracts the rules from canvas.js; designserver tests cover the two asset routes (status, content type, nosniff, cache, token gate), the redirect without the trailing slash, the canvas CSP without 'unsafe-inline', and that the page references the assets
+- the zero-dependency embedded canvas still works in a real browser with no CSP violation: theme, language, shortcuts, Compare, touch, Quality, Parts, handoff and PNG/PDF export wiring behave as before
+- go test ./... is green and odachi check --run "go test ./..." is green
+- ## Unreleased names it, patch (0559)
+
+## Not included (first version)
+- no change to the artboard CSP, the token, the Host/Origin checks, the iframe sandbox, the body caps or the manifest allow-list
+- no new external dependency, bundler, build step, npm package or browser test framework
+- no change to the design folder protocol or the design CLI verbs
+- no release tag, version bump or changelog heading rename: the release is a separate pull request
+- no change to artboard content or to the injected inspector's measurement values
+
+## Decisions taken
+- the canvas stylesheet and script are served from the same origin under the canvas token, so the page policy can use 'self' instead of 'unsafe-inline'
+- the PDF @page rule is inserted into the same-origin stylesheet through CSSOM, because a dynamically created `<style>` element is refused by style-src 'self'
+- CommitHandoff takes a narrow HandoffFiles port (Exists, Read, Write, Backup) so the canvas adapter declares only what a handoff needs

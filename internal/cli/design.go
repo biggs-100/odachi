@@ -309,7 +309,7 @@ func runDesignServe(dir string, args []string, stdout, stderr io.Writer) int {
 	}
 
 	path := appdesign.CanvasPath(dir)
-	server := designserver.New(designserver.Options{Dir: dir, Slug: slug, Canvas: assetsdesign.Canvas()})
+	server := designserver.New(designserver.Options{Dir: dir, Slug: slug, Canvas: assetsdesign.Canvas(), CanvasCSS: assetsdesign.CanvasCSS(), CanvasJS: assetsdesign.CanvasJS()})
 	addr, url, err := server.Listen(port)
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "odachi: could not open the canvas: "+OneLine(err.Error()))
