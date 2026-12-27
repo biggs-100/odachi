@@ -26,6 +26,7 @@ type HandoffCommit struct {
 type HandoffWritten struct {
 	Handoffs      domain.Handoffs
 	StatePath     string
+	StateWritten  bool
 	Status        string
 	Preview       string
 	FeaturePath   string
@@ -111,6 +112,7 @@ func CommitHandoff(dir string, in HandoffCommit, files Files) (HandoffWritten, e
 	if err := files.Write(statePath, domain.RenderHandoffs(handoffs)); err != nil {
 		return written, fmt.Errorf("could not write %s: %w", statePath, err)
 	}
+	written.StateWritten = true
 
 	if feature == "" {
 		return written, nil

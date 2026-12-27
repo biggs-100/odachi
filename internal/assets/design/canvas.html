@@ -20,6 +20,7 @@
   button[aria-pressed="true"] { border-color:var(--accent); color:var(--accent); }
   main { flex:1; display:flex; min-height:0; }
   #stage { flex:1; overflow:auto; position:relative; cursor:grab; touch-action:none; background: repeating-conic-gradient(from 0deg, transparent 0 20px, rgba(125,125,125,.04) 20px 40px); }
+  body.has-focus #stage { touch-action:auto; }
   body.dragging #stage { cursor:grabbing; }
   #boards { display:flex; gap:40px; padding:40px; align-items:flex-start; transform-origin: top left; }
   #boards.layout-column { flex-direction:column; }
@@ -396,6 +397,8 @@
     "Comment on {selector}": "Comentario en {selector}",
     "Quality checks finished: 1 finding.": "Chequeos terminados: 1 hallazgo.",
     "Quality checks finished: {count} findings.": "Chequeos terminados: {count} hallazgos.",
+    "Quality checks finished, but 1 artboard did not answer.": "Los chequeos terminaron, pero 1 lámina no respondió.",
+    "Quality checks finished, but {count} artboards did not answer.": "Los chequeos terminaron, pero {count} láminas no respondieron.",
     "the artboard could not be read": "no se pudo leer la lámina",
     "on": "sobre",
     "Shortcut for Navigate": "Atajo para Navegar",
@@ -513,11 +516,13 @@
     "{count} part(s) sent": "{count} parte(s) enviada(s)",
     "part sent: {selector}": "parte enviada: {selector}",
     "part saved, not queued: {error}": "parte guardada, sin encolar: {error}",
+    "comment saved, not queued: {error}": "comentario guardado, sin encolar: {error}",
     "part saved; send it with Send in Parts": "parte guardada; envíala con Enviar en Partes",
     "part saved; this canvas has no session to send it to": "parte guardada; este lienzo no tiene sesión para enviarla",
     "could not read that screenshot": "no se pudo leer esa captura",
     "that screenshot is past 5 MB; the canvas refuses it here": "esa captura supera 5 MB; el lienzo la rechaza aquí",
     "screenshot": "captura",
+    "Screenshot attached to the comment": "Captura adjunta al comentario",
     "focused at 100%; Shift+Esc returns": "enfocado al 100%; Shift+Esc vuelve",
     "{slug} - {count} comments": "{slug} - {count} comentarios",
     // hints
@@ -596,7 +601,9 @@
     return out;
   }
 
-  var state = { designs: [], slug: "", zoom: 1, comment: false, inspect: false, inspected: null, pending: null, shot: null, sendMode: "now", focus: null, restore: null, drag: null, dragMoved: false, system: "", layout: { version: 1, arrangement: "row", positions: {} }, boardDrag: null, sizeMode: "manifest", sizeCustom: { w: 1440, h: 900 }, autoFit: true, space: false, spaceDragged: false, minimap: false, panelCollapsed: false, commentFilter: "open", systemTokens: null, panelTab: "comments", quality: {}, compare: null, theme: "auto", lang: "en", keys: { navigate: "v", comment: "c", inspect: "i", fit: "f", minimap: "m", panel: "]", help: "?" } };
+  var state = { designs: [], slug: "", zoom: 1, comment: false, inspect: false, inspected: null, pending: null, shot: null, sendMode: "now", focus: null, restore: null, drag: null, dragMoved: false, system: "", layout: { version: 1, arrangement: "row", positions: {} }, boardDrag: null, sizeMode: "manifest", sizeCustom: { w: 1440, h: 900 }, autoFit: true, space: false, spaceDragged: false, minimap: false, panelCollapsed: false, commentFilter: "open", systemTokens: null, panelTab: "comments", quality: {}, compare: null, theme: "auto", lang: "en", keys: null };
+  // One source of truth for the default bindings (DEFAULT_KEYS above).
+  state.keys = copyDefaultKeys();
   var boards = document.getElementById("boards");
   var stage = document.getElementById("stage");
   var designSelect = document.getElementById("design");
@@ -711,13 +718,62 @@
     updateSaveLabel();
     updateSendAllLabel();
     updateBoardHeads();
+    updateSystemBoardLabels();
+    updateShieldLabels();
     renderComments();
     renderQuality();
     renderParts();
+    refreshPins();
+    if (state.focus) {
+      stateLine.textContent = t("focused at 100%; Shift+Esc returns");
+    } else if (!current() && !state.system) {
+      stateLine.textContent = t("no design in design/ yet");
+    }
     if (state.inspected && state.inspected.report) {
       state.inspected.lines = inspectionLines(state.inspected, state.inspected.report);
       state.inspected.findings = inspectionFindings(state.inspected, state.inspected.report);
       inspBody.textContent = state.inspected.lines.join("\n");
+    }
+  }
+
+  // The Design system board has no data-file, so it is not a design artboard for
+  // updateBoardHeads: its heading, subtitle and frame title are renamed here.
+  function updateSystemBoardLabels() {
+    var board = boards.querySelector('.board[data-layout-key="system"]');
+    if (!board) { return; }
+    var head = board.querySelector("h2");
+    if (head) {
+      head.textContent = t("Design system");
+      head.appendChild(el("small", { textContent: t("the tokens every artboard follows") }));
+    }
+    var frame = board.querySelector('iframe[data-system="true"]');
+    if (frame) { frame.title = t("Design system"); }
+  }
+
+  // Shield titles and aria-labels are built at render time, so a language
+  // switch renames them in place without rebuilding any frame.
+  function updateShieldLabels() {
+    var design = current();
+    var systemShield = boards.querySelector('.board[data-layout-key="system"] .shield');
+    if (systemShield) {
+      systemShield.title = t("Click or press Enter to focus");
+      systemShield.setAttribute("aria-label", t("Focus the Design system artboard"));
+    }
+    var all = boards.querySelectorAll(".board");
+    for (var i = 0; i < all.length; i++) {
+      var board = all[i];
+      var file = board.dataset.file;
+      if (!file) { continue; }
+      var shield = board.querySelector(".shield");
+      if (!shield) { continue; }
+      shield.title = t("Click or press Enter to focus; drag to pan; Ctrl/Cmd + wheel to zoom");
+      var title = file;
+      if (design) {
+        for (var j = 0; j < design.manifest.artboards.length; j++) {
+          if (design.manifest.artboards[j].file === file) { title = design.manifest.artboards[j].title; break; }
+        }
+      }
+      shield.setAttribute("aria-label", t("Focus artboard: {title}", { title: title }));
     }
   }
 
@@ -740,12 +796,11 @@
   function normalizeShortcut(raw) {
     var value = String(raw == null ? "" : raw);
     if (value.length !== 1) { return ""; }
-    var lowered = value.toLowerCase();
-    return lowered === " " ? "" : lowered;
+    return value.toLowerCase();
   }
 
   function shortcutLabel(key) {
-    return key === " " ? "Space" : String(key || "").toUpperCase();
+    return String(key || "").toUpperCase();
   }
 
   function actionLabel(id) {
@@ -756,9 +811,11 @@
   }
 
   function validShortcutFor(actionID, raw) {
-    var key = normalizeShortcut(raw);
+    var rawText = String(raw == null ? "" : raw);
+    var lowered = rawText.toLowerCase();
+    if (lowered === " " || RESERVED_KEYS.indexOf(lowered) >= 0) { return { error: t("That key is reserved; choose another one.") }; }
+    var key = normalizeShortcut(rawText);
     if (!key) { return { error: t("A shortcut is one character.") }; }
-    if (RESERVED_KEYS.indexOf(key) >= 0) { return { error: t("That key is reserved; choose another one.") }; }
     for (var i = 0; i < SHORTCUT_ACTIONS.length; i++) {
       var action = SHORTCUT_ACTIONS[i];
       if (action.id !== actionID && state.keys[action.id] === key) {
@@ -863,6 +920,10 @@
       announce(checked.error);
       return;
     }
+    if (checked.key === state.keys[actionID]) {
+      errorLine.textContent = "";
+      return;
+    }
     state.keys[actionID] = checked.key;
     errorLine.textContent = "";
     savePrefs();
@@ -872,13 +933,30 @@
 
   var shortcutInputs = document.querySelectorAll(".shortcut-key");
   for (var si = 0; si < shortcutInputs.length; si++) {
-    shortcutInputs[si].addEventListener("change", function (event) { rebindShortcut(event.target); });
     shortcutInputs[si].addEventListener("keydown", function (event) {
-      if (event.key === "Enter") {
+      if (event.ctrlKey || event.metaKey || event.altKey) { return; }
+      if (event.key.length === 1) {
+        // Rebinding happens on the key itself, not on blur: the old key
+        // stops working at once and the new one starts.
         event.preventDefault();
-        event.target.blur();
+        event.target.value = event.key;
+        rebindShortcut(event.target);
+        return;
+      }
+      // Tab is the keyboard's way out: it moves focus between the dialog's
+      // controls and never becomes a binding.
+      if (event.key === "Tab") { return; }
+      // Enter, Escape and the arrows are reserved: they never become a
+      // binding, and the dialog says so instead of closing or moving focus.
+      if (RESERVED_KEYS.indexOf(event.key.toLowerCase()) >= 0) {
+        event.preventDefault();
+        event.stopPropagation();
+        var reservedMessage = t("That key is reserved; choose another one.");
+        document.getElementById("shortcuts-error").textContent = reservedMessage;
+        announce(reservedMessage);
       }
     });
+    shortcutInputs[si].addEventListener("change", function (event) { rebindShortcut(event.target); });
   }
   document.getElementById("shortcuts-reset").addEventListener("click", function () {
     state.keys = copyDefaultKeys();
@@ -938,6 +1016,9 @@
   }
 
   function frameSizeLabel(entry) {
+    if (entry.sizeLabel === "All sizes") {
+      return t("All sizes") + " (" + t("Phone") + " 390×844 · " + t("Tablet") + " 820×1180 · " + t("Manifest") + " " + entry.sizeW + "×" + entry.sizeH + ")";
+    }
     if (entry.sizeLabel) { return t(entry.sizeLabel) + " " + entry.sizeW + "×" + entry.sizeH; }
     return entry.size || "";
   }
@@ -1001,7 +1082,7 @@
   function render() {
     // A live update rebuilds every board: keeping a focus on a node that no longer
     // exists would leave the canvas dimmed and inert, so the focus ends first.
-    if (state.focus) { exitFocus(); }
+    if (state.focus) { exitFocus(true); }
     cancelBoardDrag();
     state.quality = {};
     state.qualityStale = false;
@@ -1094,7 +1175,7 @@
         frame.width = drawn.w;
         frame.height = drawn.h;
         frame.setAttribute("data-size", t("All sizes") + " (" + t("Phone") + " 390×844 · " + t("Tablet") + " 820×1180 · " + t("Manifest") + " " + artboard.width + "×" + artboard.height + ")");
-        tagSize(frame, drawn);
+        tagSize(frame, { label: "All sizes", w: artboard.width, h: artboard.height });
       }
       var wrap = el("div", { className: "frame-wrap", style: "display:flex;gap:16px;align-items:flex-start" }, wrapChildren.concat([shield]));
       frame.addEventListener("load", function () {
@@ -1177,12 +1258,7 @@
   function renderComments() {
     var design = current();
     commentsBox.innerHTML = "";
-    if (!design) {
-      count.textContent = "";
-      updateSendAllLabel();
-      return;
-    }
-    var list = design.comments.comments || [];
+    var list = design ? (design.comments.comments || []) : [];
     var open = 0, resolved = 0;
     list.forEach(function (comment) {
       if (comment.status === "open") { open++; } else { resolved++; }
@@ -1193,6 +1269,11 @@
     resolvedFilter.textContent = t("Resolved ({count})", { count: resolved });
     openFilter.setAttribute("aria-pressed", String(state.commentFilter === "open"));
     resolvedFilter.setAttribute("aria-pressed", String(state.commentFilter === "resolved"));
+    if (!design) {
+      count.textContent = "";
+      updateSendAllLabel();
+      return;
+    }
 
     list.forEach(function (comment) {
       if (comment.status !== state.commentFilter) { return; }
@@ -1201,7 +1282,7 @@
         var name = String(comment.screenshot).split("/").pop();
         var shot = el("img", {
           className: "comment-shot",
-          alt: "Screenshot attached to the comment",
+          alt: t("Screenshot attached to the comment"),
           src: "api/design/" + design.slug + "/screenshots/" + encodeURIComponent(name),
           loading: "lazy"
         });
@@ -1271,6 +1352,7 @@
       }
     });
     renderQuality();
+    qualitySummaryAnnounce();
     setTimeout(function () {
       if (state.qualityRun !== run) { return; }
       var changed = false;
@@ -1280,8 +1362,38 @@
           changed = true;
         }
       });
-      if (changed) { renderQuality(); }
+      if (changed) {
+        renderQuality();
+        qualitySummaryAnnounce();
+      }
     }, 4000);
+  }
+
+  // One completion announcement for the answer path and the timeout path: it
+  // fires only when no frame is pending any more.
+  function qualitySummaryAnnounce() {
+    if (!Object.keys(state.quality).length) { return; }
+    var pendingLeft = 0, totalFindings = 0, timedOut = 0;
+    Object.keys(state.quality).forEach(function (key) {
+      var entry = state.quality[key];
+      if (entry.status === "pending") {
+        pendingLeft++;
+      } else if (entry.status === "timeout") {
+        timedOut++;
+      } else {
+        totalFindings += entry.issues.length;
+      }
+    });
+    if (pendingLeft) { return; }
+    if (timedOut > 0) {
+      announce(timedOut === 1
+        ? t("Quality checks finished, but 1 artboard did not answer.")
+        : t("Quality checks finished, but {count} artboards did not answer.", { count: timedOut }));
+      return;
+    }
+    announce(totalFindings === 1
+      ? t("Quality checks finished: 1 finding.")
+      : t("Quality checks finished: {count} findings.", { count: totalFindings }));
   }
 
   // A frame that reloads in place is a new document: its old quality results
@@ -2461,8 +2573,9 @@
     updateMinimap();
   }
 
-  function exitFocus() {
+  function exitFocus(silent) {
     if (!state.focus) { return; }
+    if (silent !== true) { silent = false; }
     state.focus = null;
     boards.classList.remove("has-focus");
     document.body.classList.remove("has-focus");
@@ -2475,7 +2588,11 @@
       stage.scrollTop = state.restore.top;
     }
     state.restore = null;
-    stateLine.textContent = "";
+    if (silent) {
+      stateLine.textContent = "";
+    } else {
+      say(t("Back to canvas"));
+    }
     updateMinimap();
   }
 
@@ -2555,15 +2672,7 @@
         state.quality[qk].textScanned = data.textScanned || 0;
         state.quality[qk].textCapped = data.textCapped === true;
         renderQuality();
-        var pendingLeft = 0, totalFindings = 0;
-        Object.keys(state.quality).forEach(function (key) {
-          if (state.quality[key].status === "pending") { pendingLeft++; } else { totalFindings += state.quality[key].issues.length; }
-        });
-        if (!pendingLeft) {
-          announce(totalFindings === 1
-            ? t("Quality checks finished: 1 finding.")
-            : t("Quality checks finished: {count} findings.", { count: totalFindings }));
-        }
+        qualitySummaryAnnounce();
         return;
       }
       return;
@@ -2969,12 +3078,17 @@
       popover.style.display = "none";
       state.pending = null;
       clearShot();
+      var message = "";
       if (state.sendMode === "now" && comment && comment.queueError) {
-        say(t("part saved, not queued: {error}", { error: comment.queueError }));
+        message = t("comment saved, not queued: {error}", { error: comment.queueError });
       } else if (state.sendMode === "now" && (!comment || !comment.sentAt)) {
-        say(t("saved; this canvas has no session to send it to"));
+        message = t("saved; this canvas has no session to send it to");
       }
-      refreshPanels();
+      return refreshPanels().then(function () {
+        // After the refresh: renderComments rewrites the passive summary line
+        // and must not hide what happened to this comment.
+        if (message) { say(message); }
+      });
     }).catch(function (error) { say(error.message); });
   }
 
@@ -3110,8 +3224,8 @@
   document.getElementById("send-all").addEventListener("click", function () {
     api("api/design/" + state.slug + "/send", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })
       .then(function (result) {
-        say(result.session ? t("{count} comment(s) sent", { count: result.queued }) : t("saved; no session to send them to"));
-        refreshPanels();
+        var message = result.session ? t("{count} comment(s) sent", { count: result.queued }) : t("saved; no session to send them to");
+        return refreshPanels().then(function () { say(message); });
       })
       .catch(function (error) { say(error.message); });
   });
@@ -3123,7 +3237,7 @@
     state.commentFilter = "resolved";
     renderComments();
   });
-  document.getElementById("back").addEventListener("click", exitFocus);
+  document.getElementById("back").addEventListener("click", function () { exitFocus(); });
   stage.addEventListener("wheel", onWheel, { passive: false });
   stage.addEventListener("mousedown", onDragStart);
 
@@ -3138,7 +3252,13 @@
     if (state.focus) { return; }
     if (event.touches.length === 1) {
       var touch = event.touches[0];
-      var shield = event.target && event.target.closest ? event.target.closest(".shield") : null;
+      var node = event.target;
+      var shield = node && node.closest ? node.closest(".shield") : null;
+      // Controls inside the stage (board header buttons and links, comment pins)
+      // need the browser's own tap click: only the artboard shield and empty
+      // canvas start a gesture, so cancelling touchstart never swallows them.
+      var control = node && node.closest ? node.closest("button, a[href], input, select, textarea, label, summary") : null;
+      if (!shield && control) { return; }
       touchGesture = {
         mode: "pan",
         x: touch.clientX,
@@ -3198,10 +3318,13 @@
     }
   }
 
+  // A cancelled touch is not a tap: discard the gesture without focusing.
+  function onTouchCancel() { touchGesture = null; }
+
   stage.addEventListener("touchstart", onTouchStart, { passive: false });
   stage.addEventListener("touchmove", onTouchMove, { passive: false });
   stage.addEventListener("touchend", onTouchEnd);
-  stage.addEventListener("touchcancel", onTouchEnd);
+  stage.addEventListener("touchcancel", onTouchCancel);
   stage.addEventListener("scroll", function () { updateMinimap(); savePrefs(); });
 
   collectI18n();
@@ -3280,6 +3403,13 @@
   });
   shortcutsDialog.addEventListener("click", function (event) {
     if (event.target === shortcutsDialog) { closeShortcuts(); }
+  });
+  // While a shortcut input is focused, Escape is a reserved key to refuse, not
+  // a request to close the dialog: the input's keydown says so.
+  shortcutsDialog.addEventListener("cancel", function (event) {
+    if (document.activeElement && document.activeElement.classList.contains("shortcut-key")) {
+      event.preventDefault();
+    }
   });
 
   function shortcutsOpen() {

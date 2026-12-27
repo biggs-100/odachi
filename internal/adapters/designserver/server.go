@@ -989,11 +989,6 @@ func (s *Server) writeComments(slug string, comments domain.Comments) error {
 	return s.writeDesignFile(slug, domain.CommentsFile, domain.RenderComments(comments))
 }
 
-// writeHandoffs replaces handoffs.json atomically, like writeComments.
-func (s *Server) writeHandoffs(slug string, handoffs domain.Handoffs) error {
-	return s.writeDesignFile(slug, domain.HandoffsFile, domain.RenderHandoffs(handoffs))
-}
-
 // writeDesignFile writes one file of a design through a temporary file in the
 // same folder and a rename, so a reader never sees half of it.
 func (s *Server) writeDesignFile(slug, name string, data []byte) error {

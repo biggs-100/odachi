@@ -124,6 +124,11 @@ func (s *Server) setHandoff(w http.ResponseWriter, r *http.Request, slug string)
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": refusal.Message})
 			return
 		}
+		// The state file may already be written even when logging in the
+		// feature failed: tell every open canvas about the persisted change.
+		if written.StateWritten {
+			s.broadcast("handoffs")
+		}
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": oneline.Line(err.Error())})
 		return
 	}
