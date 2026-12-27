@@ -902,7 +902,7 @@
         frame.setAttribute("data-size", allSizesLabel(artboard.width, artboard.height));
         tagSize(frame, { label: "All sizes", w: artboard.width, h: artboard.height });
       }
-      var wrap = el("div", { className: state.sizeMode === "all" ? "frame-wrap all-sizes" : "frame-wrap" }, wrapChildren.concat([shield]));
+      var wrap = el("div", { className: "frame-wrap artboard-frames" }, wrapChildren.concat([shield]));
       frame.addEventListener("load", function () {
         frame.contentWindow.postMessage({ type: "odachi:comment-mode", on: state.comment }, "*");
         frame.contentWindow.postMessage({ type: "odachi:inspect-mode", on: state.inspect }, "*");

@@ -2,11 +2,13 @@ package main
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 )
@@ -76,6 +78,56 @@ func TestDesignOpenReturnsWithADetachedCanvas(t *testing.T) {
 	_ = response.Body.Close()
 	if response.StatusCode != http.StatusOK {
 		t.Fatalf("health = %d, want 200", response.StatusCode)
+	}
+
+	// The page loads its stylesheet and script from its own origin under the
+	// canvas token, and the canvas CSP refuses inline code: if the binary drops
+	// either embedded asset, the page renders unstyled and inert. Assert the
+	// detached server serves both and the page references them.
+	canvasBase := "http://" + canvas.Addr + "/" + canvas.Token
+	assets := []struct {
+		path        string
+		contentType string
+	}{
+		{"/canvas.css", "text/css; charset=utf-8"},
+		{"/canvas.js", "text/javascript; charset=utf-8"},
+	}
+	for _, asset := range assets {
+		response, err := client.Get(canvasBase + asset.path)
+		if err != nil {
+			t.Fatalf("GET %s: %v", asset.path, err)
+		}
+		body, readErr := io.ReadAll(response.Body)
+		_ = response.Body.Close()
+		if readErr != nil {
+			t.Fatalf("read %s: %v", asset.path, readErr)
+		}
+		if response.StatusCode != http.StatusOK {
+			t.Fatalf("%s = %d, want 200", asset.path, response.StatusCode)
+		}
+		if got := response.Header.Get("Content-Type"); got != asset.contentType {
+			t.Errorf("%s Content-Type = %q, want %q", asset.path, got, asset.contentType)
+		}
+		if len(body) == 0 {
+			t.Errorf("%s answered an empty body: the detached server was not wired with the embedded asset", asset.path)
+		}
+	}
+	response, err = client.Get(canvasBase + "/")
+	if err != nil {
+		t.Fatalf("GET the canvas page: %v", err)
+	}
+	page, readErr := io.ReadAll(response.Body)
+	_ = response.Body.Close()
+	if readErr != nil {
+		t.Fatalf("read the canvas page: %v", readErr)
+	}
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("canvas page = %d, want 200", response.StatusCode)
+	}
+	for _, want := range []string{`href="canvas.css"`, `src="canvas.js"`} {
+		if !strings.Contains(string(page), want) {
+			t.Errorf("canvas page does not reference %q", want)
+		}
 	}
 
 	// A second open moves the page that already exists; it does not start a server.

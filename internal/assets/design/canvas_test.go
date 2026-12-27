@@ -30,7 +30,7 @@ func TestTheCanvasShipsAsMarkupStylesheetAndScript(t *testing.T) {
 		t.Errorf("canvas.html still carries the inline script")
 	}
 	css := string(CanvasCSS())
-	for _, want := range []string{":root { color-scheme: light;", "@media (prefers-reduced-motion: reduce) {", "#inspector { position:fixed;", ".frame-wrap.all-sizes { display:flex;"} {
+	for _, want := range []string{":root { color-scheme: light;", "@media (prefers-reduced-motion: reduce) {", "#inspector { position:fixed;", ".frame-wrap.artboard-frames { display:flex;"} {
 		if !strings.Contains(css, want) {
 			t.Errorf("canvas.css does not carry %q", want)
 		}

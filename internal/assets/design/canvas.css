@@ -137,4 +137,4 @@
   #inspector .row { display:flex; gap:8px; justify-content:flex-end; margin-top:8px; }
   #shot-name { margin-right:auto; color:var(--muted); }
   #announcer { position:absolute; width:1px; height:1px; margin:-1px; padding:0; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; border:0; }
-  .frame-wrap.all-sizes { display:flex; gap:16px; align-items:flex-start; }
+  .frame-wrap.artboard-frames { display:flex; gap:16px; align-items:flex-start; }
