@@ -18,7 +18,7 @@ R1 · "odachi gasta demasiados tokens; reduce el gasto sin perder calidad con un
 - [x] T2 · Add progress --brief and point drive and AGENTS at the feature block   R1 · route:inline · tree:30a4e39a98f3ba481eda733c8ad453d13eb18087
 - [x] T3 · Diet the review prompt with bounded carried rows and lens-stable prefix   R1 · route:inline · tree:c2e2b15a82bb4df0815f865b94b9faa26ebdea68
 - [x] T4 · Bound review --all with a limit and a truncated note   R1 · route:inline · tree:6a9f777f65ad60fc4159e3992ee22b934c362bc3
-- [ ] T5 · Print concise per-verb help while odachi -h keeps the manual   R1 · route:inline
+- [x] T5 · Print concise per-verb help while odachi -h keeps the manual   R1 · route:inline · tree:349337a081cc4bcb43c0e92ab61c0614673ce778
 - [ ] T6 · Cover the token diet in CHANGELOG and pin output budgets   R1 · route:inline
 
 ## History
