@@ -3202,20 +3202,20 @@ func blockVote(findings []reviewdomain.Finding, answers reviewdomain.Answers, fi
 // which command produces a new verdict; the gate never deletes anything itself.
 func (r *runner) lensMissing(missing []string, rel, base string) Result {
 	message := fmt.Sprintf("missing the %s lens in this tree's review (%s)", missing[0], rel)
-	next := r.nextReviewCmd(baseFlag(base))
-	lensExtra := "--lens " + missing[0]
+	lensExtra := "--lens " + strings.Join(missing, ",")
 	if flag := baseFlag(base); flag != "" {
 		lensExtra = flag + " " + lensExtra
 	}
+	resume := r.nextReviewCmd(lensExtra)
 	return Result{
 		Code:    int(gate.NeedsDecision),
 		Reason:  ReasonReviewLensMissing,
 		Message: message,
-		Next:    next,
+		Next:    resume,
 		Lines: []string{
 			message,
-			"a verdict is not rewritten: delete " + rel + " and run " + r.nextReviewCmd(lensExtra),
-			"next: " + next,
+			"keep the verdict the store holds and resume the missing lens with " + resume,
+			"next: " + resume,
 		},
 	}
 }

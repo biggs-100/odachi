@@ -180,6 +180,33 @@ func TestAnAckWithoutAVerdictNamesTheReview(t *testing.T) {
 	}
 }
 
+// TestAnAckAgainstChangesRequestedSaysAFixAnswersIt: a changes-requested
+// verdict carries no acknowledgement record either, and acking it must not
+// claim the verdict is an already final approval.
+func TestAnAckAgainstChangesRequestedSaysAFixAnswersIt(t *testing.T) {
+	p := newProject()
+	p.files.files[storePath(currentTree)] = domainreview.Render(domainreview.Verdict{
+		Schema:   17,
+		Tree:     currentTree,
+		Base:     "HEAD",
+		Reviewer: "humano",
+		Lenses:   []string{domainreview.Reliability},
+		Verdict:  domainreview.ChangesRequested,
+	})
+
+	result := p.run(review.Options{Ack: "deadbeef"})
+
+	if result.Code != review.CodeBlocked {
+		t.Fatalf("code = %d, want 1 (%s)", result.Code, result.Message)
+	}
+	if !strings.Contains(result.Message, "asks for changes") {
+		t.Errorf("message = %q, want it to say a fix answers the changes", result.Message)
+	}
+	if strings.Contains(result.Message, "already final needs no acknowledgement") {
+		t.Errorf("message = %q, want no final-approval text for changes_requested", result.Message)
+	}
+}
+
 // TestALegacyVerdictIsFinalAndNeedsNoAck: a file stored before the verb has no
 // token to compare, and it already counted as a review. An ack against it is
 // refused as unnecessary, with the verdict still on disk byte for byte.

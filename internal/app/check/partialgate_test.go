@@ -62,6 +62,12 @@ func TestRequireReviewRefusesAStoredPartialVerdictOnADocsOnlyTree(t *testing.T) 
 			t.Errorf("the refusal does not name %q:\n%s", want, lines)
 		}
 	}
+	if strings.Contains(lines, "delete ") {
+		t.Errorf("the refusal instructs deleting the stored lenses:\n%s", lines)
+	}
+	if !strings.Contains(got.Next, "odachi review --lens reliability") {
+		t.Errorf("Next = %q, want the non-destructive resume command", got.Next)
+	}
 }
 
 // TestRequireReviewPassesAFullStoredVerdictOnADocsOnlyTree: the same tree with

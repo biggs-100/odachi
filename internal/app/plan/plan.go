@@ -453,13 +453,11 @@ func markDone(current tasks.Document, files Files, opts Options) Result {
 	// stops naming a tree the work left behind (0166).
 	if step.Done && current.Doc.Light && given != "" {
 		mark := canonicalMark(opts, given)
-		if mark != step.Commit {
-			grown, err := current.Doc.Record(id, mark)
-			if err != nil {
-				return blocked(oneLine(err.Error()) + " (en " + current.Rel + ")")
+		if !sameMark(step.Commit, mark) {
+			grown, problem := recordRepairedStep(current, id, step.Commit, mark)
+			if problem != nil {
+				return *problem
 			}
-			grown.History = append(grown.History, fmt.Sprintf("L%d · %s corrected from %s to %s",
-				len(grown.History)+1, id, shortMark(step.Commit), shortMark(mark)))
 			topic := stampMirror(current, &grown)
 			if err := tasks.SaveWithBackup(files, current, grown); err != nil {
 				return blocked(err.Error())
@@ -496,20 +494,16 @@ func markDone(current tasks.Document, files Files, opts Options) Result {
 		}
 
 		mark := canonicalMark(opts, given)
-		if step.Commit == mark {
+		if sameMark(step.Commit, mark) {
 			return Result{
 				Code:    CodeOK,
 				Message: fmt.Sprintf("step %s was already done · mirror to %s", id, mirrorTopic(current)),
 				Task:    current.Rel,
 			}
 		}
-		grown, err := current.Doc.Record(id, mark)
-		if err != nil {
-			return blocked(oneLine(err.Error()) + " (en " + current.Rel + ")")
-		}
-		if step.Commit != "" {
-			grown.History = append(grown.History, fmt.Sprintf("L%d · %s corrected from %s to %s",
-				len(grown.History)+1, id, shortMark(step.Commit), shortMark(mark)))
+		grown, problem := recordRepairedStep(current, id, step.Commit, mark)
+		if problem != nil {
+			return *problem
 		}
 		// This repair is a write like any other first plan over a document
 		// whose base is none or the empty-tree placeholder: doneBase
@@ -758,6 +752,37 @@ func committedTree(opts Options) (string, string) {
 		return "", "the tree was not recorded: the worktree is not the commit; pass --commit <sha> to record it"
 	}
 	return "tree:" + head, ""
+}
+
+// recordRepairedStep rewrites a done step's tree mark and appends the old mark
+// to the history when there was one: the light and general repair lanes share
+// this record update.
+func recordRepairedStep(current tasks.Document, id, oldMark, mark string) (taskdoc.TaskDoc, *Result) {
+	grown, err := current.Doc.Record(id, mark)
+	if err != nil {
+		problem := blocked(oneLine(err.Error()) + " (en " + current.Rel + ")")
+		return grown, &problem
+	}
+	if oldMark != "" {
+		grown.History = append(grown.History, fmt.Sprintf("L%d · %s corrected from %s to %s",
+			len(grown.History)+1, id, shortMark(oldMark), shortMark(mark)))
+	}
+	return grown, nil
+}
+
+// sameMark reports whether two recorded marks name the same tree: an existing
+// short `tree:` prefix and the full tree the commit expands to are one mark,
+// so repeating --commit stays a no-op.
+func sameMark(recorded, canonical string) bool {
+	if recorded == canonical {
+		return true
+	}
+	short, okShort := strings.CutPrefix(recorded, "tree:")
+	full, okFull := strings.CutPrefix(canonical, "tree:")
+	if !okShort || !okFull || short == "" || full == "" {
+		return false
+	}
+	return strings.HasPrefix(full, short) || strings.HasPrefix(short, full)
 }
 
 // shortMark is what the message prints: a tree or a commit in the seven characters

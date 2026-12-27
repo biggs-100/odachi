@@ -3070,8 +3070,10 @@ func (r *runner) acknowledge() Result {
 		sealed, replayed, err = domain.Acknowledge(stored, r.opts.Ack, r.opts.Now)
 		if err != nil {
 			switch {
-			case stored.Ack == nil:
+			case stored.Ack == nil && stored.Verdict == domain.Approved:
 				return blocked(oneLine(err.Error()) + "; a verdict that is already final needs no acknowledgement; --ack only seals a pending approval")
+			case stored.Ack == nil:
+				return blocked(oneLine(err.Error()) + "; a verdict that asks for changes is answered by a fix; --ack only seals a pending approval")
 			case stored.AckToken() == "":
 				return blocked(oneLine(err.Error()) + "; run odachi review again to mint a fresh acknowledgement token")
 			default:
