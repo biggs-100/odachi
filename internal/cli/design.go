@@ -125,7 +125,9 @@ func RunDesign(dir string, args []string, stdout, stderr io.Writer) int {
 		}
 	}
 
-	result := appdesign.Run(opts, Files{})
+	// Disk resolves the clone's store so the handoff's and other backups land
+	// under .git/odachi/backups instead of beside the project files.
+	result := appdesign.Run(opts, Disk(dir))
 
 	return reportDesign(result, asJSON, stdout, stderr)
 }

@@ -186,7 +186,7 @@ func TestTheCanvasIsKeyboardDrivenAndHasAShortcutsDialog(t *testing.T) {
 		"function openShortcuts() {",
 		"function closeShortcuts() {",
 		`shortcutsDialog.removeAttribute("open");`,
-		`key === "f" || key === "F" || key === "0"`,
+		`key === state.keys.fit || key === "0"`,
 		`key === "ArrowLeft" || key === "ArrowRight" || key === "ArrowUp" || key === "ArrowDown"`,
 		"if (event.shiftKey && event.key === \"Escape\") {",
 		`if (event.key === "Escape") {`,
@@ -245,16 +245,16 @@ func TestTheCommentsPanelShowsFiltersStatesScreenshotsAndActions(t *testing.T) {
 		`id="send-all"`,
 		`Send all (0)`,
 		"function updateSendAllLabel() {",
-		`button.textContent = "Send all (" + unsent + ")";`,
+		`button.textContent = t("Send all ({count})", { count: unsent });`,
 		"function jumpToComment(comment) {",
 		"function copyComment(comment) {",
 		"function reopen_(id) {",
 		`className: "comment-shot"`,
 		`src: "api/design/" + design.slug + "/screenshots/" + encodeURIComponent(name),`,
 		`api("api/design/" + state.slug + "/comments/" + id + "/reopen", {`,
-		`textContent: "Reopen"`,
-		`textContent: "Copy"`,
-		`textContent: "Resolve"`,
+		`t("Reopen")`,
+		`t("Copy")`,
+		`t("Resolve")`,
 		`state.commentFilter = "open";`,
 		`state.commentFilter = "resolved";`,
 	} {
@@ -283,20 +283,20 @@ func TestTheInspectorMeasuresTypeSpacingRadiusAndContrast(t *testing.T) {
 		"function isUnmatchedLength(label, value, measured) {",
 		"function inspectionFindings(measured, report) {",
 		"function copyInspection() {",
-		`copyToClipboard(m.file + " - " + m.selector + "\n" + (m.lines || []).join("\n"), "copied inspection of " + m.selector);`,
+		`copyToClipboard(m.file + " - " + m.selector + "\n" + (m.lines || []).join("\n"), t("copied inspection of {selector}", { selector: m.selector }));`,
 		`tokenValueLine("Font size", measured.fontSize, measured)`,
 		`tokenValueLine("Line height", measured.lineHeight, measured)`,
 		`tokenValueLine("Letter spacing", measured.letterSpacing, measured)`,
 		`spacingLine("Padding", measured.padding, measured)`,
 		`spacingLine("Margin", measured.margin, measured)`,
 		`tokenValueLine("Radius", measured.borderRadius, measured)`,
-		`"Box: " + (measured.width || 0) + "×" + (measured.height || 0) + " px"`,
+		`t("Box") + ": " + (measured.width || 0) + "×" + (measured.height || 0) + " px"`,
 		"contrastLine(measured.contrast, measured.largeText)",
 		`var need = contrast.need;`,
 		`[["Font size", measured.fontSize], ["Line height", measured.lineHeight], ["Letter spacing", measured.letterSpacing], ["Radius", measured.borderRadius]]`,
 		`measured.contrast.ratio < measured.contrast.need`,
 		"WCAG AA ",
-		`(largeText ? " for large text" : "")`,
+		`largeText ? t(" for large text") : ""`,
 		"system tokens unavailable",
 		`var lines = m.findings || [];`,
 		`fontSize: data.fontSize,`,
@@ -335,6 +335,7 @@ func TestTheQualityTabRunsDeterministicAccessibilityChecks(t *testing.T) {
 		`"An artboard reloaded; run checks again to refresh its findings."`,
 		"function showQualityIssue(entry, issue) {",
 		"function commentOnIssue(entry, issue) {",
+		`if (entry.sizeLabel === "All sizes") {`,
 		"function setPanelTab(tab) {",
 		`frame.contentWindow.postMessage({ type: "odachi:quality" }, "*");`,
 		`frame.contentWindow.postMessage({ type: "odachi:quality-show", selector: issue.selector }, "*");`,
@@ -342,9 +343,9 @@ func TestTheQualityTabRunsDeterministicAccessibilityChecks(t *testing.T) {
 		`data.type === "odachi:located"`,
 		"Run checks to scan contrast, alt text, labels, heading order and target size in every artboard.",
 		"No answer from the artboard; reload it and run checks again.",
-		`"Only the first " + entry.scanned + " elements were checked (the artboard has more)."`,
-		`"Only the first " + entry.textScanned + " text elements were checked for contrast."`,
-		`"Contrast could not be measured on " + unmeasured + " text element"`,
+		`t("Only the first {count} elements were checked (the artboard has more).", { count: entry.scanned })`,
+		`t("Only the first {count} text elements were checked for contrast.", { count: entry.textScanned })`,
+		`t("Contrast could not be measured on {count} text elements (a gradient, transparency or an unreadable color is in the way).", { count: unmeasured })`,
 		"state.quality[qk].textScanned = data.textScanned || 0;",
 		`state.quality = {};`,
 		`state.panelTab = tab === "quality" || tab === "parts" ? tab : "comments";`,
@@ -381,8 +382,8 @@ func TestCompareScalesToFitAndResolvedCardsShowDelivery(t *testing.T) {
 		`document.getElementById("compare-fit").addEventListener("change", layoutCompare);`,
 		`if (compareOpen()) { layoutCompare(); }`,
 		"function commentState(comment) {",
-		`var delivery = comment.sentAt ? "sent" : "not sent";`,
-		`return comment.status === "resolved" ? "resolved · " + delivery : delivery;`,
+		`var delivery = t(comment.sentAt ? "sent" : "not sent");`,
+		`return comment.status === "resolved" ? t("resolved") + " · " + delivery : delivery;`,
 		"function reviewCard(item, bodyText, extra, actions, options) {",
 		"function reviewActions(item, resolve, reopen, copy) {",
 		`commentState(item) + (item.createdAt ? " · " + item.createdAt : "")`,
@@ -414,8 +415,93 @@ func TestTheCanvasDrawsTheMinimapAndLetsThePanelCollapse(t *testing.T) {
 		"body.panel-collapsed { --aside:0px; }",
 		"--aside:clamp(260px,28vw,320px);",
 		"header { display:flex; flex-wrap:wrap;",
-		`key === "m" || key === "M"`,
-		`key === "]"`,
+		`key === state.keys.minimap`,
+		`key === state.keys.panel`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the canvas does not carry %q", want)
+		}
+	}
+}
+
+// The single-key shortcuts can be rebound from the shortcuts dialog, refused
+// when reserved or duplicated, reset to the defaults and remembered in prefs.
+func TestTheKeyboardShortcutsAreCustomizableAndRemembered(t *testing.T) {
+	page := string(Canvas())
+	for _, want := range []string{
+		`var DEFAULT_KEYS = { navigate: "v", comment: "c", inspect: "i", fit: "f", minimap: "m", panel: "]", help: "?" };`,
+		"var SHORTCUT_ACTIONS = [",
+		`var RESERVED_KEYS = ["0", "+", "-", "=", "_", " ", "arrowleft", "arrowright", "arrowup", "arrowdown", "escape", "enter", "tab"];`,
+		"function copyDefaultKeys() {",
+		"function normalizeShortcut(raw) {",
+		"function shortcutLabel(key) {",
+		"function actionLabel(id) {",
+		"function validShortcutFor(actionID, raw) {",
+		`if (lowered === " " || RESERVED_KEYS.indexOf(lowered) >= 0) { return { error: t("That key is reserved; choose another one.") }; }`,
+		`if (event.key === "Tab") { return; }`,
+		`if (RESERVED_KEYS.indexOf(event.key.toLowerCase()) >= 0) {`,
+		`state.keys = copyDefaultKeys();`,
+		"function loadShortcutKeys(saved) {",
+		"function updateShortcutUI() {",
+		"function rebindShortcut(input) {",
+		`state.keys = loadShortcutKeys(savedPrefs.keys);`,
+		`keys: state.keys`,
+		`input.value = shortcutLabel(state.keys[id]);`,
+		`set("mode", shortcutLabel(state.keys.comment));`,
+		`set("fit", shortcutLabel(state.keys.fit) + " 0");`,
+		`set("shortcuts-open", shortcutLabel(state.keys.help));`,
+		`input.value = shortcutLabel(state.keys[actionID]);`,
+		`errorLine.textContent = checked.error;`,
+		`if (checked.key === state.keys[actionID]) {`,
+		`state.keys[actionID] = checked.key;`,
+		`if (event.key.length === 1) {`,
+		`event.target.value = event.key;`,
+		`rebindShortcut(event.target);`,
+		`shortcutInputs[si].addEventListener("change", function (event) { rebindShortcut(event.target); });`,
+		`document.getElementById("shortcuts-reset").addEventListener("click", function () {`,
+		`shortcutsDialog.addEventListener("cancel", function (event) {`,
+		`if (document.activeElement && document.activeElement.classList.contains("shortcut-key")) {`,
+		`id="shortcuts-error"`,
+		`id="shortcuts-reset"`,
+		`data-action="navigate"`,
+		`data-action="comment"`,
+		`data-action="inspect"`,
+		`data-action="fit"`,
+		`data-action="minimap"`,
+		`data-action="panel"`,
+		`data-action="help"`,
+		`>Reset shortcuts</button>`,
+		`"A shortcut is one character."`,
+		`"That key is reserved; choose another one."`,
+		`t("That key is already used by {action}.", { action: t(action.label) })`,
+		`announce(t("Shortcuts reset to the defaults."));`,
+		`key === state.keys.navigate`,
+		`key === state.keys.comment`,
+		`key === state.keys.inspect`,
+		`key === state.keys.help`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the canvas does not carry %q", want)
+		}
+	}
+}
+
+// The theme switch is a persisted view preference and reduced motion is honored.
+func TestTheThemeSwitchAndReducedMotion(t *testing.T) {
+	page := string(Canvas())
+	for _, want := range []string{
+		`id="theme"`,
+		`<option value="auto" data-i18n="Auto">Auto</option>`,
+		`<option value="light" data-i18n="Light">Light</option>`,
+		`<option value="dark" data-i18n="Dark">Dark</option>`,
+		`function applyTheme() {`,
+		`document.documentElement.setAttribute("data-theme", state.theme);`,
+		`document.documentElement.removeAttribute("data-theme");`,
+		`if (["auto", "light", "dark"].indexOf(savedPrefs.theme) >= 0) { state.theme = savedPrefs.theme; }`,
+		`theme: state.theme,`,
+		`:root:not([data-theme="light"])`,
+		`:root[data-theme="dark"]`,
+		`@media (prefers-reduced-motion: reduce) {`,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the canvas does not carry %q", want)
@@ -431,9 +517,9 @@ func TestTheCanvasExportsPngAndPdfAndRecordsTheHandoff(t *testing.T) {
 	for _, want := range []string{
 		`id="export-stage"`,
 		`holder.id = "print-holder";`,
-		`textContent: "Export PNG"`,
-		`textContent: "Export PDF"`,
-		`textContent: "Export HTML"`,
+		`t("Export PNG")`,
+		`t("Export PDF")`,
+		`t("Export HTML")`,
 		`exportPng.addEventListener("click", function () { exportArtboardPng(design, artboard); });`,
 		`exportPdf.addEventListener("click", function () { exportArtboardPdf(design, artboard); });`,
 		"function exportArtboardPng(design, artboard) {",
@@ -444,25 +530,30 @@ func TestTheCanvasExportsPngAndPdfAndRecordsTheHandoff(t *testing.T) {
 		`track.addEventListener("ended", function () {`,
 		`"The capture stopped before the artboard could be read."`,
 		`var served = fetch(design.urls[artboard.file], { cache: "no-store" }).then(function (response) {`,
-		`"The artboard answered HTTP " + response.status + "."`,
+		`t("The artboard answered HTTP {status}.", { status: response.status })`,
 		`context.drawImage(video, rect.left * sx, rect.top * sy, rect.width * sx, rect.height * sy, 0, 0, canvas.width, canvas.height);`,
 		`canvas.toBlob(resolve, "image/png");`,
 		`var name = artboard.file.replace(/\.[^.]+$/, "") + ".png";`,
 		`"Tab capture is not available in this browser; use your browser's screenshot tool instead."`,
+		"function stageExportFrame(design, artboard) {",
+		"function captureExportFrame(stream, staged) {",
+		"function cropExportFrame(video, frame) {",
+		`return captureExportFrame(stream, staged).then(function (video) {`,
+		`return cropExportFrame(video, staged.frame);`,
 		"function exportArtboardPdf(design, artboard) {",
 		`if (exportingPdf) { return; }`,
-		`withTimeout(fetch(url, { cache: "no-store" }), 5000, "The artboard did not answer in time.")`,
-		`withTimeout(loaded, 5000, "The artboard did not load in time.")`,
+		`withTimeout(fetch(url, { cache: "no-store" }), 5000, t("The artboard did not answer in time."))`,
+		`withTimeout(loaded, 5000, t("The artboard did not load in time."))`,
 		`page.textContent = "@page { size: " + artboard.width + "px " + artboard.height + "px; margin: 0; }";`,
 		`window.addEventListener("afterprint", done);`,
 		`window.print();`,
-		`textContent: "Implement this"`,
+		`t("Implement this")`,
 		`implement.addEventListener("click", function () { implementThis(design, artboard); });`,
 		"function implementThis(design, artboard) {",
 		`if (state.handoffPending) { return; }`,
 		`state.handoffPending = true;`,
 		`api("api/design/" + design.slug + "/handoff", {`,
-		`stateLine.textContent = "handoff sent: " + artboard.file;`,
+		`t("handoff sent: {file}", { file: artboard.file })`,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the canvas does not carry %q", want)
@@ -498,15 +589,141 @@ func TestTheCanvasShowsAndCreatesParts(t *testing.T) {
 		`api("api/design/" + state.slug + "/parts/" + id, {`,
 		`api("api/design/" + state.slug + "/parts/" + id + "/reopen", {`,
 		`send: true`,
-		`"part sent: " + part.selector`,
-		`"part saved, not queued: " + reply.queueError`,
-		`"part saved; send it with Send in Parts"`,
-		`"part saved; this canvas has no session to send it to"`,
+		`t("part sent: {selector}", { selector: part.selector })`,
+		`t("part saved, not queued: {error}", { error: reply.queueError })`,
+		`t("part saved; send it with Send in Parts")`,
+		`t("part saved; this canvas has no session to send it to")`,
 		`"No parts yet. In Comment mode click an element in an artboard and choose Implement only this."`,
 		`document.getElementById("part").addEventListener("click", savePart);`,
 		`document.getElementById("parts-send").addEventListener("click", sendParts);`,
 		`document.getElementById("tab-parts").addEventListener("click", function () { setPanelTab("parts"); });`,
 		`if (state.panelTab === "parts") { renderParts(); }`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the canvas does not carry %q", want)
+		}
+	}
+}
+
+// The canvas speaks English and Spanish; the choice is remembered and applied
+// live to static labels, tabs and the dynamic panels without rebuilding boards.
+func TestTheCanvasSwitchesLanguageAndAnnouncesChanges(t *testing.T) {
+	page := string(Canvas())
+	for _, want := range []string{
+		`id="lang"`,
+		`<option value="en">English</option>`,
+		`<option value="es">Español</option>`,
+		`var ES = {`,
+		`"Copy": "Copiar",`,
+		`"Back to canvas": "Volver al lienzo",`,
+		`"Comments": "Comentarios",`,
+		`"Quality": "Calidad",`,
+		`"Parts": "Partes",`,
+		`"Low contrast": "Contraste bajo",`,
+		`"Navigate: scroll or drag to pan, Ctrl/Cmd + wheel zooms. Click an artboard to focus it at 100%."`,
+		`function t(text, vars) {`,
+		`var out = state.lang === "es" && Object.prototype.hasOwnProperty.call(ES, text) ? ES[text] : text;`,
+		`out = out.replace(/\{(\w+)\}/g, function (_, name) {`,
+		`function collectI18n() {`,
+		`function applyI18n() {`,
+		`function applyLanguage() {`,
+		`document.documentElement.lang = state.lang === "es" ? "es" : "en";`,
+		`applyI18n();`,
+		`renderComments();`,
+		`renderQuality();`,
+		`renderParts();`,
+		`if (savedPrefs.lang === "es") { state.lang = "es"; }`,
+		`lang: state.lang,`,
+		`state.lang = event.target.value === "es" ? "es" : "en";`,
+		`data-i18n="Comments"`,
+		`data-i18n="Quality"`,
+		`data-i18n="Parts"`,
+		`data-i18n="Copy"`,
+		`data-i18n-aria-label="Theme"`,
+		`data-i18n-placeholder="What should change here?"`,
+		`function announce(message) {`,
+		`function say(message) {`,
+		`role="status" aria-live="polite" aria-atomic="true"`,
+		`id="announcer"`,
+		`node.textContent = String(message);`,
+		`stateLine.textContent = message;`,
+		`announce(message);`,
+		`function exitFocus(silent) {`,
+		`if (silent !== true) { silent = false; }`,
+		`say(t("Back to canvas"));`,
+		`if (state.focus) { exitFocus(true); }`,
+		`document.getElementById("back").addEventListener("click", function () { exitFocus(); });`,
+		`function updateSystemBoardLabels() {`,
+		`head.textContent = t("Design system");`,
+		`updateSystemBoardLabels();`,
+		`function updateShieldLabels() {`,
+		`shield.setAttribute("aria-label", t("Focus artboard: {title}", { title: title }));`,
+		`updateShieldLabels();`,
+		`"Quality checks finished, but 1 artboard did not answer.": "Los chequeos terminaron, pero 1 lámina no respondió.",`,
+		`"Quality checks finished, but {count} artboards did not answer.": "Los chequeos terminaron, pero {count} láminas no respondieron.",`,
+		`refreshPins();`,
+		`function qualitySummaryAnnounce() {`,
+		`qualitySummaryAnnounce();`,
+		`alt: t("Screenshot attached to the comment"),`,
+		`"Screenshot attached to the comment": "Captura adjunta al comentario",`,
+		`"comment saved, not queued: {error}": "comentario guardado, sin encolar: {error}",`,
+		`message = t("comment saved, not queued: {error}", { error: comment.queueError });`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the canvas does not carry %q", want)
+		}
+	}
+}
+
+// Compare traps keyboard focus inside its dialog and returns focus to the
+// element that opened it when closed, including when Shift+Esc comes from the
+// sandboxed artboard.
+func TestCompareTrapsFocusAndRestoresIt(t *testing.T) {
+	page := string(Canvas())
+	for _, want := range []string{
+		`id="compare" role="dialog" aria-modal="true"`,
+		`function trapFocus(container, event) {`,
+		`document.addEventListener("focusin", function (event) {`,
+		`if (!compareOpen() || compareBox.contains(event.target)) { return; }`,
+		`restore: document.activeElement`,
+		`document.getElementById("compare-back").focus();`,
+		`if (restore && document.contains(restore) && typeof restore.focus === "function") { restore.focus(); }`,
+		`if (event.key === "Tab" && compareOpen()) {`,
+		`trapFocus(compareBox, event);`,
+		`if (data.type === "odachi:blur") {`,
+		`if (compareOpen()) {`,
+		`closeCompare();`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the canvas does not carry %q", want)
+		}
+	}
+}
+
+// On a touch screen one finger pans the stage, two fingers pinch zoom at their
+// midpoint and a tap on an artboard still focuses it.
+func TestTheCanvasHandlesTouchGestures(t *testing.T) {
+	page := string(Canvas())
+	for _, want := range []string{
+		`#stage { flex:1; overflow:auto; position:relative; cursor:grab; touch-action:none;`,
+		`body.has-focus #stage { touch-action:auto; }`,
+		`function touchDistance(a, b) {`,
+		`function onTouchStart(event) {`,
+		`function onTouchMove(event) {`,
+		`function onTouchEnd(event) {`,
+		`var touchGesture = null;`,
+		`stage.addEventListener("touchstart", onTouchStart, { passive: false });`,
+		`stage.addEventListener("touchmove", onTouchMove, { passive: false });`,
+		`stage.addEventListener("touchend", onTouchEnd);`,
+		`stage.addEventListener("touchcancel", onTouchCancel);`,
+		`function onTouchCancel() { touchGesture = null; }`,
+		`var control = node && node.closest ? node.closest("button, a[href], input, select, textarea, label, summary") : null;`,
+		`if (!shield && control) { return; }`,
+		`stage.scrollLeft = touchGesture.left - dx;`,
+		`stage.scrollTop = touchGesture.top - dy;`,
+		`zoomAt(midX, midY, touchGesture.zoom * (touchDistance(a, b) / touchGesture.distance));`,
+		`if (gesture.mode === "pan" && !gesture.moved && gesture.shield && !state.comment && !state.inspect) {`,
+		`if (board) { enterFocus(board); }`,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the canvas does not carry %q", want)

@@ -2,6 +2,7 @@ package designserver
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -132,21 +133,24 @@ func (s *Server) addPart(w http.ResponseWriter, r *http.Request, slug string) {
 	queueError := ""
 	session := strings.TrimSpace(os.Getenv("OPENCODE_SESSION_ID")) != ""
 	if in.Send && session {
-		ok, err := s.enqueue(part.ID, part.CreatedAt, partQueueText(slug, part))
+		last := len(parts.Parts) - 1
+		ok, err := s.queueOne(
+			queueEntry{index: last, id: part.ID, createdAt: part.CreatedAt, text: partQueueText(slug, part)},
+			func(index int, sentAt string) {
+				parts.Parts[index].SentAt = &sentAt
+				part.SentAt = &sentAt
+			},
+			func() {
+				parts.Parts[last].SentAt = nil
+				part.SentAt = nil
+			},
+			func() error { return s.writeParts(slug, parts) },
+			now,
+		)
 		if err != nil {
 			queueError = err.Error()
-		} else if ok {
-			part.SentAt = &now
-			parts.Parts[len(parts.Parts)-1].SentAt = &now
-			if err := s.writeParts(slug, parts); err != nil {
-				// The part is saved; the message goes too, so an unsent part is not
-				// delivered twice. A failed removal is the next session's queue.
-				s.dequeue(part.ID)
-				part.SentAt = nil
-				queueError = err.Error()
-			} else {
-				queued = true
-			}
+		} else {
+			queued = ok
 		}
 	}
 	s.broadcast("parts")
@@ -188,37 +192,26 @@ func (s *Server) sendParts(w http.ResponseWriter, r *http.Request, slug string) 
 		return
 	}
 	now := time.Now().UTC().Format(domain.TimestampLayout)
-	queued := 0
-	queuedIDs := []string{}
+	entries := []queueEntry{}
 	for i := range parts.Parts {
 		part := &parts.Parts[i]
 		if part.Status != domain.PartStatusOpen || part.SentAt != nil {
 			continue
 		}
-		sent, err := s.enqueue(part.ID, part.CreatedAt, partQueueText(slug, *part))
-		if err != nil {
-			for _, id := range queuedIDs {
-				s.dequeue(id)
-			}
-			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "the parts were saved but not queued: " + err.Error()})
-			return
-		}
-		if sent {
-			part.SentAt = &now
-			queued++
-			queuedIDs = append(queuedIDs, part.ID)
-		}
+		entries = append(entries, queueEntry{index: i, id: part.ID, createdAt: part.CreatedAt, text: partQueueText(slug, *part)})
 	}
-	if len(queuedIDs) > 0 {
-		if err := s.writeParts(slug, parts); err != nil {
-			// Nothing was marked sent, so nothing may be delivered: remove the
-			// messages this pass queued, and let the human send again.
-			for _, id := range queuedIDs {
-				s.dequeue(id)
-			}
-			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "the parts were not marked sent; nothing was delivered: " + err.Error()})
+	queued, err := s.queueBatch(entries,
+		func(index int, sentAt string) { parts.Parts[index].SentAt = &sentAt },
+		func() error { return s.writeParts(slug, parts) },
+		now)
+	if err != nil {
+		var failure *queueFailure
+		if errors.As(err, &failure) && failure.stage == queueEnqueue {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "the parts were saved but not queued: " + failure.Error()})
 			return
 		}
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "the parts were not marked sent; nothing was delivered: " + err.Error()})
+		return
 	}
 	s.broadcast("parts")
 	writeJSON(w, http.StatusOK, map[string]any{

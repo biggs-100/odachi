@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -151,6 +152,68 @@ func TestChoosingAnotherArtboardThenAgainLogsEveryDecision(t *testing.T) {
 	}
 	if count := strings.Count(string(raw), "chosen for this feature"); count != 3 {
 		t.Errorf("the feature document carries %d History lines, want 3 (a retry adds none):\n%s", count, raw)
+	}
+}
+
+// In a repository the canvas handoff keeps its backups in the clone's store
+// (fsx.BackupIn), like `odachi design handoff`, and never leaves .bak files in
+// the project tree; the linked feature's History gets the line once.
+func TestTheCanvasHandoffBacksUpIntoTheCloneStore(t *testing.T) {
+	root := project(t)
+	manifest := `{"title":"Pricing page","brief":"b","feature":"odd/tasks/pricing.md","artboards":[{"file":"01-a.html","title":"A","tradeoff":"dense","width":1440,"height":900}]}`
+	if err := os.WriteFile(filepath.Join(root, "design", "pricing", "design.json"), []byte(manifest), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, "odd", "tasks"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "odd", "tasks", "pricing.md"), []byte("# pricing\n\n## History\nL1 · \"start\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("git", "init", "-q", root).CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v: %s", err, out)
+	}
+	base := canvas(t, root)
+
+	response, err := http.Post(base+"/api/design/pricing/handoff", "application/json", strings.NewReader(`{"file":"01-a.html"}`))
+	if err != nil {
+		t.Fatalf("POST handoff: %v", err)
+	}
+	_ = response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("POST handoff = %d, want 200", response.StatusCode)
+	}
+
+	backups := filepath.Join(root, ".git", "odachi", "backups")
+	var found []string
+	if err := filepath.Walk(backups, func(path string, info os.FileInfo, err error) error {
+		if err == nil && !info.IsDir() && strings.Contains(filepath.Base(path), ".bak-") {
+			found = append(found, path)
+		}
+		return nil
+	}); err != nil && !os.IsNotExist(err) {
+		t.Fatalf("walking the store backups: %v", err)
+	}
+	if len(found) != 1 || !strings.Contains(found[0], "pricing.md.bak-") {
+		t.Errorf("store backups = %v, want the feature document's backup under %s", found, backups)
+	}
+	for _, dir := range []string{filepath.Join(root, "design", "pricing"), filepath.Join(root, "odd", "tasks")} {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, entry := range entries {
+			if strings.Contains(entry.Name(), ".bak-") {
+				t.Errorf("a backup was left in the project tree: %s", filepath.Join(dir, entry.Name()))
+			}
+		}
+	}
+	doc, err := os.ReadFile(filepath.Join(root, "odd", "tasks", "pricing.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if count := strings.Count(string(doc), "chosen for this feature"); count != 1 {
+		t.Errorf("History lines = %d, want 1:\n%s", count, doc)
 	}
 }
 
@@ -449,6 +512,45 @@ func TestARetriedPartWithTheSameIDIsNotDuplicated(t *testing.T) {
 	_ = response.Body.Close()
 	if response.StatusCode != http.StatusBadRequest {
 		t.Errorf("POST bad id = %d, want 400", response.StatusCode)
+	}
+}
+
+// When the design queue cannot be written, a comment is still saved and the
+// answer names the queue error instead of silently dropping it.
+func TestACommentWhoseQueueWriteFailsSaysSo(t *testing.T) {
+	t.Setenv("OPENCODE_SESSION_ID", "s5")
+	root := project(t)
+	if err := os.WriteFile(filepath.Join(root, ".git"), []byte("not a directory"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	base := canvas(t, root)
+
+	response, err := http.Post(base+"/api/design/pricing/comments", "application/json",
+		strings.NewReader(`{"file":"01-a.html","selector":"h1","comment":"queued?","send":true}`))
+	if err != nil {
+		t.Fatalf("POST comment: %v", err)
+	}
+	raw, _ := io.ReadAll(response.Body)
+	_ = response.Body.Close()
+	if response.StatusCode != http.StatusCreated {
+		t.Fatalf("POST comment = %d: %s", response.StatusCode, raw)
+	}
+	var reply struct {
+		ID         string  `json:"id"`
+		Comment    string  `json:"comment"`
+		SentAt     *string `json:"sentAt"`
+		QueueError string  `json:"queueError"`
+	}
+	if err := json.Unmarshal(raw, &reply); err != nil {
+		t.Fatalf("decode comment reply: %v", err)
+	}
+	if reply.QueueError == "" || reply.SentAt != nil || reply.ID == "" || reply.Comment != "queued?" {
+		t.Errorf("comment reply on queue failure = %+v, want the queue error named and sentAt nil", reply)
+	}
+	var design Design
+	get(t, base+"/api/design/pricing", &design)
+	if len(design.Comments.Comments) != 1 || design.Comments.Comments[0].Comment != "queued?" {
+		t.Errorf("the comment was not saved: %+v", design.Comments.Comments)
 	}
 }
 

@@ -4444,3 +4444,40 @@
 - Export PDF prints an offscreen sandboxed copy of the artboard at its own size; the artboard is served by the canvas, never uploaded
 - handoff from the canvas records the human decision only (status sent); progress states (in_progress, implemented, previewUrl) stay with the agent through `odachi design handoff`
 - parts are a separate versioned file, design/<slug>/parts.json, mirroring the comments contract (open/resolved, sentAt, resolvedAt) and delivered through the existing design queue
+
+## 0558 · canvas-polish
+
+## What must exist
+- "siento que la experiencia no es tan comoda para el humano y tambien haz una investigacion profunda en internet para ver si lo podemos mejorar"
+- the canvas can be switched between light, dark and auto theme, and respects the reduced-motion preference
+- the single-key shortcuts can be customized from the keyboard shortcuts dialog and reset to the defaults
+- the canvas announces its state changes to screen readers, keeps keyboard focus inside Compare, and works on touch screens (drag to pan, pinch to zoom)
+- the canvas interface speaks English and Spanish, switched from the canvas itself without reloading
+- the four readability follow-ups from the approved 0557 review are closed: one queue-and-rollback helper for comments and parts, named stages in the PNG export, and one shared handoff commit flow for the command and the canvas
+- the existing security model and zero-dependency embedded canvas stay unchanged
+
+## Done when
+- the header has a Theme select with Auto, Light and Dark; Auto follows prefers-color-scheme; the choice is stored in localStorage `odachi-design:view` under `theme` and survives a reload; CSS variables switch with `data-theme` and `@media (prefers-reduced-motion: reduce)` disables transitions and animations
+- the shortcuts dialog shows an input per rebindable key (Navigate, Comment, Inspect, Fit, Minimap, Comments panel, Shortcuts help) with the current binding; typing a valid single character rebinds it at once in the keydown handler, the `aria-keyshortcuts` attributes, the button titles and the dialog; a key that is reserved (arrows, Space, Escape, Enter, 0, +, -) or already used by another action is refused with a visible message and the old binding stays; `Reset shortcuts` restores the defaults; bindings persist in `odachi-design:view` under `keys`
+- a visually hidden `aria-live="polite"` announcer (`#announcer`) receives every action status message (comment/part/handoff actions, copy, focus enter/exit, mode changes, quality run finished, language/theme/shortcut changes), while the visible status line keeps working as before; Compare traps Tab and Shift+Tab inside its dialog while open and returns focus to the element that opened it when closed
+- on a touch screen one finger drags the stage to pan and two fingers pinch to zoom anchored at the midpoint of the fingers; touch gestures never enter focus, never start while an artboard is focused, and do not interfere with Comment or Inspect clicks; `#stage` uses `touch-action: none` while the handlers own the gestures
+- the header has a Language select with English and Español; the choice is stored in `odachi-design:view` under `lang`; every canvas interface string (header controls and titles, hints, tabs, buttons, comments, Quality chips and findings, Parts, Compare, inspector report lines and fix text, shortcuts dialog, export and print messages, status line messages, popover placeholder) is translated and switching language updates the open UI immediately without reloading boards; the Quality findings are sent by the injected inspector as structured kinds and variables so the canvas can render them in either language
+- the injected inspector's quality issues carry `kind` and `vars` (contrast, targetSmall, targetAdvised, alt, label, heading) instead of English sentences; the canvas formats them in English or Spanish with the same wording as before
+- `addComment` and `addPart` share one save-then-queue helper and `sendComments` and `sendParts` share one queue-batch helper (a queue write error is reported and never silently dropped); `exportArtboardPng` is split into named stages with one owner for cleanup; the handoff commit (read state, Apply, backup in the clone store, write, log the feature History with the last-line dedupe) lives in one shared function used by both `POST api/design/<slug>/handoff` and `odachi design handoff`
+- a pure-JS behavior test (Go test running `node` when available, skipping otherwise) exercises `normalizeLength`, `commentState` and the translation dictionary so the canvas's pure rules are not covered by substring tests only
+- go test ./... is green and odachi check --run "go test ./..." is green
+- ## Unreleased names it, patch (0558)
+
+## Not included (first version)
+- no change to the canvas security model (token, Host/Origin, CSP, iframe sandbox, body caps, manifest allow-list)
+- no new external dependency, remote font, CDN or network request; no npm or browser test framework
+- no change to the design folder protocol or the design CLI verbs
+- no splitting of canvas.html into embedded assets and no change to the CSP `'unsafe-inline'`
+- no change to artboard content or to the injected inspector's measurement values
+
+## Decisions taken
+- the theme is a view preference in localStorage `odachi-design:view` (theme: auto | light | dark), not a server file
+- shortcuts are single printable characters bound to the seven rebindable actions; reserved navigation keys (Space, Escape, Enter, arrows, 0, +, -) stay fixed
+- the Spanish dictionary is keyed by the English source string; English stays the literal in the code, and a missing entry falls back to English rather than blank UI
+- Quality findings travel from the sandboxed artboard as structured kinds and variables, because the canvas renders their wording in the chosen language
+- one shared queue helper owns the "persist before deliver" invariant and one shared handoff commit function owns state plus feature log for both writers

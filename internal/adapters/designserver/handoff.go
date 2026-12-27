@@ -2,6 +2,7 @@ package designserver
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -11,10 +12,10 @@ import (
 
 	"github.com/biggs-100/odachi/internal/adapters/fsx"
 	"github.com/biggs-100/odachi/internal/adapters/gitx"
+	appdesign "github.com/biggs-100/odachi/internal/app/design"
 	domain "github.com/biggs-100/odachi/internal/domain/design"
 	"github.com/biggs-100/odachi/internal/domain/oneline"
 	"github.com/biggs-100/odachi/internal/domain/store"
-	"github.com/biggs-100/odachi/internal/domain/taskdoc"
 )
 
 // maxHandoffBody bounds one handoff decision: a file name and an optional note.
@@ -23,11 +24,45 @@ const (
 	maxHandoffNote = 2000
 )
 
+// canvasFiles is the design server as the handoff commit's disk port: reads and
+// writes are the real files, and a backup goes to the clone store, never into
+// the project tree (outside a repository it falls back to a beside-file backup).
+type canvasFiles struct{ server *Server }
+
+func (f canvasFiles) List(dir string) ([]string, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	names := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		names = append(names, entry.Name())
+	}
+	return names, nil
+}
+
+func (f canvasFiles) Exists(path string) (bool, error) {
+	_, err := os.Stat(path)
+	if err == nil {
+		return true, nil
+	}
+	if os.IsNotExist(err) {
+		return false, nil
+	}
+	return false, err
+}
+
+func (f canvasFiles) Read(path string) ([]byte, error) { return os.ReadFile(path) }
+
+func (f canvasFiles) Write(path string, data []byte) error { return fsx.WriteAtomic(path, data, 0o644) }
+
+func (f canvasFiles) Backup(path string) (string, error) { return f.server.backupProjectFile(path) }
+
 // setHandoff records the human's decision from the canvas: the chosen artboard
-// becomes the handoff in status sent, the same state `odachi design handoff`
-// writes, and when the design links a feature the decision is logged there too.
-// Only the human decision is written; in_progress, implemented and previewUrl
-// stay with the agent through the command.
+// becomes the handoff in status sent, through the same commit function the
+// `odachi design handoff` command uses (state transition, store backup, write
+// and the feature document History line). Progress states (in_progress,
+// implemented) and previewUrl stay with the agent through the command.
 func (s *Server) setHandoff(w http.ResponseWriter, r *http.Request, slug string) {
 	if !s.ownPage(w, r) || !s.jsonOnly(w, r) || !bodyWithin(w, r, maxHandoffBody) {
 		return
@@ -65,20 +100,6 @@ func (s *Server) setHandoff(w http.ResponseWriter, r *http.Request, slug string)
 		return
 	}
 
-	feature := strings.TrimSpace(design.Manifest.Feature)
-	featurePath := ""
-	if feature != "" {
-		if !domain.ValidFeatureDoc(feature) {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "the design links " + feature + ": a feature is a task document under odd/tasks/, a relative .md path"})
-			return
-		}
-		featurePath = filepath.Join(s.opts.Dir, filepath.FromSlash(feature))
-		if _, err := os.ReadFile(featurePath); err != nil {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "the design links " + feature + ", and that document cannot be read: " + oneline.Line(err.Error())})
-			return
-		}
-	}
-
 	now := time.Now().UTC().Format(domain.TimestampLayout)
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
@@ -88,69 +109,31 @@ func (s *Server) setHandoff(w http.ResponseWriter, r *http.Request, slug string)
 		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
 		return
 	}
-	// The same transition the command uses, in one place.
-	handoffs = handoffs.Apply(domain.HandoffDecision{
-		File:    file,
-		Feature: feature,
-		Note:    note,
-		Status:  domain.HandoffSent,
-		At:      now,
-	})
-	statePath := filepath.Join(s.opts.Dir, filepath.FromSlash(domain.Dir), slug, domain.HandoffsFile)
-	if _, err := os.Stat(statePath); err == nil {
-		if _, err := s.backupProjectFile(statePath); err != nil {
-			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not back up handoffs.json before rewriting it: " + oneline.Line(err.Error())})
+	written, err := appdesign.CommitHandoff(s.opts.Dir, appdesign.HandoffCommit{
+		Slug:     slug,
+		Manifest: design.Manifest,
+		Handoffs: handoffs,
+		File:     file,
+		Status:   domain.HandoffSent,
+		Note:     note,
+		At:       now,
+	}, canvasFiles{server: s})
+	if err != nil {
+		var refusal *appdesign.HandoffRefusal
+		if errors.As(err, &refusal) {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": refusal.Message})
 			return
 		}
-	}
-	if err := s.writeHandoffs(slug, handoffs); err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		// The state file may already be written even when logging in the
+		// feature failed: tell every open canvas about the persisted change.
+		if written.StateWritten {
+			s.broadcast("handoffs")
+		}
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": oneline.Line(err.Error())})
 		return
 	}
-
-	if featurePath != "" {
-		if err := s.logHandoffInFeature(featurePath, slug, file, design.Manifest); err != nil {
-			s.broadcast("handoffs")
-			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "the handoff is recorded, and the feature document could not be written: " + oneline.Line(err.Error())})
-			return
-		}
-	}
 	s.broadcast("handoffs")
-	writeJSON(w, http.StatusOK, handoffs)
-}
-
-// logHandoffInFeature appends the chosen artboard to the feature document's
-// History, with the same wording `odachi design handoff` uses. The previous
-// version is backed up first, like the command does.
-func (s *Server) logHandoffInFeature(featurePath, slug, file string, manifest domain.Manifest) error {
-	raw, err := os.ReadFile(featurePath)
-	if err != nil {
-		return err
-	}
-	alternatives := []string{}
-	for _, artboard := range manifest.Artboards {
-		if artboard.File != file {
-			alternatives = append(alternatives, artboard.File)
-		}
-	}
-	text := domain.HandoffChosenText(slug, file, alternatives)
-	doc := taskdoc.Parse(string(raw))
-	// A retried handoff POST (or a second click before the badge refreshed)
-	// must not append the same History line twice. Only the last entry counts:
-	// choosing A, then B, then A again is a new decision and is logged.
-	quoted := fmt.Sprintf("%q", text)
-	events := doc.Events()
-	if len(events) > 0 {
-		last := events[len(events)-1]
-		if last.Kind == taskdoc.KindNote && last.Text == quoted {
-			return nil
-		}
-	}
-	doc = doc.AppendHistory(fmt.Sprintf("L%d · %s", doc.NextLine(), quoted))
-	if _, err := s.backupProjectFile(featurePath); err != nil {
-		return err
-	}
-	return fsx.WriteAtomic(featurePath, []byte(doc.Render()), 0o644)
+	writeJSON(w, http.StatusOK, written.Handoffs)
 }
 
 // backupProjectFile keeps the previous version of a file the canvas rewrites.
