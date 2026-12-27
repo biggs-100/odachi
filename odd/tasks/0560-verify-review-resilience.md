@@ -25,7 +25,7 @@ R1 · "odachi verify and the review close loop keep working in a real agent sess
 - [x] T3 · Say partial not final and resume missing lenses from the stored verdict   R1 · S4 · route:inline · tree:597fdd141ded70635c7707346854be3cf2f85ab7
 - [x] T4 · Block a stored partial verdict in check --require-review against feature lenses   R1 · S5 · route:inline · tree:849dab525075de63197e56e91317f1fcbec164d9
 - [x] T5 · Make plan --done --commit update an already done step's tree idempotently   R1 · S6 · route:inline · tree:4b3dae289ce3a2b8b926029e0f8858ffab87b19f
-- [ ] T6 · Guide unstaging the task doc before an amend and drop undo's git revert hint   R1 · S6 · route:inline
+- [x] T6 · Guide unstaging the task doc before an amend and drop undo's git revert hint   R1 · S6 · route:inline · tree:1153b349b3c83e03de8bf150e4ba08de3162cdac
 - [ ] T7 · Name the frozen candidate by relative path in review and verify prompts   R1 · S7 · route:inline
 - [ ] T8 · Explain final approval in review --ack; point to --show only for a token   R1 · S8 · route:inline
 - [ ] T9 · Cover verify and review resilience with tests, changelog and proof   R1 · route:inline
