@@ -14,3 +14,7 @@ func chattyCommand() string {
 }
 
 func quietAfterFirstCommand() string { return "echo first & ping -n 3 127.0.0.1 >nul" }
+
+func cpuBusyCommand() string {
+	return `powershell -NoProfile -Command "$x=0; while($true){$x++}"`
+}

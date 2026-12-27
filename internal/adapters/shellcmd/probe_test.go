@@ -125,6 +125,27 @@ func TestProbeRetriesAStallAndKeepsTheSecondAnswer(t *testing.T) {
 	}
 }
 
+// TestProbeSurvivesSilenceWhileTheChildBurnsCPU: a verifier that compiles or
+// reasons is working even when it prints nothing. The silence clock measures
+// progress, and process-tree CPU time is progress: only the total deadline may
+// stop a child that keeps burning CPU.
+func TestProbeSurvivesSilenceWhileTheChildBurnsCPU(t *testing.T) {
+	t.Parallel()
+	outcome := shellcmd.RunProbe(shellcmd.ProbeOptions{
+		Dir: ".", Command: cpuBusyCommand(), TimeoutSeconds: 3,
+		FirstOutput: 400 * time.Millisecond, Idle: 400 * time.Millisecond, CPUPoll: 20 * time.Millisecond,
+	})
+	if outcome.Err != nil {
+		t.Fatalf("RunProbe: %v", outcome.Err)
+	}
+	if outcome.Stop == shellcmd.StopSilence {
+		t.Fatalf("a child burning CPU was stopped by the silence clock: %+v", outcome.Receipt)
+	}
+	if outcome.Stop != shellcmd.StopDeadline {
+		t.Errorf("Stop = %v, want the total deadline for a child that never answered", outcome.Stop)
+	}
+}
+
 func TestProbeStalledCommandIsKilledAndRetriedAtMostOnce(t *testing.T) {
 	t.Parallel()
 	start := time.Now()

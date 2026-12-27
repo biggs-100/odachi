@@ -313,6 +313,26 @@ func TestVerifyHelpNamesThePassEnvFlag(t *testing.T) {
 	}
 }
 
+// TestVerifyHelpNamesTheSilenceFlag: the silence clock stopped a verifier that
+// was still working, so its budget is configurable and the help names the flag,
+// the zero that disables it, and the total deadline it never replaces.
+func TestVerifyHelpNamesTheSilenceFlag(t *testing.T) {
+	code, out, errOut := runDir(t, t.TempDir(), []string{"verify", "-h"}, "")
+
+	if code != 0 {
+		t.Fatalf("exit = %d, want 0 (stderr: %s)", code, errOut)
+	}
+	section, found := between(out, "verify flags:", "plan flags:")
+	if !found {
+		t.Fatalf("the help has no verify section:\n%s", out)
+	}
+	for _, want := range []string{"--silence-seconds", "0 disables", "silence clock"} {
+		if !strings.Contains(section, want) {
+			t.Errorf("the verify section does not name %q:\n%s", want, section)
+		}
+	}
+}
+
 // between is the part of a text that starts at one marker and ends at the next,
 // so a check reads one help section instead of the whole page.
 func between(text, start, end string) (string, bool) {

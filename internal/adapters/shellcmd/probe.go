@@ -188,6 +188,9 @@ func runProbeOnce(dir, command, input string, timeoutSeconds int, env []string, 
 				if now != last {
 					last = now
 					cpuAdvanced.Store(true)
+					// CPU progress is work: a child compiling or thinking in
+					// silence is alive, and the silence clock counts it.
+					ping()
 				}
 			case <-stopCPU:
 				return

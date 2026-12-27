@@ -98,6 +98,9 @@ verify flags:
   --step Tn       judge only that step and its tied requirement, not the whole
                   feature (default: the whole feature); --feature picks the
                   document the step is read from
+  --silence-seconds n  seconds the verifier may stay silent before the silence clock
+                  stops it (default 120); process-tree CPU progress counts as work,
+                  and 0 disables the silence clock, leaving --timeout as the only stop
   --timeout n     seconds the verifier may take (default 1800)
 
 plan flags:
