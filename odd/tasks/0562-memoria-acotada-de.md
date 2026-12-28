@@ -13,7 +13,7 @@ R1 · "memoria acotada de odachi: la IA recuerda con vistas derivadas sin leer b
 - ## Unreleased names it, patch (0562)
 
 ## Steps
-- [ ] T1 · Read bounded CHANGELOG sections through odachi changelog   R1 · route:inline
+- [x] T1 · Read bounded CHANGELOG sections through odachi changelog   R1 · route:inline · tree:cd4778c63c5db7bc575e49ff0781c95c02b06f07
 - [ ] T2 · Add odachi recall current-work card under 4 KB   R1 · route:inline
 - [ ] T3 · Add odachi recall search with compact hits and drill-down   R1 · route:inline
 - [ ] T4 · Add odd/memory notes, migrate next-session and regenerate it compact   R1 · route:inline
