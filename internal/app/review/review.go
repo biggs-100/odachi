@@ -491,8 +491,8 @@ func Run(opts Options, files Files, git Git, shell Shell, lenses Lenses, host Ho
 	if opts.Fill && opts.Runs > 1 {
 		return blocked("--runs " + strconv.Itoa(opts.Runs) + " has nothing to count with --fill: a fill re-asks each missing lens once")
 	}
-	if opts.Fill && (opts.Attach != "" || opts.Show || opts.All || opts.Refute != "" || opts.Dismiss != "") {
-		return blocked("--fill completes the kept answer with --exec, or prints what to ask without it; it does not go with --attach, --show, --all, --refute or --dismiss")
+	if opts.Fill && (opts.Show || opts.All || opts.Refute != "" || opts.Dismiss != "" || opts.Ack != "") {
+		return blocked("--fill completes the kept answer with --exec or --attach, or prints what to ask without it; it does not go with --show, --all, --refute, --dismiss or --ack")
 	}
 
 	// The lanes that write into the clone's store take the lock; --show and --all
@@ -7238,6 +7238,12 @@ func (r *runner) attachNext(path string) string {
 // again; a correction keeps --since so the fill completes that correction's record.
 func (r *runner) fillNext() string {
 	return "odachi review" + r.contextNext() + ` --fill --exec "<command>"`
+}
+
+// fillAttachNext is the command that merges an answer already written without
+// running a reviewer.
+func (r *runner) fillAttachNext(path string) string {
+	return "odachi review" + r.contextNext() + " --fill --attach " + path
 }
 
 // fillAgain is the retry form for a fill that could not reach the store yet; it

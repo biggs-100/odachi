@@ -9,6 +9,7 @@ import (
 	"github.com/biggs-100/odachi/internal/domain/canary"
 	domain "github.com/biggs-100/odachi/internal/domain/review"
 	"github.com/biggs-100/odachi/internal/domain/scope"
+	"github.com/biggs-100/odachi/internal/domain/sensitive"
 )
 
 // fill completes the answer a coverage refusal kept for this tree, or the
@@ -37,6 +38,18 @@ func (r *runner) fill() (result Result) {
 	}
 	work := &worktree{tree: cand.tree, base: cand.base, paths: cand.paths, diff: cand.diff}
 
+	// An attached answer is read before the kept answer is chosen: a bad file
+	// must refuse before any store decision, and the fill merges it the same
+	// way an --exec answer merges, without running a reviewer.
+	var attached *domain.Verdict
+	if strings.TrimSpace(r.opts.Attach) != "" {
+		parsed, problem := r.attachedFillAnswer()
+		if problem != nil {
+			return *problem
+		}
+		attached = &parsed
+	}
+
 	stored, problem := r.storedRawVerdict(cand.tree)
 	if problem != nil {
 		return *problem
@@ -46,7 +59,7 @@ func (r *runner) fill() (result Result) {
 		return *problem
 	}
 	if stored != nil {
-		return r.fillFromStored(cand, work, *stored, kept, keptRel)
+		return r.fillFromStored(cand, work, *stored, kept, keptRel, attached)
 	}
 	if kept == nil {
 		return r.noKeptAnswer(cand.tree)
@@ -68,10 +81,129 @@ func (r *runner) fill() (result Result) {
 	}
 
 	missing := missingLenses(gaps)
+	if attached != nil {
+		return r.attachFill(cand, work, *kept, keptRel, gaps, missing, nil, fault, *attached)
+	}
 	if strings.TrimSpace(r.opts.Exec) == "" {
 		return r.plainFill(cand, *kept, keptRel, gaps, missing, fault)
 	}
 	return r.execFill(cand, work, *kept, keptRel, gaps, missing, nil, fault)
+}
+
+// attachedFillAnswer reads and validates the answer --fill --attach hands in.
+// It is the attach lane's parse and validation, without storing: the fill merges
+// it into the kept or stored answer and saves the merged record through storeIn.
+func (r *runner) attachedFillAnswer() (domain.Verdict, *Result) {
+	if sensitive.Path(filepath.ToSlash(r.opts.Attach)) {
+		problem := blocked(fmt.Sprintf("the attach path %s is sensitive; choose another file and run odachi review%s --fill --attach <path> again", r.opts.Attach, r.contextNext()))
+		return domain.Verdict{}, &problem
+	}
+	data, err := r.files.Read(explicitPath(r.opts.Dir, r.opts.Attach))
+	if err != nil {
+		problem := blocked(fmt.Sprintf("could not read the fill answer %s: %s; check the path and run odachi review%s --fill --attach <path> again", r.opts.Attach, oneLine(err.Error()), r.contextNext()))
+		return domain.Verdict{}, &problem
+	}
+	if domain.Sniff(data) == domain.KindRefutation {
+		problem := r.refusedFillAttach(r.opts.Attach, "it is a refutation, and a fill completes rows, it does not refute them")
+		return domain.Verdict{}, &problem
+	}
+	parsed, err := domain.Parse(data)
+	if err != nil {
+		problem := r.refusedFillAttach(r.opts.Attach, err.Error())
+		return domain.Verdict{}, &problem
+	}
+	if err := parsed.Validate(); err != nil {
+		problem := r.refusedFillAttach(r.opts.Attach, err.Error())
+		return domain.Verdict{}, &problem
+	}
+	if _, err := domain.NormalizeModel(parsed.Model); err != nil {
+		problem := r.refusedFillAttach(r.opts.Attach, err.Error())
+		return domain.Verdict{}, &problem
+	}
+	return parsed, nil
+}
+
+// refusedFillAttach is the one-line refusal for a bad --fill --attach file.
+func (r *runner) refusedFillAttach(path, reason string) Result {
+	message := fmt.Sprintf("the fill answer %s is no good: %s; fix the file and run %s again",
+		path, oneLine(reason), r.fillAttachNext(path))
+	return Result{Code: CodeBlocked, Message: message, Lines: []string{message}}
+}
+
+// attachFill merges an attached answer into the kept or stored fill base and
+// saves through the same store every fill uses: no reviewer runs, the rows
+// land, and still-missing rows are refused with the next fill command.
+func (r *runner) attachFill(cand candidate, work *worktree, kept domain.Verdict, keptRel string, gaps []domain.Gap, missing []string, landed []string, fault *declarationFault, attached domain.Verdict) Result {
+	if _, err := domain.Path(cand.tree); err != nil {
+		return blocked(oneLine(err.Error()) + "; I wrote nothing: run odachi review" + r.contextNext() + " --fill --attach " + r.opts.Attach + " again")
+	}
+
+	if strings.TrimSpace(attached.Reviewer) == "" {
+		attached.Reviewer = "attached answer"
+	}
+	// Attribute the model that answered the attached rows: a declared model
+	// stays, the flag or session fills a silence, and a lens nobody can name
+	// refuses here before anything is written.
+	attributed := make(map[string]string)
+	for _, lens := range fillAnswerLenses(attached, missing) {
+		model, refusal := r.fillModelFor(attached, lens, "")
+		if refusal != nil {
+			return *refusal
+		}
+		attributed[lens] = model
+	}
+	if len(attributed) > 0 {
+		if attached.Models == nil {
+			attached.Models = make(map[string]string, len(attributed))
+		}
+		for lens, model := range attributed {
+			attached.Models[lens] = model
+		}
+	}
+
+	merged := mergeFillVerdicts(kept, attached)
+	for lens, model := range attributed {
+		if merged.Models == nil {
+			merged.Models = make(map[string]string, len(attributed))
+		}
+		merged.Models[lens] = model
+	}
+	stored := r.storeIn(merged, work, cand.base, nil, landed, nil, true)
+	return r.finishFillStore(stored, merged, cand.paths, len(gaps) == 0 && fault != nil, attached.Inspection != nil, nil)
+}
+
+// fillAnswerLenses names the lenses an attached fill answer actually answered:
+// the lens of every finding and pass it carries, the lenses it names, and the
+// one missing lens when the answer has a single unnamed row to fill.
+func fillAnswerLenses(answer domain.Verdict, missing []string) []string {
+	var lenses []string
+	add := func(lens string) {
+		lens = strings.ToLower(strings.TrimSpace(lens))
+		if lens == "" {
+			if len(missing) == 1 {
+				lens = strings.ToLower(strings.TrimSpace(missing[0]))
+			} else {
+				return
+			}
+		}
+		lenses = appendUnique(lenses, lens)
+	}
+	for _, finding := range answer.Findings {
+		if strings.TrimSpace(finding.Check) != "" {
+			continue
+		}
+		add(finding.Lens)
+	}
+	for _, pass := range answer.Passes {
+		add(pass.Lens)
+	}
+	for _, lens := range answer.Lenses {
+		add(lens)
+	}
+	for lens := range answer.Models {
+		add(lens)
+	}
+	return lenses
 }
 
 // storedRawVerdict is the verdict this tree already holds, exactly as it
@@ -120,7 +252,7 @@ func (r *runner) storedRawVerdict(tree string) (*domain.Verdict, *Result) {
 // lens are both gaps, and both are re-asked. A stored verdict those
 // measurements find complete has nothing to fill, and the refusal names
 // the command that would re-pay a lens instead of a bare --show.
-func (r *runner) fillFromStored(cand candidate, work *worktree, stored domain.Verdict, refused *domain.Verdict, refusedRel string) Result {
+func (r *runner) fillFromStored(cand candidate, work *worktree, stored domain.Verdict, refused *domain.Verdict, refusedRel string, attached *domain.Verdict) Result {
 	rel, err := domain.Path(cand.tree)
 	if err != nil {
 		return blocked(oneLine(err.Error()) + "; I wrote nothing: run odachi review" + r.contextNext() + " --fill again")
@@ -175,10 +307,10 @@ func (r *runner) fillFromStored(cand candidate, work *worktree, stored domain.Ve
 	if len(gaps) == 0 && fault == nil {
 		// The stored verdict and the refused draft together already
 		// answer every row. Nothing is left to re-ask: the exec form
-		// saves the merged record without running a reviewer, and the
-		// printed form only says so.
+		// saves the merged record without running a reviewer, the attach
+		// form merges the file and saves it, and the printed form only says so.
 		message := fmt.Sprintf("the stored verdict in %s plus the kept answer in %s already cover every row for this tree: there is no missing row to re-ask", label, refusedRel)
-		if strings.TrimSpace(r.opts.Exec) == "" {
+		if strings.TrimSpace(r.opts.Exec) == "" && attached == nil {
 			return Result{
 				Code:    CodeBlocked,
 				Message: message,
@@ -188,10 +320,16 @@ func (r *runner) fillFromStored(cand candidate, work *worktree, stored domain.Ve
 				},
 			}
 		}
+		if attached != nil {
+			return r.attachFill(cand, work, base, label, nil, nil, stored.Lenses, fault, *attached)
+		}
 		return r.execFill(cand, work, base, label, nil, nil, stored.Lenses, fault)
 	}
 
 	missing := missingLenses(gaps)
+	if attached != nil {
+		return r.attachFill(cand, work, base, label, gaps, missing, stored.Lenses, fault, *attached)
+	}
 	if strings.TrimSpace(r.opts.Exec) == "" {
 		return r.plainFill(cand, base, label, gaps, missing, fault)
 	}

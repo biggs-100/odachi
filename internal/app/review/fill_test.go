@@ -92,6 +92,41 @@ func TestFillExecCompletesOnlyTheMissingRow(t *testing.T) {
 	}
 }
 
+// TestFillAttachMergesTheAttachedAnswerWithoutRunningAReviewer: --fill --attach
+// is the hand-delivered fill: the file supplies the missing rows, the kept
+// answer keeps the rows it already had, and a reviewer is never started.
+func TestFillAttachMergesTheAttachedAnswerWithoutRunningAReviewer(t *testing.T) {
+	p := fillProject()
+	attachRefusedFill(t, p)
+	p.files.files[fullPath("lleno.json")] = []byte(`{"reviewer":"agente","model":"opencode-go/attached","inspection":{"status":"completed","paths":["a.go","b.go"]},"findings":[],"passes":[{"path":"a.go","lens":"reliability"},{"path":"b.go","lens":"reliability"}]}`)
+
+	result := p.run(review.Options{Fill: true, Attach: "lleno.json"})
+
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+	if len(p.shell.commands) != 0 {
+		t.Errorf("fill --attach ran a reviewer: %v", p.shell.commands)
+	}
+	parsed, err := domainreview.Parse(p.files.files[storePath(currentTree)])
+	if err != nil {
+		t.Fatalf("the stored verdict does not parse: %v", err)
+	}
+	covered := map[string]bool{}
+	for _, pass := range parsed.Passes {
+		covered[pass.Path+" ("+pass.Lens+")"] = true
+	}
+	if !covered["a.go (reliability)"] || !covered["b.go (reliability)"] {
+		t.Errorf("the merged verdict does not hold both rows: passes = %v", parsed.Passes)
+	}
+	if got := parsed.Models[domainreview.Reliability]; got != "opencode-go/attached" {
+		t.Errorf("reliability names %q, want the attached answer's model; models = %v", got, parsed.Models)
+	}
+	if kept := keptAnswers(t, p); len(kept) != 0 {
+		t.Errorf("kept answers = %v, want none after the fill landed", kept)
+	}
+}
+
 // TestPlainFillPrintsOnlyTheMissingRowsAndStoresNothing: without --exec the
 // fill form is a question, not an answer: it prints the missing rows and the
 // kept answer, says it replaces nothing, runs nobody and writes nothing.

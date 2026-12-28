@@ -128,11 +128,12 @@ func RunReview(dir string, args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintln(stderr, `odachi: --exec, --attach, --show, --all, --refute and --ack do not go together: choose a single form (odachi review | odachi review --exec "<command>" | odachi review --attach <file> | odachi review --fill [--exec "<command>"] | odachi review --show | odachi review --all | odachi review --refute <verdict> | odachi review --ack <token>)`)
 		return start.CodeBlocked
 	}
-	// --fill is a modifier of --exec, not a rival form: it completes a kept
-	// answer or prints what to ask, and beside a form that reads or saves a
-	// different document it would be accepted and silently ignored.
-	if opts.Fill && (opts.Attach != "" || opts.Show || opts.All || opts.Refute != "" || opts.Dismiss != "" || opts.Ack != "") {
-		_, _ = fmt.Fprintln(stderr, "odachi: --fill does not go with --attach, --show, --all, --refute, --dismiss or --ack: it completes the kept answer with --exec, or prints what to ask alone")
+	// --fill is a modifier of --exec or --attach, not a rival form: it completes
+	// a kept answer with a reviewer answer or an attached one, and beside a form
+	// that reads or saves a different document it would be accepted and silently
+	// ignored.
+	if opts.Fill && (opts.Show || opts.All || opts.Refute != "" || opts.Dismiss != "" || opts.Ack != "") {
+		_, _ = fmt.Fprintln(stderr, "odachi: --fill does not go with --show, --all, --refute, --dismiss or --ack: it completes the kept answer with --exec or --attach, or prints what to ask alone")
 		return start.CodeBlocked
 	}
 
