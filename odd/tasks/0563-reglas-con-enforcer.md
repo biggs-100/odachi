@@ -13,7 +13,7 @@ R1 · "Cada regla de odd/rules.toml tiene un enforcer real: las de measure ganan
 - CHANGELOG.md ## Unreleased records the change as patch (0563); `go test ./...` is green and `odachi check --run "go test ./..."` is green.
 
 ## Steps
-- [ ] T1 · Pin the probe fixture and manifest with a test and point the fixture rule at it   R1 · route:inline
+- [x] T1 · Pin the probe fixture and manifest with a test and point the fixture rule at it   R1 · route:inline · tree:b7166c82333302b67cc908544b4dd4c2cbc3b488
 - [ ] T2 · Fence .github/workflows/gate.yml and point the measurement rule at that fence   R1 · route:inline
 - [ ] T3 · Retire the four judgment rules from odd/rules.toml and teach them as guidance in drive and commits   R1 · route:inline
 - [ ] T4 · Stop the AGENTS.md block claiming check enforces one-step-one-commit and refresh its pinned tests   R1 · route:inline
