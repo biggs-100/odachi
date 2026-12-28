@@ -2989,7 +2989,11 @@ func (r *runner) show() Result {
 	// is would be the gate's silence bought with a word.
 	var required []string
 	if assessed {
-		required = r.requiredLenses(work)
+		if strings.TrimSpace(r.opts.Since) != "" {
+			required = r.requiredLenses(work)
+		} else {
+			required = r.showRequiredLenses(work, &parsed)
+		}
 	}
 
 	summary := summaryLine(tree, parsed, required)
@@ -3000,7 +3004,7 @@ func (r *runner) show() Result {
 		// human reads the token, so it prints the exact command that seals it.
 		lines = append(lines, "ack: pending - seal it with "+parsed.AckCommand())
 	}
-	lines = append(lines, r.lensCoverage(work, parsed)...)
+	lines = append(lines, r.lensCoverage(required, parsed)...)
 	if assessed {
 		lines = append(lines, r.judgedModelLines(parsed)...)
 		if len(missing) > 0 {
@@ -3377,9 +3381,7 @@ func sameIdentity(models []string, required int) bool {
 
 // lensCoverage is the two lines that make the optional gate predictable: what
 // this tree requires and what the verdict covers.
-func (r *runner) lensCoverage(work *worktree, verdict domain.Verdict) []string {
-	required := r.requiredLenses(work)
-
+func (r *runner) lensCoverage(required []string, verdict domain.Verdict) []string {
 	lines := []string{lensLine(required, verdict)}
 	missing := verdict.Missing(required)
 	if len(missing) == 0 {
@@ -3878,8 +3880,18 @@ func (r *runner) storeIn(parsed domain.Verdict, work *worktree, base string, jud
 	if judged == nil {
 		// The scope is measured against the same rule the stamp used: the class of
 		// the candidate plus the lens each declared risk names is what the evidence
-		// asks for, so an attached answer that covers it raised nothing.
-		required := r.evidenceLenses(base, work.paths, work.diff)
+		// asks for, so an attached answer that covers it raised nothing. A correction
+		// also inherits the predecessor verdict's lenses: those are carried, not
+		// added by a person, and demanding --because for them was the false refusal.
+		required, reqProblem := r.basisLenses(candidate{base: base, tree: tree, paths: work.paths, diff: work.diff})
+		if reqProblem != nil {
+			return *reqProblem
+		}
+		if strings.TrimSpace(r.opts.Since) != "" {
+			if predecessor, problem := r.sinceVerdict(); problem == nil {
+				required = domain.Add(required, predecessor.Lenses)
+			}
+		}
 		if problem := r.widenedRefusal(tree, required, sealed.Lenses); problem != nil {
 			return *problem
 		}
@@ -5575,6 +5587,35 @@ func (r *runner) lensFlag() ([]string, *Result) {
 	return extra, nil
 }
 
+// showRequiredLenses is requiredLenses for --show. A stored correction keeps the
+// lens its delta asks for plus the predecessor's open-finding lenses, the same
+// rule the prompt and the store use; without --since, the stored verdict's
+// Corrects link is what makes the correction context known.
+func (r *runner) showRequiredLenses(work *worktree, stored *domain.Verdict) []string {
+	if strings.TrimSpace(r.opts.Since) == "" && stored != nil && strings.TrimSpace(stored.Corrects) != "" {
+		predecessor, problem := r.storedVerdict(stored.Corrects)
+		if problem == nil && predecessor != nil {
+			tree, paths, diff, err := r.git.Correction(r.opts.Dir, stored.Corrects)
+			if err == nil && tree == work.tree {
+				required := r.evidenceLenses(r.correctionBase(*predecessor), paths, diff)
+				for _, finding := range predecessor.Findings {
+					if domain.IsDismissed(finding) {
+						continue
+					}
+					if lens := strings.ToLower(strings.TrimSpace(finding.Lens)); lens != "" {
+						required = domain.Add(required, []string{lens})
+					}
+				}
+				if extra, problem := r.lensFlag(); problem == nil {
+					required = domain.Add(required, extra)
+				}
+				return required
+			}
+		}
+	}
+	return r.requiredLenses(work)
+}
+
 // requiredLenses is the selection for a worktree read without a candidate:
 // `--show` must still answer when git cannot compare, so it uses whatever the
 // one read produced and the path class answers alone when the diff is missing.
@@ -5612,7 +5653,11 @@ func (r *runner) widenedRefusal(tree string, required, selected []string) *Resul
 	if len(required) > 0 {
 		asked = "the evidence asks for " + strings.Join(required, ", ")
 	}
-	problem := blocked("--lens " + oneLine(strings.TrimSpace(r.opts.Lens)) + " adds " + strings.Join(added, ", ") +
+	who := "the answer"
+	if strings.TrimSpace(r.opts.Lens) != "" {
+		who = "--lens " + oneLine(strings.TrimSpace(r.opts.Lens))
+	}
+	problem := blocked(who + " adds " + strings.Join(added, ", ") +
 		" to a tree where " + asked + "; say why with --because \"<why>\", because the scope record is the only place" +
 		" a later reader learns who asked and in whose words")
 	return &problem

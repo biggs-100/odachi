@@ -88,6 +88,29 @@ func TestAWidenedScopeWithoutWordsIsRefused(t *testing.T) {
 	}
 }
 
+// TestAnAnswerThatRaisesTheScopeNamesItself: a scope refusal with no --lens flag
+// must not print an empty "--lens" the caller never typed; it says the answer is
+// what adds the lens.
+func TestAnAnswerThatRaisesTheScopeNamesItself(t *testing.T) {
+	p := newLensProject()
+	p.host.model = "host/default"
+	p.files.files[fullPath("veredicto.json")] = []byte(`{"reviewer":"humano","lenses":["risk"],"inspection":{"status":"completed","paths":["a.go"]},"findings":[]}`)
+
+	result := p.run(review.Options{Attach: "veredicto.json"})
+
+	if result.Code == review.CodeOK {
+		t.Fatalf("a scope raised without words was accepted: %s", result.Message)
+	}
+	if strings.Contains(result.Message, "--lens  adds") {
+		t.Errorf("the refusal prints an empty --lens flag: %s", result.Message)
+	}
+	for _, want := range []string{"the answer adds risk", "--because"} {
+		if !strings.Contains(result.Message, want) {
+			t.Errorf("the refusal does not carry %q: %s", want, result.Message)
+		}
+	}
+}
+
 // TestTheReviewerIsNotStartedForAScopeWithoutWords: the refusal comes before the
 // money. A reviewer that already ran cannot be un-paid, so the check lives where the
 // selection is made.

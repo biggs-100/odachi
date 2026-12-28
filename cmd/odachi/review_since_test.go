@@ -6,11 +6,11 @@ import (
 )
 
 // TestSinceDoesNotGoWithTheReadOnlyForms: --since corrects a verdict, and a
-// correction of a read-only form would be a flag nobody reads. The refusal names
-// the three forms it does not go with, before anything is read or written.
+// correction of a read-only form that cannot use it would be a flag nobody
+// reads. --show composes with --since to price the delta, and the other read-only
+// forms are refused before anything is read or written.
 func TestSinceDoesNotGoWithTheReadOnlyForms(t *testing.T) {
 	for _, other := range [][]string{
-		{"--show"},
 		{"--refute", "abc"},
 		{"--dismiss", "a.go:1", "--because", "why"},
 	} {
@@ -24,6 +24,20 @@ func TestSinceDoesNotGoWithTheReadOnlyForms(t *testing.T) {
 		if !strings.Contains(errOut, "--since corrects a verdict") {
 			t.Errorf("%v: the refusal does not name the flag: %s", args, errOut)
 		}
+	}
+}
+
+// TestSinceComposesWithShow: --show beside --since prices the correction delta
+// instead of the whole feature, and the CLI does not refuse the combination.
+func TestSinceComposesWithShow(t *testing.T) {
+	code, _, errOut := runDir(t, t.TempDir(),
+		[]string{"review", "--since", "1111111111111111111111111111111111111111", "--show"}, "")
+
+	if code == 0 {
+		t.Log("the empty folder answered without blocking; the guard is what this test checks")
+	}
+	if strings.Contains(errOut, "does not go with") {
+		t.Fatalf("--since --show was refused by the CLI guard: %s", errOut)
 	}
 }
 
