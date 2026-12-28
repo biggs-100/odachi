@@ -94,6 +94,8 @@ func runIn(dir string, args []string, stdin io.Reader, stdout, stderr io.Writer)
 		return cli.RunDesign(dir, args[1:], stdout, stderr)
 	case "progress":
 		return cli.RunProgress(dir, args[1:], stdout, stderr)
+	case "changelog":
+		return cli.RunChangelog(dir, args[1:], stdout, stderr)
 	case "undo":
 		return cli.RunUndo(dir, args[1:], stdout, stderr)
 	case "store":
