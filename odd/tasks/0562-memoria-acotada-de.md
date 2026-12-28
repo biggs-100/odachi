@@ -14,7 +14,7 @@ R1 · "memoria acotada de odachi: la IA recuerda con vistas derivadas sin leer b
 
 ## Steps
 - [x] T1 · Read bounded CHANGELOG sections through odachi changelog   R1 · route:inline · tree:cd4778c63c5db7bc575e49ff0781c95c02b06f07
-- [ ] T2 · Add odachi recall current-work card under 4 KB   R1 · route:inline
+- [x] T2 · Add odachi recall current-work card under 4 KB   R1 · route:inline · tree:d2300725f5e5c9701cb47d6ab35f94bb8283bd9c
 - [ ] T3 · Add odachi recall search with compact hits and drill-down   R1 · route:inline
 - [ ] T4 · Add odd/memory notes, migrate next-session and regenerate it compact   R1 · route:inline
 - [ ] T5 · Point drive and AGENTS at bounded memory views and pin budgets   R1 · route:inline
