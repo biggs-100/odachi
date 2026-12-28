@@ -22,7 +22,7 @@ R1 · "odachi gasta demasiados tokens; reduce el gasto sin perder calidad con un
 - [x] T4 · Bound review --all with a limit and a truncated note   R1 · route:inline · tree:6a9f777f65ad60fc4159e3992ee22b934c362bc3
 - [x] T5 · Print concise per-verb help while odachi -h keeps the manual   R1 · route:inline · tree:349337a081cc4bcb43c0e92ab61c0614673ce778
 - [x] T6 · Cover the token diet in CHANGELOG and pin output budgets   R1 · route:inline · tree:bd0e6ad7e948c78a5b4ef6f564160bfe3427d2b6
-- [ ] T7 · Fix review warnings: design help, padded feature test and brief read error   R1 · route:inline · correction
+- [x] T7 · Fix review warnings: design help, padded feature test and brief read error   R1 · route:inline · correction · tree:cefed17ffdc47022a086fb999d0ea0ce2fd50dda
 
 ## History
 L1 · "odachi gasta demasiados tokens; reduce el gasto sin perder calidad con un summary compacto por defecto, el bloque actual del brief, un prompt de review sin contexto repetido y ayuda por verbo con review --all acotado"
