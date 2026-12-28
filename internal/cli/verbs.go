@@ -94,6 +94,20 @@ var VerbCatalog = []verb{
 		example: "odachi progress",
 	},
 	{
+		Name: "changelog",
+		Usage: []string{
+			`  odachi changelog [--unreleased | --version X | --limit N] [--json]`,
+		},
+		example: "odachi changelog",
+	},
+	{
+		Name: "recall",
+		Usage: []string{
+			`  odachi recall [<query>] [--limit N] [--at path:line] [--json]`,
+		},
+		example: "odachi recall",
+	},
+	{
 		Name: "undo",
 		Usage: []string{
 			`  odachi undo [--list | --collect] [--file brief] [--artifact <path>] [--remove]`,
