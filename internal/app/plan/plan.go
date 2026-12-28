@@ -679,7 +679,7 @@ func closeGuidance(current tasks.Document, id string, opts Options) string {
 
 // closingSentence is what a close adds to the one line a person reads: the
 // authored lines accumulated since the feature's base, that base, and the number
-// the method writes for one task beside them. A step owes no verifier, and since
+// the feature budget carries beside them. A step owes no verifier, and since
 // 0374 a line count refuses nothing anywhere: the sentence is a record of how big
 // the work was, and the step closes either way (0339).
 //
@@ -689,7 +689,7 @@ func closingSentence(m measurement) string {
 	if !m.took() {
 		return "the count was not taken: " + m.why + "; why: there is no readable base tree to count from, and inventing a number would claim a diff nobody made, so the step closes without one"
 	}
-	return fmt.Sprintf("%d authored lines since base %s, beside the %d the method writes for one task",
+	return fmt.Sprintf("%d authored lines since base %s, beside the %d one feature authors",
 		m.lines, shortBase(m.base), gate.SliceLines)
 }
 

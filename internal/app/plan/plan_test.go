@@ -514,7 +514,7 @@ func TestAPlanClosePastTheLimitSaysWhatFollows(t *testing.T) {
 	}
 	for _, want := range []string{
 		strconv.Itoa(gate.SliceLines+1) + " authored lines",
-		"beside the " + strconv.Itoa(gate.SliceLines) + " the method writes for one task",
+		"beside the " + strconv.Itoa(gate.SliceLines) + " one feature authors",
 	} {
 		if !strings.Contains(res.Message, want) {
 			t.Errorf("Message = %q does not name %s", res.Message, want)

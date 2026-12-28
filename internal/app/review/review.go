@@ -1513,7 +1513,15 @@ func (r *runner) optionsLine(model string) string {
 	catalog, known := r.hostModelsFor()
 	if known {
 		if len(catalog) > 0 {
-			out.WriteString("; the host serves: " + strings.Join(catalog, ", "))
+			const shownModels = 8
+			shown := catalog
+			if len(shown) > shownModels {
+				shown = shown[:shownModels]
+			}
+			out.WriteString("; the host serves: " + strings.Join(shown, ", "))
+			if extra := len(catalog) - len(shown); extra > 0 {
+				out.WriteString(" and " + strconv.Itoa(extra) + " more")
+			}
 		}
 	}
 
