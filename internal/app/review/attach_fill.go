@@ -87,11 +87,12 @@ func (r *runner) attachFill(cand candidate, work *worktree, kept domain.Verdict,
 	return r.finishFillStore(stored, merged, cand.paths, len(gaps) == 0 && fault != nil, attached.Inspection != nil, nil)
 }
 
-// fillModelFor names who judged one filled lens. A model the answer
-// arrived with -- its own map entry or its single model -- is kept. The
-// exec group's resolved model comes next, because that is the identity
-// the command actually ran with; then the T3 stamp, the --model flag or
-// the session's. With none of the three the save refuses, naming the
+// fillModelFor names who judged one filled lens. The --model flag comes first:
+// it is the human's statement and overrides any declaration. Then a usable model
+// the answer arrived with -- its per-lens entry or its single model -- stays;
+// placeholders such as "unknown" are treated as silence. The exec group's
+// resolved model comes next, because that is the identity the command actually
+// ran with; then the session's. With none of them the save refuses, naming the
 // stamp the way an unattributed attach does.
 func (r *runner) fillModelFor(partial domain.Verdict, lens, groupModel string) (string, *Result) {
 	// --model beside --fill is the human's statement of who judged the answer:

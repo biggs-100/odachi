@@ -519,8 +519,9 @@ func credentialLiteral(trimmed string) bool {
 
 // tokenValueCredential says whether the text after a token assignment's
 // separator is a credential value: a quoted non-empty literal, an environment
-// lookup, or a bare token-like string after `=` (TOKEN=abcdef123456). A bare
-// number or a metric reference is not.
+// lookup, or a bare token-like string after `=` or `:` with an optional trailing
+// comment or delimiter (TOKEN=abcdef123456 # prod, TOKEN=abcdef123456;,
+// TOKEN: abcdef123456). A bare number or a metric reference is not.
 func tokenValueCredential(after string, separator byte) bool {
 	value := strings.TrimLeft(after, " \t")
 	value = strings.TrimPrefix(value, "=")
@@ -536,7 +537,7 @@ func tokenValueCredential(after string, separator byte) bool {
 			return true
 		}
 	}
-	if separator != '=' {
+	if separator != '=' && separator != ':' {
 		return false
 	}
 	run := 0
@@ -551,10 +552,18 @@ func tokenValueCredential(after string, separator byte) bool {
 		}
 		run++
 	}
-	if run < 8 || !hasDigit || !hasLetter || run != len(value) {
+	if run < 8 || !hasDigit || !hasLetter {
 		return false
 	}
-	return true
+	tail := strings.TrimSpace(value[run:])
+	if tail == "" {
+		return true
+	}
+	switch tail[0] {
+	case '#', ';', ',', ')', ']', '}', '\'', '"':
+		return true
+	}
+	return strings.HasPrefix(tail, "//")
 }
 
 // isIdentifierByte is one byte an identifier continues with, on an already

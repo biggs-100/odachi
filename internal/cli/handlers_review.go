@@ -223,7 +223,7 @@ func RunReview(dir string, args []string, stdout, stderr io.Writer) int {
 		stopStatus = trackRun(dir, "review", opts.Exec)
 	}
 	defer stopStatus()
-	result := reviewapp.Run(opts, Disk(dir), Git{}, Shell{}, ReviewLenses{}, HostModel{}, &Lock{})
+	result := reviewapp.Run(opts, Disk(dir), Git{}, ReviewShell{}, ReviewLenses{}, HostModel{}, &Lock{})
 	if opts.Show {
 		result.Lines = reviewapp.ForecastModelLinesWithReviewer(result.Lines, forecastRuns, forecastModel, opts.LensModels, config.Reviewer, resolved.Sources.Reviewer, resolved.Sources.Lenses, func() string {
 			return HostModel{}.Model(dir)

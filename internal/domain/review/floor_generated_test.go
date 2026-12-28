@@ -219,6 +219,9 @@ func TestFloorReadsKnownCredentialShapes(t *testing.T) {
 		{name: "bearer header", line: `headers["Authorization"] = "Bearer abcdef1234567890"`},
 		{name: "pem header", line: `-----BEGIN RSA PRIVATE KEY-----`},
 		{name: "env assignment", line: `TOKEN=abcdef123456`},
+		{name: "env assignment trailing comment", line: `TOKEN=abcdef123456 # prod`},
+		{name: "env assignment semicolon", line: `TOKEN=abcdef123456;`},
+		{name: "yaml token assignment", line: `TOKEN: abcdef123456`},
 		{name: "plural passwords assignment", line: `passwords = "hunter2"`},
 		{name: "plural secrets assignment", line: `secrets = "hunter2"`},
 	} {
