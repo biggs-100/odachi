@@ -11,6 +11,7 @@ long, dense or hard to scan.
 
 ## Rules
 
+- The voice is the profile's, not the session's: `odd/profile.toml` and the block's "How you speak" section define it. Craft, not a gate check.
 - Write for the person who has to act, not to prove you understood. What happened
   or what is missing first; details after.
 - What cannot be scanned in thirty seconds is not read: a title that says the

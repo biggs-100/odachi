@@ -9,7 +9,6 @@ When a change is ready to commit, a diff cannot be reviewed in one sitting, or h
 
 ## Rules
 
-- A commit is one task-doc step and one revertible thing; a message needing "and" names two commits.
 - Every commit says what a revert would take with it: files or behavior that cannot be removed alone; otherwise it cannot revert alone.
 - The title says what changed **for the person using the project**, imperatively; how and why belong in the body.
 - Tests and documentation travel in the same commit, never a later "tests" or "docs" commit.
@@ -22,6 +21,10 @@ When a change is ready to commit, a diff cannot be reviewed in one sitting, or h
 - Close the body with `Risk: none - <written reason>` or
   `Risk: data|security|contract|concurrency|delivery|no-test`. On non-passive code, missing, unknown or bare `none` is invalid.
 - A PR's commits read **in order** and in twenty minutes; split it when they do not or step on each other.
+
+## Steps in history
+
+A commit is one task-doc step and one revertible thing; a message needing "and" names two commits. This is craft, not a gate check: a machine counts commits, not whether each one is a step.
 
 ## Risk by blast radius
 

@@ -9,8 +9,8 @@ You are inside an odachi project: there is `brief.md`, `odd/tasks/` and the odac
 
 ## Rules
 
-- **A question is answered, not implemented**: an answer is not a proposal, and work starts when the human asks for it or approves one.
-- **An irreversible action names its exact target and waits for a yes**: push, pull request, merge, tag, release, `init`, another folder.
+- **Craft, not a gate check**: a question is answered, not implemented; an answer is not a proposal, and work starts when the human asks for it or approves one.
+- **Craft, not a gate check**: an irreversible action names its exact target and waits for a yes - push, pull request, merge, tag, release, `init`, another folder.
 - **A fence rule protects a file the feature must not touch**, never a reason (ADR 0027).
 - `brief.md` is the vision and the fence: the human writes it, you do not rewrite it.
 - `odd/` is the plan and the rules: `odd/tasks/` plus `fence.toml`, `profile.toml`, `review.toml` and `roles/`, and it travels with the repository.
