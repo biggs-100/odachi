@@ -21,6 +21,8 @@ const (
 	Odd = "odd"
 	// Tasks is the plan: one document per feature.
 	Tasks = "odd/tasks"
+	// Memory is the durable notes folder: one topic per file, read via recall.
+	Memory = "odd/memory"
 	// Roles is the team's knowledge: one document per professional role.
 	Roles = "odd/roles"
 

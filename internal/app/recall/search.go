@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/biggs-100/odachi/internal/domain/layout"
 )
 
 // DefaultSearchLimit is the most hits a plain `odachi recall <query>` prints.
@@ -103,11 +105,11 @@ func searchSources(dir string, files Files) []source {
 			sources = append(sources, named)
 		}
 	}
-	names, err := files.List(filepath.Join(dir, "odd", "tasks"))
+	names, err := files.List(filepath.Join(dir, filepath.FromSlash(layout.Tasks)))
 	if err == nil {
 		for _, name := range names {
 			if strings.EqualFold(filepath.Ext(name), ".md") {
-				sources = append(sources, source{"task", "odd/tasks/" + name})
+				sources = append(sources, source{"task", layout.Tasks + "/" + name})
 			}
 		}
 	}
@@ -118,7 +120,7 @@ func searchSources(dir string, files Files) []source {
 }
 
 func memoryFiles(dir string, files Files) []string {
-	root := filepath.Join(dir, "odd", "memory")
+	root := filepath.Join(dir, filepath.FromSlash(layout.Memory))
 	var rels []string
 	var walk func(full, rel string, depth int)
 	walk = func(full, rel string, depth int) {
@@ -145,9 +147,51 @@ func memoryFiles(dir string, files Files) []string {
 			}
 		}
 	}
-	walk(root, "odd/memory", 1)
+	walk(root, layout.Memory, 1)
 	sort.Strings(rels)
 	return rels
+}
+
+func memoryNoteLines(dir string, files Files, limit int) []string {
+	rels := memoryFiles(dir, files)
+	var lines []string
+	total := 0
+	for _, rel := range rels {
+		if rel == layout.Memory+"/README.md" {
+			continue
+		}
+		total++
+		if len(lines) >= limit {
+			continue
+		}
+		full := filepath.Join(dir, filepath.FromSlash(rel))
+		data, err := files.Read(full)
+		if err != nil {
+			lines = append(lines, "- "+rel+" · unreadable")
+			continue
+		}
+		title := noteTitle(string(data))
+		if title == "" {
+			lines = append(lines, "- "+rel)
+			continue
+		}
+		lines = append(lines, "- "+rel+" · "+clipLine(title, 90))
+	}
+	if total > len(lines) {
+		lines = append(lines, fmt.Sprintf("- +%d more; odachi recall <query>", total-len(lines)))
+	}
+	return lines
+}
+
+func noteTitle(text string) string {
+	for _, line := range splitLines(text) {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" {
+			continue
+		}
+		return strings.TrimSpace(strings.TrimLeft(trimmed, "#"))
+	}
+	return ""
 }
 
 func runAt(opts Options, files Files) Result {
@@ -219,10 +263,10 @@ func allowedSearchPath(rel string) bool {
 	if rel == "brief.md" || rel == "CHANGELOG.md" {
 		return true
 	}
-	if strings.HasPrefix(rel, "odd/memory/") && strings.EqualFold(path.Ext(rel), ".md") {
+	if strings.HasPrefix(rel, layout.Memory+"/") && strings.EqualFold(path.Ext(rel), ".md") {
 		return true
 	}
-	return strings.HasPrefix(rel, "odd/tasks/") && strings.EqualFold(path.Ext(rel), ".md")
+	return strings.HasPrefix(rel, layout.Tasks+"/") && strings.EqualFold(path.Ext(rel), ".md")
 }
 
 func splitLines(text string) []string {

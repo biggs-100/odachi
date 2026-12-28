@@ -190,6 +190,33 @@ func TestRecallCardOnAProjectWithoutFeaturesSaysSo(t *testing.T) {
 	}
 }
 
+func TestRecallCardListsMemoryNotes(t *testing.T) {
+	t.Parallel()
+	files := projectFiles()
+	files.files[projectPath("odd/memory/next/todo.md")] = []byte("# Todo\n\nShip the bounded memory views.\n")
+	files.files[projectPath("odd/memory/lesson/fact.md")] = []byte("## Fact\n\nShort notes beat long ones.\n")
+	files.files[projectPath("odd/memory/README.md")] = []byte("# Memory\n\nHow to write notes.\n")
+
+	res := recall.Run(recall.Options{Dir: dir}, files)
+	if res.Code != recall.CodeOK {
+		t.Fatalf("Code = %d, message = %q", res.Code, res.Message)
+	}
+	for _, want := range []string{"## memory", "odd/memory/next/todo.md · Todo", "odd/memory/lesson/fact.md · Fact"} {
+		if !strings.Contains(res.Card, want) {
+			t.Errorf("card lacks memory note detail %q:\n%s", want, res.Card)
+		}
+	}
+	if strings.Contains(res.Card, "· #") {
+		t.Errorf("memory note titles kept their markdown marks:\n%s", res.Card)
+	}
+	if strings.Contains(res.Card, "odd/memory/README.md") {
+		t.Errorf("card listed the memory README:\n%s", res.Card)
+	}
+	if len(res.Card) > recall.MaxCardBytes {
+		t.Errorf("card is %d bytes, want <= %d", len(res.Card), recall.MaxCardBytes)
+	}
+}
+
 func TestRecallCardRefusesAnUnreadableBrief(t *testing.T) {
 	t.Parallel()
 	files := projectFiles()

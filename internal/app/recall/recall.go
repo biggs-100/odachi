@@ -24,6 +24,7 @@ const MaxCardBytes = 4096
 const (
 	maxBriefBytes     = 1800
 	maxChangelogBytes = 1400
+	maxMemoryBytes    = 600
 	clipMarker        = "\n... [clipped]"
 )
 
@@ -122,6 +123,10 @@ func cardResult(opts Options, files Files) Result {
 	b.WriteString(clip(strings.TrimRight(briefResult.Brief, "\n"), maxBriefBytes))
 	b.WriteString("\n\n## changelog\n")
 	b.WriteString(clip(changelogText, maxChangelogBytes))
+	if notes := memoryNoteLines(opts.Dir, files, 6); len(notes) > 0 {
+		b.WriteString("\n\n## memory\n")
+		b.WriteString(clip(strings.Join(notes, "\n"), maxMemoryBytes))
+	}
 	b.WriteString("\n\n## state\n")
 	b.WriteString("proof: " + snap.Proof + "\n")
 	b.WriteString("verdict: " + snap.Verdict + "\n")
