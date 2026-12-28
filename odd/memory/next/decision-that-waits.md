@@ -10,5 +10,5 @@
    draw and again on three draws, recorded in `docs/probe-precision.md`. What it
    still cannot say: the 7 seeded noise rows are unclassified by the tool, and
    free-model draws are not a trend.
-2. **No release is pending.** v0.88.4 is published and installed; the next
+2. **No release is pending.** v0.88.5 is published and installed; the next
    release is owed only when the human asks for it.

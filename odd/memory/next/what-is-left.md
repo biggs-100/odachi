@@ -14,11 +14,11 @@
 - The WSL edge items and the stale status files are resolved: 0551 shipped the
   `install.ps1` WSL hint, the `design open` fallback and explicit Git Bash
   resolution; the old status files under `.git/odachi/status` were removed and
-  every merged branch was cleaned. `main` is the only local and remote branch.
-- v0.88.4 is published and installed. The remaining doctor warnings are
-  pre-existing (check 16: 6 rules without an enforcer; check 19: 17 of 29
-  skills with no exam).
+  every merged branch was deleted locally and remotely.
+- v0.88.5 is published and installed (feature 0562, bounded memory views). The
+  remaining doctor warnings are pre-existing (check 16: 6 rules without an
+  enforcer; check 19: 17 of 29 skills with no exam).
 - The canvas series is complete: the five 0558 follow-ups and the
   embedded-assets split landed in 0559, with proof `proof/0559-canvas-assets.txt`
   for verdict `8dc8f56c`. Optional cleanup: `odachi clean --apply` would free
-  32.4 MB in 1383 store files.
+  33.5 MB in 1437 store files.
