@@ -25,7 +25,7 @@ R1 · "Los cinco problemas reportados de odachi 0.88.4 quedan corregidos: review
 - [x] T6 · Refine the secrets floor grammar for metric words, known token shapes and a suppression marker   R1 · S1 · route:inline · tree:2a8d6a158f3d216e90f45ea60627bbe6b8e333f8
 - [x] T7 · Call the 400-line budget a feature budget and abbreviate the model catalog in refusals   R1 · S1 · route:inline · tree:f52458b60316f12d46b7fd49618c5c607a84efca
 - [x] T8 · Record the change in CHANGELOG and close the feature with proof and review   R1 · S1 · route:inline · tree:d313baab6099322378edc327a695cff443731973
-- [ ] T9 · Keep the skills eval silence clock and close the review warnings   R1 · correction
+- [x] T9 · Keep the skills eval silence clock and close the review warnings   R1 · correction · tree:c626ab279669f6ee3174ede96a89e362f01b55fa
 
 ## History
 L1 · "Los cinco problemas reportados de odachi 0.88.4 quedan corregidos: review --exec completa reviews largas sin cortar al reviewer silencioso, --fill acepta --attach, --since acepta las lentes heredadas y --show nombra el refused guardado, --model sella el modelo del veredicto adjuntado, la heurística de secrets no confunde tokens de métricas con credenciales, y el cierre de un paso llama feature al presupuesto de 400 líneas."
