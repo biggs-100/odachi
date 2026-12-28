@@ -276,6 +276,28 @@ func TestFillExecStillMissingAKeepsTheMergedAnswerAndNamesTheFill(t *testing.T) 
 	}
 }
 
+// TestFillModelFlagOverridesADeclaredAnswerModel: --model beside a fill is the
+// human naming the judge, so it overrides a model the fill answer invented.
+func TestFillModelFlagOverridesADeclaredAnswerModel(t *testing.T) {
+	p := fillProject()
+	attachRefusedFill(t, p)
+
+	p.host.model = "opencode-go/fill-session"
+	p.shell.output = `{"model":"claude-sonnet-4-5","inspection":{"status":"completed","paths":["a.go","b.go"]},"findings":[],"passes":[{"path":"b.go","lens":"reliability"}]}`
+
+	result := p.run(review.Options{Fill: true, Exec: "revisor --model {model}", Model: "opencode-go/deepseek-v4.1-flash"})
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+	parsed, err := domainreview.Parse(p.files.files[storePath(currentTree)])
+	if err != nil {
+		t.Fatalf("the stored verdict does not parse: %v", err)
+	}
+	if got := parsed.Models[domainreview.Reliability]; got != "opencode-go/deepseek-v4.1-flash" {
+		t.Errorf("reliability names %q, want the --model flag's identity", got)
+	}
+}
+
 // TestFillNeverOverwritesAModelTheFillAnswerDeclares: attribution follows
 // the T3 rule -- a fill answer that arrives with a declared model keeps it,
 // and the run's named model only stamps a silence.

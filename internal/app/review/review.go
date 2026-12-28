@@ -4143,46 +4143,97 @@ func (r *runner) stampLenses(verdict domain.Verdict, base string, class domain.T
 	return stamped, nil
 }
 
-// stampAttachModel stamps the model this run names into every lens of an
-// attached answer that omits one, and refuses the save when no model can be
-// named. The resolution is the one --exec uses for its default — the --model
-// flag, then the session's model (ODACHI_MODEL, then the host's session) —
-// asked here, where an answer exists to be attributed. The project's lens
-// table is not a source: it names who should judge, not who did, and stamping
-// it would put a name in the receipt that never read these bytes. A lens that
-// declares a model — its own entry or the shared one — is left alone, and a
-// verdict with no lenses claims no judge and needs no stamp. Only the lenses
-// being saved are judged: a merged answer keeps what its other halves said.
+// placeholderModel reports whether a declared model is a placeholder instead of
+// an identity a human could compare: "unknown" and its kin say nobody knows who
+// judged, and storing them as attribution is worse than storing silence.
+func placeholderModel(model string) bool {
+	switch strings.ToLower(strings.TrimSpace(domain.ModelIdentity(model))) {
+	case "", "unknown", "n/a", "na", "none", "null", "?":
+		return true
+	}
+	return false
+}
+
+// stampAttachModel attributes an attached or fill answer. With --model the flag
+// is the human's statement of who judged it and overrides the answer's model and
+// per-lens attribution; without it a usable declared model stands and the
+// session fills only silence. Placeholders such as "unknown" are silence, never a
+// judge, and a run with no model to name refuses the save.
 func (r *runner) stampAttachModel(verdict domain.Verdict) (domain.Verdict, *Result) {
-	declared := make(map[string]bool, len(verdict.Models))
-	for key, model := range verdict.Models {
+	flagModel := strings.TrimSpace(r.opts.Model)
+	if flagModel != "" {
+		checked, err := domain.NormalizeModel(flagModel)
+		if err != nil {
+			problem := r.refused(r.opts.Attach, err.Error())
+			return domain.Verdict{}, &problem
+		}
+		if placeholderModel(checked) {
+			problem := r.refused(r.opts.Attach, "model "+strconv.Quote(checked)+" is not a model identity; name the model that judged it with --model <provider/model>")
+			return domain.Verdict{}, &problem
+		}
+		stamped := verdict
+		if len(stamped.Lenses) == 0 {
+			stamped.Model = checked
+			return stamped, nil
+		}
+		stamped.Model = checked
+		if stamped.Models == nil {
+			stamped.Models = make(map[string]string, len(stamped.Lenses))
+		}
+		if stamped.ModelSources == nil {
+			stamped.ModelSources = make(map[string]domain.Source, len(stamped.Lenses))
+		}
+		for _, lens := range stamped.Lenses {
+			name := strings.ToLower(strings.TrimSpace(lens))
+			if name == "" {
+				continue
+			}
+			stamped.Models[name] = checked
+			stamped.ModelSources[name] = domain.SourceFlag
+		}
+		return stamped, nil
+	}
+
+	cleaned := verdict
+	if placeholderModel(cleaned.Model) {
+		cleaned.Model = ""
+	}
+	for key, model := range cleaned.Models {
+		if placeholderModel(model) {
+			delete(cleaned.Models, key)
+			delete(cleaned.ModelSources, key)
+		}
+	}
+
+	declared := make(map[string]bool, len(cleaned.Models))
+	for key, model := range cleaned.Models {
 		if strings.TrimSpace(model) != "" {
 			declared[strings.ToLower(strings.TrimSpace(key))] = true
 		}
 	}
 	var omitted []string
-	for _, lens := range verdict.Lenses {
+	for _, lens := range cleaned.Lenses {
 		name := strings.ToLower(strings.TrimSpace(lens))
 		if name == "" {
 			continue
 		}
-		if declared[name] || strings.TrimSpace(verdict.Model) != "" {
+		if declared[name] || strings.TrimSpace(cleaned.Model) != "" {
 			continue
 		}
 		omitted = append(omitted, name)
 	}
 	if len(omitted) == 0 {
-		return verdict, nil
+		return cleaned, nil
 	}
 
-	stamp := strings.TrimSpace(r.opts.Model)
-	if stamp == "" {
-		stamp = r.hostModelFor()
-	}
+	stamp := r.hostModelFor()
 	checked, err := domain.NormalizeModel(stamp)
 	if err != nil {
 		problem := r.refused(r.opts.Attach, err.Error())
 		return domain.Verdict{}, &problem
+	}
+	if placeholderModel(checked) {
+		checked = ""
 	}
 	if checked == "" {
 		remedy := fmt.Sprintf("run %s --model <id> to stamp the model that judged it", r.attachNext(r.opts.Attach))
@@ -4194,20 +4245,16 @@ func (r *runner) stampAttachModel(verdict domain.Verdict) (domain.Verdict, *Resu
 		return domain.Verdict{}, &problem
 	}
 
-	stamped := verdict
+	stamped := cleaned
 	if stamped.Models == nil {
 		stamped.Models = make(map[string]string, len(omitted))
 	}
 	if stamped.ModelSources == nil {
 		stamped.ModelSources = make(map[string]domain.Source, len(omitted))
 	}
-	source := domain.SourceSession
-	if strings.TrimSpace(r.opts.Model) != "" {
-		source = domain.SourceFlag
-	}
 	for _, lens := range omitted {
 		stamped.Models[lens] = checked
-		stamped.ModelSources[lens] = source
+		stamped.ModelSources[lens] = domain.SourceSession
 	}
 	return stamped, nil
 }

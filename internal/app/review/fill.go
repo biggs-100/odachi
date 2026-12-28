@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/biggs-100/odachi/internal/domain/canary"
@@ -871,13 +872,28 @@ func partialAnswers(partial domain.Verdict, gap domain.Gap, group []string) bool
 // the session's. With none of the three the save refuses, naming the
 // stamp the way an unattributed attach does.
 func (r *runner) fillModelFor(partial domain.Verdict, lens, groupModel string) (string, *Result) {
+	// --model beside --fill is the human's statement of who judged the answer:
+	// it overrides a declaration the answer carries, the same rule --attach obeys.
+	if flag := strings.TrimSpace(r.opts.Model); flag != "" {
+		checked, err := domain.NormalizeModel(flag)
+		if err != nil {
+			problem := blocked(oneLine(err.Error()) + "; no verdict was stored: run odachi review" + r.contextNext() + " --fill again")
+			return "", &problem
+		}
+		if placeholderModel(checked) {
+			problem := blocked("model " + strconv.Quote(checked) + " is not a model identity; name the model that judged it with --model <provider/model>; no verdict was stored: run odachi review" + r.contextNext() + " --fill again")
+			return "", &problem
+		}
+		return checked, nil
+	}
+
 	declared := ""
 	for key, model := range partial.Models {
-		if strings.EqualFold(strings.TrimSpace(key), lens) && strings.TrimSpace(model) != "" {
+		if strings.EqualFold(strings.TrimSpace(key), lens) && strings.TrimSpace(model) != "" && !placeholderModel(model) {
 			declared = model
 		}
 	}
-	if declared == "" {
+	if declared == "" && !placeholderModel(partial.Model) {
 		declared = partial.Model
 	}
 	if strings.TrimSpace(declared) != "" {
@@ -891,15 +907,15 @@ func (r *runner) fillModelFor(partial domain.Verdict, lens, groupModel string) (
 
 	stamp := strings.TrimSpace(groupModel)
 	if stamp == "" {
-		stamp = strings.TrimSpace(r.opts.Model)
-	}
-	if stamp == "" {
 		stamp = r.hostModelFor()
 	}
 	checked, err := domain.NormalizeModel(stamp)
 	if err != nil {
 		problem := blocked(oneLine(err.Error()) + "; no verdict was stored: run odachi review" + r.contextNext() + " --fill again")
 		return "", &problem
+	}
+	if placeholderModel(checked) {
+		checked = ""
 	}
 	if checked == "" {
 		message := fmt.Sprintf("the fill answer for %s does not say who judged it, and no model can be named to stamp: pass --model <provider/model> or let the session name one (ODACHI_MODEL or the session would also fill it): run %s --model <id> to stamp the model that judged it",

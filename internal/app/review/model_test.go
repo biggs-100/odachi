@@ -106,10 +106,10 @@ func TestAttachWithoutAnyModelToNameIsRefusedAndStoresNothing(t *testing.T) {
 	}
 }
 
-// TestAttachNeverOverwritesAModelTheAnswerDeclares: the stamp fills a silence,
-// it does not correct a declaration. An answer that names its own model keeps
-// it even when --model names another one.
-func TestAttachNeverOverwritesAModelTheAnswerDeclares(t *testing.T) {
+// TestAttachModelOverridesAModelTheAnswerDeclares: --model is the human's
+// statement of which model judged the answer, so it overrides a contradicting
+// declaration instead of letting an invented name into the receipt.
+func TestAttachModelOverridesAModelTheAnswerDeclares(t *testing.T) {
 	p := newProject()
 	p.files.files[fullPath("veredicto.json")] = []byte(`{"reviewer":"agente","model":"opencode-go/declared-model","inspection":{"status":"completed","paths":["a.go"]},"findings":[]}`)
 
@@ -121,22 +121,25 @@ func TestAttachNeverOverwritesAModelTheAnswerDeclares(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the stored verdict does not parse: %v", err)
 	}
-	if parsed.Model != "opencode-go/declared-model" {
-		t.Errorf("model = %q, want the model the answer declared", parsed.Model)
+	if parsed.Model != "opencode-go/stamped-model" {
+		t.Errorf("model = %q, want the model --model named", parsed.Model)
 	}
-	if got := parsed.Models[domainreview.Reliability]; got != "opencode-go/declared-model" {
-		t.Errorf("reliability names %q, want the model the answer declared", got)
+	if got := parsed.Models[domainreview.Reliability]; got != "opencode-go/stamped-model" {
+		t.Errorf("reliability names %q, want the model --model named", got)
+	}
+	if got := parsed.ModelSources[domainreview.Reliability]; got != domainreview.SourceFlag {
+		t.Errorf("reliability source = %q, want the flag", got)
 	}
 }
 
-// TestAttachStampsOnlyTheLensThatOmitsItsModel: different judges stay honest.
-// A lens with its own declared model keeps it; the lens the answer left
-// unnamed gets the stamp — and no single model is invented for both.
-func TestAttachStampsOnlyTheLensThatOmitsItsModel(t *testing.T) {
+// TestAttachModelOverridesEveryLensModel: with --model one judge is named for
+// every lens the answer covers, so two contradictory per-lens names do not
+// survive the human's flag.
+func TestAttachModelOverridesEveryLensModel(t *testing.T) {
 	p := newLensProject()
 	p.files.files[fullPath("veredicto.json")] = []byte(`{"reviewer":"humano","models":{"risk":"opencode-go/risk-model"},"inspection":{"status":"completed","paths":["a.go"]},"findings":[]}`)
 
-	result := p.run(review.Options{Attach: "veredicto.json", Lens: "risk", Because: "the test adds a lens", Model: "opencode-go/stamped-model"})
+	result := p.run(review.Options{Attach: "veredicto.json", Lens: "risk", Because: "the test names the judge", Model: "opencode-go/stamped-model"})
 	if result.Code != review.CodeOK {
 		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
 	}
@@ -144,14 +147,54 @@ func TestAttachStampsOnlyTheLensThatOmitsItsModel(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the stored verdict does not parse: %v", err)
 	}
-	if got := parsed.Models[domainreview.Risk]; got != "opencode-go/risk-model" {
-		t.Errorf("risk names %q, want the model its answer declared; models = %v", got, parsed.Models)
+	for _, lens := range []string{domainreview.Risk, domainreview.Reliability} {
+		if got := parsed.Models[lens]; got != "opencode-go/stamped-model" {
+			t.Errorf("%s names %q, want the flag's model; models = %v", lens, got, parsed.Models)
+		}
 	}
-	if got := parsed.Models[domainreview.Reliability]; got != "opencode-go/stamped-model" {
-		t.Errorf("reliability names %q, want the model --model named; models = %v", got, parsed.Models)
+	if parsed.Model != "opencode-go/stamped-model" {
+		t.Errorf("model = %q, want the flag's single model; models = %v", parsed.Model, parsed.Models)
+	}
+}
+
+// TestAttachUnknownModelIsTreatedAsOmittedAndStamped: a placeholder such as
+// "unknown" is not an attribution; the session stamps the answer over it.
+func TestAttachUnknownModelIsTreatedAsOmittedAndStamped(t *testing.T) {
+	p := newProject()
+	p.host.model = "opencode-go/session-model"
+	p.files.files[fullPath("veredicto.json")] = []byte(`{"reviewer":"agente","model":"unknown","inspection":{"status":"completed","paths":["a.go"]},"findings":[]}`)
+
+	result := p.run(review.Options{Base: "HEAD", Attach: "veredicto.json"})
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+	parsed, err := domainreview.Parse(p.files.files[storePath(currentTree)])
+	if err != nil {
+		t.Fatalf("the stored verdict does not parse: %v", err)
 	}
 	if parsed.Model != "" {
-		t.Errorf("model = %q, want empty: no single model judged both lenses", parsed.Model)
+		t.Errorf("model = %q, want empty: unknown is not kept and per-lens attribution carries the judge", parsed.Model)
+	}
+	if got := parsed.Models[domainreview.Reliability]; got != "opencode-go/session-model" {
+		t.Errorf("reliability names %q, want the session's model", got)
+	}
+}
+
+// TestAttachRefusesAPlaceholderFlagModel: naming "unknown" as --model is still
+// naming nobody; the save is refused and nothing is stored.
+func TestAttachRefusesAPlaceholderFlagModel(t *testing.T) {
+	p := newProject()
+	p.files.files[fullPath("veredicto.json")] = []byte(`{"reviewer":"agente","inspection":{"status":"completed","paths":["a.go"]},"findings":[]}`)
+
+	result := p.run(review.Options{Base: "HEAD", Attach: "veredicto.json", Model: "unknown"})
+	if result.Code != review.CodeBlocked {
+		t.Fatalf("code = %d, want blocked for --model unknown (%s)", result.Code, result.Message)
+	}
+	if !strings.Contains(result.Message, "not a model identity") {
+		t.Errorf("the refusal does not explain the placeholder: %s", result.Message)
+	}
+	if _, stored := p.files.files[storePath(currentTree)]; stored {
+		t.Errorf("a verdict was stored with --model unknown")
 	}
 }
 
