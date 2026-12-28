@@ -15,7 +15,7 @@ R1 · "Cada regla de odd/rules.toml tiene un enforcer real: las de measure ganan
 ## Steps
 - [x] T1 · Pin the probe fixture and manifest with a test and point the fixture rule at it   R1 · route:inline · tree:b7166c82333302b67cc908544b4dd4c2cbc3b488
 - [x] T2 · Fence .github/workflows/gate.yml and point the measurement rule at that fence   R1 · route:inline · tree:3f5431d24aca692fd612be4c4bc83528b5ff6662
-- [ ] T3 · Retire the four judgment rules from odd/rules.toml and teach them as guidance in drive and commits   R1 · route:inline
+- [x] T3 · Retire the four judgment rules from odd/rules.toml and teach them as guidance in drive and commits   R1 · route:inline · tree:1a62c58f2938287dbe27da51ee8729f2155a122b
 - [ ] T4 · Stop the AGENTS.md block claiming check enforces one-step-one-commit and refresh its pinned tests   R1 · route:inline
 - [ ] T5 · Record the change in CHANGELOG and refresh the baseline pins   R1 · route:inline
 
