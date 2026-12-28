@@ -4,8 +4,8 @@ feature: 0562 · memoria-acotada-de
 task: odd/tasks/0562-memoria-acotada-de.md
 steps: 7 of 7 done
 open questions: 0
-proof: tree 5e265422805d7bb02866be8c33658b75b97ae817
-verdict: approved for tree 5e265422805d7bb02866be8c33658b75b97ae817
+proof: tree 2f6278a1e4d4dfdedd9c1749b94796e102242cce
+verdict: approved for tree 2f6278a1e4d4dfdedd9c1749b94796e102242cce
 verification: none
 installed: odachi 0.88.4
 
