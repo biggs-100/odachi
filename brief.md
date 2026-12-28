@@ -4636,3 +4636,34 @@
 - The probe fixture is protected by a content-pinning test (a deliberate change updates the test), not by a fence.
 - The gate measurement rule is protected by a fence on .github/workflows/gate.yml, matching .github/workflows/release.yml.
 - Retired rules stay taught in the skills as guidance, not as rules check enforces.
+
+## 0564 · review-session-fixes
+
+## What must exist
+- Los cinco problemas reportados de odachi 0.88.4 quedan corregidos: review --exec completa reviews largas sin cortar al reviewer silencioso, --fill acepta --attach, --since acepta las lentes heredadas y --show nombra el refused guardado, --model sella el modelo del veredicto adjuntado, la heurística de secrets no confunde tokens de métricas con credenciales, y el cierre de un paso llama feature al presupuesto de 400 líneas.
+
+## Done when
+- `odachi review --exec` runs to its total `--timeout` even when the reviewer prints nothing until the end; a timeout refusal names the total deadline it waited.
+- `odachi review --fill --attach <file>` merges an attached answer into the kept or stored answer and saves it with the same merge rules as `--fill --exec`.
+- `--since` accepts the lenses inherited from the predecessor verdict without demanding `--because`, and a scope refusal never prints an empty `--lens` flag the caller did not pass.
+- `odachi review --show` on a tree with no verdict but a kept refused answer names that file and the `--fill` command that completes it; with `--since` it prices the correction delta instead of the whole feature.
+- With `--model`, an attached or fill answer stores that model for every lens and never keeps `unknown`; without `--model`, a declared model is preserved.
+- The secrets signal ignores metric or test identifiers such as `Tokens:` and `token_count:`, accepts a line suppression marker, and still fires on real credential shapes (`sk-...`, `api_key = ...`, auth headers, `TOKEN=...`).
+- `odachi plan --done` calls the 400-line budget a feature budget and the timeout refusal keeps the model catalog short; the default timeout scales with a large prompt.
+- `go test ./...` is green, `odachi check --run "go test ./..."` is green, and `CHANGELOG.md ## Unreleased` records the fix as patch (0564).
+
+## Not included (first version)
+- New verdict or schema fields: the existing record already carries lenses, models, corrections and passes.
+- A new review flag for silence or timeout; the fix uses the existing `--timeout` and the verifier keeps its own silence clock.
+- Rewriting stored verdicts or previously closed task documents.
+- A new secrets scanner or external dependency.
+- Model calls in tests.
+- Push, pull request, merge, tag or release: delivery stays the human's decision.
+
+## Decisions taken
+- Review `--exec` relies on the total `--timeout`; a reviewer silent while a remote model thinks is alive, so the review path carries no silence clock and the refusal names the total budget.
+- `--model` beside `--attach` or `--fill` is the human's statement of who judged it and overrides the answer's attribution; without it the answer's declared model stands unless it is the placeholder `unknown`.
+- `--since` inherits the predecessor verdict's lenses, which are not a scope raise and need no `--because`.
+- The secrets heuristic requires credential context on a concrete value or a known token shape, not a mere metric field name, and a line may opt out with `odachi: no-secret`.
+- The 400-line budget is the feature's, and the closing sentence says feature.
+- A default timeout grows ten seconds per KB past 32 KB, capped by the lens ceiling; an explicit `--timeout` is untouched.

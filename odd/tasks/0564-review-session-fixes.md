@@ -1,0 +1,29 @@
+# review-session-fixes
+Base: e4c5ce3e43c0a163d302522b4d2f92c0d16892f9
+Mirror: odd/0564-review-session-fixes/tasks
+
+## Requirements (verbatim, from the user)
+R1 · "Los cinco problemas reportados de odachi 0.88.4 quedan corregidos: review --exec completa reviews largas sin cortar al reviewer silencioso, --fill acepta --attach, --since acepta las lentes heredadas y --show nombra el refused guardado, --model sella el modelo del veredicto adjuntado, la heurística de secrets no confunde tokens de métricas con credenciales, y el cierre de un paso llama feature al presupuesto de 400 líneas."
+
+## Done when
+- `odachi review --exec` runs to its total `--timeout` even when the reviewer prints nothing until the end; a timeout refusal names the total deadline it waited.
+- `odachi review --fill --attach <file>` merges an attached answer into the kept or stored answer and saves it with the same merge rules as `--fill --exec`.
+- `--since` accepts the lenses inherited from the predecessor verdict without demanding `--because`, and a scope refusal never prints an empty `--lens` flag the caller did not pass.
+- `odachi review --show` on a tree with no verdict but a kept refused answer names that file and the `--fill` command that completes it; with `--since` it prices the correction delta instead of the whole feature.
+- With `--model`, an attached or fill answer stores that model for every lens and never keeps `unknown`; without `--model`, a declared model is preserved.
+- The secrets signal ignores metric or test identifiers such as `Tokens:` and `token_count:`, accepts a line suppression marker, and still fires on real credential shapes (`sk-...`, `api_key = ...`, auth headers, `TOKEN=...`).
+- `odachi plan --done` calls the 400-line budget a feature budget and the timeout refusal keeps the model catalog short; the default timeout scales with a large prompt.
+- `go test ./...` is green, `odachi check --run "go test ./..."` is green, and `CHANGELOG.md ## Unreleased` records the fix as patch (0564).
+
+## Steps
+- [ ] T1 · Drop the review --exec silence clock and scale the default timeout by prompt size   R1 · S1 · route:inline
+- [ ] T2 · Allow --fill --attach to merge an attached answer into the kept or stored verdict   R1 · S1 · route:inline
+- [ ] T3 · Accept --since inherited lenses without --because and name the real scope raiser   R1 · S1 · route:inline
+- [ ] T4 · Show kept refused answers in review --show with the --fill command that completes them   R1 · S1 · route:inline
+- [ ] T5 · Make --model override and validate attached and fill model attribution, refusing unknown   R1 · S1 · route:inline
+- [ ] T6 · Refine the secrets floor grammar for metric words, known token shapes and a suppression marker   R1 · S1 · route:inline
+- [ ] T7 · Call the 400-line budget a feature budget and abbreviate the model catalog in refusals   R1 · S1 · route:inline
+- [ ] T8 · Record the change in CHANGELOG and close the feature with proof and review   R1 · S1 · route:inline
+
+## History
+L1 · "Los cinco problemas reportados de odachi 0.88.4 quedan corregidos: review --exec completa reviews largas sin cortar al reviewer silencioso, --fill acepta --attach, --since acepta las lentes heredadas y --show nombra el refused guardado, --model sella el modelo del veredicto adjuntado, la heurística de secrets no confunde tokens de métricas con credenciales, y el cierre de un paso llama feature al presupuesto de 400 líneas."
