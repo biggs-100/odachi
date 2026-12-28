@@ -1,6 +1,8 @@
 package probe_test
 
 import (
+	"crypto/sha256"
+	"fmt"
 	"io/fs"
 	"strings"
 	"testing"
@@ -8,6 +10,42 @@ import (
 	domainprobe "github.com/biggs-100/odachi/internal/domain/probe"
 	"github.com/biggs-100/odachi/internal/probe"
 )
+
+// TestTheProbeFixtureAndItsKeyArePinned: the fixture and its manifest are the
+// exam every lens measurement answers, so a moved byte silently changes what
+// past probes measured. Changing them is a deliberate commit that updates this
+// pin; since 0323 the fence stopped covering the exam, and this test is what
+// enforces the rule again.
+func TestTheProbeFixtureAndItsKeyArePinned(t *testing.T) {
+	t.Parallel()
+
+	const want = "47cae224ed374ebbb25c43715ba652c1a7f2fa9e0ff29ec314ff89308397adf6"
+
+	hash := sha256.New()
+	err := fs.WalkDir(probe.Fixture(), probe.Root, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if entry.IsDir() {
+			return nil
+		}
+		data, err := fs.ReadFile(probe.Fixture(), path)
+		if err != nil {
+			return err
+		}
+		_, _ = hash.Write([]byte(path))
+		_, _ = hash.Write([]byte{0})
+		_, _ = hash.Write(data)
+		_, _ = hash.Write([]byte{0})
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("walk the fixture: %v", err)
+	}
+	if got := fmt.Sprintf("%x", hash.Sum(nil)); got != want {
+		t.Errorf("the probe fixture or its key changed: got %s, want %s; update the pin as a deliberate change", got, want)
+	}
+}
 
 // TestTheBundledFixtureIsScorable: the fixture is the exam, so it is checked
 // like one before any measurement uses it. Every defect names a file that exists
