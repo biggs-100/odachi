@@ -1,6 +1,7 @@
 # review-session-fixes
 Base: e4c5ce3e43c0a163d302522b4d2f92c0d16892f9
 Mirror: odd/0564-review-session-fixes/tasks
+Authored: 1418
 
 ## Requirements (verbatim, from the user)
 R1 · "Los cinco problemas reportados de odachi 0.88.4 quedan corregidos: review --exec completa reviews largas sin cortar al reviewer silencioso, --fill acepta --attach, --since acepta las lentes heredadas y --show nombra el refused guardado, --model sella el modelo del veredicto adjuntado, la heurística de secrets no confunde tokens de métricas con credenciales, y el cierre de un paso llama feature al presupuesto de 400 líneas."
@@ -23,7 +24,9 @@ R1 · "Los cinco problemas reportados de odachi 0.88.4 quedan corregidos: review
 - [x] T5 · Make --model override and validate attached and fill model attribution, refusing unknown   R1 · S1 · route:inline · tree:3b3a305c20a0cab73b0e0c4ce008b98f45ae659a
 - [x] T6 · Refine the secrets floor grammar for metric words, known token shapes and a suppression marker   R1 · S1 · route:inline · tree:2a8d6a158f3d216e90f45ea60627bbe6b8e333f8
 - [x] T7 · Call the 400-line budget a feature budget and abbreviate the model catalog in refusals   R1 · S1 · route:inline · tree:f52458b60316f12d46b7fd49618c5c607a84efca
-- [ ] T8 · Record the change in CHANGELOG and close the feature with proof and review   R1 · S1 · route:inline
+- [x] T8 · Record the change in CHANGELOG and close the feature with proof and review   R1 · S1 · route:inline · tree:d313baab6099322378edc327a695cff443731973
 
 ## History
 L1 · "Los cinco problemas reportados de odachi 0.88.4 quedan corregidos: review --exec completa reviews largas sin cortar al reviewer silencioso, --fill acepta --attach, --since acepta las lentes heredadas y --show nombra el refused guardado, --model sella el modelo del veredicto adjuntado, la heurística de secrets no confunde tokens de métricas con credenciales, y el cierre de un paso llama feature al presupuesto de 400 líneas."
+L2 · T8 corrected from tree:ae468e6 to tree:d1240c7
+L3 · T8 corrected from tree:d1240c7 to tree:d313baa
