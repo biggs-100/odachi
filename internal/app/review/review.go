@@ -2974,6 +2974,7 @@ func (r *runner) show() Result {
 		if line := r.promptPreviewLine(work, required); line != "" {
 			result.Lines = append(result.Lines, line)
 		}
+		result.Lines = append(result.Lines, r.keptRefusedLines(tree)...)
 		return r.withDoor(tree, result)
 	}
 
@@ -3005,6 +3006,7 @@ func (r *runner) show() Result {
 		lines = append(lines, "ack: pending - seal it with "+parsed.AckCommand())
 	}
 	lines = append(lines, r.lensCoverage(required, parsed)...)
+	lines = append(lines, r.keptRefusedLines(tree)...)
 	if assessed {
 		lines = append(lines, r.judgedModelLines(parsed)...)
 		if len(missing) > 0 {
@@ -4607,6 +4609,39 @@ func pluralFiles(n int) string {
 		return "prompt"
 	}
 	return "prompts"
+}
+
+// keptRefusedLines names the refused answers a tree still holds for --fill. A
+// tree with no verdict and a kept answer used to answer "there is no review" and
+// stop there; the refused file is the paid work and the fill command is the way
+// to finish it. No listing error is reported here: --show is a read, and a store
+// that cannot be listed simply has no kept answers to name.
+func (r *runner) keptRefusedLines(tree string) []string {
+	rel, err := domain.Path(tree)
+	if err != nil {
+		return nil
+	}
+	dir := filepath.Dir(r.storePath(rel))
+	names, err := r.files.List(dir)
+	if err != nil {
+		return nil
+	}
+	prefix := tree + ".refused-"
+	var kept []string
+	for _, name := range names {
+		if !strings.HasPrefix(name, prefix) || !strings.HasSuffix(name, ".json") {
+			continue
+		}
+		kept = append(kept, r.storeLabel(domain.Dir+"/"+name))
+	}
+	if len(kept) == 0 {
+		return nil
+	}
+	sort.Strings(kept)
+	return []string{
+		"kept answer: " + strings.Join(kept, ", ") + " (a refused answer kept for --fill)",
+		"next: " + r.fillNext() + " completes it, or " + r.fillAttachNext("<file>") + " merges a finished answer",
+	}
 }
 
 // dropRefused removes the answers kept for this tree: the sealed verdict is the

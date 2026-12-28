@@ -127,6 +127,33 @@ func TestFillAttachMergesTheAttachedAnswerWithoutRunningAReviewer(t *testing.T) 
 	}
 }
 
+// TestShowNamesTheKeptRefusedAnswerAndTheFillCommand: a tree with no verdict
+// but a refused answer on disk is not empty-handed; --show names the kept file
+// and the --fill command that completes it instead of stopping at "no review".
+func TestShowNamesTheKeptRefusedAnswerAndTheFillCommand(t *testing.T) {
+	p := fillProject()
+	attachRefusedFill(t, p)
+
+	result := p.run(review.Options{Show: true})
+
+	if result.Code != review.CodeBlocked {
+		t.Fatalf("code = %d, want blocked for a tree with no verdict (%s)", result.Code, result.Message)
+	}
+	lines := strings.Join(result.Lines, "\n")
+	if !strings.Contains(lines, "kept answer:") {
+		t.Errorf("--show does not name the kept refused answer:\n%s", lines)
+	}
+	if !strings.Contains(lines, ".refused-") {
+		t.Errorf("--show does not name the refused file:\n%s", lines)
+	}
+	if !strings.Contains(lines, "--fill --exec") {
+		t.Errorf("--show does not name the fill command next:\n%s", lines)
+	}
+	if !strings.Contains(lines, "--fill --attach") {
+		t.Errorf("--show does not name the attach-fill alternative:\n%s", lines)
+	}
+}
+
 // TestPlainFillPrintsOnlyTheMissingRowsAndStoresNothing: without --exec the
 // fill form is a question, not an answer: it prints the missing rows and the
 // kept answer, says it replaces nothing, runs nobody and writes nothing.
