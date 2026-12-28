@@ -5,7 +5,7 @@ description: Trigger: when you work inside an odachi project: which verb goes at
 
 ## When
 
-You are inside an odachi project: there is `brief.md`, `odd/tasks/` and the odachi block in `AGENTS.md`. Before the first action, run `odachi progress --brief` for the current feature's block: the vision and what is NOT included. `brief.md` accumulates every feature block; read older blocks only when a decision needs them. If the folder is empty, the right skill is `bootstrap`, not this one.
+You are inside an odachi project: there is `brief.md`, `odd/tasks/` and the odachi block in `AGENTS.md`. Before the first action, run `odachi recall` for the bounded memory card (current brief block, state, newest changelog, memory notes and resume facts). `odachi progress --brief` prints only the current feature block, `odachi changelog` one release section, `odachi resume` the next-session facts, and `odachi recall <query>` searches the brief, tasks, changelog and `odd/memory/`. Never read `brief.md`, `CHANGELOG.md` or `docs/next-session.md` whole; older brief blocks are read only through `odachi recall --at <path>:<line>` or when a decision needs them. If the folder is empty, the right skill is `bootstrap`, not this one.
 
 ## Rules
 
@@ -15,6 +15,8 @@ You are inside an odachi project: there is `brief.md`, `odd/tasks/` and the odac
 - `brief.md` is the vision and the fence: the human writes it, you do not rewrite it.
 - `odd/` is the plan and the rules: `odd/tasks/` plus `fence.toml`, `profile.toml`, `review.toml` and `roles/`, and it travels with the repository.
 - `proof/` is the evidence: real command output tied to the tree, written by `check --run`.
+- **Memory is queried, never read whole**: use `odachi recall` for the current card and search, `odachi changelog` for one release section and `odachi resume` for next-session; do not open `brief.md`, `CHANGELOG.md` or `docs/next-session.md` whole.
+- **`odd/memory/` is durable knowledge**: one topic per file under `decision/`, `lesson/`, `next/` or `history/`; search it with `odachi recall <query>` and add a note only for what outlives the session.
 - `.git/odachi/` is the clone's store: verdicts, versions, the lock and the client choice; it never travels, and `store move` adopts an older `.odachi/`.
 - **No brief, no build**: `odachi start`, answering; without a terminal, with `--outcome`, `--audience`, `--done`, `--exclude`, `--sensitive`, `--deadline` and `--learn`, or `--brief` when `shape` drafted it.
 - `odachi plan "<step>" --req R1 --route inline`: one step per deliverable behavior, and the step says who runs it, `--route delegated --agent <name>` included.
@@ -26,7 +28,7 @@ You are inside an odachi project: there is `brief.md`, `odd/tasks/` and the odac
 - Before amending a code commit for a review finding, unstage the task doc with `git restore --staged odd/tasks/<feature>.md` so it never enters the amend; `odachi plan --done T1 --commit <sha>` re-records a closed step's tree idempotently.
 - Review and verify read an immutable read-only view materialized from Git objects; verify and declared checks use a scratch with read-only linked dependency directories and a receipt beside the candidate, so a missing prerequisite is `unverified` rather than measured on the live tree.
 - Only then commit that staged doc as the expected second commit: `docs(NNNN): record T1 done` with `Risk: none - task document only; no behavior changes.` Mode off leaves review and verification optional; `odachi check --no-review` bypasses one run.
-- At the end, `odachi summary` and three lines on what the human decided.
+- At the end, `odachi summary`, regenerate `docs/next-session.md` with `odachi resume --write` when the session closes, and three lines on what the human decided.
 - If the request does not fit in one reading, load `shape` before `start`: it ends in `odachi start --brief`.
 - Once the work is understood, load `slices` before splitting: a writer only for real parallelism or a long session, never for size.
 - A change that fits one line opens with `odachi start --light "<requirement>"`: one quoted requirement, one step with the same words, no brief, and the fence and voice untouched.

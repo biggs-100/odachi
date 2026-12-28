@@ -28,7 +28,8 @@ func TestBlockForNovatoIsPinnedByteForByte(t *testing.T) {
 		"odachi is a binary and four plain-text artifacts —brief, task doc, proof and",
 		"profile—. The binary enforces the gate; the artifacts are the memory. The human",
 		"decides the vision and what is non-negotiable; the agent executes with craft. If",
-		"unsure where context lives: `odachi progress --brief` for vision, `odd/tasks/` for the plan,",
+		"unsure where context lives: `odachi recall` for a bounded memory card and search,",
+		"`odachi progress --brief` for the current vision, `odd/tasks/` for the plan,",
 		"the skills for the craft: `.agents/skills/`, this project's copy.",
 		"",
 		"Five hard rules. They are not advice: `odachi check` enforces them.",
@@ -78,11 +79,18 @@ func TestBlockForNovatoIsPinnedByteForByte(t *testing.T) {
 		"are not notes: they live in the temp folder and die with the run, because the clone",
 		"keeps notes, not builds.",
 		"",
+		"One more, about memory. Query it in bounded views, never by reading whole",
+		"`brief.md`, `CHANGELOG.md` or `docs/next-session.md`: `odachi recall` builds the",
+		"current card and searches brief, tasks, changelog and `odd/memory/`;",
+		"`odachi progress --brief` prints the current vision block; `odachi resume` prints",
+		"the next-session facts; `odachi changelog` prints one release section. Durable",
+		"lessons and waiting decisions live in `odd/memory/`, one topic per file.",
+		"",
 		"One more, about closing. When the human says the session is over —\"cerramos sesión\",",
 		"\"seguimos mañana\"— a project that keeps `docs/next-session.md` rewrites that file before",
-		"the agent says it is closed: the newest feature, what was measured, and the decision that",
-		"waits. The chat is gone tomorrow, and the file is what the next session reads; `odachi doctor` says",
-		"when it went stale.",
+		"the agent says it is closed, by running `odachi resume --write`; measured lessons and the",
+		"decisions that wait live under `odd/memory/`, one topic per file, and the file is what",
+		"the next session reads; `odachi doctor` says when it went stale.",
 		"",
 		"Skills: the ones in `.agents/skills/`; inside this project, load `drive` before acting: it is the manual.",
 		"",
@@ -230,8 +238,8 @@ func TestBlockSaysWhatOdachiIsAndWhereTheVoiceComesFrom(t *testing.T) {
 		"the artifacts are the memory",
 		"The human decides the vision and what is non-negotiable",
 		"the agent executes with craft",
-		"`odachi progress --brief` for vision",
-
+		"`odachi recall` for a bounded memory card and search",
+		"`odachi progress --brief` for the current vision",
 		"`odd/tasks/` for the plan",
 		"the skills for the craft: `~/.agents/skills/`, the copy this machine keeps.",
 	} {
@@ -260,11 +268,35 @@ func TestTheBlockClosesTheSessionWithTheFileTheNextOneReads(t *testing.T) {
 	for _, want := range []string{
 		"When the human says the session is over",
 		"`docs/next-session.md`",
-		"the newest feature, what was measured, and the decision that waits",
+		"by running `odachi resume --write`",
+		"decisions that wait live under `odd/memory/`, one topic per file",
 		"`odachi doctor` says when it went stale",
 	} {
 		if !strings.Contains(flat, want) {
 			t.Errorf("the block does not say %q:\n%s", want, block)
+		}
+	}
+}
+
+// The block sends the agent to bounded memory views instead of the accumulated
+// files, and names where durable memory lives (0562).
+func TestBlockSendsTheAgentToBoundedMemory(t *testing.T) {
+	block, err := rules.Block(persona.Novato)
+	if err != nil {
+		t.Fatalf("Block(novato): %v", err)
+	}
+	flat := strings.Join(strings.Fields(block), " ")
+	for _, want := range []string{
+		"`odachi recall` for a bounded memory card and search",
+		"`odachi progress --brief` for the current vision",
+		"`odachi changelog` prints one release section",
+		"`odachi resume` prints the next-session facts",
+		"never by reading whole `brief.md`, `CHANGELOG.md` or `docs/next-session.md`",
+		"`odd/memory/`, one topic per file",
+		"`odachi resume --write`",
+	} {
+		if !strings.Contains(flat, want) {
+			t.Errorf("the block does not teach bounded memory %q:\n%s", want, block)
 		}
 	}
 }
