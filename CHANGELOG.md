@@ -7,7 +7,7 @@ tomorrow. Every `## vX.Y.Z` heading here names a tag: a version with no tag is
 not a release (`docs/releases.md`). `## Unreleased` is the worklog, and it is
 not a version.
 
-## Unreleased
+## v0.88.4 - 2026-12-27
 
 - **A plain `odachi summary` prints the newest features, agents read only the current brief block, the review prompt stops repeating old context, and help stops dumping the whole manual.** `odachi summary` now prints the newest five features plus any older feature with unfinished steps or open questions, with `--all` for every feature, `--feature N` for one and `--limit N` for another window. `odachi progress --brief` prints only the current feature's `brief.md` block (or a light feature's requirement), and the `drive` skill and `AGENTS.md` point agents there instead of reading the 325 KB accumulated brief whole. The review prompt drops historical deterministic-check transcripts, clips a carried finding's `Why` to 240 runes with a marker, groups carried clean passes by path, and keeps the shared header and body identical across lens prompts so provider prefix caching can reuse it. `odachi review --all` prints the newest 20 verdicts by default (`--limit N` changes it, `--limit 0` prints every verdict) and says when it truncated. `odachi <verb> -h` now prints only that verb's synopsis, flags and a full-manual pointer under 4 KB; `odachi -h` keeps the full manual. Tests pin summary selection, the current-block brief, carried prompt size and ordering, the bounded listing, and every verb's help budget. Patch (0561).
 
