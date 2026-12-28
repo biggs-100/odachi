@@ -8,7 +8,7 @@ unsure where context lives: `odachi recall` for a bounded memory card and search
 `odachi progress --brief` for the current vision, `odd/tasks/` for the plan,
 the skills for the craft: `~/.agents/skills/`, the copy this machine keeps.
 
-Five hard rules. They are not advice: `odachi check` enforces them.
+Four hard rules. They are not advice: `odachi check` enforces them.
 
 1. Brief before code. If `brief.md` is not complete, run `odachi start` first.
    Without a written vision, nothing is built.
@@ -21,11 +21,15 @@ Five hard rules. They are not advice: `odachi check` enforces them.
    `Risk: none - <written reason>`: missing, unknown or bare `none` is invalid.
    Mode off makes review and verification optional; `--no-review` bypasses one run.
    Review approval never authorizes push, pull request, merge, tag or release.
-5. Small pieces, one commit each. One task-doc step, one commit.
+
 The close is ordered: `odachi plan --done T1` stages the task doc (pass `--commit <sha>` when the worktree is dirty),
 then `odachi check --run "<command>"` proves the staged tree, a review with `odachi review --ack <token>` judges it
 when mode is on, and only then the staged task doc is committed. The commit-msg hook refuses an out-of-order
 commit naming the missing proof, verdict or ack.
+
+And one about small pieces, because a person reads the history: one task-doc step,
+one commit. No command decides whether a commit is a step; this is craft, not a gate
+check.
 
 A step another agent runs is handed with `odachi delegate <taskdoc> --step T1 --reason <reason>
 --trigger "<evidence>" --return-bound <tokens> --surface <path> --command "<command>"`:
