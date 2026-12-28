@@ -24,6 +24,10 @@ func RunEvidence(dir string, args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintln(stderr, "odachi: evidence needs an action: "+allUsageLine)
 		return start.CodeBlocked
 	}
+	if args[0] == "-h" || args[0] == "--help" {
+		UsageFor("evidence", stdout)
+		return start.CodeOK
+	}
 	if args[0] == "import" {
 		return runEvidenceImport(dir, args[1:], stdout, stderr)
 	}

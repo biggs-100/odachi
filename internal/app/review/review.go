@@ -80,6 +80,12 @@ const MaxRuns = 10
 // reason to start another dozen agents.
 const maxParallel = 4
 
+// DefaultAllLimit is how many newest verdicts `odachi review --all` prints when
+// the caller did not name --limit. The store grows without bound; 692 rows cost
+// 289 KB in this repo, so the index shows a window and the full list stays one
+// flag away.
+const DefaultAllLimit = 20
+
 // ackAttempts is how many times an acknowledgement re-reads a verdict that
 // moved under it before it gives up and names the moving store. Three is one
 // honest attempt, one to fold in a concurrent writer, and one to prove the
@@ -208,10 +214,12 @@ type Options struct {
 	// sealing it is a write - a replay answers the same line and writes
 	// nothing, because the file already carries the seal.
 	Ack string
-	// All lists every verdict the clone's store holds, newest first. The store is
+	// All lists the verdicts the clone's store holds, newest first. The store is
 	// keyed by tree and a person needs a tree to correct or to compare, so the verb
-	// that prints one is the door to the others.
-	All bool
+	// that prints one is the door to the others. Limit bounds the listing to that
+	// many newest rows; zero means every verdict (the CLI defaults to 20).
+	All   bool
+	Limit int
 	// Lens is the raw --lens value: one name, a comma list, or `all`. Empty means
 	// the lenses the evidence of the diff asks for, and nothing else.
 	Lens string
@@ -790,6 +798,21 @@ func (r *runner) promptInput(cand candidate, selected []string) (domain.PromptIn
 	if problem != nil {
 		return domain.PromptInput{}, problem
 	}
+	// Deterministic checks are re-measured for this candidate before the prompt
+	// is built; carrying their historical transcripts here only repeated old
+	// tool output in every lens. Keep the prompt's known findings to code rows.
+	if len(known) > 0 {
+		kept := make([]domain.Finding, 0, len(known))
+		for _, finding := range known {
+			if strings.TrimSpace(finding.Check) == "" {
+				kept = append(kept, finding)
+			}
+		}
+		if len(kept) == 0 {
+			kept = nil
+		}
+		known = kept
+	}
 
 	// The prompt must not claim the evidence chose lenses somebody added: the
 	// lenses section states what the evidence asked for and what --lens added on
@@ -853,13 +876,11 @@ func (r *runner) correctionContext(selected []string) ([]string, []string, *Resu
 	}
 	var active []string
 	for _, finding := range predecessor.Findings {
-		if domain.IsDismissed(finding) {
+		if domain.IsDismissed(finding) || strings.TrimSpace(finding.Check) != "" {
 			continue
 		}
 		row := ""
 		switch {
-		case strings.TrimSpace(finding.Check) != "":
-			row = "check:" + finding.Check
 		case strings.TrimSpace(finding.Path) != "":
 			row = finding.Path
 			if finding.Line > 0 {
@@ -882,7 +903,7 @@ func (r *runner) correctionContext(selected []string) ([]string, []string, *Resu
 			if row != "" {
 				row += " · "
 			}
-			row += why
+			row += domain.ClipWhy(why)
 		}
 		if row != "" {
 			active = append(active, row)
@@ -6977,8 +6998,14 @@ func (r *runner) list() Result {
 		here = tree
 	}
 
+	shown := rows
+	truncated := false
+	if r.opts.Limit > 0 && len(rows) > r.opts.Limit {
+		shown = rows[:r.opts.Limit]
+		truncated = true
+	}
 	lines := []string{fmt.Sprintf("%d verdict(s) in %s", len(rows), r.storeLabel(domain.Dir))}
-	for _, row := range rows {
+	for _, row := range shown {
 		line := row.tree + " · " + row.v.Verdict + " · " + strings.Join(row.v.Lenses, ", ")
 		if findings := len(row.v.Findings); findings > 0 {
 			line += fmt.Sprintf(" · %d finding(s)", findings)
@@ -7004,6 +7031,9 @@ func (r *runner) list() Result {
 			}
 			lines = append(lines, fmt.Sprintf("    %s %s %s:%d · %s", finding.Severity, causal, finding.Path, finding.Line, finding.Lens))
 		}
+	}
+	if truncated {
+		lines = append(lines, fmt.Sprintf("showing the newest %d of %d; pass --limit N for another window or --limit 0 for every verdict", len(shown), len(rows)))
 	}
 	lines = append(lines, notes...)
 

@@ -206,3 +206,81 @@ func TestSummaryShowsADocumentWithoutHistory(t *testing.T) {
 		t.Errorf("report:\n%s", block)
 	}
 }
+
+// TestSummaryDefaultsToNewestWindowAndKeepsOpenFeatures: a long project does not
+// dump every feature into the agent's context. The default report keeps the
+// five newest features plus any older feature that still has open questions or
+// unfinished steps, and points at the flags that show more.
+func TestSummaryDefaultsToNewestWindowAndKeepsOpenFeatures(t *testing.T) {
+	seed := map[string]string{}
+	for i := 1; i <= 8; i++ {
+		status := 1
+		if i == 2 {
+			status = 0
+		}
+		seed[taskPath(i, fmt.Sprintf("feature-%d", i))] = feature(fmt.Sprintf("outcome %d", i), status, 1, `L1 - "history"`)
+	}
+	res := summary.Run(summary.Options{Dir: "raiz"}, newFakeFiles(seed))
+	if res.Code != summary.CodeOK {
+		t.Fatalf("Code = %d (%s)", res.Code, res.Message)
+	}
+	block := strings.Join(res.Lines, "\n")
+	for _, want := range []string{"0002-feature-2", "0004-feature-4", "0008-feature-8"} {
+		if !strings.Contains(block, want) {
+			t.Errorf("default report lost open/newest feature %q:\n%s", want, block)
+		}
+	}
+	for _, hidden := range []string{"0001-feature-1", "0003-feature-3"} {
+		if strings.Contains(block, hidden) {
+			t.Errorf("default report showed hidden feature %q:\n%s", hidden, block)
+		}
+	}
+	if !strings.Contains(block, "showing 6 of 8 features") || !strings.Contains(block, "--all") || !strings.Contains(block, "--feature") || !strings.Contains(block, "--limit") {
+		t.Errorf("default report does not point at the window flags:\n%s", block)
+	}
+	last := res.Lines[len(res.Lines)-1]
+	if !strings.Contains(last, "8 features") || !strings.Contains(last, "7 steps done of 8") {
+		t.Errorf("totals line = %q", last)
+	}
+}
+
+// TestSummaryAllFeatureAndLimit: --all restores every feature, --feature prints
+// one, and --limit widens or narrows the newest window.
+func TestSummaryAllFeatureAndLimit(t *testing.T) {
+	seed := map[string]string{}
+	for i := 1; i <= 8; i++ {
+		seed[taskPath(i, fmt.Sprintf("feature-%d", i))] = feature(fmt.Sprintf("outcome %d", i), 1, 1, `L1 - "history"`)
+	}
+	files := newFakeFiles(seed)
+
+	all := summary.Run(summary.Options{Dir: "raiz", All: true}, files)
+	allBlock := strings.Join(all.Lines, "\n")
+	for i := 1; i <= 8; i++ {
+		if !strings.Contains(allBlock, fmt.Sprintf("%04d-feature-%d", i, i)) {
+			t.Errorf("--all lost feature %d:\n%s", i, allBlock)
+		}
+	}
+	if strings.Contains(allBlock, "showing ") {
+		t.Errorf("--all printed a truncation note:\n%s", allBlock)
+	}
+
+	one := summary.Run(summary.Options{Dir: "raiz", Feature: 3}, files)
+	oneBlock := strings.Join(one.Lines, "\n")
+	if !strings.Contains(oneBlock, "0003-feature-3") || strings.Contains(oneBlock, "0001-feature-1") || strings.Contains(oneBlock, "0008-feature-8") {
+		t.Errorf("--feature 3 did not select only feature 3:\n%s", oneBlock)
+	}
+
+	limited := summary.Run(summary.Options{Dir: "raiz", Limit: 2}, files)
+	limitBlock := strings.Join(limited.Lines, "\n")
+	if !strings.Contains(limitBlock, "0007-feature-7") || !strings.Contains(limitBlock, "0008-feature-8") || strings.Contains(limitBlock, "0006-feature-6") {
+		t.Errorf("--limit 2 did not show only the two newest features:\n%s", limitBlock)
+	}
+	if !strings.Contains(limitBlock, "showing 2 of 8 features") {
+		t.Errorf("--limit 2 note missing:\n%s", limitBlock)
+	}
+
+	missing := summary.Run(summary.Options{Dir: "raiz", Feature: 99}, files)
+	if missing.Code != summary.CodeBlocked || !strings.Contains(missing.Message, "0003-feature-3") {
+		t.Errorf("--feature 99 = code %d message %q, want a refusal naming existing features", missing.Code, missing.Message)
+	}
+}

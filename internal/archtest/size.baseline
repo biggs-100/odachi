@@ -22,8 +22,8 @@ internal/app/review/checks.go 860
 internal/app/review/checks_test.go 1474
 internal/app/review/fill.go 862
 internal/app/review/managed_test.go 947
-internal/app/review/review_test.go 4309
-internal/app/review/review.go 7276
+internal/app/review/review_test.go 4308
+internal/app/review/review.go 7306
 internal/app/review/vision_test.go 849
 internal/app/skilleval/eval_test.go 1274
 internal/app/start/start_test.go 1714

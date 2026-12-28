@@ -104,3 +104,48 @@ func verdictAt(t *testing.T, tree, base string, at time.Time, lenses []string, p
 	}
 	return string(domainreview.Render(sealed))
 }
+
+// TestAllIsBoundedByLimitAndSaysWhenItTruncated: the store grows without bound,
+// so --all prints a newest window and names the way to widen it; Limit 0 keeps
+// the full listing.
+func TestAllIsBoundedByLimitAndSaysWhenItTruncated(t *testing.T) {
+	p := newProject()
+	trees := []string{
+		"1111111111111111111111111111111111111111",
+		"2222222222222222222222222222222222222222",
+		"3333333333333333333333333333333333333333",
+		"4444444444444444444444444444444444444444",
+	}
+	for i, tree := range trees {
+		p.files.files[storePath(tree)] = []byte(verdictAt(t, tree, "abc1234", now.Add(-time.Duration(i)*time.Hour), []string{"reliability"}))
+	}
+
+	limited := p.run(review.Options{All: true, Limit: 2})
+	if limited.Code != review.CodeOK {
+		t.Fatalf("limited list: code = %d (%s)", limited.Code, limited.Message)
+	}
+	limitText := strings.Join(limited.Lines, "\n")
+	if !strings.Contains(limited.Lines[0], "4 verdict(s)") {
+		t.Errorf("header does not count the whole store: %q", limited.Lines[0])
+	}
+	if !strings.Contains(limitText, trees[0]) || !strings.Contains(limitText, trees[1]) {
+		t.Errorf("the two newest verdicts are missing:\n%s", limitText)
+	}
+	if strings.Contains(limitText, trees[2]) || strings.Contains(limitText, trees[3]) {
+		t.Errorf("the limited listing printed an older verdict:\n%s", limitText)
+	}
+	if !strings.Contains(limitText, "showing the newest 2 of 4") || !strings.Contains(limitText, "--limit 0") {
+		t.Errorf("the limited listing does not say it was truncated and how to widen:\n%s", limitText)
+	}
+
+	all := p.run(review.Options{All: true, Limit: 0})
+	allText := strings.Join(all.Lines, "\n")
+	for _, tree := range trees {
+		if !strings.Contains(allText, tree) {
+			t.Errorf("--limit 0 dropped verdict %s:\n%s", tree, allText)
+		}
+	}
+	if strings.Contains(allText, "showing the newest") {
+		t.Errorf("--limit 0 printed a truncation note:\n%s", allText)
+	}
+}

@@ -41,7 +41,7 @@ func RunPack(dir string, args []string, stdout, stderr io.Writer) int {
 
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			Usage(stdout)
+			UsageFor("pack", stdout)
 			return start.CodeOK
 		}
 		_, _ = fmt.Fprintln(stderr, "odachi: invalid flag: "+OneLine(err.Error())+"; run odachi pack -h to see the flags")

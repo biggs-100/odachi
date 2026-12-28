@@ -29,9 +29,17 @@ const historyWindow = 3
 // firstRequirement is the requirement the report quotes: the user's own words.
 const firstRequirement = "R1"
 
+// DefaultLimit is how many newest features a plain `odachi summary` prints:
+// enough to see the current work, short enough to read without dumping every
+// feature ever written into the agent's context. --all lifts it.
+const DefaultLimit = 5
+
 // Options is one `odachi summary` invocation.
 type Options struct {
-	Dir string
+	Dir     string
+	All     bool
+	Feature int
+	Limit   int
 }
 
 // Files is the disk port: the report only reads.
@@ -74,9 +82,55 @@ func Run(opts Options, files Files) Result {
 		return Result{Code: CodeOK, Message: message}
 	}
 
-	lines := make([]string, 0, len(docs)*4+2)
+	if opts.Feature < 0 {
+		return Result{Code: CodeBlocked, Message: "feature number must be positive"}
+	}
 
-	for i, doc := range docs {
+	shown := docs
+	if opts.Feature > 0 {
+		found := false
+		for _, doc := range docs {
+			if doc.Number == opts.Feature {
+				shown = []tasks.Document{doc}
+				found = true
+				break
+			}
+		}
+		if !found {
+			return Result{Code: CodeBlocked, Message: tasks.NotFound(docs, opts.Feature)}
+		}
+	} else if !opts.All {
+		limit := opts.Limit
+		if limit <= 0 {
+			limit = DefaultLimit
+		}
+		if len(docs) > limit {
+			start := len(docs) - limit
+			keep := make(map[int]bool, len(docs))
+			for i := start; i < len(docs); i++ {
+				keep[i] = true
+			}
+			for i, doc := range docs {
+				if i >= start {
+					continue
+				}
+				done, steps := doc.Doc.Progress()
+				if done < steps || len(doc.Doc.OpenQuestions()) > 0 {
+					keep[i] = true
+				}
+			}
+			shown = make([]tasks.Document, 0, len(keep))
+			for i, doc := range docs {
+				if keep[i] {
+					shown = append(shown, doc)
+				}
+			}
+		}
+	}
+
+	lines := make([]string, 0, len(shown)*4+4)
+
+	for i, doc := range shown {
 		if i > 0 {
 			lines = append(lines, "")
 		}
@@ -98,8 +152,16 @@ func Run(opts Options, files Files) Result {
 		}
 	}
 
+	note := ""
+	if !opts.All && opts.Feature == 0 && len(shown) < len(docs) {
+		note = fmt.Sprintf("showing %d of %d features; odachi summary --all for every feature, --feature N for one, --limit N for another window", len(shown), len(docs))
+	}
 	totals := tasks.Totals(docs)
-	lines = append(lines, "", totals)
+	lines = append(lines, "")
+	if note != "" {
+		lines = append(lines, note)
+	}
+	lines = append(lines, totals)
 	if line := tasks.SkippedLine(skipped); line != "" {
 		lines = append(lines, line)
 	}

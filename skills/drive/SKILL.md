@@ -5,7 +5,7 @@ description: Trigger: when you work inside an odachi project: which verb goes at
 
 ## When
 
-You are inside an odachi project: there is `brief.md`, `odd/tasks/` and the odachi block in `AGENTS.md`. Before the first action, read `brief.md`: the vision and what is NOT included. If the folder is empty, the right skill is `bootstrap`, not this one.
+You are inside an odachi project: there is `brief.md`, `odd/tasks/` and the odachi block in `AGENTS.md`. Before the first action, run `odachi progress --brief` for the current feature's block: the vision and what is NOT included. `brief.md` accumulates every feature block; read older blocks only when a decision needs them. If the folder is empty, the right skill is `bootstrap`, not this one.
 
 ## Rules
 

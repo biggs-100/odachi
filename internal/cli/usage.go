@@ -56,8 +56,9 @@ review flags:
   --show          which verdict exists for this tree, or that there is none; also prices the review it would run
   --ack token     seal this tree's pending approval with the token the store printed;
                   until then the gate does not count the verdict
-  --all           every verdict the clone's store holds, newest first: the tree a
-                  correction is named after comes from here
+  --all           the newest verdicts the clone's store holds, newest first: the
+                  tree a correction is named after comes from here (default 20)
+  --limit n       with --all: how many newest verdicts to list (0 lists every one)
   --since tree    correct the verdict for that tree: the prompt is only what moved since
                   those bytes, and the stored verdict carries its rows
   --lens s        explicit lens: risk | readability | reliability | resilience | all
@@ -344,7 +345,8 @@ after start:
   odachi plan --done T2 [--commit abc1234]      mark a step done; the tree of its commit is recorded
   odachi level                                  see your facts; it proposes senior when earned
   odachi level --to <profile>                   apply a profile and its voice (both are backed up)
-  odachi summary                                what is done in each feature
+  odachi summary                                newest five features plus any open one; --all for every feature,
+                                                --feature N for one, --limit N for another window
   odachi design list [slug]                     the designs a project keeps, their artboards and open comments
   odachi design comments <slug> [--resolve ids]  what a person asked on the artboards, or mark it resolved
   odachi design open [slug] [--port n] [--no-browser]  the canvas: every artboard, click to comment
@@ -376,7 +378,8 @@ after start:
                                                  and the stored verdict keeps its rows
   odachi review --show                          which verdict exists for this tree, and what it would cost
   odachi review --ack <token>                   seal this tree's pending approval; the run that stored it printed the token
-  odachi review --all                           every verdict the clone's store holds, newest first
+  odachi review --all                           newest verdicts the clone's store holds, newest first (default 20;
+                                                --limit N changes the window, 0 lists every verdict)
   odachi review --lens risk                     add a lens to the ones the evidence asks for
   odachi review --lens --show                   which lenses this tree asks for and which are missing
   odachi review --refute <verdict>              the refuter's prompt for that verdict

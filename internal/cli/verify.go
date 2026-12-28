@@ -73,7 +73,7 @@ func RunVerify(dir string, args []string, stdout, stderr io.Writer) int {
 
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			Usage(stdout)
+			UsageFor("verify", stdout)
 			return start.CodeOK
 		}
 		_, _ = fmt.Fprintln(stderr, "odachi: invalid flag: "+OneLine(err.Error())+"; run odachi verify -h to see the flags")

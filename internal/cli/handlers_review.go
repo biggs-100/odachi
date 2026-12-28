@@ -48,7 +48,8 @@ func RunReview(dir string, args []string, stdout, stderr io.Writer) int {
 	flags.BoolVar(&opts.Fill, "fill", false, "complete the kept answer a coverage refusal stored for this tree by re-asking only its missing rows (with --exec it merges the answer and saves; alone it prints the fill prompt)")
 	flags.BoolVar(&opts.Show, "show", false, "which verdict exists for this tree, or that there is none (also prices the next review)")
 	flags.StringVar(&opts.Ack, "ack", "", "seal this tree's pending approval with the token the store printed: the exact token is the acknowledgement")
-	flags.BoolVar(&opts.All, "all", false, "list every verdict the clone's store holds, newest first")
+	flags.BoolVar(&opts.All, "all", false, "list the newest verdicts the clone's store holds, newest first (default 20; see --limit)")
+	flags.IntVar(&opts.Limit, "limit", reviewapp.DefaultAllLimit, "with --all: how many newest verdicts to list (0 lists every verdict)")
 	flags.StringVar(&opts.Lens, "lens", "", "explicit lens: risk | readability | reliability | resilience | all (repeatable or comma-separated)")
 	flags.IntVar(&opts.Runs, "runs", 1, "how many draws each lens answers: N calls per lens filed as one verdict (1 to 10)")
 	flags.IntVar(&opts.Timeout, "timeout", 0, "seconds one reviewer answer may take (default 600): name it for a diff larger than the default")
@@ -61,7 +62,7 @@ func RunReview(dir string, args []string, stdout, stderr io.Writer) int {
 
 	if err := flags.Parse(WithoutEmptyLens(args)); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			Usage(stdout)
+			UsageFor("review", stdout)
 			return start.CodeOK
 		}
 		_, _ = fmt.Fprintln(stderr, "odachi: invalid flag: "+OneLine(err.Error())+"; run odachi review -h to see the flags")
@@ -104,6 +105,14 @@ func RunReview(dir string, args []string, stdout, stderr io.Writer) int {
 	// naming the verb that prints the valid one, instead of a mismatch later.
 	if HasFlag(args, "ack") && strings.TrimSpace(opts.Ack) == "" {
 		_, _ = fmt.Fprintln(stderr, "odachi: --ack needs the token the store printed: run odachi review --show to read it")
+		return start.CodeBlocked
+	}
+	if HasFlag(args, "limit") && opts.Limit < 0 {
+		_, _ = fmt.Fprintln(stderr, "odachi: --limit must be zero (every verdict) or a positive count; run odachi review -h to see the flags")
+		return start.CodeBlocked
+	}
+	if HasFlag(args, "limit") && !opts.All {
+		_, _ = fmt.Fprintln(stderr, "odachi: --limit only applies to --all: the listing form; run odachi review -h to see the flags")
 		return start.CodeBlocked
 	}
 
@@ -454,7 +463,7 @@ func RunUndo(dir string, args []string, stdout, stderr io.Writer) int {
 
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			Usage(stdout)
+			UsageFor("undo", stdout)
 			return start.CodeOK
 		}
 		_, _ = fmt.Fprintln(stderr, "odachi: invalid flag: "+OneLine(err.Error())+"; run odachi undo -h to see the flags")
@@ -491,7 +500,7 @@ func RunClean(dir string, args []string, stdout, stderr io.Writer) int {
 
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			Usage(stdout)
+			UsageFor("clean", stdout)
 			return start.CodeOK
 		}
 		_, _ = fmt.Fprintln(stderr, "odachi: invalid flag: "+OneLine(err.Error())+"; run odachi clean -h to see the flags")
@@ -548,6 +557,10 @@ func RunStore(dir string, args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		_, _ = fmt.Fprintln(stderr, "odachi: store needs an action: "+usageLine)
 		return start.CodeBlocked
+	}
+	if args[0] == "-h" || args[0] == "--help" {
+		UsageFor("store", stdout)
+		return start.CodeOK
 	}
 	if args[0] != "move" {
 		_, _ = fmt.Fprintf(stderr, "odachi: store %s is not an action; %s\n", args[0], usageLine)

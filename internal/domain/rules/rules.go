@@ -52,7 +52,7 @@ const (
 odachi is a binary and four plain-text artifacts —brief, task doc, proof and
 profile—. The binary enforces the gate; the artifacts are the memory. The human
 decides the vision and what is non-negotiable; the agent executes with craft. If
-you are unsure where the context lives: ` + "`brief.md`" + ` for the vision, ` + "`odd/tasks/`" + ` for the plan,
+unsure where context lives: ` + "`odachi progress --brief`" + ` for vision, ` + "`odd/tasks/`" + ` for the plan,
 `
 	headRest = `
 Five hard rules. They are not advice: ` + "`odachi check`" + ` enforces them.

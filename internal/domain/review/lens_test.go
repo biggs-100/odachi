@@ -67,20 +67,35 @@ func TestPromptCarriesTheLensAndItsRules(t *testing.T) {
 	}
 }
 
-// TestPromptNamesTheLensesInTheHeader: a prompt read a month later says which
-// specialists produced it, in the header, without reading the body.
-func TestPromptNamesTheLensesInTheHeader(t *testing.T) {
-	in := promptInput()
-	in.Lenses = []review.Lens{
-		{Name: review.Readability, Body: lensBody},
-		{Name: review.Reliability, Body: lensBody},
-	}
+// TestPromptKeepsTheLensStablePrefixAndNamesLensesInTheSection: four lens
+// prompts share the expensive context (brief, diff, rules), so the bytes before
+// the lenses section must stay identical for provider prefix caching; the lens
+// names and bodies belong in the lenses section itself.
+func TestPromptKeepsTheLensStablePrefixAndNamesLensesInTheSection(t *testing.T) {
+	one := promptInput()
+	one.Lenses = []review.Lens{{Name: review.Readability, Body: lensBody}}
+	two := promptInput()
+	two.Lenses = []review.Lens{{Name: review.Reliability, Body: lensBody}}
 
-	header := strings.SplitN(review.Prompt(in), "\n", 2)[0]
-	for _, want := range []string{review.Readability, review.Reliability} {
-		if !strings.Contains(header, want) {
-			t.Errorf("header %q does not name the lens %q", header, want)
-		}
+	first := review.Prompt(one)
+	second := review.Prompt(two)
+	header := strings.SplitN(first, "\n", 2)[0]
+	if strings.Contains(header, review.Readability) || strings.Contains(header, review.Reliability) {
+		t.Errorf("the shared header names a lens: %q", header)
+	}
+	const marker = "## The lenses of this tree\n"
+	a, b := strings.Index(first, marker), strings.Index(second, marker)
+	if a < 0 || b < 0 {
+		t.Fatalf("lens section missing from a prompt:\n%s\n---\n%s", first, second)
+	}
+	if first[:a+len(marker)] != second[:b+len(marker)] {
+		t.Error("the prompts do not share a stable prefix before the lenses section")
+	}
+	if !strings.Contains(first[a:], review.Readability) {
+		t.Errorf("the lenses section does not name %q", review.Readability)
+	}
+	if !strings.Contains(second[b:], review.Reliability) {
+		t.Errorf("the lenses section does not name %q", review.Reliability)
 	}
 }
 

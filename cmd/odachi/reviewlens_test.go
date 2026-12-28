@@ -31,7 +31,7 @@ func TestReviewUsesTheLensTheEvidenceAsksFor(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("code = %d, want 0 (stdout: %q, stderr: %q)", code, out, errOut)
 	}
-	for _, want := range []string{"lenses reliability", "### reliability", "## What to look at", "## What NOT to report", "WARNING and SUGGESTION never block"} {
+	for _, want := range []string{"## The lenses of this tree", "### reliability", "## What to look at", "## What NOT to report", "WARNING and SUGGESTION never block"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the prompt does not contain %q", want)
 		}
@@ -75,13 +75,17 @@ func TestReviewOfAnAuthChangeAsksForTheFour(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("code = %d, want 0 (stdout: %q, stderr: %q)", code, out, errOut)
 	}
+	last := -1
 	for _, lens := range []string{"risk", "readability", "reliability", "resilience"} {
-		if !strings.Contains(out, "### "+lens) {
+		at := strings.Index(out, "### "+lens)
+		if at < 0 {
 			t.Errorf("the prompt does not carry the %s lens", lens)
+			continue
 		}
-	}
-	if !strings.Contains(out, "lenses risk, readability, reliability, resilience") {
-		t.Errorf("the header does not name the four lenses in order")
+		if at < last {
+			t.Errorf("the lenses are not in the required order: %s appeared out of order", lens)
+		}
+		last = at
 	}
 }
 

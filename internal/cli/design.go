@@ -27,7 +27,7 @@ import (
 // is the protocol, and every client reads it the same way.
 func RunDesign(dir string, args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" {
-		Usage(stdout)
+		UsageFor("design", stdout)
 		return start.CodeOK
 	}
 
@@ -62,7 +62,7 @@ func RunDesign(dir string, args []string, stdout, stderr io.Writer) int {
 
 	if err := flags.Parse(rest); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			Usage(stdout)
+			UsageFor("design", stdout)
 			return start.CodeOK
 		}
 		_, _ = fmt.Fprintln(stderr, "odachi: invalid flag: "+OneLine(err.Error())+"; run odachi design -h to see the actions")
@@ -214,7 +214,7 @@ func runCanvas(action, dir string, args []string, stdout, stderr io.Writer) int 
 
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			Usage(stdout)
+			UsageFor("design", stdout)
 			return start.CodeOK
 		}
 		_, _ = fmt.Fprintln(stderr, "odachi: invalid flag: "+OneLine(err.Error()))

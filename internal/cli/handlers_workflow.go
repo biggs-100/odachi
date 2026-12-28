@@ -51,7 +51,7 @@ func RunStart(dir string, args []string, stdin io.Reader, stdout, stderr io.Writ
 
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			Usage(stdout)
+			UsageFor("start", stdout)
 			return start.CodeOK
 		}
 		message := "odachi: invalid flag: " + OneLine(err.Error()) + "; run odachi start -h to see the flags"
@@ -167,7 +167,7 @@ func RunAsk(dir string, args []string, stdout, stderr io.Writer) int {
 
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			Usage(stdout)
+			UsageFor("ask", stdout)
 			return start.CodeOK
 		}
 		_, _ = fmt.Fprintln(stderr, "odachi: invalid flag: "+OneLine(err.Error())+"; run odachi ask -h to see the flags")
@@ -222,7 +222,7 @@ func RunPlan(dir string, args []string, stdout, stderr io.Writer) int {
 
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			Usage(stdout)
+			UsageFor("plan", stdout)
 			return start.CodeOK
 		}
 		_, _ = fmt.Fprintln(stderr, "odachi: invalid flag: "+OneLine(err.Error())+"; run odachi plan -h to see the flags")
@@ -285,7 +285,7 @@ func RunLevel(dir string, args []string, stdin io.Reader, stdout, stderr io.Writ
 
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			Usage(stdout)
+			UsageFor("level", stdout)
 			return start.CodeOK
 		}
 		_, _ = fmt.Fprintln(stderr, "odachi: invalid flag: "+OneLine(err.Error())+"; run odachi level -h to see the flags")
@@ -321,12 +321,17 @@ func RunSummary(dir string, args []string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("odachi summary", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 
-	var asJSON bool
+	var asJSON, all bool
+	var featureFlag string
+	var limit int
+	flags.BoolVar(&all, "all", false, "print every feature (the full report) instead of the default window")
+	flags.StringVar(&featureFlag, "feature", "", "print only the feature with this number (padded or not)")
+	flags.IntVar(&limit, "limit", summary.DefaultLimit, "how many newest features the default report prints")
 	flags.BoolVar(&asJSON, "json", false, "machine output")
 
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			Usage(stdout)
+			UsageFor("summary", stdout)
 			return start.CodeOK
 		}
 		_, _ = fmt.Fprintln(stderr, "odachi: invalid flag: "+OneLine(err.Error())+"; run odachi summary -h to see the flags")
@@ -336,8 +341,38 @@ func RunSummary(dir string, args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "odachi: extra argument: %s; odachi summary takes no arguments (run odachi summary -h)\n", flags.Arg(0))
 		return start.CodeBlocked
 	}
+	featureSet, limitSet := false, false
+	flags.Visit(func(f *flag.Flag) {
+		switch f.Name {
+		case "feature":
+			featureSet = true
+		case "limit":
+			limitSet = true
+		}
+	})
+	feature, err := FeatureNumber(featureFlag)
+	if err != nil {
+		_, _ = fmt.Fprintln(stderr, "odachi: "+OneLine(err.Error())+"; run odachi summary -h to see the flags")
+		return start.CodeBlocked
+	}
+	if featureSet && feature <= 0 {
+		_, _ = fmt.Fprintln(stderr, "odachi: --feature must be a positive feature number; run odachi summary -h to see the flags")
+		return start.CodeBlocked
+	}
+	if limitSet && limit <= 0 {
+		_, _ = fmt.Fprintln(stderr, "odachi: --limit must be positive; run odachi summary -h to see the flags")
+		return start.CodeBlocked
+	}
+	if all && (featureSet || limitSet) {
+		_, _ = fmt.Fprintln(stderr, "odachi: --all prints every feature and cannot be combined with --feature or --limit; run odachi summary -h to see the flags")
+		return start.CodeBlocked
+	}
+	if featureSet && limitSet {
+		_, _ = fmt.Fprintln(stderr, "odachi: --limit and --feature cannot be combined; --feature prints exactly one feature; run odachi summary -h to see the flags")
+		return start.CodeBlocked
+	}
 
-	return ReportSummary(summary.Run(summary.Options{Dir: dir}, Files{}), asJSON, stdout, stderr)
+	return ReportSummary(summary.Run(summary.Options{Dir: dir, All: all, Feature: feature, Limit: limit}, Files{}), asJSON, stdout, stderr)
 }
 
 // RunProgress prints where the open feature stands. It reads the project's
@@ -347,13 +382,14 @@ func RunProgress(dir string, args []string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("odachi progress", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 
-	var asJSON bool
+	var asJSON, brief bool
 	flags.BoolVar(&asJSON, "json", false, "machine output: the same report as one object")
+	flags.BoolVar(&brief, "brief", false, "print only the current feature's block from brief.md instead of the progress report")
 	featureFlag := flags.String("feature", "", "the feature number to report on, padded or not (default: the highest)")
 
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			Usage(stdout)
+			UsageFor("progress", stdout)
 			return start.CodeOK
 		}
 		_, _ = fmt.Fprintln(stderr, "odachi: invalid flag: "+OneLine(err.Error())+"; run odachi progress -h to see the flags")
@@ -368,6 +404,17 @@ func RunProgress(dir string, args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "odachi: "+OneLine(err.Error()))
 		return start.CodeBlocked
+	}
+
+	if brief {
+		result := progress.Run(progress.Options{Dir: dir, Feature: feature, Brief: true}, Files{}, Git{})
+		if asJSON {
+			return ReportProgressJSON(result, stdout, stderr)
+		}
+		for _, line := range redactDiagnostics(result.Lines) {
+			_, _ = fmt.Fprintln(stdout, line)
+		}
+		return result.Code
 	}
 
 	resolved, err := reviewapp.ResolvedConfig(dir, Files{}, ReviewModeCodec{})
@@ -404,7 +451,8 @@ func ReportProgressJSON(result progress.Result, stdout, stderr io.Writer) int {
 		Code    int             `json:"code"`
 		Message string          `json:"message"`
 		State   *progress.State `json:"state,omitempty"`
-	}{Code: result.Code, Message: result.Message, State: result.State}
+		Brief   string          `json:"brief,omitempty"`
+	}{Code: result.Code, Message: result.Message, State: result.State, Brief: result.Brief}
 
 	data, err := json.MarshalIndent(payload, "", "  ")
 	if err != nil {
@@ -452,7 +500,7 @@ func RunCheck(dir string, args []string, stdout, stderr io.Writer) int {
 
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			Usage(stdout)
+			UsageFor("check", stdout)
 			return start.CodeOK
 		}
 		_, _ = fmt.Fprintln(stderr, "odachi: invalid flag: "+OneLine(err.Error())+"; run odachi check -h to see the flags")
