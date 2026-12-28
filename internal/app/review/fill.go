@@ -544,9 +544,9 @@ func (r *runner) execFill(cand candidate, work *worktree, kept domain.Verdict, k
 	// refuses with the merge built so far kept (fillStop), exactly as the
 	// sequential loop did — the later groups were paid where they were not
 	// started before, which is the price of paying them at once (0497).
-	shell, dir, timeout := r.shell, r.frozen, r.execTimeout()
+	shell, dir := r.shell, r.frozen
 	answers := r.payBounded(len(calls), func(i int) reply {
-		return replyOf(shell.RunInput(dir, calls[i].command, calls[i].prompt, timeout))
+		return replyOf(shell.RunInput(dir, calls[i].command, calls[i].prompt, r.execTimeoutFor(calls[i].prompt)))
 	})
 
 	merged := kept
@@ -560,7 +560,7 @@ func (r *runner) execFill(cand candidate, work *worktree, kept domain.Verdict, k
 		case runErr != nil:
 			return r.fillStop(call.command+" did not give a fill answer: could not run the reviewer: "+oneLine(runErr.Error()), diagnosis, merged, joined, keptRel, work, rel)
 		case timedOut:
-			return r.fillStop(fmt.Sprintf("%s did not give a fill answer: the review did not finish in %ds", call.command, r.execTimeout()), diagnosis, merged, joined, keptRel, work, rel)
+			return r.fillStop(fmt.Sprintf("%s did not give a fill answer: the review did not finish in %ds", call.command, r.execTimeoutFor(call.prompt)), diagnosis, merged, joined, keptRel, work, rel)
 		case exitCode != 0:
 			return r.fillStop(fmt.Sprintf("%s did not give a fill answer: the reviewer exited with code %d", call.command, exitCode), diagnosis, merged, joined, keptRel, work, rel)
 		}

@@ -138,10 +138,18 @@ func RunStream(dir, command string, timeoutSeconds int, w io.Writer) (stdout, st
 // natural pipe for a command that reads one, and the path is what an agent CLI
 // that takes a file needs. A file, not a pipe, feeds stdin: a command that
 // ignores its input then cannot block the caller by leaving the buffer full.
+//
+// No silence clock is installed here: a reviewer CLI that waits on a remote
+// model prints nothing until the whole answer is ready, and cutting it after
+// two minutes silent kills a call that was working. The total timeout is the
+// only stop this lane has; the verifier's probe owns its own silence budget.
 func RunInput(dir, command, input string, timeoutSeconds int) (stdout, stderr string, exitCode int, timedOut bool, err error) {
-	return RunInputWithLimits(dir, command, input, timeoutSeconds,
-		Watchdog{FirstOutput: FirstOutputTimeout, Idle: IdleTimeout})
+	return RunInputWithLimits(dir, command, input, timeoutSeconds, inputWatchdog())
 }
+
+// inputWatchdog is the silence policy of the review lane: none. It is a
+// function of its own so the policy is named and pinned by a test.
+func inputWatchdog() Watchdog { return Watchdog{} }
 
 // RunInputWithLimits is RunInput with explicit silence clocks. The defaults in
 // RunInput are for a model; a test or a caller with a different budget names its

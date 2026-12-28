@@ -69,6 +69,30 @@ const EmptyTree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 // --timeout, and the run says which number it used.
 const ExecTimeoutSeconds = 600
 
+// A default budget grows with a large prompt: a four-lens question of 50-70 KB
+// asks a slow model for more than ten silent minutes, so every KB past 32 adds
+// ten seconds, capped at the lens ceiling. An explicit --timeout or a project's
+// lens_timeout_s never scales.
+const (
+	execTimeoutBaseKB = 32
+	execTimeoutPerKB  = 10
+)
+
+// defaultExecTimeout is the budget one answer gets when nobody named one, for
+// the prompt it actually asks about. Small prompts keep the shipped 600s; a
+// larger prompt earns ten seconds per KB past 32.
+func defaultExecTimeout(prompt string) int {
+	sizeKB := (len(prompt) + 1023) / 1024
+	if sizeKB <= execTimeoutBaseKB {
+		return ExecTimeoutSeconds
+	}
+	budget := ExecTimeoutSeconds + (sizeKB-execTimeoutBaseKB)*execTimeoutPerKB
+	if budget > domain.MaxLensTimeout {
+		return domain.MaxLensTimeout
+	}
+	return budget
+}
+
 // MaxRuns is how many draws one verdict may hold. Past ten it is an experiment,
 // and an experiment is designed somewhere else: a measurement names the same
 // ceiling in `review probe`, and a verdict names it here.
@@ -1615,6 +1639,16 @@ func (r *runner) execTimeout() int {
 	return ExecTimeoutSeconds
 }
 
+// execTimeoutFor is execTimeout for one prompt: an explicit budget wins, and a
+// default scales with the prompt size so a large question earns more than the
+// shipped 600s.
+func (r *runner) execTimeoutFor(prompt string) int {
+	if r.opts.Timeout > 0 {
+		return r.opts.Timeout
+	}
+	return defaultExecTimeout(prompt)
+}
+
 // timeoutIsDefault reports whether nobody named this run's budget: neither the
 // --timeout flag nor lens_timeout_s supplied it, and a direct caller set no
 // Timeout either. Only a default budget earns the timeout retry, because the
@@ -1968,6 +2002,9 @@ func (r *runner) exec() (result Result) {
 					// retried -and then both budgets are said, so the refusal
 					// never reads as if 1200 were the number nobody chose.
 					budget := r.execTimeout()
+					if answer.budget > 0 {
+						budget = answer.budget
+					}
 					retryClause := ""
 					if answer.retryBudget > 0 {
 						budget = answer.retryBudget
@@ -2384,6 +2421,10 @@ type reply struct {
 	// budgets.
 	firstBudget int
 	retryBudget int
+	// budget is the budget the last attempt waited, so a timeout refusal names
+	// the number that was really waited even when a default scaled with the
+	// prompt size.
+	budget int
 }
 
 // prepareRound builds what every unit of one round needs before any of them is
@@ -2456,9 +2497,9 @@ func (r *runner) prepareRound(tree string, round drawing) ([]prepared, *Result) 
 // lenses of their own. The attempt one unit makes is payUnit, with its
 // timeout retry inside it.
 func (r *runner) payRound(units []prepared) []reply {
-	shell, dir, timeout := r.shell, r.frozen, r.execTimeout()
+	shell, dir := r.shell, r.frozen
 	return r.payBounded(len(units), func(i int) reply {
-		return r.payUnit(shell, dir, units[i], timeout)
+		return r.payUnit(shell, dir, units[i], r.execTimeoutFor(units[i].prompt))
 	})
 }
 
@@ -2509,6 +2550,7 @@ func (r *runner) payBounded(n int, attempt func(i int) reply) []reply {
 // goroutine still touches nothing but the call, as payRound promises.
 func (r *runner) payUnit(shell Shell, dir string, unit prepared, timeout int) reply {
 	first := replyOf(shell.RunInput(dir, unit.command, unit.prompt, timeout))
+	first.budget = timeout
 	if first.err != nil || !first.timedOut || !r.timeoutIsDefault() {
 		return first
 	}
@@ -2516,6 +2558,7 @@ func (r *runner) payUnit(shell Shell, dir string, unit prepared, timeout int) re
 	second := replyOf(shell.RunInput(dir, unit.command, unit.prompt, retried))
 	second.firstBudget = timeout
 	second.retryBudget = retried
+	second.budget = retried
 	return second
 }
 
