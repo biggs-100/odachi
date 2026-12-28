@@ -56,6 +56,27 @@ func TestDefaultExecTimeoutScalesWithLargePrompts(t *testing.T) {
 	}
 }
 
+// TestDefaultTimeoutAtTheCeilingIsNotRetriedAtTheSameBudget: a scaled default
+// that reaches the lens ceiling has no larger budget to retry with, so a
+// timeout is faced once instead of waiting twice.
+func TestDefaultTimeoutAtTheCeilingIsNotRetriedAtTheSameBudget(t *testing.T) {
+	cases := []struct {
+		effective  int
+		wantRetry  int
+		wantSecond bool
+	}{
+		{effective: ExecTimeoutSeconds, wantRetry: 1200, wantSecond: true},
+		{effective: 3000, wantRetry: domain.MaxLensTimeout, wantSecond: true},
+		{effective: domain.MaxLensTimeout, wantRetry: domain.MaxLensTimeout, wantSecond: false},
+	}
+	for _, tc := range cases {
+		retried, ok := retryAfterDefault(tc.effective)
+		if retried != tc.wantRetry || ok != tc.wantSecond {
+			t.Errorf("retryAfterDefault(%d) = (%d, %v), want (%d, %v)", tc.effective, retried, ok, tc.wantRetry, tc.wantSecond)
+		}
+	}
+}
+
 // TestTimeoutIsDefaultOnlyWhenNobodyNamedIt: the flag and the file name the
 // budget through the bit the CLI sets, and a direct caller names it with the
 // number itself. Only the run that named nothing -no bit, no number- earns

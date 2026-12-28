@@ -119,6 +119,9 @@ func TestFillAttachMergesTheAttachedAnswerWithoutRunningAReviewer(t *testing.T) 
 	if !covered["a.go (reliability)"] || !covered["b.go (reliability)"] {
 		t.Errorf("the merged verdict does not hold both rows: passes = %v", parsed.Passes)
 	}
+	if len(parsed.Passes) != 2 {
+		t.Errorf("the attached answer repeated a kept row as a second pass: passes = %v", parsed.Passes)
+	}
 	if got := parsed.Models[domainreview.Reliability]; got != "opencode-go/attached" {
 		t.Errorf("reliability names %q, want the attached answer's model; models = %v", got, parsed.Models)
 	}
@@ -273,6 +276,56 @@ func TestFillExecStillMissingAKeepsTheMergedAnswerAndNamesTheFill(t *testing.T) 
 		if pass.Path == "b.go" {
 			t.Errorf("the merged kept answer claims b.go answered: %v", merged.Passes)
 		}
+	}
+}
+
+// TestFillAttachCompletesAStoredPartialVerdict: the stored-verdict branch of
+// --fill --attach merges the attached rows into the stored record, keeps the
+// stored lens model and its paid row byte-identical, and stores the result.
+func TestFillAttachCompletesAStoredPartialVerdict(t *testing.T) {
+	p := fillProject()
+	seedStoredVerdict(t, p, partialStoredVerdict())
+	paidRow := domainreview.Pass{Path: "a.go", Blob: gitBlob, Lens: domainreview.Risk}
+	scopeRel, err := domainreview.ScopePath(currentTree)
+	if err != nil {
+		t.Fatalf("scope path: %v", err)
+	}
+	p.files.files[storeFile(scopeRel)] = domainreview.RenderScope(domainreview.Scope{
+		Required: []string{domainreview.Reliability},
+		Added:    []string{domainreview.Risk},
+		Asked:    "--lens risk",
+		Because:  "the test paid for risk first",
+		By:       "test",
+		At:       now.Format(time.RFC3339),
+	})
+	p.files.files[fullPath("lleno.json")] = []byte(`{"reviewer":"agente","model":"opencode-go/attached","inspection":{"status":"completed","paths":["a.go","b.go"]},"findings":[],"passes":[{"path":"a.go","lens":"reliability"},{"path":"b.go","lens":"reliability"}]}`)
+
+	result := p.run(review.Options{Fill: true, Attach: "lleno.json", Because: "the test pays for the missing lens"})
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+	parsed, err := domainreview.Parse(p.files.files[storePath(currentTree)])
+	if err != nil {
+		t.Fatalf("the stored verdict does not parse: %v", err)
+	}
+	rows := map[domainreview.Pass]bool{}
+	for _, pass := range parsed.Passes {
+		rows[pass] = true
+	}
+	for _, want := range []domainreview.Pass{
+		paidRow,
+		{Path: "a.go", Blob: gitBlob, Lens: domainreview.Reliability},
+		{Path: "b.go", Blob: gitBlob, Lens: domainreview.Reliability},
+	} {
+		if !rows[want] {
+			t.Errorf("row %v is missing from the merged verdict: passes = %v", want, parsed.Passes)
+		}
+	}
+	if got := parsed.Models[domainreview.Risk]; got != "opencode-go/stored-risk" {
+		t.Errorf("risk names %q, want the stored model preserved; models = %v", got, parsed.Models)
+	}
+	if got := parsed.Models[domainreview.Reliability]; got != "opencode-go/attached" {
+		t.Errorf("reliability names %q, want the attached model; models = %v", got, parsed.Models)
 	}
 }
 

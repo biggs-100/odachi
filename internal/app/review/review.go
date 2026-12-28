@@ -1641,6 +1641,15 @@ func (r *runner) timeoutIsDefault() bool {
 	return !r.opts.TimeoutExplicit && r.opts.Timeout == 0
 }
 
+// retryAfterDefault is the one retry a default-budget timeout earns: double
+// the budget, only when that is a real increase. A scaled default already at
+// the lens ceiling has no larger budget to try, so waiting the same ceiling
+// again would only double the time.
+func retryAfterDefault(effective int) (int, bool) {
+	retried := retryBudget(effective)
+	return retried, retried > effective
+}
+
 // retryBudget is the budget a timed-out default attempt is retried at: double
 // the effective budget, capped at the most one lens answer may take. The
 // default doubles to 1200 and never meets the cap today; the cap is what a
@@ -2537,7 +2546,10 @@ func (r *runner) payUnit(shell Shell, dir string, unit prepared, timeout int) re
 	if first.err != nil || !first.timedOut || !r.timeoutIsDefault() {
 		return first
 	}
-	retried := retryBudget(timeout)
+	retried, retry := retryAfterDefault(timeout)
+	if !retry {
+		return first
+	}
 	second := replyOf(shell.RunInput(dir, unit.command, unit.prompt, retried))
 	second.firstBudget = timeout
 	second.retryBudget = retried

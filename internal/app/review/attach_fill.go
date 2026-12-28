@@ -78,7 +78,11 @@ func (r *runner) attachFill(cand candidate, work *worktree, kept domain.Verdict,
 	}
 	attachedForMerge.ModelSources = nil
 
-	merged := mergeFillVerdicts(kept, attachedForMerge)
+	stampedBlobs, problem := r.stampBlobs(attachedForMerge)
+	if problem != nil {
+		return *problem
+	}
+	merged := mergeFillVerdicts(kept, stampedBlobs)
 	stored := r.storeIn(merged, work, cand.base, nil, landed, nil, true)
 	return r.finishFillStore(stored, merged, cand.paths, len(gaps) == 0 && fault != nil, attached.Inspection != nil, nil)
 }
