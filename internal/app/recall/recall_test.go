@@ -31,11 +31,21 @@ func newFakeFiles(seed map[string]string) *fakeFiles {
 func projectPath(rel string) string { return filepath.Join(dir, filepath.FromSlash(rel)) }
 
 func (f *fakeFiles) List(target string) ([]string, error) {
-	var names []string
+	seen := map[string]bool{}
 	for path := range f.files {
-		if filepath.Dir(path) == target {
-			names = append(names, filepath.Base(path))
+		rel, err := filepath.Rel(target, path)
+		if err != nil || strings.HasPrefix(rel, "..") {
+			continue
 		}
+		parts := strings.Split(filepath.ToSlash(rel), "/")
+		if len(parts) == 0 || parts[0] == "." {
+			continue
+		}
+		seen[parts[0]] = true
+	}
+	names := make([]string, 0, len(seen))
+	for name := range seen {
+		names = append(names, name)
 	}
 	slices.Sort(names)
 	return names, nil
@@ -58,6 +68,16 @@ func (f *fakeFiles) Exists(path string) (bool, error) {
 	}
 	_, ok := f.files[path]
 	return ok, nil
+}
+
+func (f *fakeFiles) IsDir(path string) (bool, error) {
+	prefix := path + string(filepath.Separator)
+	for file := range f.files {
+		if filepath.Dir(file) == path || strings.HasPrefix(file, prefix) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func featureDoc(done, total int) string {

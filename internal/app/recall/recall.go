@@ -38,29 +38,51 @@ type Options struct {
 	Dir     string
 	Store   string
 	Version string
+	// Query selects compact search hits instead of the card.
+	Query string
+	// Limit caps search hits; zero uses DefaultSearchLimit.
+	Limit int
+	// At is a path:line drill-down window inside the search surfaces.
+	At string
 }
 
-// Files is the read-only disk port: enough to list task docs and read the
-// artifacts the card derives from.
+// Files is the read-only disk port: enough to list task docs and memory notes
+// and read the artifacts the card derives from.
 type Files interface {
 	Exists(path string) (bool, error)
+	IsDir(path string) (bool, error)
 	List(dir string) ([]string, error)
 	Read(path string) ([]byte, error)
 }
 
 // Result is what the CLI prints.
 type Result struct {
-	Code    int
-	Message string
-	Lines   []string
-	Card    string
+	Code      int
+	Message   string
+	Lines     []string
+	Card      string
+	Query     string
+	Hits      []Hit
+	Truncated bool
+	Spot      *Spot
 }
 
-// Run builds the current-work memory card.
+// Run builds the current-work memory card, runs a compact search, or expands
+// one line into a bounded drill-down window.
 func Run(opts Options, files Files) Result {
 	if opts.Dir == "" {
 		opts.Dir = "."
 	}
+	if strings.TrimSpace(opts.At) != "" {
+		return runAt(opts, files)
+	}
+	if strings.TrimSpace(opts.Query) != "" {
+		return runSearch(opts, files)
+	}
+	return cardResult(opts, files)
+}
+
+func cardResult(opts Options, files Files) Result {
 	docs, err := tasks.All(files, opts.Dir)
 	if err != nil {
 		return blocked(oneLine(err.Error()))

@@ -103,7 +103,7 @@ var VerbCatalog = []verb{
 	{
 		Name: "recall",
 		Usage: []string{
-			`  odachi recall [--json]`,
+			`  odachi recall [<query>] [--limit N] [--at path:line] [--json]`,
 		},
 		example: "odachi recall",
 	},

@@ -156,7 +156,7 @@ const pinnedUsageBlock = `usage:
   odachi design <list|comments|open|stop|handoff|sync>
   odachi progress [--feature N] [--brief] [--json]
   odachi changelog [--unreleased | --version X | --limit N] [--json]
-  odachi recall [--json]
+  odachi recall [<query>] [--limit N] [--at path:line] [--json]
   odachi undo [--list | --collect] [--file brief] [--artifact <path>] [--remove]
   odachi clean [--apply] [--legacy] [--json]
   odachi store move [--dry-run]
