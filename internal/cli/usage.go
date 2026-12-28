@@ -378,7 +378,8 @@ after start:
                                                  and the stored verdict keeps its rows
   odachi review --show                          which verdict exists for this tree, and what it would cost
   odachi review --ack <token>                   seal this tree's pending approval; the run that stored it printed the token
-  odachi review --all                           every verdict the clone's store holds, newest first
+  odachi review --all                           newest verdicts the clone's store holds, newest first (default 20;
+                                                --limit N changes the window, 0 lists every verdict)
   odachi review --lens risk                     add a lens to the ones the evidence asks for
   odachi review --lens --show                   which lenses this tree asks for and which are missing
   odachi review --refute <verdict>              the refuter's prompt for that verdict

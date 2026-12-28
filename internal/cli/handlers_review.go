@@ -558,6 +558,10 @@ func RunStore(dir string, args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintln(stderr, "odachi: store needs an action: "+usageLine)
 		return start.CodeBlocked
 	}
+	if args[0] == "-h" || args[0] == "--help" {
+		UsageFor("store", stdout)
+		return start.CodeOK
+	}
 	if args[0] != "move" {
 		_, _ = fmt.Fprintf(stderr, "odachi: store %s is not an action; %s\n", args[0], usageLine)
 		return start.CodeBlocked

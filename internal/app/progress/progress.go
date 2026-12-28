@@ -21,9 +21,12 @@ import (
 	"github.com/biggs-100/odachi/internal/domain/taskdoc"
 )
 
-// CodeOK is the only code this verb returns: a report is not a gate, and a
-// script that reads it asks the report, not the exit code.
-const CodeOK = 0
+// CodeOK is the normal report; CodeBlocked is a read failure (for example an
+// unreadable brief.md) that the report must not disguise as an absent block.
+const (
+	CodeOK      = 0
+	CodeBlocked = 1
+)
 
 // The states a proof can be in, as a machine reads them.
 const (
@@ -155,7 +158,11 @@ func Run(opts Options, files Files, git Git) Result {
 		return Result{Code: CodeOK, Message: problem, Lines: []string{problem}}
 	}
 	if opts.Brief {
-		text := briefReport(files, opts.Dir, doc)
+		text, err := briefReport(files, opts.Dir, doc)
+		if err != nil {
+			message := oneLine(err.Error())
+			return Result{Code: CodeBlocked, Message: message, Lines: []string{message}}
+		}
 		lines := strings.Split(strings.TrimRight(text, "\n"), "\n")
 		return Result{Code: CodeOK, Message: lines[0], Lines: lines, Brief: text}
 	}
@@ -185,11 +192,20 @@ func Run(opts Options, files Files, git Git) Result {
 // briefReport renders only the current feature's block from brief.md. A light
 // feature writes no brief block, so its requirement is shown instead; a
 // feature whose block is missing says so and lists the requirements it has.
-func briefReport(files Files, dir string, doc tasks.Document) string {
+func briefReport(files Files, dir string, doc tasks.Document) (string, error) {
 	number := fmt.Sprintf("%04d", doc.Number)
-	if data, err := files.Read(fullPath(dir, "brief.md")); err == nil {
+	path := fullPath(dir, "brief.md")
+	exists, err := files.Exists(path)
+	if err != nil {
+		return "", fmt.Errorf("could not check brief.md: %w", err)
+	}
+	if exists {
+		data, err := files.Read(path)
+		if err != nil {
+			return "", fmt.Errorf("could not read brief.md: %w", err)
+		}
 		if block := strings.TrimSpace(quote.Block(string(data), number)); block != "" {
-			return fmt.Sprintf("## %s - %s\n\n%s\n", number, doc.Slug, block)
+			return fmt.Sprintf("## %s - %s\n\n%s\n", number, doc.Slug, block), nil
 		}
 	}
 
@@ -202,7 +218,7 @@ func briefReport(files Files, dir string, doc tasks.Document) string {
 	for _, requirement := range doc.Doc.Requirements {
 		fmt.Fprintf(&out, "%s - %q\n", requirement.ID, requirement.Text)
 	}
-	return out.String()
+	return out.String(), nil
 }
 
 // currentFeature is the highest-numbered task doc: the feature the human is

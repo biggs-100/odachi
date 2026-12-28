@@ -157,6 +157,10 @@ func RunSkill(dir string, args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintln(stderr, "odachi: missing the subcommand: the only one is odachi skill new <slug> --scope project|home")
 		return start.CodeBlocked
 	}
+	if args[0] == "-h" || args[0] == "--help" {
+		UsageFor("skill", stdout)
+		return start.CodeOK
+	}
 	if args[0] != "new" {
 		_, _ = fmt.Fprintf(stderr, "odachi: unknown subcommand: %s; the only one is odachi skill new <slug> --scope project|home\n", args[0])
 		return start.CodeBlocked

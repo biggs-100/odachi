@@ -322,9 +322,10 @@ func RunSummary(dir string, args []string, stdout, stderr io.Writer) int {
 	flags.SetOutput(io.Discard)
 
 	var asJSON, all bool
-	var feature, limit int
+	var featureFlag string
+	var limit int
 	flags.BoolVar(&all, "all", false, "print every feature (the full report) instead of the default window")
-	flags.IntVar(&feature, "feature", 0, "print only the feature with this number")
+	flags.StringVar(&featureFlag, "feature", "", "print only the feature with this number (padded or not)")
 	flags.IntVar(&limit, "limit", summary.DefaultLimit, "how many newest features the default report prints")
 	flags.BoolVar(&asJSON, "json", false, "machine output")
 
@@ -349,6 +350,11 @@ func RunSummary(dir string, args []string, stdout, stderr io.Writer) int {
 			limitSet = true
 		}
 	})
+	feature, err := FeatureNumber(featureFlag)
+	if err != nil {
+		_, _ = fmt.Fprintln(stderr, "odachi: "+OneLine(err.Error())+"; run odachi summary -h to see the flags")
+		return start.CodeBlocked
+	}
 	if featureSet && feature <= 0 {
 		_, _ = fmt.Fprintln(stderr, "odachi: --feature must be a positive feature number; run odachi summary -h to see the flags")
 		return start.CodeBlocked

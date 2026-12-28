@@ -88,7 +88,7 @@ var verbHelpLead = map[string]string{
 	"doctor":   "health checks, read-only; writes nothing",
 	"init":     "writes AGENTS.md, the commit-msg hook, .gitignore/.gitattributes, the home door, and the craft in .agents/skills or ~/.agents/skills",
 	"setup":    "writes the home half only: the door, the subagents, the craft in ~/.agents/skills and, on POSIX, the PATH block; writes nothing in this folder",
-	"design":   "actions: list [slug] | comments <slug> [--resolve ids] | open [slug] [--port n] [--no-browser] | stop | handoff <slug>/<artboard> [--status sent|in_progress|implemented] [--note text] [--preview url] | sync",
+	"design":   "actions: list [slug] | comments <slug> [--resolve ids] | open [slug] [--port n] [--no-browser] | stop | handoff <slug>/<artboard> [--status sent|in_progress|implemented] [--note text] [--preview url] | sync [--json]",
 }
 
 var verbHelpBody = map[string]string{
@@ -121,7 +121,7 @@ flags:
   --json          machine output`,
 	"doctor": `flags:
   --json          machine output`,
-	"store": `odachi store move [--dry-run] moves an older .odachi/ store into the clone's store; --dry-run reports without writing.`,
+	"store": `odachi store move [--dry-run] [--json] moves an older .odachi/ store into the clone's store; --dry-run reports without writing.`,
 	"evidence": `odachi evidence export <tree> --out <path> writes the verdict, verification and proof of that tree as one portable bundle.
 odachi evidence import <bundle> deposits an exported bundle's parts where the clone's gate reads them; nothing in it runs.`,
 	"setup": `flags:
@@ -130,8 +130,11 @@ odachi evidence import <bundle> deposits an exported bundle's parts where the cl
   --subagent-model s         <name>=<model>, repeatable: the model a generated subagent runs with (worker, verify, reviewer)
   --dry-run                  report every file this run would write, and write none
   --json                     machine output`,
-	"tui":   "the wizard: detects the state, chooses clients, skills, voice and review, and applies each with the verbs above.",
-	"skill": "odachi skill new <slug> --scope project|home creates .agents/skills/<slug>/SKILL.md and its SKILLS.md (or the home copy).",
+	"tui": "the wizard: detects the state, chooses clients, skills, voice and review, and applies each with the verbs above.",
+	"skill": `odachi skill new <slug> --scope project|home creates .agents/skills/<slug>/SKILL.md and its SKILLS.md (or the home copy).
+flags:
+  --scope s       project (./.agents/skills) | home (~/.agents/skills)
+  --json          machine output`,
 	"role": `flags:
   --json          machine output
 A new role writes its skill to the craft folder in the resolved scope; odachi role <slug> renders its agent and skill.`,

@@ -130,6 +130,10 @@ func runIn(dir string, args []string, stdin io.Reader, stdout, stderr io.Writer)
 	case "bench":
 		return cli.RunBench(dir, args[1:], stdout, stderr)
 	case "version":
+		if len(args) == 2 && (args[1] == "-h" || args[1] == "--help") {
+			cli.UsageFor("version", stdout)
+			return start.CodeOK
+		}
 		// Reached only with arguments: `odachi version` alone was answered above.
 		_, _ = fmt.Fprintf(stderr, "odachi: extra argument: %s; odachi version takes no arguments\n", args[1])
 		return start.CodeBlocked

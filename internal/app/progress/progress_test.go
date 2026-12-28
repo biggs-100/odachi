@@ -650,6 +650,22 @@ func TestProgressBriefPrintsOnlyTheCurrentFeatureBlock(t *testing.T) {
 	}
 }
 
+// TestProgressBriefRefusesAnUnreadableBrief: an I/O failure on brief.md is a
+// refusal, not an empty block that drops the vision and the fence silently.
+func TestProgressBriefRefusesAnUnreadableBrief(t *testing.T) {
+	p := newProject()
+	p.files.existErr = errors.New("permission denied")
+
+	result := p.run(progress.Options{Brief: true})
+
+	if result.Code != progress.CodeBlocked {
+		t.Fatalf("code = %d, want %d", result.Code, progress.CodeBlocked)
+	}
+	if !strings.Contains(result.Message, "could not check brief.md") || !strings.Contains(result.Message, "permission denied") {
+		t.Errorf("message = %q, want the read failure named", result.Message)
+	}
+}
+
 // TestProgressBriefExplainsALightFeatureWithoutABlock: a light feature writes
 // no brief block; --brief says so and shows its requirement instead of failing.
 func TestProgressBriefExplainsALightFeatureWithoutABlock(t *testing.T) {

@@ -876,13 +876,11 @@ func (r *runner) correctionContext(selected []string) ([]string, []string, *Resu
 	}
 	var active []string
 	for _, finding := range predecessor.Findings {
-		if domain.IsDismissed(finding) {
+		if domain.IsDismissed(finding) || strings.TrimSpace(finding.Check) != "" {
 			continue
 		}
 		row := ""
 		switch {
-		case strings.TrimSpace(finding.Check) != "":
-			row = "check:" + finding.Check
 		case strings.TrimSpace(finding.Path) != "":
 			row = finding.Path
 			if finding.Line > 0 {
@@ -905,7 +903,7 @@ func (r *runner) correctionContext(selected []string) ([]string, []string, *Resu
 			if row != "" {
 				row += " · "
 			}
-			row += why
+			row += domain.ClipWhy(why)
 		}
 		if row != "" {
 			active = append(active, row)

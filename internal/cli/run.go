@@ -73,7 +73,7 @@ func RunRun(dir string, args []string, stdout, stderr io.Writer) int {
 		return start.CodeBlocked
 	}
 	if args[0] == "-h" || args[0] == "--help" {
-		_, _ = fmt.Fprintln(stdout, runUsageLine)
+		UsageFor("run", stdout)
 		return start.CodeOK
 	}
 	action := args[0]

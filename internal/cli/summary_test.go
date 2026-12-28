@@ -46,11 +46,11 @@ func TestSummaryFlagsReachTheReport(t *testing.T) {
 	}
 
 	var out, errOut bytes.Buffer
-	if code := RunSummary(dir, []string{"--feature", "2"}, &out, &errOut); code != 0 {
-		t.Fatalf("--feature 2: exit %d, stderr=%s", code, errOut.String())
+	if code := RunSummary(dir, []string{"--feature", "0002"}, &out, &errOut); code != 0 {
+		t.Fatalf("--feature 0002: exit %d, stderr=%s", code, errOut.String())
 	}
 	if !strings.Contains(out.String(), "0002-f2") || strings.Contains(out.String(), "0001-f1") || strings.Contains(out.String(), "0007-f7") {
-		t.Errorf("--feature 2 printed the wrong feature set:\n%s", out.String())
+		t.Errorf("--feature 0002 printed the wrong feature set:\n%s", out.String())
 	}
 
 	out.Reset()

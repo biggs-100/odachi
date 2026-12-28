@@ -351,20 +351,15 @@ func stripFrontmatter(body string) string {
 	return strings.TrimPrefix(rest[end+len("\n---\n"):], "\n")
 }
 
-// carriedSection names the rows this review already knows: every finding of an earlier
-// verdict about these bytes, and the clean rows of the paths the candidate changed. A
-// reviewer that does not know what is already known files the same defect twice, and a
-// clean row re-reported as a finding is a defect nobody has. The store holds more than
-// this section shows -the clean rows of paths nobody touched- so the heading says what it
-// carries and not what the store holds. No carried rows means no section: the prompt stays
-// byte-identical to what it always was.
 // carriedWhyLimit is the rune limit for one carried finding's explanation. A
 // long lint transcript or paragraph in Why used to be repeated on every lens and
 // every later review; the first 240 runes keep the actionable sentence and a
 // marker says the rest was clipped.
 const carriedWhyLimit = 240
 
-func clipCarriedWhy(text string) string {
+// ClipWhy bounds a carried or correction finding explanation to 240 runes with
+// a marker, so historical tool transcripts cannot bloat the prompt again.
+func ClipWhy(text string) string {
 	runes := []rune(text)
 	if len(runes) <= carriedWhyLimit {
 		return text
@@ -372,6 +367,13 @@ func clipCarriedWhy(text string) string {
 	return string(runes[:carriedWhyLimit]) + "... [clipped]"
 }
 
+// carriedSection names the rows this review already knows: every finding of an earlier
+// verdict about these bytes, and the clean rows of the paths the candidate changed. A
+// reviewer that does not know what is already known files the same defect twice, and a
+// clean row re-reported as a finding is a defect nobody has. The store holds more than
+// this section shows -the clean rows of paths nobody touched- so the heading says what it
+// carries and not what the store holds. No carried rows means no section: the prompt stays
+// byte-identical to what it always was.
 func carriedSection(known []Finding, carried []Pass) string {
 	kept := make([]Finding, 0, len(known))
 	for _, finding := range known {
@@ -417,7 +419,7 @@ func carriedSection(known []Finding, carried []Pass) string {
 			continue
 		}
 		written[key] = true
-		out.WriteString(prefix + clipCarriedWhy(reasoning) + "\n")
+		out.WriteString(prefix + ClipWhy(reasoning) + "\n")
 	}
 
 	// Clean rows repeat (path, lens) pairs across inherited verdicts; one line
