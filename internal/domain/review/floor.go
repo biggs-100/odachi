@@ -67,7 +67,7 @@ var floorSignals = []struct {
 	tokens []string
 }{
 	{name: "concurrency", tokens: []string{"go func", "chan ", "sync.", "atomic.", "mutex", "<-"}},
-	{name: "secrets", tokens: []string{"password", "secret", "token", "api_key", "apikey", "private_key"}},
+	{name: "secrets", tokens: []string{"password", "secret", "token", "api_key", "apikey", "private_key", "sk-", "ghp_", "github_pat_", "xoxb-", "xoxp-", "bearer ", "-----begin "}},
 	{name: "network", tokens: []string{"http.", "net.", "sql.", "os.open", "os.create", "exec."}},
 	{name: "failure", tokens: []string{"panic(", "os.exit", "log.fatal"}},
 	{name: "time", tokens: []string{"time.sleep", "sleep("}},
@@ -299,8 +299,10 @@ func hunkStart(header string) (int, bool) {
 func addSignals(signals []string, hits []SignalHit, line string, lineNo int) ([]string, []SignalHit) {
 	lower := strings.ToLower(line)
 	for _, signal := range floorSignals {
-		if signal.name == "secrets" && utf8.RuneCountInString(line) > longLineChars {
-			continue
+		if signal.name == "secrets" {
+			if utf8.RuneCountInString(line) > longLineChars || suppressesSecret(lower) {
+				continue
+			}
 		}
 		term := ""
 		for _, token := range signal.tokens {
@@ -342,47 +344,146 @@ func addSignals(signals []string, hits []SignalHit, line string, lineNo int) ([]
 const secretContextLookahead = 64
 
 // secretTokenMatches is the secrets signal's own match rule (0494), on a
-// line the 0493 length guard already let through. The compound names -
-// api_key, apikey, private_key - are credential context by themselves and
-// match bare, as they always did. The generic words - password, secret,
-// token - match only with credential context on the line, in one of the
-// forms credentialContextAfter reads. A bare generic word in prose or a
-// comment names the subject; it is not a credential.
+// line the 0493 length guard already let through. Known token prefixes match
+// their own shape; compound credential names match bare; the generic words -
+// password, secret, token - match only with credential context on the line.
+// Metric identifiers such as Tokens:, token_count: or token_budget are counted
+// work, not credentials, and a token word inside a quoted string is prose.
 func secretTokenMatches(lower, token string) bool {
 	switch token {
 	case "api_key", "apikey", "private_key":
 		return strings.Contains(lower, token)
+	case "sk-", "ghp_", "github_pat_", "xoxb-", "xoxp-", "bearer ", "-----begin ":
+		return secretLiteralMatches(lower, token)
 	}
 	for at := 0; at < len(lower); {
 		rel := strings.Index(lower[at:], token)
 		if rel < 0 {
 			return false
 		}
-		if credentialContextAfter(lower[at+rel+len(token):]) {
+		start := at + rel
+		end := start + len(token)
+		if !metricTokenIdentifier(lower, start, end) && credentialContextAt(lower, start, end, token) {
 			return true
 		}
-		at += rel + len(token)
+		at = end
 	}
 	return false
 }
 
-// credentialContextAfter reads what follows one generic-word occurrence and
-// says whether it is credential context, in either of the brief's shapes:
-//
-//   - a quoted value right after the word (optional space): `token 'abc123'`;
-//   - an identifier continuing past the word - SECRET_KEY, secretKey,
-//     tokenValue - then spaces, quotes and closing brackets intervening,
-//     then an assignment separator, `=` or `:` (the colon covers `:=` and
-//     JSON `"password":`): `os.environ['TOKEN'] = 'x'`.
-//
-// Ordinary prose after the word is neither: the identifier run stops at the
-// first space, and what follows a space must be the separator itself, so
-// "the token is …" and "tokens are listed" stay silent.
-func credentialContextAfter(after string) bool {
-	trimmed := strings.TrimLeft(after, " \t")
-	if trimmed != "" && (trimmed[0] == '\'' || trimmed[0] == '"') {
-		if end := strings.IndexByte(trimmed[1:], trimmed[0]); end > 0 {
+// suppressesSecret reports whether an added line opts out of the secrets signal
+// with the documented marker, so a metric or fixture line can stay out of the
+// four-lens class without rewriting its words.
+func suppressesSecret(lower string) bool {
+	return strings.Contains(lower, "odachi: no-secret") || strings.Contains(lower, "odachi:no-secret")
+}
+
+// secretLiteralMatches recognises the token shapes a real credential carries,
+// independent of the word around it: a provider prefix with enough body to be
+// a key, a bearer value long enough to be a token, or a PEM private key header.
+func secretLiteralMatches(lower, token string) bool {
+	switch token {
+	case "bearer ":
+		for at := 0; ; {
+			rel := strings.Index(lower[at:], token)
+			if rel < 0 {
+				return false
+			}
+			value := strings.TrimLeft(lower[at+rel+len(token):], " \t")
+			end := 0
+			for end < len(value) && end < 256 && isSecretValueByte(value[end]) {
+				end++
+			}
+			if end >= 12 {
+				return true
+			}
+			at += rel + len(token)
+		}
+	case "-----begin ":
+		idx := strings.Index(lower, token)
+		if idx < 0 {
+			return false
+		}
+		return strings.Contains(lower[idx+len(token):], "private key-----")
+	default:
+		for at := 0; ; {
+			rel := strings.Index(lower[at:], token)
+			if rel < 0 {
+				return false
+			}
+			start := at + rel
+			if start > 0 && isIdentifierByte(lower[start-1]) {
+				at = start + len(token)
+				continue
+			}
+			value := lower[start+len(token):]
+			run := 0
+			for run < len(value) && run < 256 && isSecretValueByte(value[run]) {
+				run++
+			}
+			if run >= 8 {
+				return true
+			}
+			at = start + len(token)
+		}
+	}
+}
+
+// isSecretValueByte is one byte a credential body uses: letters, digits and
+// the punctuation provider keys carry.
+func isSecretValueByte(b byte) bool {
+	return isIdentifierByte(b) || b == '-' || b == '+' || b == '/' || b == '.' || b == '~' || b == '='
+}
+
+// metricTokenIdentifier reports whether the matched generic word is a metric
+// identifier rather than a credential subject: plural tokens, snake or camel
+// metric names (token_count, tokenBudget, tokenUsage, tokensUsed, tokenizer).
+// The same word in an assignment like tokenValue is not a metric and stays.
+func metricTokenIdentifier(lower string, start, end int) bool {
+	wordStart := start
+	for wordStart > 0 && isIdentifierByte(lower[wordStart-1]) {
+		wordStart--
+	}
+	wordEnd := end
+	for wordEnd < len(lower) && isIdentifierByte(lower[wordEnd]) {
+		wordEnd++
+	}
+	word := lower[wordStart:wordEnd]
+	suffix := lower[end:wordEnd]
+	if suffix == "" {
+		return false
+	}
+	if suffix == "s" {
+		return true
+	}
+	for _, marker := range []string{
+		"count", "usage", "cost", "budget", "limit", "rate", "total", "metric",
+		"length", "size", "estimate", "used", "left", "remaining", "window",
+		"bucket", "number", "stat", "counter", "spend", "price", "ratio",
+		"izer", "ize", "ized", "izing", "ization",
+	} {
+		if strings.Contains(word, marker) {
 			return true
+		}
+	}
+	return strings.HasPrefix(suffix, "per_") || strings.HasSuffix(word, "_len")
+}
+
+// credentialContextAt reads what follows one generic-word occurrence and says
+// whether it is credential context: a quoted value right after the word when
+// the word is not itself inside a quoted string, or an identifier continuation
+// followed by spaces, quotes and closing brackets and then `=` or `:`. For
+// `token` the value after the separator must itself look like a credential
+// literal or an environment lookup, so `Token: skillCost.Total` stays silent.
+func credentialContextAt(lower string, start, end int, token string) bool {
+	after := lower[end:]
+	quotedBefore := start > 0 && (lower[start-1] == '\'' || lower[start-1] == '"')
+	trimmed := strings.TrimLeft(after, " \t")
+	if !quotedBefore && trimmed != "" && (trimmed[0] == '\'' || trimmed[0] == '"') {
+		if close := strings.IndexByte(trimmed[1:], trimmed[0]); close > 0 {
+			if token != "token" || credentialLiteral(trimmed) {
+				return true
+			}
 		}
 	}
 	i := 0
@@ -392,7 +493,67 @@ func credentialContextAfter(after string) bool {
 	for i < len(after) && i < secretContextLookahead && isInterveningByte(after[i]) {
 		i++
 	}
-	return i < len(after) && (after[i] == '=' || after[i] == ':')
+	if i >= len(after) || (after[i] != '=' && after[i] != ':') {
+		return false
+	}
+	if token != "token" {
+		return true
+	}
+	return tokenValueCredential(after[i+1:], after[i])
+}
+
+// credentialLiteral reports whether a quoted segment after a word looks like a
+// value rather than the word's own closing quote in another string.
+func credentialLiteral(trimmed string) bool {
+	if len(trimmed) < 3 {
+		return false
+	}
+	quote := trimmed[0]
+	if quote != '\'' && quote != '"' {
+		return false
+	}
+	close := strings.IndexByte(trimmed[1:], quote)
+	return close > 0
+}
+
+// tokenValueCredential says whether the text after a token assignment's
+// separator is a credential value: a quoted non-empty literal, an environment
+// lookup, or a bare token-like string after `=` (TOKEN=abcdef123456). A bare
+// number or a metric reference is not.
+func tokenValueCredential(after string, separator byte) bool {
+	value := strings.TrimLeft(after, " \t")
+	value = strings.TrimPrefix(value, "=")
+	value = strings.TrimLeft(value, " \t")
+	if value == "" {
+		return false
+	}
+	if value[0] == '\'' || value[0] == '"' {
+		return credentialLiteral(value)
+	}
+	for _, lookup := range []string{"os.getenv", "os.environ", "getenv(", "env(", "process.env", "env::var"} {
+		if strings.HasPrefix(value, lookup) {
+			return true
+		}
+	}
+	if separator != '=' {
+		return false
+	}
+	run := 0
+	hasDigit, hasLetter := false, false
+	for run < len(value) && run < 128 && isSecretValueByte(value[run]) {
+		b := value[run]
+		if b >= '0' && b <= '9' {
+			hasDigit = true
+		}
+		if b >= 'a' && b <= 'z' {
+			hasLetter = true
+		}
+		run++
+	}
+	if run < 8 || !hasDigit || !hasLetter || run != len(value) {
+		return false
+	}
+	return true
 }
 
 // isIdentifierByte is one byte an identifier continues with, on an already

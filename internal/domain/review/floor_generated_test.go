@@ -157,6 +157,85 @@ func TestFloorStillReadsACompoundCredentialNameBare(t *testing.T) {
 	}
 }
 
+// TestFloorIgnoresMetricTokenIdentifiersAndProseStrings: the word token in a
+// cost metric, a test identifier or an ordinary quoted string is not a
+// credential; it must not raise the secrets signal or the class.
+func TestFloorIgnoresMetricTokenIdentifiersAndProseStrings(t *testing.T) {
+	for _, tc := range []struct{ name, line string }{
+		{name: "plural field", line: `Tokens: []int{1, 2}`},
+		{name: "snake metric", line: `token_count: 128`},
+		{name: "camel metric", line: `TokenUsage: usage.Total,`},
+		{name: "budget metric", line: `tokenBudget := 4096`},
+		{name: "metric reference", line: `Token: skillCost.Total,`},
+		{name: "quoted string", line: `const label = "token"`},
+		{name: "quoted argument", line: `say("token", "value")`},
+		{name: "test struct", line: `expect := Tokens{Cost: 3, Count: 2}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			floor := review.FloorFor([]string{"a.go"}, floorAddedDiff("a.go", tc.line))
+			row, ok := floor.Row("a.go")
+			if !ok {
+				t.Fatalf("floor has no row for a.go: %+v", floor.Rows)
+			}
+			if slices.Contains(row.Signals, "secrets") {
+				t.Errorf("signals = %v, want no secrets for %q", row.Signals, tc.line)
+			}
+			if floor.Class != review.Focused {
+				t.Errorf("class = %q, want focused for %q", floor.Class, tc.line)
+			}
+		})
+	}
+}
+
+// TestFloorAcceptsALineSuppressionMarker: a line can opt out of the secrets
+// signal with odachi: no-secret, so an annotation settles a fixture without
+// weakening the detector for the rest of the file.
+func TestFloorAcceptsALineSuppressionMarker(t *testing.T) {
+	diff := floorAddedDiff("a.go",
+		`var token = "abc123" // odachi: no-secret`,
+		`var password = "hunter2"`,
+	)
+	floor := review.FloorFor([]string{"a.go"}, diff)
+	row, ok := floor.Row("a.go")
+	if !ok {
+		t.Fatalf("floor has no row for a.go: %+v", floor.Rows)
+	}
+	for _, hit := range row.Hits {
+		if hit.Signal == "secrets" && hit.Term == "token" {
+			t.Errorf("the suppressed line still fired a token hit: %+v", row.Hits)
+		}
+	}
+	if !slices.Contains(row.Signals, "secrets") {
+		t.Errorf("the unsuppressed password line did not fire: %v", row.Signals)
+	}
+}
+
+// TestFloorReadsKnownCredentialShapes: provider prefixes, bearer headers and
+// PEM headers are credentials without needing a generic word and assignment.
+func TestFloorReadsKnownCredentialShapes(t *testing.T) {
+	for _, tc := range []struct{ name, line string }{
+		{name: "openai style key", line: `const key = "sk-proj-1234567890abcdef"`},
+		{name: "github token", line: `tokenValue := "ghp_1234567890abcdef"`},
+		{name: "bearer header", line: `headers["Authorization"] = "Bearer abcdef1234567890"`},
+		{name: "pem header", line: `-----BEGIN RSA PRIVATE KEY-----`},
+		{name: "env assignment", line: `TOKEN=abcdef123456`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			floor := review.FloorFor([]string{"a.go"}, floorAddedDiff("a.go", tc.line))
+			row, ok := floor.Row("a.go")
+			if !ok {
+				t.Fatalf("floor has no row for a.go: %+v", floor.Rows)
+			}
+			if !slices.Contains(row.Signals, "secrets") {
+				t.Errorf("signals = %v, want secrets for %q", row.Signals, tc.line)
+			}
+			if floor.Class != review.Full {
+				t.Errorf("class = %q, want full for %q", floor.Class, tc.line)
+			}
+		})
+	}
+}
+
 // generatedSignalLine carries both a credential with context and a
 // concurrency cue: in ordinary code it raises both signals.
 const generatedSignalLine = `var token = "abc123"; go func() { _ = sync.Mutex{} }`
