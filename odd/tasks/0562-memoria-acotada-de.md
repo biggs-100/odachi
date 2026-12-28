@@ -21,7 +21,8 @@ R1 · "memoria acotada de odachi: la IA recuerda con vistas derivadas sin leer b
 - [x] T4 · Add odd/memory notes, migrate next-session and regenerate it compact   R1 · route:inline · tree:73f28049bed8439f8f35cf80abd92041f31aa545
 - [x] T5 · Point drive and AGENTS at bounded memory views and pin budgets   R1 · route:inline · tree:9e6bd9bf51690635e7f20a556312689b517095a0
 - [x] T6 · Cover bounded memory in CHANGELOG and refresh baselines   R1 · route:inline · tree:9502818ce0ccc1a116b23da92b3bf033b5a3906c
-- [ ] T7 · Close the bounded memory review findings   R1 · correction
+- [x] T7 · Close the bounded memory review findings   R1 · correction · tree:66e124c01cc800acbffffdf407aa71a2ef397da6
 
 ## History
 L1 · "memoria acotada de odachi: la IA recuerda con vistas derivadas sin leer brief, changelog y next-session enteros"
+L2 · T7 corrected from tree:7fe8ce7 to tree:66e124c
