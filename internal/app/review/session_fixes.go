@@ -53,7 +53,9 @@ func placeholderModel(model string) bool {
 // judge, and a run with no model to name refuses the save.
 func (r *runner) stampAttachModel(verdict domain.Verdict) (domain.Verdict, *Result) {
 	flagModel := strings.TrimSpace(r.opts.Model)
-	if flagModel != "" {
+	// A fill answer owns only the rows it filled: its --model names those rows'
+	// judge in fillModelFor, never the kept or stored lenses it merged into.
+	if flagModel != "" && !r.opts.Fill {
 		checked, err := domain.NormalizeModel(flagModel)
 		if err != nil {
 			problem := r.refused(r.opts.Attach, err.Error())

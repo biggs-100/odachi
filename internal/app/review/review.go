@@ -2927,6 +2927,12 @@ func (r *runner) show() Result {
 	work, problem := r.worktree()
 	assessed := problem == nil
 	if problem != nil {
+		// A --since reference that cannot be resolved or read is not an unknown
+		// base to fall around: --show must refuse it, or it would answer about
+		// the current tree while the caller asked about a correction.
+		if strings.TrimSpace(r.opts.Since) != "" {
+			return *problem
+		}
 		// --show answers even when the base cannot be compared: the verdict is
 		// named by the tree, and a tree the tool can still read is enough to
 		// find it. Hiding a verdict because a flag is wrong would be worse.

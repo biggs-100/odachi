@@ -363,7 +363,7 @@ func secretTokenMatches(lower, token string) bool {
 		}
 		start := at + rel
 		end := start + len(token)
-		if !metricTokenIdentifier(lower, start, end) && credentialContextAt(lower, start, end, token) {
+		if !metricTokenIdentifier(lower, start, end, token) && credentialContextAt(lower, start, end, token) {
 			return true
 		}
 		at = end
@@ -438,8 +438,9 @@ func isSecretValueByte(b byte) bool {
 // metricTokenIdentifier reports whether the matched generic word is a metric
 // identifier rather than a credential subject: plural tokens, snake or camel
 // metric names (token_count, tokenBudget, tokenUsage, tokensUsed, tokenizer).
-// The same word in an assignment like tokenValue is not a metric and stays.
-func metricTokenIdentifier(lower string, start, end int) bool {
+// The plural rule belongs to tokens only: passwords and secrets stay credential
+// words, and tokenValue is not a metric either.
+func metricTokenIdentifier(lower string, start, end int, token string) bool {
 	wordStart := start
 	for wordStart > 0 && isIdentifierByte(lower[wordStart-1]) {
 		wordStart--
@@ -454,7 +455,7 @@ func metricTokenIdentifier(lower string, start, end int) bool {
 		return false
 	}
 	if suffix == "s" {
-		return true
+		return token == "token"
 	}
 	for _, marker := range []string{
 		"count", "usage", "cost", "budget", "limit", "rate", "total", "metric",

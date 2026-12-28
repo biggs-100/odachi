@@ -219,6 +219,8 @@ func TestFloorReadsKnownCredentialShapes(t *testing.T) {
 		{name: "bearer header", line: `headers["Authorization"] = "Bearer abcdef1234567890"`},
 		{name: "pem header", line: `-----BEGIN RSA PRIVATE KEY-----`},
 		{name: "env assignment", line: `TOKEN=abcdef123456`},
+		{name: "plural passwords assignment", line: `passwords = "hunter2"`},
+		{name: "plural secrets assignment", line: `secrets = "hunter2"`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			floor := review.FloorFor([]string{"a.go"}, floorAddedDiff("a.go", tc.line))

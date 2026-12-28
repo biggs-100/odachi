@@ -276,6 +276,56 @@ func TestFillExecStillMissingAKeepsTheMergedAnswerAndNamesTheFill(t *testing.T) 
 	}
 }
 
+// TestFillAttachKeepsTheJudgedLensModelWhenTheFillNamesItsOwn: a fill answer
+// owns only the rows it filled. The risk row the kept answer already had stays
+// attributed to its judge even when --model or the attached answer names a
+// different model for the reliability row it supplies.
+func TestFillAttachKeepsTheJudgedLensModelWhenTheFillNamesItsOwn(t *testing.T) {
+	p := fillProject()
+	keptRel := domainreview.Dir + "/" + currentTree + ".refused-deadbeef.json"
+	p.files.files[storeFile(keptRel)] = []byte(`{"reviewer":"agente","lenses":["risk","reliability"],"models":{"risk":"opencode-go/model-a"},"inspection":{"status":"completed","paths":["a.go","b.go"]},"findings":[],"passes":[{"path":"a.go","lens":"risk"},{"path":"b.go","lens":"risk"},{"path":"a.go","lens":"reliability"}]}`)
+	p.files.files[fullPath("lleno.json")] = []byte(`{"reviewer":"agente","model":"opencode-go/model-b","lenses":["risk","reliability"],"models":{"risk":"opencode-go/model-b","reliability":"opencode-go/model-b"},"inspection":{"status":"completed","paths":["a.go","b.go"]},"findings":[],"passes":[{"path":"a.go","lens":"risk"},{"path":"b.go","lens":"risk"},{"path":"b.go","lens":"reliability"}]}`)
+
+	result := p.run(review.Options{Fill: true, Attach: "lleno.json", Because: "the kept answer already declared risk"})
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+	parsed, err := domainreview.Parse(p.files.files[storePath(currentTree)])
+	if err != nil {
+		t.Fatalf("the stored verdict does not parse: %v", err)
+	}
+	if got := parsed.Models[domainreview.Risk]; got != "opencode-go/model-a" {
+		t.Errorf("risk names %q, want the kept answer's judge model-a; models = %v", got, parsed.Models)
+	}
+	if got := parsed.Models[domainreview.Reliability]; got != "opencode-go/model-b" {
+		t.Errorf("reliability names %q, want the fill answer's judge model-b; models = %v", got, parsed.Models)
+	}
+}
+
+// TestFillExecModelFlagKeepsTheJudgedLensModel: --model beside a fill stamps
+// the rows the fill answered, not the stored lenses it merged into.
+func TestFillExecModelFlagKeepsTheJudgedLensModel(t *testing.T) {
+	p := fillProject()
+	keptRel := domainreview.Dir + "/" + currentTree + ".refused-deadbeef.json"
+	p.files.files[storeFile(keptRel)] = []byte(`{"reviewer":"agente","lenses":["risk","reliability"],"models":{"risk":"opencode-go/model-a"},"inspection":{"status":"completed","paths":["a.go","b.go"]},"findings":[],"passes":[{"path":"a.go","lens":"risk"},{"path":"b.go","lens":"risk"},{"path":"a.go","lens":"reliability"}]}`)
+	p.shell.output = `{"model":"claude-sonnet-4-5","inspection":{"status":"completed","paths":["a.go","b.go"]},"findings":[],"passes":[{"path":"b.go","lens":"reliability"}]}`
+
+	result := p.run(review.Options{Fill: true, Exec: "revisor --model {model}", Model: "opencode-go/model-b", Because: "the kept answer already declared risk"})
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+	parsed, err := domainreview.Parse(p.files.files[storePath(currentTree)])
+	if err != nil {
+		t.Fatalf("the stored verdict does not parse: %v", err)
+	}
+	if got := parsed.Models[domainreview.Risk]; got != "opencode-go/model-a" {
+		t.Errorf("risk names %q, want the kept answer's judge model-a; models = %v", got, parsed.Models)
+	}
+	if got := parsed.Models[domainreview.Reliability]; got != "opencode-go/model-b" {
+		t.Errorf("reliability names %q, want the fill's --model model-b; models = %v", got, parsed.Models)
+	}
+}
+
 // TestFillModelFlagOverridesADeclaredAnswerModel: --model beside a fill is the
 // human naming the judge, so it overrides a model the fill answer invented.
 func TestFillModelFlagOverridesADeclaredAnswerModel(t *testing.T) {

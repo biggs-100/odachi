@@ -61,69 +61,26 @@ func (r *runner) attachFill(cand candidate, work *worktree, kept domain.Verdict,
 	if strings.TrimSpace(attached.Reviewer) == "" {
 		attached.Reviewer = "attached answer"
 	}
-	// Attribute the model that answered the attached rows: a declared model
-	// stays, the flag or session fills a silence, and a lens nobody can name
-	// refuses here before anything is written.
+	// Attribute only the rows this answer actually filled: a kept or stored row
+	// about a lens the answer did not answer keeps the model that judged it.
 	attributed := make(map[string]string)
-	for _, lens := range fillAnswerLenses(attached, missing) {
+	for _, lens := range answeredLenses(attached, gaps, missing) {
 		model, refusal := r.fillModelFor(attached, lens, "")
 		if refusal != nil {
 			return *refusal
 		}
 		attributed[lens] = model
 	}
-	if len(attributed) > 0 {
-		if attached.Models == nil {
-			attached.Models = make(map[string]string, len(attributed))
-		}
-		for lens, model := range attributed {
-			attached.Models[lens] = model
-		}
-	}
-
-	merged := mergeFillVerdicts(kept, attached)
+	attachedForMerge := attached
+	attachedForMerge.Models = make(map[string]string, len(attributed))
 	for lens, model := range attributed {
-		if merged.Models == nil {
-			merged.Models = make(map[string]string, len(attributed))
-		}
-		merged.Models[lens] = model
+		attachedForMerge.Models[lens] = model
 	}
+	attachedForMerge.ModelSources = nil
+
+	merged := mergeFillVerdicts(kept, attachedForMerge)
 	stored := r.storeIn(merged, work, cand.base, nil, landed, nil, true)
 	return r.finishFillStore(stored, merged, cand.paths, len(gaps) == 0 && fault != nil, attached.Inspection != nil, nil)
-}
-
-// fillAnswerLenses names the lenses an attached fill answer actually answered:
-// the lens of every finding and pass it carries, the lenses it names, and the
-// one missing lens when the answer has a single unnamed row to fill.
-func fillAnswerLenses(answer domain.Verdict, missing []string) []string {
-	var lenses []string
-	add := func(lens string) {
-		lens = strings.ToLower(strings.TrimSpace(lens))
-		if lens == "" {
-			if len(missing) == 1 {
-				lens = strings.ToLower(strings.TrimSpace(missing[0]))
-			} else {
-				return
-			}
-		}
-		lenses = appendUnique(lenses, lens)
-	}
-	for _, finding := range answer.Findings {
-		if strings.TrimSpace(finding.Check) != "" {
-			continue
-		}
-		add(finding.Lens)
-	}
-	for _, pass := range answer.Passes {
-		add(pass.Lens)
-	}
-	for _, lens := range answer.Lenses {
-		add(lens)
-	}
-	for lens := range answer.Models {
-		add(lens)
-	}
-	return lenses
 }
 
 // fillModelFor names who judged one filled lens. A model the answer

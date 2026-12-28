@@ -24,8 +24,8 @@ internal/app/review/checks_test.go 1474
 internal/app/review/fill.go 837
 internal/app/review/managed_test.go 947
 internal/app/review/review_test.go 4308
-# why: 0564 - review session helpers moved to session_fixes.go; size did not grow
-internal/app/review/review.go 7287
+# why: 0564 - review session helpers moved to session_fixes.go; --show refuses an invalid --since
+internal/app/review/review.go 7293
 internal/app/review/vision_test.go 849
 internal/app/skilleval/eval_test.go 1274
 internal/app/start/start_test.go 1714
