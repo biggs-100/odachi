@@ -45,14 +45,14 @@ review flags:
   --exec s        run this command with the prompt on stdin (and {prompt} as the path to that
                   same file) and save the verdict it answers; a command that names
                   {verdict} writes its answer in that file and stdout is diagnosis
-  --model s       model that replaces {model} in --exec and stamps an --attach
-                  or --fill answer that omits its model (default: the session's,
-                  or ODACHI_MODEL)
+  --model s       model that replaces {model} in --exec and names the judge of an
+                  --attach or --fill answer (overrides a declared model; default:
+                  the session's, or ODACHI_MODEL)
   --attach path   save a verdict or a refutation that is already written (agent or human)
   --fill          complete the kept answer a coverage refusal stored for this tree
                   by re-asking only its missing rows and a wrong inspection
-                  declaration: with --exec it merges the answer and saves the
-                  verdict; alone it prints the fill prompt and replaces nothing
+                  declaration: with --exec or --attach it merges the answer and
+                  saves the verdict; alone it prints the fill prompt and replaces nothing
   --show          which verdict exists for this tree, or that there is none; also prices the review it would run
   --ack token     seal this tree's pending approval with the token the store printed;
                   until then the gate does not count the verdict
@@ -60,12 +60,13 @@ review flags:
                   tree a correction is named after comes from here (default 20)
   --limit n       with --all: how many newest verdicts to list (0 lists every one)
   --since tree    correct the verdict for that tree: the prompt is only what moved since
-                  those bytes, and the stored verdict carries its rows
+                  those bytes, and the stored verdict carries its rows; with --show it
+                  prices the correction delta
   --lens s        explicit lens: risk | readability | reliability | resilience | all
   --runs n        how many draws each lens answers: n calls per lens filed as one
                   verdict, 1 to 10 (default 1); a later run pays only the draws missing
-  --timeout n     seconds one reviewer answer may take (default 600): name it for a diff
-                  larger than the default
+  --timeout n     seconds one reviewer answer may take (default 600, grown for prompts
+                  over 32 KB; no silence clock cuts a reviewer that is thinking)
   --refute path   print the refuter's prompt for that verdict
   --base ref      what to compare the candidate against (default: this tree's stored verdict base, else the newest feature's recorded base, else HEAD; empty: against nothing)
   --json          machine output
@@ -375,9 +376,11 @@ after start:
   odachi review --attach <file>                 save a verdict or a refutation that is already written
   odachi review --fill --exec "<command>"       re-ask the kept answer's missing rows and a wrong
                                                   declaration, and merge them into the saved verdict
+  odachi review --fill --attach <file>          merge an already written fill answer into the kept answer
   odachi review --fill                          print that fill prompt and store nothing
   odachi review --since <tree>                  correct that verdict: the prompt is only what moved,
                                                  and the stored verdict keeps its rows
+  odachi review --since <tree> --show           price the correction delta and its required lenses
   odachi review --show                          which verdict exists for this tree, and what it would cost
   odachi review --ack <token>                   seal this tree's pending approval; the run that stored it printed the token
   odachi review --all                           newest verdicts the clone's store holds, newest first (default 20;
