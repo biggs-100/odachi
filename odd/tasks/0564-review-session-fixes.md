@@ -17,7 +17,7 @@ R1 · "Los cinco problemas reportados de odachi 0.88.4 quedan corregidos: review
 
 ## Steps
 - [x] T1 · Drop the review --exec silence clock and scale the default timeout by prompt size   R1 · S1 · route:inline · tree:05cf0aede299859dfe470e5e325da76ab9172074
-- [ ] T2 · Allow --fill --attach to merge an attached answer into the kept or stored verdict   R1 · S1 · route:inline
+- [x] T2 · Allow --fill --attach to merge an attached answer into the kept or stored verdict   R1 · S1 · route:inline · tree:37b0e41a7839477c4603fdea3e326e2d8776dff3
 - [ ] T3 · Accept --since inherited lenses without --because and name the real scope raiser   R1 · S1 · route:inline
 - [ ] T4 · Show kept refused answers in review --show with the --fill command that completes them   R1 · S1 · route:inline
 - [ ] T5 · Make --model override and validate attached and fill model attribution, refusing unknown   R1 · S1 · route:inline
