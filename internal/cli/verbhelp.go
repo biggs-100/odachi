@@ -88,7 +88,7 @@ var verbHelpLead = map[string]string{
 	"doctor":   "health checks, read-only; writes nothing",
 	"init":     "writes AGENTS.md, the commit-msg hook, .gitignore/.gitattributes, the home door, and the craft in .agents/skills or ~/.agents/skills",
 	"setup":    "writes the home half only: the door, the subagents, the craft in ~/.agents/skills and, on POSIX, the PATH block; writes nothing in this folder",
-	"design":   "actions: list [slug] | comments <slug> [--resolve ids] | open [slug] [--port n] [--no-browser] | stop | handoff <slug>/<artboard> [--status sent|in_progress|implemented] [--note text] [--preview url] | sync [--json]",
+	"design":   "actions: list [slug] [--json] | comments <slug> [--resolve ids] [--json] | open [slug] [--port n] [--no-browser] | stop | handoff <slug>/<artboard> [--status sent|in_progress|implemented] [--note text] [--preview url] [--json] | sync",
 }
 
 var verbHelpBody = map[string]string{

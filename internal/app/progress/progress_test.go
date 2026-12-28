@@ -22,9 +22,11 @@ var store = filepath.Join(dir, ".git", "odachi")
 // fakeFiles is the disk port in memory. It records writes so a test can prove
 // there are none.
 type fakeFiles struct {
-	files    map[string][]byte
-	writes   []string
-	existErr error
+	files       map[string][]byte
+	writes      []string
+	existErr    error
+	readErr     error
+	readErrPath string
 }
 
 func newFakeFiles(seed map[string]string) *fakeFiles {
@@ -48,6 +50,9 @@ func (f *fakeFiles) Exists(path string) (bool, error) {
 }
 
 func (f *fakeFiles) Read(path string) ([]byte, error) {
+	if f.readErr != nil && (f.readErrPath == "" || path == f.readErrPath) {
+		return nil, f.readErr
+	}
 	data, ok := f.files[path]
 	if !ok {
 		return nil, errMissing(path)
@@ -662,6 +667,24 @@ func TestProgressBriefRefusesAnUnreadableBrief(t *testing.T) {
 		t.Fatalf("code = %d, want %d", result.Code, progress.CodeBlocked)
 	}
 	if !strings.Contains(result.Message, "could not check brief.md") || !strings.Contains(result.Message, "permission denied") {
+		t.Errorf("message = %q, want the read failure named", result.Message)
+	}
+}
+
+// TestProgressBriefRefusesAnUnreadableBriefFile: an existing brief.md whose read
+// fails is refused rather than reported as having no block.
+func TestProgressBriefRefusesAnUnreadableBriefFile(t *testing.T) {
+	p := newProject()
+	p.files.files[fullPath("brief.md")] = []byte("# proyecto\n\n## 0007-reserva\n\n## What must exist\n- reservar turnos\n")
+	p.files.readErr = errors.New("permission denied")
+	p.files.readErrPath = fullPath("brief.md")
+
+	result := p.run(progress.Options{Brief: true})
+
+	if result.Code != progress.CodeBlocked {
+		t.Fatalf("code = %d, message = %q, want %d", result.Code, result.Message, progress.CodeBlocked)
+	}
+	if !strings.Contains(result.Message, "could not read brief.md") || !strings.Contains(result.Message, "permission denied") {
 		t.Errorf("message = %q, want the read failure named", result.Message)
 	}
 }
