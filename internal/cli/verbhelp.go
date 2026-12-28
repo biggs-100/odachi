@@ -86,6 +86,7 @@ var verbHelpLead = map[string]string{
 	"summary":   "print the newest five features plus any open or unfinished one (or the window --limit names); --all restores every feature",
 	"progress":  "--brief prints only the current feature's block from brief.md instead of the progress report",
 	"changelog": "prints one section of CHANGELOG.md (the newest, --unreleased, or one --version) instead of the whole release history",
+	"recall":    "prints a bounded memory card of the current feature instead of reading brief.md, CHANGELOG.md and next-session whole",
 	"doctor":    "health checks, read-only; writes nothing",
 	"init":      "writes AGENTS.md, the commit-msg hook, .gitignore/.gitattributes, the home door, and the craft in .agents/skills or ~/.agents/skills",
 	"setup":     "writes the home half only: the door, the subagents, the craft in ~/.agents/skills and, on POSIX, the PATH block; writes nothing in this folder",
@@ -125,6 +126,8 @@ flags:
   --version s     print one version section (v0.88.4 or 0.88.4)
   --limit n       how many newest sections to print (default 1)
   --json          machine output`,
+	"recall": `flags:
+  --json          machine output: the card as one object`,
 	"doctor": `flags:
   --json          machine output`,
 	"store": `odachi store move [--dry-run] [--json] moves an older .odachi/ store into the clone's store; --dry-run reports without writing.`,

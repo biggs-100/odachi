@@ -1,0 +1,184 @@
+package recall_test
+
+import (
+	"errors"
+	"fmt"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/biggs-100/odachi/internal/app/recall"
+	"github.com/biggs-100/odachi/internal/domain/taskdoc"
+)
+
+const dir = "/proyecto"
+
+type fakeFiles struct {
+	files     map[string][]byte
+	readErr   error
+	existsErr error
+}
+
+func newFakeFiles(seed map[string]string) *fakeFiles {
+	f := &fakeFiles{files: map[string][]byte{}}
+	for path, content := range seed {
+		f.files[path] = []byte(content)
+	}
+	return f
+}
+
+func projectPath(rel string) string { return filepath.Join(dir, filepath.FromSlash(rel)) }
+
+func (f *fakeFiles) List(target string) ([]string, error) {
+	var names []string
+	for path := range f.files {
+		if filepath.Dir(path) == target {
+			names = append(names, filepath.Base(path))
+		}
+	}
+	slices.Sort(names)
+	return names, nil
+}
+
+func (f *fakeFiles) Read(path string) ([]byte, error) {
+	if f.readErr != nil {
+		return nil, f.readErr
+	}
+	data, ok := f.files[path]
+	if !ok {
+		return nil, errors.New("missing file: " + path)
+	}
+	return data, nil
+}
+
+func (f *fakeFiles) Exists(path string) (bool, error) {
+	if f.existsErr != nil {
+		return false, f.existsErr
+	}
+	_, ok := f.files[path]
+	return ok, nil
+}
+
+func featureDoc(done, total int) string {
+	doc := taskdoc.TaskDoc{
+		Title:        "reserva",
+		Requirements: []taskdoc.Requirement{{ID: "R1", Text: "reservar turnos"}},
+		DoneWhen:     []string{"reservo un turno"},
+		History:      []string{`L1 · "reservar turnos"`},
+	}
+	for i := 1; i <= total; i++ {
+		doc.Steps = append(doc.Steps, taskdoc.Step{
+			ID:     fmt.Sprintf("T%d", i),
+			Text:   fmt.Sprintf("paso %d", i),
+			Done:   i <= done,
+			Commit: "4a1c9f",
+		})
+	}
+	return doc.Render()
+}
+
+func projectFiles() *fakeFiles {
+	return newFakeFiles(map[string]string{
+		projectPath("odd/tasks/0007-reserva.md"): featureDoc(1, 2),
+		projectPath("brief.md"):                  "# proyecto\n\n## 0006 · viejo\n\n## What must exist\n- older vision\n\n## 0007 · reserva\n\n## What must exist\n- reservar turnos\n- cancelar turnos\n\n## Done when\n- reservo un turno\n",
+		projectPath("CHANGELOG.md"):              "# Changelog\n\n## v0.0.9 - 2026-01-02\n\n- newest work\n\n## v0.0.8 - 2026-01-01\n\n- older release\n",
+		projectPath("proof/0007-reserva.txt"):    "# tree abc123\n# command go test ./...\n# output\nok\n",
+	})
+}
+
+func TestRecallCardCarriesCurrentBriefChangelogAndResumeFacts(t *testing.T) {
+	t.Parallel()
+	res := recall.Run(recall.Options{Dir: dir, Version: "0.88.4"}, projectFiles())
+
+	if res.Code != recall.CodeOK {
+		t.Fatalf("Code = %d, message = %q", res.Code, res.Message)
+	}
+	card := res.Card
+	for _, want := range []string{
+		"feature: 0007 · reserva",
+		"task: odd/tasks/0007-reserva.md",
+		"steps: 1 of 2 done · 0 open questions",
+		"next: T2 · paso 2",
+		"## brief",
+		"reservar turnos",
+		"## changelog",
+		"newest work",
+		"proof: tree abc123",
+		"verdict: none",
+		"installed: odachi 0.88.4",
+	} {
+		if !strings.Contains(card, want) {
+			t.Errorf("card lacks %q:\n%s", want, card)
+		}
+	}
+	for _, old := range []string{"older vision", "older release"} {
+		if strings.Contains(card, old) {
+			t.Errorf("card leaked older memory %q:\n%s", old, card)
+		}
+	}
+	if len(res.Card) > recall.MaxCardBytes {
+		t.Errorf("card is %d bytes, want <= %d", len(res.Card), recall.MaxCardBytes)
+	}
+}
+
+func TestRecallCardClipsLargeSectionsToTheBudget(t *testing.T) {
+	t.Parallel()
+	files := newFakeFiles(map[string]string{
+		projectPath("odd/tasks/0007-reserva.md"): featureDoc(0, 1),
+		projectPath("brief.md"):                  "## 0007 · reserva\n\n## What must exist\n" + strings.Repeat("- brief line\n", 500),
+		projectPath("CHANGELOG.md"):              "## v0.0.9 - 2026-01-02\n\n" + strings.Repeat("- changelog line\n", 500) + "\n",
+	})
+	res := recall.Run(recall.Options{Dir: dir}, files)
+
+	if res.Code != recall.CodeOK {
+		t.Fatalf("Code = %d, message = %q", res.Code, res.Message)
+	}
+	if len(res.Card) > recall.MaxCardBytes {
+		t.Errorf("card is %d bytes, want <= %d", len(res.Card), recall.MaxCardBytes)
+	}
+	if !strings.Contains(res.Card, "[clipped]") {
+		t.Errorf("a large section was not marked clipped:\n%s", res.Card[:min(400, len(res.Card))])
+	}
+}
+
+func TestRecallCardStillWorksWithoutChangelogOrProof(t *testing.T) {
+	t.Parallel()
+	files := newFakeFiles(map[string]string{
+		projectPath("odd/tasks/0007-reserva.md"): featureDoc(0, 1),
+		projectPath("brief.md"):                  "## 0007 · reserva\n\n## What must exist\n- reservar turnos\n",
+	})
+	res := recall.Run(recall.Options{Dir: dir}, files)
+	if res.Code != recall.CodeOK {
+		t.Fatalf("Code = %d, message = %q", res.Code, res.Message)
+	}
+	for _, want := range []string{"reservar turnos", "changelog:", "proof: none"} {
+		if !strings.Contains(res.Card, want) {
+			t.Errorf("card lacks %q:\n%s", want, res.Card)
+		}
+	}
+}
+
+func TestRecallCardOnAProjectWithoutFeaturesSaysSo(t *testing.T) {
+	t.Parallel()
+	res := recall.Run(recall.Options{Dir: dir}, newFakeFiles(nil))
+	if res.Code != recall.CodeOK {
+		t.Fatalf("Code = %d, want OK; message = %q", res.Code, res.Message)
+	}
+	if !strings.Contains(res.Message, "odachi start") {
+		t.Errorf("message %q does not name odachi start", res.Message)
+	}
+}
+
+func TestRecallCardRefusesAnUnreadableBrief(t *testing.T) {
+	t.Parallel()
+	files := projectFiles()
+	files.readErr = errors.New("permission denied")
+	res := recall.Run(recall.Options{Dir: dir}, files)
+	if res.Code != recall.CodeBlocked {
+		t.Fatalf("Code = %d, want blocked; message = %q", res.Code, res.Message)
+	}
+	if !strings.Contains(res.Message, "permission denied") {
+		t.Errorf("message %q hides the read error", res.Message)
+	}
+}

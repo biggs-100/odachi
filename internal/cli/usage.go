@@ -348,6 +348,7 @@ after start:
   odachi summary                                newest five features plus any open one; --all for every feature,
                                                 --feature N for one, --limit N for another window
   odachi changelog [--unreleased | --version X | --limit N]  one CHANGELOG.md section (newest by default)
+  odachi recall                                 a bounded memory card of the current feature
   odachi design list [slug]                     the designs a project keeps, their artboards and open comments
   odachi design comments <slug> [--resolve ids]  what a person asked on the artboards, or mark it resolved
   odachi design open [slug] [--port n] [--no-browser]  the canvas: every artboard, click to comment

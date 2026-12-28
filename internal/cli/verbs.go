@@ -101,6 +101,13 @@ var VerbCatalog = []verb{
 		example: "odachi changelog",
 	},
 	{
+		Name: "recall",
+		Usage: []string{
+			`  odachi recall [--json]`,
+		},
+		example: "odachi recall",
+	},
+	{
 		Name: "undo",
 		Usage: []string{
 			`  odachi undo [--list | --collect] [--file brief] [--artifact <path>] [--remove]`,
