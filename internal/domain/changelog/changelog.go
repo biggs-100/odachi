@@ -76,15 +76,6 @@ func classify(section *Section) {
 	}
 }
 
-// Newest returns the first section in file order: the worklog when the
-// changelog carries one, otherwise the newest release.
-func Newest(sections []Section) (Section, bool) {
-	if len(sections) == 0 {
-		return Section{}, false
-	}
-	return sections[0], true
-}
-
 // Unreleased returns the `## Unreleased` section when the file has one.
 func Unreleased(sections []Section) (Section, bool) {
 	for _, section := range sections {

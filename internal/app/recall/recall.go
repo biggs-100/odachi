@@ -112,39 +112,84 @@ func cardResult(opts Options, files Files) Result {
 		return blocked(oneLine(err.Error()))
 	}
 
-	done, total := doc.Doc.Progress()
-	var b strings.Builder
-	b.WriteString("# memory card\n\n")
-	fmt.Fprintf(&b, "feature: %04d · %s\n", doc.Number, doc.Slug)
-	b.WriteString("task: " + doc.Rel + "\n")
-	fmt.Fprintf(&b, "steps: %d of %d done · %d open questions\n", done, total, len(doc.Doc.OpenQuestions()))
-	b.WriteString("next: " + nextStep(doc.Doc.Steps) + "\n")
-	b.WriteString("\n## brief\n")
-	b.WriteString(clip(strings.TrimRight(briefResult.Brief, "\n"), maxBriefBytes))
-	b.WriteString("\n\n## changelog\n")
-	b.WriteString(clip(changelogText, maxChangelogBytes))
-	if notes := memoryNoteLines(opts.Dir, files, 6); len(notes) > 0 {
-		b.WriteString("\n\n## memory\n")
-		b.WriteString(clip(strings.Join(notes, "\n"), maxMemoryBytes))
+	notes, err := memoryNoteLines(opts.Dir, files, 6)
+	if err != nil {
+		return blocked(oneLine(err.Error()))
 	}
-	b.WriteString("\n\n## state\n")
-	b.WriteString("proof: " + snap.Proof + "\n")
-	b.WriteString("verdict: " + snap.Verdict + "\n")
-	b.WriteString("verification: " + snap.Verification + "\n")
-	b.WriteString("installed: " + snap.Installed + "\n")
-	b.WriteString(snap.Totals + "\n")
 
-	card := b.String()
-	if len(card) > MaxCardBytes {
-		card = clip(strings.TrimRight(card, "\n"), MaxCardBytes)
+	done, total := doc.Doc.Progress()
+	var header strings.Builder
+	header.WriteString("# memory card\n\n")
+	fmt.Fprintf(&header, "feature: %04d · %s\n", doc.Number, doc.Slug)
+	header.WriteString("task: " + doc.Rel + "\n")
+	fmt.Fprintf(&header, "steps: %d of %d done · %d open questions\n", done, total, len(doc.Doc.OpenQuestions()))
+	header.WriteString("next: " + nextStep(doc.Doc.Steps))
+
+	state := []string{
+		"proof: " + snap.Proof,
+		"verdict: " + snap.Verdict,
+		"verification: " + snap.Verification,
+		"installed: " + snap.Installed,
+		snap.Totals,
 	}
-	lines := strings.Split(strings.TrimRight(card, "\n"), "\n")
+
+	sections := []cardSection{
+		{title: "brief", text: clip(strings.TrimRight(briefResult.Brief, "\n"), maxBriefBytes)},
+		{title: "changelog", text: clip(changelogText, maxChangelogBytes)},
+	}
+	if len(notes) > 0 {
+		sections = append(sections, cardSection{title: "memory", text: clip(strings.Join(notes, "\n"), maxMemoryBytes)})
+	}
+
+	body := renderCard(header.String(), sections, state)
+	for len(body) > MaxCardBytes-1 {
+		largest := -1
+		for i := range sections {
+			if len(sections[i].text) == 0 {
+				continue
+			}
+			if largest < 0 || len(sections[i].text) > len(sections[largest].text) {
+				largest = i
+			}
+		}
+		if largest < 0 {
+			break
+		}
+		over := len(body) - (MaxCardBytes - 1)
+		target := len(sections[largest].text) - over
+		if target < 0 {
+			target = 0
+		}
+		sections[largest].text = clip(sections[largest].text, target)
+		body = renderCard(header.String(), sections, state)
+	}
+	if len(body) > MaxCardBytes-1 {
+		body = clip(body, MaxCardBytes-1)
+	}
+	lines := strings.Split(body, "\n")
 	return Result{
 		Code:    CodeOK,
 		Message: fmt.Sprintf("memory card for %04d · %s", doc.Number, doc.Slug),
 		Lines:   lines,
-		Card:    strings.Join(lines, "\n") + "\n",
+		Card:    body + "\n",
 	}
+}
+
+type cardSection struct {
+	title string
+	text  string
+}
+
+func renderCard(header string, sections []cardSection, state []string) string {
+	var b strings.Builder
+	b.WriteString(strings.TrimRight(header, "\n"))
+	for _, section := range sections {
+		b.WriteString("\n\n## " + section.title + "\n")
+		b.WriteString(section.text)
+	}
+	b.WriteString("\n\n## state\n")
+	b.WriteString(strings.Join(state, "\n"))
+	return strings.TrimRight(b.String(), "\n")
 }
 
 func nextStep(steps []taskdoc.Step) string {
@@ -157,11 +202,14 @@ func nextStep(steps []taskdoc.Step) string {
 }
 
 func clip(text string, limit int) string {
+	if limit <= 0 {
+		return ""
+	}
 	if len(text) <= limit {
 		return text
 	}
 	if limit <= len(clipMarker) {
-		return clipMarker[:limit]
+		return ""
 	}
 	cut := limit - len(clipMarker)
 	for cut > 0 && !utf8.RuneStart(text[cut]) {

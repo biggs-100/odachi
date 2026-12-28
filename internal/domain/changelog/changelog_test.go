@@ -55,10 +55,6 @@ func TestSelectorsFindTheRequestedSection(t *testing.T) {
 	t.Parallel()
 	sections := changelog.Parse(fixture)
 
-	newest, ok := changelog.Newest(sections)
-	if !ok || newest.Title != "Unreleased" {
-		t.Errorf("Newest = %+v, %v; want Unreleased", newest, ok)
-	}
 	unreleased, ok := changelog.Unreleased(sections)
 	if !ok || unreleased.Title != "Unreleased" {
 		t.Errorf("Unreleased = %+v, %v", unreleased, ok)

@@ -1,6 +1,8 @@
 # memoria-acotada-de
 Base: dba1a87f1eeac44ed9f7dae0433b79f9dcd1794f
 Mirror: odd/0562-memoria-acotada-de/tasks
+Exam: waived - the drive change is documentation guidance for bounded memory views (recall, changelog, resume, odd/memory) and adds no runtime behavior; the full suite pins the new verbs, the card/search/help budgets and the block text
+Authored: 3115
 
 ## Requirements (verbatim, from the user)
 R1 · "memoria acotada de odachi: la IA recuerda con vistas derivadas sin leer brief, changelog y next-session enteros"
@@ -18,7 +20,8 @@ R1 · "memoria acotada de odachi: la IA recuerda con vistas derivadas sin leer b
 - [x] T3 · Add odachi recall search with compact hits and drill-down   R1 · route:inline · tree:11b4a505dd24e6cbf47987cd99175e424bb8d035
 - [x] T4 · Add odd/memory notes, migrate next-session and regenerate it compact   R1 · route:inline · tree:73f28049bed8439f8f35cf80abd92041f31aa545
 - [x] T5 · Point drive and AGENTS at bounded memory views and pin budgets   R1 · route:inline · tree:9e6bd9bf51690635e7f20a556312689b517095a0
-- [ ] T6 · Cover bounded memory in CHANGELOG and refresh baselines   R1 · route:inline
+- [x] T6 · Cover bounded memory in CHANGELOG and refresh baselines   R1 · route:inline · tree:9502818ce0ccc1a116b23da92b3bf033b5a3906c
+- [ ] T7 · Close the bounded memory review findings   R1 · correction
 
 ## History
 L1 · "memoria acotada de odachi: la IA recuerda con vistas derivadas sin leer brief, changelog y next-session enteros"

@@ -1,6 +1,7 @@
 package recall_test
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -83,6 +84,31 @@ func TestRecallSearchDefaultsToTenHitsAndReportsTruncation(t *testing.T) {
 	limited := recall.Run(recall.Options{Dir: dir, Query: "reservar", Limit: 3}, files)
 	if len(limited.Hits) != 3 || !limited.Truncated {
 		t.Errorf("Limit 3: %d hits, truncated=%v", len(limited.Hits), limited.Truncated)
+	}
+}
+
+func TestRecallSearchRefusesUnreadableSurfaces(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name  string
+		setup func(*fakeFiles)
+	}{
+		{name: "exists fails", setup: func(f *fakeFiles) { f.existsErr = errors.New("permission denied") }},
+		{name: "list fails", setup: func(f *fakeFiles) { f.listErr = errors.New("permission denied") }},
+		{name: "isDir fails", setup: func(f *fakeFiles) { f.isDirErr = errors.New("permission denied") }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			files := searchFiles()
+			tc.setup(files)
+			res := recall.Run(recall.Options{Dir: dir, Query: "reservar"}, files)
+			if res.Code != recall.CodeBlocked {
+				t.Fatalf("Code = %d, want blocked; message = %q", res.Code, res.Message)
+			}
+			if !strings.Contains(res.Message, "permission denied") {
+				t.Errorf("message %q hides the read error", res.Message)
+			}
+		})
 	}
 }
 

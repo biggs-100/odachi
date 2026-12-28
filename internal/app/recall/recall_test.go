@@ -15,9 +15,12 @@ import (
 const dir = "/proyecto"
 
 type fakeFiles struct {
-	files     map[string][]byte
-	readErr   error
-	existsErr error
+	files       map[string][]byte
+	readErr     error
+	readErrPath string
+	existsErr   error
+	listErr     error
+	isDirErr    error
 }
 
 func newFakeFiles(seed map[string]string) *fakeFiles {
@@ -31,6 +34,9 @@ func newFakeFiles(seed map[string]string) *fakeFiles {
 func projectPath(rel string) string { return filepath.Join(dir, filepath.FromSlash(rel)) }
 
 func (f *fakeFiles) List(target string) ([]string, error) {
+	if f.listErr != nil {
+		return nil, f.listErr
+	}
 	seen := map[string]bool{}
 	for path := range f.files {
 		rel, err := filepath.Rel(target, path)
@@ -52,7 +58,7 @@ func (f *fakeFiles) List(target string) ([]string, error) {
 }
 
 func (f *fakeFiles) Read(path string) ([]byte, error) {
-	if f.readErr != nil {
+	if f.readErr != nil && (f.readErrPath == "" || path == f.readErrPath) {
 		return nil, f.readErr
 	}
 	data, ok := f.files[path]
@@ -71,6 +77,9 @@ func (f *fakeFiles) Exists(path string) (bool, error) {
 }
 
 func (f *fakeFiles) IsDir(path string) (bool, error) {
+	if f.isDirErr != nil {
+		return false, f.isDirErr
+	}
 	prefix := path + string(filepath.Separator)
 	for file := range f.files {
 		if filepath.Dir(file) == path || strings.HasPrefix(file, prefix) {
@@ -221,11 +230,41 @@ func TestRecallCardRefusesAnUnreadableBrief(t *testing.T) {
 	t.Parallel()
 	files := projectFiles()
 	files.readErr = errors.New("permission denied")
+	files.readErrPath = projectPath("brief.md")
 	res := recall.Run(recall.Options{Dir: dir}, files)
 	if res.Code != recall.CodeBlocked {
 		t.Fatalf("Code = %d, want blocked; message = %q", res.Code, res.Message)
 	}
-	if !strings.Contains(res.Message, "permission denied") {
-		t.Errorf("message %q hides the read error", res.Message)
+	if !strings.Contains(res.Message, "brief.md") || !strings.Contains(res.Message, "permission denied") {
+		t.Errorf("message %q does not name the unreadable brief", res.Message)
+	}
+}
+
+func TestRecallCardKeepsStateAndBudgetWhenEverySectionIsLarge(t *testing.T) {
+	t.Parallel()
+	files := projectFiles()
+	files.files[projectPath("brief.md")] = []byte("## 0007 · reserva\n\n## What must exist\n" + strings.Repeat("- brief line\n", 400))
+	files.files[projectPath("CHANGELOG.md")] = []byte("## v0.0.9 - 2026-01-02\n\n" + strings.Repeat("- changelog line\n", 400))
+	for i := 0; i < 8; i++ {
+		name := fmt.Sprintf("note-%02d.md", i)
+		files.files[projectPath("odd/memory/lesson/"+name)] = []byte("# " + strings.Repeat("long memory title ", 8) + "\n\n" + strings.Repeat("memory line ", 30))
+	}
+	res := recall.Run(recall.Options{Dir: dir, Version: "0.88.4"}, files)
+	if res.Code != recall.CodeOK {
+		t.Fatalf("Code = %d, message = %q", res.Code, res.Message)
+	}
+	if len(res.Card) > recall.MaxCardBytes {
+		t.Errorf("card is %d bytes, want <= %d", len(res.Card), recall.MaxCardBytes)
+	}
+	if len(res.Card) != recall.MaxCardBytes {
+		t.Errorf("card is %d bytes, want the budget %d after the shrink loop", len(res.Card), recall.MaxCardBytes)
+	}
+	if !strings.Contains(res.Card, "[clipped]") {
+		t.Errorf("the budget loop did not clip a section:\n%s", res.Card)
+	}
+	for _, want := range []string{"## state", "proof: tree abc123", "installed: odachi 0.88.4", "total:"} {
+		if !strings.Contains(res.Card, want) {
+			t.Errorf("large card lost state fact %q:\n%s", want, res.Card)
+		}
 	}
 }

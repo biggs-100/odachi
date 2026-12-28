@@ -51,7 +51,10 @@ func runSearch(opts Options, files Files) Result {
 		limit = DefaultSearchLimit
 	}
 
-	sources := searchSources(opts.Dir, files)
+	sources, err := searchSources(opts.Dir, files)
+	if err != nil {
+		return blocked(oneLine(err.Error()))
+	}
 	var hits []Hit
 	total := 0
 	for _, src := range sources {
@@ -97,63 +100,79 @@ func runSearch(opts Options, files Files) Result {
 	}
 }
 
-func searchSources(dir string, files Files) []source {
+func searchSources(dir string, files Files) ([]source, error) {
 	var sources []source
 	for _, named := range []source{{"brief", "brief.md"}, {"changelog", "CHANGELOG.md"}} {
 		exists, err := files.Exists(filepath.Join(dir, filepath.FromSlash(named.rel)))
-		if err == nil && exists {
+		if err != nil {
+			return nil, fmt.Errorf("could not check %s: %s", named.rel, oneLine(err.Error()))
+		}
+		if exists {
 			sources = append(sources, named)
 		}
 	}
 	names, err := files.List(filepath.Join(dir, filepath.FromSlash(layout.Tasks)))
-	if err == nil {
-		for _, name := range names {
-			if strings.EqualFold(filepath.Ext(name), ".md") {
-				sources = append(sources, source{"task", layout.Tasks + "/" + name})
-			}
+	if err != nil {
+		return nil, fmt.Errorf("could not list %s: %s", layout.Tasks, oneLine(err.Error()))
+	}
+	for _, name := range names {
+		if strings.EqualFold(filepath.Ext(name), ".md") {
+			sources = append(sources, source{"task", layout.Tasks + "/" + name})
 		}
 	}
-	for _, rel := range memoryFiles(dir, files) {
+	rels, err := memoryFiles(dir, files)
+	if err != nil {
+		return nil, err
+	}
+	for _, rel := range rels {
 		sources = append(sources, source{"memory", rel})
 	}
-	return sources
+	return sources, nil
 }
 
-func memoryFiles(dir string, files Files) []string {
+func memoryFiles(dir string, files Files) ([]string, error) {
 	root := filepath.Join(dir, filepath.FromSlash(layout.Memory))
 	var rels []string
-	var walk func(full, rel string, depth int)
-	walk = func(full, rel string, depth int) {
+	var walk func(full, rel string, depth int) error
+	walk = func(full, rel string, depth int) error {
 		if depth > 4 {
-			return
+			return nil
 		}
 		names, err := files.List(full)
 		if err != nil {
-			return
+			return fmt.Errorf("could not list %s: %s", rel, oneLine(err.Error()))
 		}
 		for _, name := range names {
 			childFull := filepath.Join(full, name)
 			childRel := rel + "/" + name
 			isDir, err := files.IsDir(childFull)
 			if err != nil {
-				continue
+				return fmt.Errorf("could not check %s: %s", childRel, oneLine(err.Error()))
 			}
 			if isDir {
-				walk(childFull, childRel, depth+1)
+				if err := walk(childFull, childRel, depth+1); err != nil {
+					return err
+				}
 				continue
 			}
 			if strings.EqualFold(filepath.Ext(name), ".md") {
 				rels = append(rels, childRel)
 			}
 		}
+		return nil
 	}
-	walk(root, layout.Memory, 1)
+	if err := walk(root, layout.Memory, 1); err != nil {
+		return nil, err
+	}
 	sort.Strings(rels)
-	return rels
+	return rels, nil
 }
 
-func memoryNoteLines(dir string, files Files, limit int) []string {
-	rels := memoryFiles(dir, files)
+func memoryNoteLines(dir string, files Files, limit int) ([]string, error) {
+	rels, err := memoryFiles(dir, files)
+	if err != nil {
+		return nil, err
+	}
 	var lines []string
 	total := 0
 	for _, rel := range rels {
@@ -180,7 +199,7 @@ func memoryNoteLines(dir string, files Files, limit int) []string {
 	if total > len(lines) {
 		lines = append(lines, fmt.Sprintf("- +%d more; odachi recall <query>", total-len(lines)))
 	}
-	return lines
+	return lines, nil
 }
 
 func noteTitle(text string) string {
@@ -230,10 +249,6 @@ func runAt(opts Options, files Files) Result {
 		lines = append(lines, fmt.Sprintf("%d: %s", n, window[len(window)-1]))
 	}
 	spot := &Spot{Path: rel, Line: line, Start: start, End: end, Lines: window}
-	text := strings.Join(lines, "\n")
-	if len(text) > MaxCardBytes {
-		lines = strings.Split(clip(strings.TrimRight(text, "\n"), MaxCardBytes), "\n")
-	}
 	return Result{Code: CodeOK, Message: fmt.Sprintf("%s:%d", rel, line), Lines: lines, Spot: spot}
 }
 

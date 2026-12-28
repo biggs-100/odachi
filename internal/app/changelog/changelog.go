@@ -65,7 +65,7 @@ func Run(opts Options, files Files) Result {
 		return blocked(File + " has no sections: nothing to read")
 	}
 
-	selected := sections
+	var selected []domainchangelog.Section
 	message := ""
 	switch {
 	case strings.TrimSpace(opts.Version) != "":
