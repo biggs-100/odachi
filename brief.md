@@ -4607,3 +4607,32 @@
 - There is no sensitive data in the first version.
 - First usable version: no rush.
 - Wants to learn: how bounded views and progressive disclosure reduce agent context cost.
+
+## 0563 · reglas-con-enforcer
+
+## What must exist
+- Cada regla de odd/rules.toml tiene un enforcer real: las de measure ganan su mecanismo, las de juicio salen del ledger como guía de oficio, y doctor deja de contar reglas sin enforcer.
+
+## Done when
+- odd/rules.toml has no `enforces = "none"` row; every row names a fence, check, test or gate mechanism odachi doctor resolves, and check 16 reports every rule enforced.
+- A test in internal/probe pins the bytes of the probe fixture and its manifest under internal/probe/testdata/lenses/ and fails on any byte change; the fixture rule in odd/rules.toml names that test.
+- odd/fence.toml protects .github/workflows/gate.yml and the measurement rule in odd/rules.toml names `fence:.github/workflows/gate.yml`.
+- The four judgment rules (a question is answered not implemented; an irreversible action names its target and waits for a yes; the voice is the profile's; one step is one commit) are no longer rows in odd/rules.toml; drive and commits keep them as craft guidance, and the generated AGENTS.md block no longer claims `odachi check` enforces the one-step-one-commit rule.
+- CHANGELOG.md ## Unreleased records the change as patch (0563); `go test ./...` is green and `odachi check --run "go test ./..."` is green.
+
+## Not included (first version)
+- A new enforcer kind or rules.toml schema change - reopens only if a real mechanism can observe the judgment rule.
+- Fence, verdict, proof or task-doc schema changes - reopens if enforcing a rule needs a contract change.
+- CLI behavior or runtime code beyond the fixture-pin test and generated block copy - reopens if an enforcer needs new binary behavior.
+- Enforcing conversational behavior by code - reopens only if a tool can observe the action without reading intent.
+- Rewriting historical task documents, changelog sections or past releases - reopens only on explicit human request.
+
+## Decisions taken
+- It is used from the computer (maintainer tooling).
+- There is no sensitive data in the first version.
+- First usable version: no rush.
+- Wants to learn: how a rule becomes a mechanism, and when debt should be retired instead of tolerated.
+- A debt that cannot be paid is retired from the ledger: odd/rules.toml counts only rules with a mechanism odachi can resolve.
+- The probe fixture is protected by a content-pinning test (a deliberate change updates the test), not by a fence.
+- The gate measurement rule is protected by a fence on .github/workflows/gate.yml, matching .github/workflows/release.yml.
+- Retired rules stay taught in the skills as guidance, not as rules check enforces.

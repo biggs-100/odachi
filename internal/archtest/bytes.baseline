@@ -4,9 +4,9 @@
 # its pin in a commit a reviewer sees, and one that shrank fails until the pin
 # follows it down: a pin that stays above the text stops describing it, and the next
 # raise hides inside that gap. The numbers are measured by the test, never typed.
-# why: 0562 - the block points agents at bounded memory views and odd/memory
-block:novato	7116
-block:senior	6610
+# why: 0563 - the block names four enforced hard rules and teaches small pieces as craft
+block:novato	7228
+block:senior	6722
 index:SKILLS.md	5540
 lens:readability	2138
 lens:reliability	2431

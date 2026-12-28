@@ -3,9 +3,10 @@ schema = 11
 # odachi: one row per rule the catalog states. enforces is fence:<glob>, check:<name> or test:<TestName>;
 # a rule nothing enforces says so with enforces = "none" and its because, and doctor counts it as debt
 #
-# The backfill of 0312: the rows a mechanism already makes impossible to break, and
-# the rows where the only guard is a sentence. A test that pins a sentence is not
-# listed as an enforcer: it keeps the catalog honest, it does not stop the work.
+# The rows are rules an odachi mechanism can enforce; a test that pins a sentence
+# is not listed as an enforcer because it keeps the catalog honest, it does not
+# stop the work. Judgment rules -human intent, approval, voice and
+# step-per-commit- live as craft guidance in drive, writing and commits.
 
 [[rule]]
 rule     = "una prueba que ya existe es la evidencia de que ese arbol corrio, y no se edita"
@@ -20,14 +21,12 @@ enforces = "test:TestTheLensesKeepTheirNormativeLines"
 [[rule]]
 rule     = "el fixture de la sonda y su llave son intocables: medir cambiando el examen no mide nada"
 skill    = "measure"
-enforces = "none"
-because  = "0323 needed the exam to answer a question it could not ask, so the fence stopped protecting it; what guards the change now is the reason the brief records and the review that reads it"
+enforces = "test:TestTheProbeFixtureAndItsKeyArePinned"
 
 [[rule]]
 rule     = "una medicion no corre en la gate: N veces un modelo multiplica el costo"
 skill    = "measure"
-enforces = "none"
-because  = "el fence ya no cubre .github/workflows/**: la decision de no pagar un modelo en la gate la toma el humano al revisar el workflow, y el doctor solo nombra mecanismos que existen"
+enforces = "fence:.github/workflows/gate.yml"
 
 [[rule]]
 rule     = "ningun cambio entra con el linter en rojo"
@@ -55,18 +54,6 @@ skill    = "skill-craft"
 enforces = "test:TestTheTextAnAgentReadsKeepsItsBudget"
 
 [[rule]]
-rule     = "una pregunta se responde, no se implementa: una respuesta no es una propuesta"
-skill    = "drive"
-enforces = "none"
-because  = "que significa una frase es juicio del humano, y ningun comando lee la intencion"
-
-[[rule]]
-rule     = "una accion irreversible nombra su blanco exacto y espera un si"
-skill    = "drive"
-enforces = "none"
-because  = "la puerta puede negar un push despues de que paso; no puede saber que el blanco fue aprobado"
-
-[[rule]]
 rule     = "los requisitos se citan con las palabras del humano, no con las del agente"
 skill    = "drive"
 enforces = "gate:requirement_not_the_human_words"
@@ -80,15 +67,3 @@ enforces = "gate:risk_declaration_invalid"
 rule     = "quien escribe no se verifica a si mismo: un riesgo nombrado pide su verifier"
 skill    = "commits"
 enforces = "gate:verification_missing"
-
-[[rule]]
-rule     = "la voz es del perfil y no de la sesion"
-skill    = "writing"
-enforces = "none"
-because  = "un registro no se sostiene con un comando"
-
-[[rule]]
-rule     = "un paso es un commit y un commit es un paso"
-skill    = "commits"
-enforces = "none"
-because  = "la historia es una forma que una persona lee; una maquina cuenta commits, no si cada uno es un paso"
