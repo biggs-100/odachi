@@ -25,8 +25,7 @@ enforces = "test:TestTheProbeFixtureAndItsKeyArePinned"
 [[rule]]
 rule     = "una medicion no corre en la gate: N veces un modelo multiplica el costo"
 skill    = "measure"
-enforces = "none"
-because  = "el fence ya no cubre .github/workflows/**: la decision de no pagar un modelo en la gate la toma el humano al revisar el workflow, y el doctor solo nombra mecanismos que existen"
+enforces = "fence:.github/workflows/gate.yml"
 
 [[rule]]
 rule     = "ningun cambio entra con el linter en rojo"

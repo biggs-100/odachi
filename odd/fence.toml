@@ -5,7 +5,7 @@ deps  = []
 
 [[rule]]
 not   = "no corre en CI ni en la gate: N veces una llamada a un modelo multiplica el costo - back when a cheap reviewer makes a probe per change affordable"
-paths = [".github/workflows/release.yml"]
+paths = [".github/workflows/release.yml", ".github/workflows/gate.yml"]
 deps  = []
 
 [[rule]]
