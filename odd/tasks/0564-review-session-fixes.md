@@ -21,7 +21,7 @@ R1 · "Los cinco problemas reportados de odachi 0.88.4 quedan corregidos: review
 - [x] T3 · Accept --since inherited lenses without --because and name the real scope raiser   R1 · S1 · route:inline · tree:c956e9690b35b505f6905f941012f5b7770651e4
 - [x] T4 · Show kept refused answers in review --show with the --fill command that completes them   R1 · S1 · route:inline · tree:4c4a0dfcb21b7b2a7263526436d1578542f268fd
 - [x] T5 · Make --model override and validate attached and fill model attribution, refusing unknown   R1 · S1 · route:inline · tree:3b3a305c20a0cab73b0e0c4ce008b98f45ae659a
-- [ ] T6 · Refine the secrets floor grammar for metric words, known token shapes and a suppression marker   R1 · S1 · route:inline
+- [x] T6 · Refine the secrets floor grammar for metric words, known token shapes and a suppression marker   R1 · S1 · route:inline · tree:2a8d6a158f3d216e90f45ea60627bbe6b8e333f8
 - [ ] T7 · Call the 400-line budget a feature budget and abbreviate the model catalog in refusals   R1 · S1 · route:inline
 - [ ] T8 · Record the change in CHANGELOG and close the feature with proof and review   R1 · S1 · route:inline
 
