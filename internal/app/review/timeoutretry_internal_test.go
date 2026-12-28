@@ -30,6 +30,53 @@ func TestRetryBudgetDoublesAndStopsAtTheCap(t *testing.T) {
 	}
 }
 
+// TestDefaultExecTimeoutScalesWithLargePrompts: small prompts keep the shipped
+// 600s; every KB past 32 adds ten seconds, and the lens ceiling caps it. A
+// named budget never scales.
+func TestDefaultExecTimeoutScalesWithLargePrompts(t *testing.T) {
+	cases := []struct {
+		name   string
+		prompt string
+		want   int
+	}{
+		{name: "small prompt", prompt: "short", want: ExecTimeoutSeconds},
+		{name: "at the base", prompt: string(make([]byte, 32*1024)), want: ExecTimeoutSeconds},
+		{name: "seventy kilobytes", prompt: string(make([]byte, 70*1024)), want: ExecTimeoutSeconds + 38*execTimeoutPerKB},
+		{name: "capped at the lens ceiling", prompt: string(make([]byte, 512*1024)), want: domain.MaxLensTimeout},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := defaultExecTimeout(tc.prompt); got != tc.want {
+				t.Errorf("defaultExecTimeout(%d bytes) = %d, want %d", len(tc.prompt), got, tc.want)
+			}
+		})
+	}
+	if got := (&runner{opts: Options{Timeout: 90}}).execTimeoutFor(string(make([]byte, 70*1024))); got != 90 {
+		t.Errorf("explicit timeout scaled to %d, want 90 untouched", got)
+	}
+}
+
+// TestDefaultTimeoutAtTheCeilingIsNotRetriedAtTheSameBudget: a scaled default
+// that reaches the lens ceiling has no larger budget to retry with, so a
+// timeout is faced once instead of waiting twice.
+func TestDefaultTimeoutAtTheCeilingIsNotRetriedAtTheSameBudget(t *testing.T) {
+	cases := []struct {
+		effective  int
+		wantRetry  int
+		wantSecond bool
+	}{
+		{effective: ExecTimeoutSeconds, wantRetry: 1200, wantSecond: true},
+		{effective: 3000, wantRetry: domain.MaxLensTimeout, wantSecond: true},
+		{effective: domain.MaxLensTimeout, wantRetry: domain.MaxLensTimeout, wantSecond: false},
+	}
+	for _, tc := range cases {
+		retried, ok := retryAfterDefault(tc.effective)
+		if retried != tc.wantRetry || ok != tc.wantSecond {
+			t.Errorf("retryAfterDefault(%d) = (%d, %v), want (%d, %v)", tc.effective, retried, ok, tc.wantRetry, tc.wantSecond)
+		}
+	}
+}
+
 // TestTimeoutIsDefaultOnlyWhenNobodyNamedIt: the flag and the file name the
 // budget through the bit the CLI sets, and a direct caller names it with the
 // number itself. Only the run that named nothing -no bit, no number- earns

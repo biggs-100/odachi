@@ -524,7 +524,7 @@ func TestPlanDoneNamesTheCountAtTheCLI(t *testing.T) {
 	if n := authoredAtTheClose(t, stdout); n <= gate.SliceLines {
 		t.Errorf("the close counted %d authored lines, want past the %d this test wrote", n, gate.SliceLines)
 	}
-	for _, want := range []string{strconv.Itoa(gate.SliceLines), "the method writes for one task"} {
+	for _, want := range []string{strconv.Itoa(gate.SliceLines), "one feature authors"} {
 		if !strings.Contains(stdout, want) {
 			t.Errorf("stdout %q does not name %q", stdout, want)
 		}

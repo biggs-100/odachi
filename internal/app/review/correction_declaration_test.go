@@ -30,6 +30,29 @@ func correctionDeclarationProject(t *testing.T) *project {
 	return p
 }
 
+// TestACorrectionAcceptsInheritedLensesWithoutBecause: a correction that
+// attaches an answer covering the predecessor's lenses as well as the delta owes
+// no --because: those lenses are inherited, not a scope a person asked to widen.
+// The old refusal printed an empty "--lens" the caller never passed.
+func TestACorrectionAcceptsInheritedLensesWithoutBecause(t *testing.T) {
+	p := correctionDeclarationProject(t)
+	all := []string{domainreview.Risk, domainreview.Readability, domainreview.Reliability, domainreview.Resilience}
+	passes := make([]domainreview.Pass, 0, len(all))
+	for _, lens := range all {
+		passes = append(passes, domainreview.Pass{Path: "a.go", Blob: gitBlob, Lens: lens})
+	}
+	p.files.files[storePath(correctedTree)] = []byte(verdictFor(t, correctedTree, "abc1234", all, passes...))
+	p.files.files[fullPath("veredicto.json")] = []byte(`{"reviewer":"agente","lenses":["risk","readability","reliability","resilience"],"inspection":{"status":"completed","paths":["b.go"]},"findings":[],"passes":[{"path":"b.go","lens":"risk"},{"path":"b.go","lens":"readability"},{"path":"b.go","lens":"reliability"},{"path":"b.go","lens":"resilience"}]}`)
+
+	result := p.run(review.Options{Attach: "veredicto.json", Since: correctedTree})
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 carried lenses accepted without --because (%s)", result.Code, result.Message)
+	}
+	if strings.Contains(result.Message, "--lens  adds") {
+		t.Errorf("the refusal names an empty --lens flag: %s", result.Message)
+	}
+}
+
 // TestACorrectionAcceptsADeclarationOfTheWholeCandidate: the correction prompt
 // shows only the moved paths, but a reviewer that declares every changed path
 // of the candidate has described this tree, not invented paths. The gate must

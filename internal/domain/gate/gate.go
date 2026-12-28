@@ -96,7 +96,7 @@ const (
 	nextVerify     = "odachi verify --exec \"<command>\""
 )
 
-// SliceLines is the number the method writes for one task. It is context, not a
+// SliceLines is the number one feature authors, measured by the method. It is context, not a
 // gate: volume stopped deciding a close when the verifier's own limits -its
 // deadline and its silence clock- began measuring what a verifier can finish, and
 // the review's prompt limit measures what a reviewer can read whole. A number of

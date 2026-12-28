@@ -537,7 +537,9 @@ odachi review --exec "cli --model {model} {prompt}"   # and with the session's m
 odachi review --exec "cli {prompt} > {verdict}"       # if its stdout is noisy, it writes the answer
 odachi review --runs 3 --exec "agent {prompt}"        # three answers per lens, filed as one verdict
 odachi review --attach verdict.json      # or save what it answered
+odachi review --fill --attach answer.json  # merge missing rows from an answer already written
 odachi review --show                     # which verdict exists, and whether one is due
+odachi review --since <tree> --show      # price a correction delta instead of the whole feature
 ```
 
 One answer is one draw of one judge, and a reviewer's answers vary between runs: the
@@ -569,9 +571,20 @@ is named.
 
 `--show` also answers whether this tree asks for a review at all: it names the
 lenses and the reason -a path, or added lines that touch concurrency or secrets-
-or says none is due because only documents changed. Review once per tree: a
+or says none is due because only documents changed. The secrets signal reads real
+credential shapes (provider prefixes like `sk-...` or `ghp_...`, bearer headers,
+`api_key = ...`, `TOKEN=...` and quoted assignments); metric identifiers such as
+`Tokens:`, `token_count` or `tokenBudget` and token words inside prose strings do
+not fire it, and an added line can opt out with `odachi: no-secret`. Review once per tree: a
 causal `BLOCKER` earns one correction and one re-review; `WARNING` and
 `SUGGESTION` go to the task doc and do not earn another round.
+
+`--exec` waits for the reviewer up to `--timeout`: the default is 600 seconds,
+growing ten seconds per KB once the prompt passes 32 KB, and the review lane has
+no silence clock, so a CLI that waits on a remote model and prints only when the
+answer is ready is not cut early. An answer refused for missing rows stays in the
+store, `--show` names it, and `--fill --attach <file>` merges a finished answer
+into the kept one without running a reviewer.
 
 The reviewer is a reader: the prompt says everything it needs is inside, so it
 must not run commands, edit files or read others. A reviewer that does puts its
@@ -600,7 +613,11 @@ same one you are talking to. The order is `--model`, then `ODACHI_MODEL` —any
 host can set it—, then the OpenCode session. When the placeholder is there and
 no model resolves, the review stops before starting the reviewer and names
 `--model`; it never picks a fallback. A command without `{model}` runs exactly as
-before, and the verdict records the command that really ran.
+before, and the verdict records the command that really ran. With `--attach` or
+`--fill`, `--model` names the judge of an answer already written and overrides
+the answer's declared attribution; without the flag a usable declared model
+stands, placeholder names such as `unknown` count as silence, and the session
+stamps or the save refuses.
 
 A model the project's lens table chose is checked against the host's own list
 (`opencode models`) before the reviewer starts: a provider the host serves but a

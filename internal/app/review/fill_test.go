@@ -92,6 +92,71 @@ func TestFillExecCompletesOnlyTheMissingRow(t *testing.T) {
 	}
 }
 
+// TestFillAttachMergesTheAttachedAnswerWithoutRunningAReviewer: --fill --attach
+// is the hand-delivered fill: the file supplies the missing rows, the kept
+// answer keeps the rows it already had, and a reviewer is never started.
+func TestFillAttachMergesTheAttachedAnswerWithoutRunningAReviewer(t *testing.T) {
+	p := fillProject()
+	attachRefusedFill(t, p)
+	p.files.files[fullPath("lleno.json")] = []byte(`{"reviewer":"agente","model":"opencode-go/attached","inspection":{"status":"completed","paths":["a.go","b.go"]},"findings":[],"passes":[{"path":"a.go","lens":"reliability"},{"path":"b.go","lens":"reliability"}]}`)
+
+	result := p.run(review.Options{Fill: true, Attach: "lleno.json"})
+
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+	if len(p.shell.commands) != 0 {
+		t.Errorf("fill --attach ran a reviewer: %v", p.shell.commands)
+	}
+	parsed, err := domainreview.Parse(p.files.files[storePath(currentTree)])
+	if err != nil {
+		t.Fatalf("the stored verdict does not parse: %v", err)
+	}
+	covered := map[string]bool{}
+	for _, pass := range parsed.Passes {
+		covered[pass.Path+" ("+pass.Lens+")"] = true
+	}
+	if !covered["a.go (reliability)"] || !covered["b.go (reliability)"] {
+		t.Errorf("the merged verdict does not hold both rows: passes = %v", parsed.Passes)
+	}
+	if len(parsed.Passes) != 2 {
+		t.Errorf("the attached answer repeated a kept row as a second pass: passes = %v", parsed.Passes)
+	}
+	if got := parsed.Models[domainreview.Reliability]; got != "opencode-go/attached" {
+		t.Errorf("reliability names %q, want the attached answer's model; models = %v", got, parsed.Models)
+	}
+	if kept := keptAnswers(t, p); len(kept) != 0 {
+		t.Errorf("kept answers = %v, want none after the fill landed", kept)
+	}
+}
+
+// TestShowNamesTheKeptRefusedAnswerAndTheFillCommand: a tree with no verdict
+// but a refused answer on disk is not empty-handed; --show names the kept file
+// and the --fill command that completes it instead of stopping at "no review".
+func TestShowNamesTheKeptRefusedAnswerAndTheFillCommand(t *testing.T) {
+	p := fillProject()
+	attachRefusedFill(t, p)
+
+	result := p.run(review.Options{Show: true})
+
+	if result.Code != review.CodeBlocked {
+		t.Fatalf("code = %d, want blocked for a tree with no verdict (%s)", result.Code, result.Message)
+	}
+	lines := strings.Join(result.Lines, "\n")
+	if !strings.Contains(lines, "kept answer:") {
+		t.Errorf("--show does not name the kept refused answer:\n%s", lines)
+	}
+	if !strings.Contains(lines, ".refused-") {
+		t.Errorf("--show does not name the refused file:\n%s", lines)
+	}
+	if !strings.Contains(lines, "--fill --exec") {
+		t.Errorf("--show does not name the fill command next:\n%s", lines)
+	}
+	if !strings.Contains(lines, "--fill --attach") {
+		t.Errorf("--show does not name the attach-fill alternative:\n%s", lines)
+	}
+}
+
 // TestPlainFillPrintsOnlyTheMissingRowsAndStoresNothing: without --exec the
 // fill form is a question, not an answer: it prints the missing rows and the
 // kept answer, says it replaces nothing, runs nobody and writes nothing.
@@ -211,6 +276,128 @@ func TestFillExecStillMissingAKeepsTheMergedAnswerAndNamesTheFill(t *testing.T) 
 		if pass.Path == "b.go" {
 			t.Errorf("the merged kept answer claims b.go answered: %v", merged.Passes)
 		}
+	}
+}
+
+// TestFillAttachCompletesAStoredPartialVerdict: the stored-verdict branch of
+// --fill --attach merges the attached rows into the stored record, keeps the
+// stored lens model and its paid row byte-identical, and stores the result.
+func TestFillAttachCompletesAStoredPartialVerdict(t *testing.T) {
+	p := fillProject()
+	seedStoredVerdict(t, p, partialStoredVerdict())
+	paidRow := domainreview.Pass{Path: "a.go", Blob: gitBlob, Lens: domainreview.Risk}
+	scopeRel, err := domainreview.ScopePath(currentTree)
+	if err != nil {
+		t.Fatalf("scope path: %v", err)
+	}
+	p.files.files[storeFile(scopeRel)] = domainreview.RenderScope(domainreview.Scope{
+		Required: []string{domainreview.Reliability},
+		Added:    []string{domainreview.Risk},
+		Asked:    "--lens risk",
+		Because:  "the test paid for risk first",
+		By:       "test",
+		At:       now.Format(time.RFC3339),
+	})
+	p.files.files[fullPath("lleno.json")] = []byte(`{"reviewer":"agente","model":"opencode-go/attached","inspection":{"status":"completed","paths":["a.go","b.go"]},"findings":[],"passes":[{"path":"a.go","lens":"reliability"},{"path":"b.go","lens":"reliability"}]}`)
+
+	result := p.run(review.Options{Fill: true, Attach: "lleno.json", Because: "the test pays for the missing lens"})
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+	parsed, err := domainreview.Parse(p.files.files[storePath(currentTree)])
+	if err != nil {
+		t.Fatalf("the stored verdict does not parse: %v", err)
+	}
+	rows := map[domainreview.Pass]bool{}
+	for _, pass := range parsed.Passes {
+		rows[pass] = true
+	}
+	for _, want := range []domainreview.Pass{
+		paidRow,
+		{Path: "a.go", Blob: gitBlob, Lens: domainreview.Reliability},
+		{Path: "b.go", Blob: gitBlob, Lens: domainreview.Reliability},
+	} {
+		if !rows[want] {
+			t.Errorf("row %v is missing from the merged verdict: passes = %v", want, parsed.Passes)
+		}
+	}
+	if got := parsed.Models[domainreview.Risk]; got != "opencode-go/stored-risk" {
+		t.Errorf("risk names %q, want the stored model preserved; models = %v", got, parsed.Models)
+	}
+	if got := parsed.Models[domainreview.Reliability]; got != "opencode-go/attached" {
+		t.Errorf("reliability names %q, want the attached model; models = %v", got, parsed.Models)
+	}
+}
+
+// TestFillAttachKeepsTheJudgedLensModelWhenTheFillNamesItsOwn: a fill answer
+// owns only the rows it filled. The risk row the kept answer already had stays
+// attributed to its judge even when --model or the attached answer names a
+// different model for the reliability row it supplies.
+func TestFillAttachKeepsTheJudgedLensModelWhenTheFillNamesItsOwn(t *testing.T) {
+	p := fillProject()
+	keptRel := domainreview.Dir + "/" + currentTree + ".refused-deadbeef.json"
+	p.files.files[storeFile(keptRel)] = []byte(`{"reviewer":"agente","lenses":["risk","reliability"],"models":{"risk":"opencode-go/model-a"},"inspection":{"status":"completed","paths":["a.go","b.go"]},"findings":[],"passes":[{"path":"a.go","lens":"risk"},{"path":"b.go","lens":"risk"},{"path":"a.go","lens":"reliability"}]}`)
+	p.files.files[fullPath("lleno.json")] = []byte(`{"reviewer":"agente","model":"opencode-go/model-b","lenses":["risk","reliability"],"models":{"risk":"opencode-go/model-b","reliability":"opencode-go/model-b"},"inspection":{"status":"completed","paths":["a.go","b.go"]},"findings":[],"passes":[{"path":"a.go","lens":"risk"},{"path":"b.go","lens":"risk"},{"path":"b.go","lens":"reliability"}]}`)
+
+	result := p.run(review.Options{Fill: true, Attach: "lleno.json", Because: "the kept answer already declared risk"})
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+	parsed, err := domainreview.Parse(p.files.files[storePath(currentTree)])
+	if err != nil {
+		t.Fatalf("the stored verdict does not parse: %v", err)
+	}
+	if got := parsed.Models[domainreview.Risk]; got != "opencode-go/model-a" {
+		t.Errorf("risk names %q, want the kept answer's judge model-a; models = %v", got, parsed.Models)
+	}
+	if got := parsed.Models[domainreview.Reliability]; got != "opencode-go/model-b" {
+		t.Errorf("reliability names %q, want the fill answer's judge model-b; models = %v", got, parsed.Models)
+	}
+}
+
+// TestFillExecModelFlagKeepsTheJudgedLensModel: --model beside a fill stamps
+// the rows the fill answered, not the stored lenses it merged into.
+func TestFillExecModelFlagKeepsTheJudgedLensModel(t *testing.T) {
+	p := fillProject()
+	keptRel := domainreview.Dir + "/" + currentTree + ".refused-deadbeef.json"
+	p.files.files[storeFile(keptRel)] = []byte(`{"reviewer":"agente","lenses":["risk","reliability"],"models":{"risk":"opencode-go/model-a"},"inspection":{"status":"completed","paths":["a.go","b.go"]},"findings":[],"passes":[{"path":"a.go","lens":"risk"},{"path":"b.go","lens":"risk"},{"path":"a.go","lens":"reliability"}]}`)
+	p.shell.output = `{"model":"claude-sonnet-4-5","inspection":{"status":"completed","paths":["a.go","b.go"]},"findings":[],"passes":[{"path":"b.go","lens":"reliability"}]}`
+
+	result := p.run(review.Options{Fill: true, Exec: "revisor --model {model}", Model: "opencode-go/model-b", Because: "the kept answer already declared risk"})
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+	parsed, err := domainreview.Parse(p.files.files[storePath(currentTree)])
+	if err != nil {
+		t.Fatalf("the stored verdict does not parse: %v", err)
+	}
+	if got := parsed.Models[domainreview.Risk]; got != "opencode-go/model-a" {
+		t.Errorf("risk names %q, want the kept answer's judge model-a; models = %v", got, parsed.Models)
+	}
+	if got := parsed.Models[domainreview.Reliability]; got != "opencode-go/model-b" {
+		t.Errorf("reliability names %q, want the fill's --model model-b; models = %v", got, parsed.Models)
+	}
+}
+
+// TestFillModelFlagOverridesADeclaredAnswerModel: --model beside a fill is the
+// human naming the judge, so it overrides a model the fill answer invented.
+func TestFillModelFlagOverridesADeclaredAnswerModel(t *testing.T) {
+	p := fillProject()
+	attachRefusedFill(t, p)
+
+	p.host.model = "opencode-go/fill-session"
+	p.shell.output = `{"model":"claude-sonnet-4-5","inspection":{"status":"completed","paths":["a.go","b.go"]},"findings":[],"passes":[{"path":"b.go","lens":"reliability"}]}`
+
+	result := p.run(review.Options{Fill: true, Exec: "revisor --model {model}", Model: "opencode-go/deepseek-v4.1-flash"})
+	if result.Code != review.CodeOK {
+		t.Fatalf("code = %d, want 0 (%s)", result.Code, result.Message)
+	}
+	parsed, err := domainreview.Parse(p.files.files[storePath(currentTree)])
+	if err != nil {
+		t.Fatalf("the stored verdict does not parse: %v", err)
+	}
+	if got := parsed.Models[domainreview.Reliability]; got != "opencode-go/deepseek-v4.1-flash" {
+		t.Errorf("reliability names %q, want the --model flag's identity", got)
 	}
 }
 

@@ -69,6 +69,15 @@ const EmptyTree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 // --timeout, and the run says which number it used.
 const ExecTimeoutSeconds = 600
 
+// A default budget grows with a large prompt: a four-lens question of 50-70 KB
+// asks a slow model for more than ten silent minutes, so every KB past 32 adds
+// ten seconds, capped at the lens ceiling. An explicit --timeout or a project's
+// lens_timeout_s never scales.
+const (
+	execTimeoutBaseKB = 32
+	execTimeoutPerKB  = 10
+)
+
 // MaxRuns is how many draws one verdict may hold. Past ten it is an experiment,
 // and an experiment is designed somewhere else: a measurement names the same
 // ceiling in `review probe`, and a verdict names it here.
@@ -467,8 +476,8 @@ func Run(opts Options, files Files, git Git, shell Shell, lenses Lenses, host Ho
 	if opts.Fill && opts.Runs > 1 {
 		return blocked("--runs " + strconv.Itoa(opts.Runs) + " has nothing to count with --fill: a fill re-asks each missing lens once")
 	}
-	if opts.Fill && (opts.Attach != "" || opts.Show || opts.All || opts.Refute != "" || opts.Dismiss != "") {
-		return blocked("--fill completes the kept answer with --exec, or prints what to ask without it; it does not go with --attach, --show, --all, --refute or --dismiss")
+	if opts.Fill && (opts.Show || opts.All || opts.Refute != "" || opts.Dismiss != "" || opts.Ack != "") {
+		return blocked("--fill completes the kept answer with --exec or --attach, or prints what to ask without it; it does not go with --show, --all, --refute, --dismiss or --ack")
 	}
 
 	// The lanes that write into the clone's store take the lock; --show and --all
@@ -1489,7 +1498,15 @@ func (r *runner) optionsLine(model string) string {
 	catalog, known := r.hostModelsFor()
 	if known {
 		if len(catalog) > 0 {
-			out.WriteString("; the host serves: " + strings.Join(catalog, ", "))
+			const shownModels = 8
+			shown := catalog
+			if len(shown) > shownModels {
+				shown = shown[:shownModels]
+			}
+			out.WriteString("; the host serves: " + strings.Join(shown, ", "))
+			if extra := len(catalog) - len(shown); extra > 0 {
+				out.WriteString(" and " + strconv.Itoa(extra) + " more")
+			}
 		}
 	}
 
@@ -1622,6 +1639,15 @@ func (r *runner) execTimeout() int {
 // retry at double would override it (0489).
 func (r *runner) timeoutIsDefault() bool {
 	return !r.opts.TimeoutExplicit && r.opts.Timeout == 0
+}
+
+// retryAfterDefault is the one retry a default-budget timeout earns: double
+// the budget, only when that is a real increase. A scaled default already at
+// the lens ceiling has no larger budget to try, so waiting the same ceiling
+// again would only double the time.
+func retryAfterDefault(effective int) (int, bool) {
+	retried := retryBudget(effective)
+	return retried, retried > effective
 }
 
 // retryBudget is the budget a timed-out default attempt is retried at: double
@@ -1968,6 +1994,9 @@ func (r *runner) exec() (result Result) {
 					// retried -and then both budgets are said, so the refusal
 					// never reads as if 1200 were the number nobody chose.
 					budget := r.execTimeout()
+					if answer.budget > 0 {
+						budget = answer.budget
+					}
 					retryClause := ""
 					if answer.retryBudget > 0 {
 						budget = answer.retryBudget
@@ -2384,6 +2413,10 @@ type reply struct {
 	// budgets.
 	firstBudget int
 	retryBudget int
+	// budget is the budget the last attempt waited, so a timeout refusal names
+	// the number that was really waited even when a default scaled with the
+	// prompt size.
+	budget int
 }
 
 // prepareRound builds what every unit of one round needs before any of them is
@@ -2456,9 +2489,9 @@ func (r *runner) prepareRound(tree string, round drawing) ([]prepared, *Result) 
 // lenses of their own. The attempt one unit makes is payUnit, with its
 // timeout retry inside it.
 func (r *runner) payRound(units []prepared) []reply {
-	shell, dir, timeout := r.shell, r.frozen, r.execTimeout()
+	shell, dir := r.shell, r.frozen
 	return r.payBounded(len(units), func(i int) reply {
-		return r.payUnit(shell, dir, units[i], timeout)
+		return r.payUnit(shell, dir, units[i], r.execTimeoutFor(units[i].prompt))
 	})
 }
 
@@ -2509,13 +2542,18 @@ func (r *runner) payBounded(n int, attempt func(i int) reply) []reply {
 // goroutine still touches nothing but the call, as payRound promises.
 func (r *runner) payUnit(shell Shell, dir string, unit prepared, timeout int) reply {
 	first := replyOf(shell.RunInput(dir, unit.command, unit.prompt, timeout))
+	first.budget = timeout
 	if first.err != nil || !first.timedOut || !r.timeoutIsDefault() {
 		return first
 	}
-	retried := retryBudget(timeout)
+	retried, retry := retryAfterDefault(timeout)
+	if !retry {
+		return first
+	}
 	second := replyOf(shell.RunInput(dir, unit.command, unit.prompt, retried))
 	second.firstBudget = timeout
 	second.retryBudget = retried
+	second.budget = retried
 	return second
 }
 
@@ -2901,6 +2939,12 @@ func (r *runner) show() Result {
 	work, problem := r.worktree()
 	assessed := problem == nil
 	if problem != nil {
+		// A --since reference that cannot be resolved or read is not an unknown
+		// base to fall around: --show must refuse it, or it would answer about
+		// the current tree while the caller asked about a correction.
+		if strings.TrimSpace(r.opts.Since) != "" {
+			return *problem
+		}
 		// --show answers even when the base cannot be compared: the verdict is
 		// named by the tree, and a tree the tool can still read is enough to
 		// find it. Hiding a verdict because a flag is wrong would be worse.
@@ -2931,6 +2975,7 @@ func (r *runner) show() Result {
 		if line := r.promptPreviewLine(work, required); line != "" {
 			result.Lines = append(result.Lines, line)
 		}
+		result.Lines = append(result.Lines, r.keptRefusedLines(tree)...)
 		return r.withDoor(tree, result)
 	}
 
@@ -2946,7 +2991,11 @@ func (r *runner) show() Result {
 	// is would be the gate's silence bought with a word.
 	var required []string
 	if assessed {
-		required = r.requiredLenses(work)
+		if strings.TrimSpace(r.opts.Since) != "" {
+			required = r.requiredLenses(work)
+		} else {
+			required = r.showRequiredLenses(work, &parsed)
+		}
 	}
 
 	summary := summaryLine(tree, parsed, required)
@@ -2957,7 +3006,8 @@ func (r *runner) show() Result {
 		// human reads the token, so it prints the exact command that seals it.
 		lines = append(lines, "ack: pending - seal it with "+parsed.AckCommand())
 	}
-	lines = append(lines, r.lensCoverage(work, parsed)...)
+	lines = append(lines, r.lensCoverage(required, parsed)...)
+	lines = append(lines, r.keptRefusedLines(tree)...)
 	if assessed {
 		lines = append(lines, r.judgedModelLines(parsed)...)
 		if len(missing) > 0 {
@@ -3334,9 +3384,7 @@ func sameIdentity(models []string, required int) bool {
 
 // lensCoverage is the two lines that make the optional gate predictable: what
 // this tree requires and what the verdict covers.
-func (r *runner) lensCoverage(work *worktree, verdict domain.Verdict) []string {
-	required := r.requiredLenses(work)
-
+func (r *runner) lensCoverage(required []string, verdict domain.Verdict) []string {
 	lines := []string{lensLine(required, verdict)}
 	missing := verdict.Missing(required)
 	if len(missing) == 0 {
@@ -3835,8 +3883,18 @@ func (r *runner) storeIn(parsed domain.Verdict, work *worktree, base string, jud
 	if judged == nil {
 		// The scope is measured against the same rule the stamp used: the class of
 		// the candidate plus the lens each declared risk names is what the evidence
-		// asks for, so an attached answer that covers it raised nothing.
-		required := r.evidenceLenses(base, work.paths, work.diff)
+		// asks for, so an attached answer that covers it raised nothing. A correction
+		// also inherits the predecessor verdict's lenses: those are carried, not
+		// added by a person, and demanding --because for them was the false refusal.
+		required, reqProblem := r.basisLenses(candidate{base: base, tree: tree, paths: work.paths, diff: work.diff})
+		if reqProblem != nil {
+			return *reqProblem
+		}
+		if strings.TrimSpace(r.opts.Since) != "" {
+			if predecessor, problem := r.sinceVerdict(); problem == nil {
+				required = domain.Add(required, predecessor.Lenses)
+			}
+		}
 		if problem := r.widenedRefusal(tree, required, sealed.Lenses); problem != nil {
 			return *problem
 		}
@@ -4082,75 +4140,6 @@ func (r *runner) stampLenses(verdict domain.Verdict, base string, class domain.T
 				stamped.Findings[i].Lens = stamped.Lenses[0]
 			}
 		}
-	}
-	return stamped, nil
-}
-
-// stampAttachModel stamps the model this run names into every lens of an
-// attached answer that omits one, and refuses the save when no model can be
-// named. The resolution is the one --exec uses for its default — the --model
-// flag, then the session's model (ODACHI_MODEL, then the host's session) —
-// asked here, where an answer exists to be attributed. The project's lens
-// table is not a source: it names who should judge, not who did, and stamping
-// it would put a name in the receipt that never read these bytes. A lens that
-// declares a model — its own entry or the shared one — is left alone, and a
-// verdict with no lenses claims no judge and needs no stamp. Only the lenses
-// being saved are judged: a merged answer keeps what its other halves said.
-func (r *runner) stampAttachModel(verdict domain.Verdict) (domain.Verdict, *Result) {
-	declared := make(map[string]bool, len(verdict.Models))
-	for key, model := range verdict.Models {
-		if strings.TrimSpace(model) != "" {
-			declared[strings.ToLower(strings.TrimSpace(key))] = true
-		}
-	}
-	var omitted []string
-	for _, lens := range verdict.Lenses {
-		name := strings.ToLower(strings.TrimSpace(lens))
-		if name == "" {
-			continue
-		}
-		if declared[name] || strings.TrimSpace(verdict.Model) != "" {
-			continue
-		}
-		omitted = append(omitted, name)
-	}
-	if len(omitted) == 0 {
-		return verdict, nil
-	}
-
-	stamp := strings.TrimSpace(r.opts.Model)
-	if stamp == "" {
-		stamp = r.hostModelFor()
-	}
-	checked, err := domain.NormalizeModel(stamp)
-	if err != nil {
-		problem := r.refused(r.opts.Attach, err.Error())
-		return domain.Verdict{}, &problem
-	}
-	if checked == "" {
-		remedy := fmt.Sprintf("run %s --model <id> to stamp the model that judged it", r.attachNext(r.opts.Attach))
-		if r.opts.Fill {
-			remedy = fmt.Sprintf("run %s --model <id> to stamp the model that judged it", r.fillNext())
-		}
-		problem := r.refused(r.opts.Attach, fmt.Sprintf("the answer for %s does not say who judged it, and no model can be named to stamp: pass --model <provider/model> or let the session name one (ODACHI_MODEL or the session would also fill it): %s",
-			strings.Join(omitted, ", "), remedy))
-		return domain.Verdict{}, &problem
-	}
-
-	stamped := verdict
-	if stamped.Models == nil {
-		stamped.Models = make(map[string]string, len(omitted))
-	}
-	if stamped.ModelSources == nil {
-		stamped.ModelSources = make(map[string]domain.Source, len(omitted))
-	}
-	source := domain.SourceSession
-	if strings.TrimSpace(r.opts.Model) != "" {
-		source = domain.SourceFlag
-	}
-	for _, lens := range omitted {
-		stamped.Models[lens] = checked
-		stamped.ModelSources[lens] = source
 	}
 	return stamped, nil
 }
@@ -5569,7 +5558,11 @@ func (r *runner) widenedRefusal(tree string, required, selected []string) *Resul
 	if len(required) > 0 {
 		asked = "the evidence asks for " + strings.Join(required, ", ")
 	}
-	problem := blocked("--lens " + oneLine(strings.TrimSpace(r.opts.Lens)) + " adds " + strings.Join(added, ", ") +
+	who := "the answer"
+	if strings.TrimSpace(r.opts.Lens) != "" {
+		who = "--lens " + oneLine(strings.TrimSpace(r.opts.Lens))
+	}
+	problem := blocked(who + " adds " + strings.Join(added, ", ") +
 		" to a tree where " + asked + "; say why with --because \"<why>\", because the scope record is the only place" +
 		" a later reader learns who asked and in whose words")
 	return &problem
@@ -7195,6 +7188,12 @@ func (r *runner) attachNext(path string) string {
 // again; a correction keeps --since so the fill completes that correction's record.
 func (r *runner) fillNext() string {
 	return "odachi review" + r.contextNext() + ` --fill --exec "<command>"`
+}
+
+// fillAttachNext is the command that merges an answer already written without
+// running a reviewer.
+func (r *runner) fillAttachNext(path string) string {
+	return "odachi review" + r.contextNext() + " --fill --attach " + path
 }
 
 // fillAgain is the retry form for a fill that could not reach the store yet; it

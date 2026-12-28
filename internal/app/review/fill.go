@@ -37,6 +37,18 @@ func (r *runner) fill() (result Result) {
 	}
 	work := &worktree{tree: cand.tree, base: cand.base, paths: cand.paths, diff: cand.diff}
 
+	// An attached answer is read before the kept answer is chosen: a bad file
+	// must refuse before any store decision, and the fill merges it the same
+	// way an --exec answer merges, without running a reviewer.
+	var attached *domain.Verdict
+	if strings.TrimSpace(r.opts.Attach) != "" {
+		parsed, problem := r.attachedFillAnswer()
+		if problem != nil {
+			return *problem
+		}
+		attached = &parsed
+	}
+
 	stored, problem := r.storedRawVerdict(cand.tree)
 	if problem != nil {
 		return *problem
@@ -46,7 +58,7 @@ func (r *runner) fill() (result Result) {
 		return *problem
 	}
 	if stored != nil {
-		return r.fillFromStored(cand, work, *stored, kept, keptRel)
+		return r.fillFromStored(cand, work, *stored, kept, keptRel, attached)
 	}
 	if kept == nil {
 		return r.noKeptAnswer(cand.tree)
@@ -68,6 +80,9 @@ func (r *runner) fill() (result Result) {
 	}
 
 	missing := missingLenses(gaps)
+	if attached != nil {
+		return r.attachFill(cand, work, *kept, keptRel, gaps, missing, nil, fault, *attached)
+	}
 	if strings.TrimSpace(r.opts.Exec) == "" {
 		return r.plainFill(cand, *kept, keptRel, gaps, missing, fault)
 	}
@@ -120,7 +135,7 @@ func (r *runner) storedRawVerdict(tree string) (*domain.Verdict, *Result) {
 // lens are both gaps, and both are re-asked. A stored verdict those
 // measurements find complete has nothing to fill, and the refusal names
 // the command that would re-pay a lens instead of a bare --show.
-func (r *runner) fillFromStored(cand candidate, work *worktree, stored domain.Verdict, refused *domain.Verdict, refusedRel string) Result {
+func (r *runner) fillFromStored(cand candidate, work *worktree, stored domain.Verdict, refused *domain.Verdict, refusedRel string, attached *domain.Verdict) Result {
 	rel, err := domain.Path(cand.tree)
 	if err != nil {
 		return blocked(oneLine(err.Error()) + "; I wrote nothing: run odachi review" + r.contextNext() + " --fill again")
@@ -175,10 +190,10 @@ func (r *runner) fillFromStored(cand candidate, work *worktree, stored domain.Ve
 	if len(gaps) == 0 && fault == nil {
 		// The stored verdict and the refused draft together already
 		// answer every row. Nothing is left to re-ask: the exec form
-		// saves the merged record without running a reviewer, and the
-		// printed form only says so.
+		// saves the merged record without running a reviewer, the attach
+		// form merges the file and saves it, and the printed form only says so.
 		message := fmt.Sprintf("the stored verdict in %s plus the kept answer in %s already cover every row for this tree: there is no missing row to re-ask", label, refusedRel)
-		if strings.TrimSpace(r.opts.Exec) == "" {
+		if strings.TrimSpace(r.opts.Exec) == "" && attached == nil {
 			return Result{
 				Code:    CodeBlocked,
 				Message: message,
@@ -188,10 +203,16 @@ func (r *runner) fillFromStored(cand candidate, work *worktree, stored domain.Ve
 				},
 			}
 		}
+		if attached != nil {
+			return r.attachFill(cand, work, base, label, nil, nil, stored.Lenses, fault, *attached)
+		}
 		return r.execFill(cand, work, base, label, nil, nil, stored.Lenses, fault)
 	}
 
 	missing := missingLenses(gaps)
+	if attached != nil {
+		return r.attachFill(cand, work, base, label, gaps, missing, stored.Lenses, fault, *attached)
+	}
 	if strings.TrimSpace(r.opts.Exec) == "" {
 		return r.plainFill(cand, base, label, gaps, missing, fault)
 	}
@@ -544,9 +565,9 @@ func (r *runner) execFill(cand candidate, work *worktree, kept domain.Verdict, k
 	// refuses with the merge built so far kept (fillStop), exactly as the
 	// sequential loop did — the later groups were paid where they were not
 	// started before, which is the price of paying them at once (0497).
-	shell, dir, timeout := r.shell, r.frozen, r.execTimeout()
+	shell, dir := r.shell, r.frozen
 	answers := r.payBounded(len(calls), func(i int) reply {
-		return replyOf(shell.RunInput(dir, calls[i].command, calls[i].prompt, timeout))
+		return replyOf(shell.RunInput(dir, calls[i].command, calls[i].prompt, r.execTimeoutFor(calls[i].prompt)))
 	})
 
 	merged := kept
@@ -560,7 +581,7 @@ func (r *runner) execFill(cand candidate, work *worktree, kept domain.Verdict, k
 		case runErr != nil:
 			return r.fillStop(call.command+" did not give a fill answer: could not run the reviewer: "+oneLine(runErr.Error()), diagnosis, merged, joined, keptRel, work, rel)
 		case timedOut:
-			return r.fillStop(fmt.Sprintf("%s did not give a fill answer: the review did not finish in %ds", call.command, r.execTimeout()), diagnosis, merged, joined, keptRel, work, rel)
+			return r.fillStop(fmt.Sprintf("%s did not give a fill answer: the review did not finish in %ds", call.command, r.execTimeoutFor(call.prompt)), diagnosis, merged, joined, keptRel, work, rel)
 		case exitCode != 0:
 			return r.fillStop(fmt.Sprintf("%s did not give a fill answer: the reviewer exited with code %d", call.command, exitCode), diagnosis, merged, joined, keptRel, work, rel)
 		}
@@ -724,52 +745,6 @@ func partialAnswers(partial domain.Verdict, gap domain.Gap, group []string) bool
 		}
 	}
 	return false
-}
-
-// fillModelFor names who judged one filled lens. A model the answer
-// arrived with -- its own map entry or its single model -- is kept. The
-// exec group's resolved model comes next, because that is the identity
-// the command actually ran with; then the T3 stamp, the --model flag or
-// the session's. With none of the three the save refuses, naming the
-// stamp the way an unattributed attach does.
-func (r *runner) fillModelFor(partial domain.Verdict, lens, groupModel string) (string, *Result) {
-	declared := ""
-	for key, model := range partial.Models {
-		if strings.EqualFold(strings.TrimSpace(key), lens) && strings.TrimSpace(model) != "" {
-			declared = model
-		}
-	}
-	if declared == "" {
-		declared = partial.Model
-	}
-	if strings.TrimSpace(declared) != "" {
-		checked, err := domain.NormalizeModel(declared)
-		if err != nil {
-			problem := blocked(oneLine(err.Error()) + "; no verdict was stored: run odachi review" + r.contextNext() + " --fill again")
-			return "", &problem
-		}
-		return checked, nil
-	}
-
-	stamp := strings.TrimSpace(groupModel)
-	if stamp == "" {
-		stamp = strings.TrimSpace(r.opts.Model)
-	}
-	if stamp == "" {
-		stamp = r.hostModelFor()
-	}
-	checked, err := domain.NormalizeModel(stamp)
-	if err != nil {
-		problem := blocked(oneLine(err.Error()) + "; no verdict was stored: run odachi review" + r.contextNext() + " --fill again")
-		return "", &problem
-	}
-	if checked == "" {
-		message := fmt.Sprintf("the fill answer for %s does not say who judged it, and no model can be named to stamp: pass --model <provider/model> or let the session name one (ODACHI_MODEL or the session would also fill it): run %s --model <id> to stamp the model that judged it",
-			lens, r.fillNext())
-		problem := Result{Code: CodeBlocked, Message: message, Lines: []string{message}}
-		return "", &problem
-	}
-	return checked, nil
 }
 
 // canaryMissing names the canary lines an answer does not carry: the quotation

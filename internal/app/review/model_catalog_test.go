@@ -2,6 +2,7 @@ package review_test
 
 import (
 	"errors"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -60,6 +61,37 @@ func TestAModelTheHostDoesNotServeIsRefusedBeforeTheReviewerStarts(t *testing.T)
 	}
 	if p.shell.asked {
 		t.Errorf("the reviewer was started for a model the host does not serve: %v", p.shell.commands)
+	}
+}
+
+// TestAFailedReviewerAbbreviatesALongModelCatalog: a host serving forty models
+// names the first eight and the count of the rest, so the refusal stays readable.
+func TestAFailedReviewerAbbreviatesALongModelCatalog(t *testing.T) {
+	p := newProject()
+	p.host.model = "opencode-go/session"
+	p.host.known = true
+	for i := 0; i < 40; i++ {
+		p.host.models = append(p.host.models, "opencode-go/model-"+strconv.Itoa(i))
+	}
+	p.shell.exitCode = 1
+	p.shell.stderr = "model not found"
+
+	result := p.run(review.Options{
+		Exec:       "revisor --model {model}",
+		Lens:       "risk",
+		Because:    "the test pins the abbreviated catalog",
+		LensModels: map[string]string{"risk": "opencode-go/retired-model"},
+	})
+	if result.Code != review.CodeBlocked {
+		t.Fatalf("code = %d, want blocked (%s)", result.Code, result.Message)
+	}
+	for _, want := range []string{"opencode-go/model-0", "opencode-go/model-7", "and 32 more"} {
+		if !strings.Contains(result.Message, want) {
+			t.Errorf("the refusal does not carry %q:\n%s", want, result.Message)
+		}
+	}
+	if strings.Contains(result.Message, "opencode-go/model-39") {
+		t.Errorf("the refusal still lists the whole catalog:\n%s", result.Message)
 	}
 }
 

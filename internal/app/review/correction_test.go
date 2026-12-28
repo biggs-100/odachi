@@ -276,6 +276,47 @@ func TestACorrectionWithNothingToCorrectRefuses(t *testing.T) {
 	}
 }
 
+// TestShowWithAnInvalidSinceRefusesInsteadOfAnsweringTheCurrentTree: with
+// --since the show must surface the correction reference error; falling back to
+// the current tree would answer about bytes nobody asked for.
+func TestShowWithAnInvalidSinceRefusesInsteadOfAnsweringTheCurrentTree(t *testing.T) {
+	p := correctionDeclarationProject(t)
+
+	result := p.run(review.Options{Since: "ffffffffffffffffffffffffffffffffffffffff", Show: true})
+	if result.Code != review.CodeBlocked {
+		t.Fatalf("code = %d, want blocked for an unknown --since (%s)", result.Code, result.Message)
+	}
+	said := result.Message + "\n" + strings.Join(result.Lines, "\n")
+	if strings.Contains(said, "there is no review for this tree") {
+		t.Errorf("--show answered for the current tree despite the invalid --since:\n%s", said)
+	}
+	if !strings.Contains(said, "no verdict in this clone starts with") {
+		t.Errorf("--show does not name the missing --since verdict:\n%s", said)
+	}
+}
+
+// TestShowWithSincePricesOnlyTheDelta: --show beside --since names the delta's
+// required lens (reliability), not the whole feature's four, and keeps --since in
+// the next review command.
+func TestShowWithSincePricesOnlyTheDelta(t *testing.T) {
+	p := correctionDeclarationProject(t)
+
+	result := p.run(review.Options{Since: correctedTree, Show: true})
+	if result.Code != review.CodeBlocked {
+		t.Fatalf("code = %d, want blocked for a tree with no verdict (%s)", result.Code, result.Message)
+	}
+	lines := strings.Join(result.Lines, "\n")
+	if !strings.Contains(lines, "required: reliability") {
+		t.Errorf("--show --since does not price the correction delta:\n%s", lines)
+	}
+	if strings.Contains(lines, "required: risk, readability, reliability, resilience") {
+		t.Errorf("--show --since still asks for the whole feature's four lenses:\n%s", lines)
+	}
+	if !strings.Contains(lines, "--since "+correctedTree) {
+		t.Errorf("--show --since drops --since from the next command:\n%s", lines)
+	}
+}
+
 // TestACorrectionNeedsTheVerdictItCompletes: a correction completes an answer this
 // clone holds. Without that file there is nothing to complete, and the refusal says
 // which tree it looked for instead of reviewing the whole candidate in silence.
