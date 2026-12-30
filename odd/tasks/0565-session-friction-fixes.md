@@ -23,7 +23,7 @@ R1 · "Los ocho roces reportados al trabajar con odachi 0.88.6 quedan corregidos
 - [x] T4 · Document reviewer --exec commands for OpenCode, Claude and Codex   R1 · S1 · route:inline · tree:299a6ee1c4825e7fe0ece3a5c0f3e599d9497bf9
 - [x] T5 · Group duplicate active findings by location in review --show   R1 · S1 · route:inline · tree:e668a4f5df4fd14142babe8e9b7c3fc3e3393da7
 - [x] T6 · Keep task-doc notes after proof and verdict as paperwork   R1 · S1 · route:inline · tree:4f66fad60ee0d97431d84499a8eb9684e1845e31
-- [ ] T7 · Print one valid ack token in multi-unit review runs   R1 · S1 · route:inline
+- [x] T7 · Print one valid ack token in multi-unit review runs   R1 · S1 · route:inline · tree:be0935f06a333916e71d29add7a190db5213680a
 - [ ] T8 · Refuse duplicate-tree --commit and warn on uncommitted work   R1 · S1 · route:inline
 - [ ] T9 · Record CHANGELOG and close the feature with proof and review   R1 · S1 · route:inline
 
