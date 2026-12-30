@@ -273,8 +273,8 @@ atomic status file with a sanitized command, pid and heartbeat under the clone's
 runs and tolerates corrupt files without a daemon.
 
 `init` takes care of that for you, and of two things that are not artifacts: it
-leaves a marked block in the project's `.gitignore` (`/proof/` and `*.bak-*`,
-versioned, so it survives a clone) and a rules block in `AGENTS.md` —what the
+leaves a marked block in the project's `.gitignore` (`/proof/`, `*.bak-*` and
+`/docs/next-session.md`, versioned, so it survives a clone) and a rules block in `AGENTS.md` -what the
 agent reads before touching anything— plus the commit-msg hook that runs
 `odachi check --message` on this tree's proof. In a project without `init`, the
 proof protects itself with its own `proof/.gitignore`. The verdicts need no rule:
