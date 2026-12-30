@@ -81,6 +81,9 @@ type Options struct {
 type Git interface {
 	HeadTree(root string) (string, error)
 	WorktreeTree(root string) (string, error)
+	// Between names the paths that differ between two trees: a worktree that is
+	// not HEAD owes the names of what keeps it dirty, not only that it differs.
+	Between(root, from, to string) ([]string, error)
 	TreeOf(root, commit string) (string, error)
 	// Diff is the text of the change between base and the tree that stands: the
 	// same bytes the plan weighs before a step opens and the close names after
@@ -542,20 +545,21 @@ func markDone(current tasks.Document, files Files, opts Options) Result {
 	// those bytes are a commit. The sha of a local commit does not survive a
 	// rebase; a tree does, and it is the identity a proof and a verdict already use.
 	var note string
+	var detail string
 	if mark == "" {
 		if hasDoneAfter(current.Doc, id) {
 			// Marking an older step after a later one is done: HEAD is not this
 			// step's commit, and guessing would attach the wrong bytes.
 			note = "pass --commit: a later step is already done"
 		} else {
-			mark, note = committedTree(opts)
-			if mark == "" && note != "" {
+			mark, detail = committedTree(opts)
+			if mark == "" && detail != "" {
 				// A step closes on the bytes it produced. Closing one over a worktree
 				// that is not HEAD leaves the feature done over uncommitted work, and
 				// from there the proof, the message lane and the hook refuse each
 				// other: no commit declares the risk, the message lane will not run a
 				// command, and the hook demands the proof the other two owe (0381).
-				return blocked(fmt.Sprintf("step %s did not close: the worktree is not a commit, so there is no tree to record; commit the code first (the staged task doc is committed after proof and review), or pass odachi plan --done %s --commit <sha>", id, id))
+				return blocked(fmt.Sprintf("step %s did not close: %s, so there is no tree to record; commit the code first (the staged task doc is committed after proof and review), or pass odachi plan --done %s --commit <sha>", id, detail, id))
 			}
 		}
 	}
@@ -734,8 +738,9 @@ func hasDoneAfter(doc taskdoc.TaskDoc, id string) bool {
 }
 
 // committedTree is the mark a step can honestly carry: the tree of HEAD, and only
-// when the worktree is that commit. The reason it returns when they differ is the
-// refusal: a step does not close over bytes the repository cannot back (0381).
+// when the worktree is that commit. The detail it returns when they differ is the
+// refusal: a step does not close over bytes the repository cannot back (0381), and
+// the paths that keep the worktree dirty are named so a human knows what to clean.
 func committedTree(opts Options) (string, string) {
 	if opts.Git == nil {
 		return "", ""
@@ -749,9 +754,26 @@ func committedTree(opts Options) (string, string) {
 		return "", ""
 	}
 	if worktree != head {
-		return "", "the tree was not recorded: the worktree is not the commit; pass --commit <sha> to record it"
+		detail := "the worktree is not a commit"
+		if paths, err := opts.Git.Between(opts.Dir, head, worktree); err == nil && len(paths) > 0 {
+			detail += " (changed since HEAD: " + pathNote(paths) + ")"
+		}
+		return "", detail
 	}
 	return "tree:" + head, ""
+}
+
+// pathNote names paths in one line, capped so a refusal stays readable: the human
+// needs to recognize what is dirty, not to read a manifest.
+func pathNote(paths []string) string {
+	if len(paths) == 0 {
+		return ""
+	}
+	const limit = 8
+	if len(paths) > limit {
+		return strings.Join(paths[:limit], ", ") + fmt.Sprintf(" and %d more", len(paths)-limit)
+	}
+	return strings.Join(paths, ", ")
 }
 
 // recordRepairedStep rewrites a done step's tree mark and appends the old mark

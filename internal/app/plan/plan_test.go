@@ -285,6 +285,9 @@ type fakeGit struct {
 	diff    string
 	diffErr error
 	asked   *string
+
+	// between is the path list a worktree that is not HEAD answers.
+	between []string
 }
 
 func (g fakeGit) HeadTree(string) (string, error) {
@@ -295,6 +298,10 @@ func (g fakeGit) HeadTree(string) (string, error) {
 }
 
 func (g fakeGit) WorktreeTree(string) (string, error) { return g.worktree, nil }
+
+// Between answers the paths that differ between two trees; the close names them
+// when the worktree is not the commit.
+func (g fakeGit) Between(string, string, string) ([]string, error) { return g.between, nil }
 
 // Stage is the close's stage port. Closes that do not assert on it just need a
 // healthy answer; the one that does overrides it on its own double.
