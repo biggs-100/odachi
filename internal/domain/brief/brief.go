@@ -51,17 +51,26 @@ const (
 
 // chapter names the brief part a section header feeds, if any. Unknown
 // sections return "" and their content is ignored.
+//
+// The canonical English headers stay exact; the two human drafts that drop the
+// parenthetical -`## Not included` and `## Decisions`- are the same chapters,
+// and so is a qualified spelling such as `## Not included (first slice)`. A
+// draft that writes either is read, never emptied into canonical headings that
+// carry nothing.
 func chapter(header string) string {
-	switch header {
-	case headerOutcome, headerOutcomeES:
+	lower := strings.ToLower(strings.TrimSpace(header))
+	switch {
+	case lower == strings.ToLower(headerOutcome), lower == strings.ToLower(headerOutcomeES):
 		return "outcome"
-	case headerDoneWhen, headerDoneWhenES:
+	case lower == strings.ToLower(headerDoneWhen), lower == strings.ToLower(headerDoneWhenES):
 		return "donewhen"
-	case headerNonGoals, headerNonGoalsES:
+	case lower == strings.ToLower(headerNonGoals), lower == strings.ToLower(headerNonGoalsES),
+		strings.HasPrefix(lower, "## not included"), strings.HasPrefix(lower, "## no incluye"):
 		return "nongoals"
-	case headerDecisions, headerDecisionsES:
+	case lower == strings.ToLower(headerDecisions), lower == strings.ToLower(headerDecisionsES),
+		strings.HasPrefix(lower, "## decisions"), strings.HasPrefix(lower, "## decisiones"):
 		return "decisions"
-	case headerRetired, headerRetiredES:
+	case lower == strings.ToLower(headerRetired), lower == strings.ToLower(headerRetiredES):
 		return "retired"
 	default:
 		return ""
