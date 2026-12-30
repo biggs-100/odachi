@@ -24,7 +24,7 @@ R1 · "Los ocho roces reportados al trabajar con odachi 0.88.6 quedan corregidos
 - [x] T5 · Group duplicate active findings by location in review --show   R1 · S1 · route:inline · tree:e668a4f5df4fd14142babe8e9b7c3fc3e3393da7
 - [x] T6 · Keep task-doc notes after proof and verdict as paperwork   R1 · S1 · route:inline · tree:4f66fad60ee0d97431d84499a8eb9684e1845e31
 - [x] T7 · Print one valid ack token in multi-unit review runs   R1 · S1 · route:inline · tree:be0935f06a333916e71d29add7a190db5213680a
-- [ ] T8 · Refuse duplicate-tree --commit and warn on uncommitted work   R1 · S1 · route:inline
+- [x] T8 · Refuse duplicate-tree --commit and warn on uncommitted work   R1 · S1 · route:inline · tree:7e5479b64ea6c20fc7be1008e2b0d60ebf047636
 - [ ] T9 · Record CHANGELOG and close the feature with proof and review   R1 · S1 · route:inline
 
 ## History
