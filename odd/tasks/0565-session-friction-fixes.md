@@ -20,7 +20,7 @@ R1 · "Los ocho roces reportados al trabajar con odachi 0.88.6 quedan corregidos
 - [x] T1 · Read Not included and Decisions draft headings in start --brief   R1 · S1 · route:inline · tree:9701834c048c033c10697dd7627e420cd47d2db1
 - [x] T2 · Ignore docs/next-session.md in the odachi init gitignore block   R1 · S1 · route:inline · tree:d446ed632af8c5e8d8b2a7ec954afff31490661b
 - [x] T3 · Name the dirty paths in the plan --done worktree refusal   R1 · S1 · route:inline · tree:437b42c0ea931a2f7a17c2b7929c907692d1ed11
-- [ ] T4 · Document reviewer --exec commands for OpenCode, Claude and Codex   R1 · S1 · route:inline
+- [x] T4 · Document reviewer --exec commands for OpenCode, Claude and Codex   R1 · S1 · route:inline · tree:299a6ee1c4825e7fe0ece3a5c0f3e599d9497bf9
 - [ ] T5 · Group duplicate active findings by location in review --show   R1 · S1 · route:inline
 - [ ] T6 · Keep task-doc notes after proof and verdict as paperwork   R1 · S1 · route:inline
 - [ ] T7 · Print one valid ack token in multi-unit review runs   R1 · S1 · route:inline
