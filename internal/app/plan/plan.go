@@ -540,6 +540,9 @@ func markDone(current tasks.Document, files Files, opts Options) Result {
 		// --commit names a commit; the document records its bytes, because a rebase
 		// rewrites the commit and keeps the tree.
 		mark = canonicalMark(opts, given)
+		if reason := duplicateStepTree(current.Doc, id, mark, given); reason != "" {
+			return blocked(reason)
+		}
 	}
 	// No commit was given: the step is remembered by the bytes it produced, when
 	// those bytes are a commit. The sha of a local commit does not survive a
@@ -621,6 +624,11 @@ func markDone(current tasks.Document, files Files, opts Options) Result {
 	}
 	if note != "" {
 		message += " · " + note
+	}
+	if given != "" {
+		if warning := uncommittedNamedCommitNote(opts, mark); warning != "" {
+			message += " · " + warning
+		}
 	}
 	message += " · " + closingSentence(cost)
 	message += closeGuidance(current, id, opts)
@@ -761,6 +769,47 @@ func committedTree(opts Options) (string, string) {
 		return "", detail
 	}
 	return "tree:" + head, ""
+}
+
+// duplicateStepTree refuses a commit whose tree another done step already
+// recorded: the usual cause is a failed code commit, leaving HEAD on the
+// previous step. Recording T2 over T1's bytes would close a step nobody did.
+func duplicateStepTree(doc taskdoc.TaskDoc, closingID, mark, given string) string {
+	if !strings.HasPrefix(mark, "tree:") {
+		return ""
+	}
+	for _, other := range doc.Steps {
+		if strings.EqualFold(other.ID, closingID) || !other.Done || other.Commit == "" {
+			continue
+		}
+		if sameMark(other.Commit, mark) {
+			return fmt.Sprintf("step %s did not close: commit %s carries the tree already recorded by %s; the step's commit may not have landed, so commit the work first or pass the commit that closed %s",
+				closingID, given, other.ID, closingID)
+		}
+	}
+	return ""
+}
+
+// uncommittedNamedCommitNote names the paths that differ between the commit a
+// caller named with --commit and the worktree. An explicit commit may be chosen
+// with leftovers present, but a step's uncommitted work must not disappear in
+// silence.
+func uncommittedNamedCommitNote(opts Options, mark string) string {
+	if opts.Git == nil {
+		return ""
+	}
+	tree, ok := strings.CutPrefix(mark, "tree:")
+	if !ok || strings.TrimSpace(tree) == "" {
+		return ""
+	}
+	worktree, err := opts.Git.WorktreeTree(opts.Dir)
+	if err != nil || strings.TrimSpace(worktree) == "" || worktree == tree {
+		return ""
+	}
+	if paths, err := opts.Git.Between(opts.Dir, tree, worktree); err == nil && len(paths) > 0 {
+		return "the commit named does not carry the worktree changes: " + pathNote(paths)
+	}
+	return "the commit named does not carry the worktree changes"
 }
 
 // pathNote names paths in one line, capped so a refusal stays readable: the human
