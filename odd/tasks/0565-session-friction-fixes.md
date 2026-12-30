@@ -1,6 +1,7 @@
 # session-friction-fixes
 Base: 261b6097538fac993c9c648378e3b51f30f38a2f
 Mirror: odd/0565-session-friction-fixes/tasks
+Exam: waived - drive reference adds reviewer command examples only; the exam and runtime behavior are unchanged and skills/drive_gate_test.go pins the text
 
 ## Requirements (verbatim, from the user)
 R1 · "Los ocho roces reportados al trabajar con odachi 0.88.6 quedan corregidos: start --brief conserva no-goals y decisiones del borrador, docs/next-session.md no ensucia el árbol y los errores nombran el archivo culpable, la skill drive documenta el comando reviewer por runtime, review --show agrupa hallazgos duplicados por ubicación con sus lentes, las notas no bloqueantes en el task doc no tumban proof ni veredicto, review imprime un solo token de ack vigente, y plan --done advierte o rechaza un --commit que no contiene el trabajo del paso."
