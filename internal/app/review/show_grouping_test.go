@@ -63,6 +63,39 @@ func TestShowGroupsDuplicateActiveFindingsByLocation(t *testing.T) {
 	}
 }
 
+// TestShowGroupsLineLessFindingsWithoutInventingLineZero: a finding with no line
+// is printed by path alone by the single-row formatter, and a grouped row must
+// not turn it into a.go:0.
+func TestShowGroupsLineLessFindingsWithoutInventingLineZero(t *testing.T) {
+	p := newProject()
+	sealed, err := domainreview.Seal(domainreview.Verdict{
+		Reviewer: "agent",
+		Lenses:   []string{domainreview.Risk, domainreview.Reliability},
+		Findings: []domainreview.Finding{
+			{Path: "a.go", Line: 0, Severity: domainreview.Warning, Lens: domainreview.Risk, Causal: true, Why: "the file has a defect"},
+			{Path: "a.go", Line: 0, Severity: domainreview.Warning, Lens: domainreview.Reliability, Causal: true, Why: "the file has a defect"},
+		},
+	}, currentTree, "HEAD", now)
+	if err != nil {
+		t.Fatalf("Seal: %v", err)
+	}
+	p.files.files[storePath(currentTree)] = domainreview.Render(sealed)
+
+	lines := p.run(review.Options{Show: true}).Lines
+	var grouped []string
+	for _, line := range lines {
+		if strings.HasPrefix(line, "- a.go") {
+			grouped = append(grouped, line)
+		}
+	}
+	if len(grouped) != 1 {
+		t.Fatalf("--show printed %d lines for a.go, want one grouped line:\n%s", len(grouped), strings.Join(lines, "\n"))
+	}
+	if !strings.HasPrefix(grouped[0], "- a.go · ") || strings.Contains(grouped[0], "a.go:0") {
+		t.Errorf("grouped line = %q, want path without invented line zero", grouped[0])
+	}
+}
+
 // TestShowDoesNotGroupDistinctLocations: grouping is by location, not by the
 // severity or the lens list; two places stay two lines.
 func TestShowDoesNotGroupDistinctLocations(t *testing.T) {

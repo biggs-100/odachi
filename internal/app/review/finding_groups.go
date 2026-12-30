@@ -15,7 +15,7 @@ func activeFindingGroups(findings []domain.Finding) [][]domain.Finding {
 	groups := make([][]domain.Finding, 0, len(findings))
 	index := make(map[string]int, len(findings))
 	for _, finding := range findings {
-		key := findingLocation(finding)
+		key := findingGroupKey(finding)
 		if at, ok := index[key]; ok {
 			groups[at] = append(groups[at], finding)
 			continue
@@ -24,6 +24,13 @@ func activeFindingGroups(findings []domain.Finding) [][]domain.Finding {
 		groups = append(groups, []domain.Finding{finding})
 	}
 	return groups
+}
+
+func findingGroupKey(finding domain.Finding) string {
+	if check := strings.TrimSpace(finding.Check); check != "" {
+		return "check:" + strings.ToLower(check)
+	}
+	return canonicalRowPath(finding.Path) + ":" + strconv.Itoa(finding.Line)
 }
 
 // activeFindingLines renders the active findings, keeping the single-row line
@@ -87,7 +94,10 @@ func findingLocation(finding domain.Finding) string {
 	if check := strings.TrimSpace(finding.Check); check != "" {
 		return "check:" + check
 	}
-	return canonicalRowPath(finding.Path) + ":" + strconv.Itoa(finding.Line)
+	if finding.Line > 0 {
+		return finding.Path + ":" + strconv.Itoa(finding.Line)
+	}
+	return finding.Path
 }
 
 func severityRank(severity domain.Severity) int {

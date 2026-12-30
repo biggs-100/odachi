@@ -457,6 +457,9 @@ func markDone(current tasks.Document, files Files, opts Options) Result {
 	if step.Done && current.Doc.Light && given != "" {
 		mark := canonicalMark(opts, given)
 		if !sameMark(step.Commit, mark) {
+			if reason := duplicateStepTree(current.Doc, id, mark, given); reason != "" {
+				return blocked(reason)
+			}
 			grown, problem := recordRepairedStep(current, id, step.Commit, mark)
 			if problem != nil {
 				return *problem
@@ -503,6 +506,9 @@ func markDone(current tasks.Document, files Files, opts Options) Result {
 				Message: fmt.Sprintf("step %s was already done · mirror to %s", id, mirrorTopic(current)),
 				Task:    current.Rel,
 			}
+		}
+		if reason := duplicateStepTree(current.Doc, id, mark, given); reason != "" {
+			return blocked(reason)
 		}
 		grown, problem := recordRepairedStep(current, id, step.Commit, mark)
 		if problem != nil {
@@ -614,6 +620,12 @@ func markDone(current tasks.Document, files Files, opts Options) Result {
 	}
 	grown.Base = persist
 	topic := stampMirror(current, &grown)
+	// The warning must read the worktree before this close rewrites the task
+	// document, or the tool's own paperwork would be reported as missed work.
+	warning := ""
+	if given != "" {
+		warning = uncommittedNamedCommitNote(opts, mark, current.Rel)
+	}
 	if err := tasks.SaveWithBackup(files, current, grown); err != nil {
 		return blocked(err.Error())
 	}
@@ -625,10 +637,8 @@ func markDone(current tasks.Document, files Files, opts Options) Result {
 	if note != "" {
 		message += " · " + note
 	}
-	if given != "" {
-		if warning := uncommittedNamedCommitNote(opts, mark); warning != "" {
-			message += " · " + warning
-		}
+	if warning != "" {
+		message += " · " + warning
 	}
 	message += " · " + closingSentence(cost)
 	message += closeGuidance(current, id, opts)
@@ -793,8 +803,9 @@ func duplicateStepTree(doc taskdoc.TaskDoc, closingID, mark, given string) strin
 // uncommittedNamedCommitNote names the paths that differ between the commit a
 // caller named with --commit and the worktree. An explicit commit may be chosen
 // with leftovers present, but a step's uncommitted work must not disappear in
-// silence.
-func uncommittedNamedCommitNote(opts Options, mark string) string {
+// silence. The closing task document is excluded: plan rewrites and stages it
+// after the named code commit by design, so it is never missed work.
+func uncommittedNamedCommitNote(opts Options, mark, closingDoc string) string {
 	if opts.Git == nil {
 		return ""
 	}
@@ -806,10 +817,34 @@ func uncommittedNamedCommitNote(opts Options, mark string) string {
 	if err != nil || strings.TrimSpace(worktree) == "" || worktree == tree {
 		return ""
 	}
-	if paths, err := opts.Git.Between(opts.Dir, tree, worktree); err == nil && len(paths) > 0 {
-		return "the commit named does not carry the worktree changes: " + pathNote(paths)
+	paths, err := opts.Git.Between(opts.Dir, tree, worktree)
+	if err != nil {
+		return "the commit named does not carry the worktree changes"
 	}
-	return "the commit named does not carry the worktree changes"
+	var missed []string
+	for _, path := range paths {
+		if sameTreePath(path, closingDoc) {
+			continue
+		}
+		missed = append(missed, path)
+	}
+	if len(missed) == 0 {
+		if len(paths) == 0 {
+			return "the commit named does not carry the worktree changes"
+		}
+		return ""
+	}
+	return "the commit named does not carry the worktree changes: " + pathNote(missed)
+}
+
+// sameTreePath compares two project-relative paths in the spelling git uses.
+func sameTreePath(a, b string) bool {
+	canon := func(path string) string {
+		path = strings.ReplaceAll(strings.TrimSpace(path), "\\", "/")
+		path = strings.TrimPrefix(path, "./")
+		return strings.ToLower(path)
+	}
+	return canon(a) == canon(b)
 }
 
 // pathNote names paths in one line, capped so a refusal stays readable: the human

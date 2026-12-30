@@ -17,7 +17,7 @@ internal/app/init/init.go 1072
 internal/app/lease/recover_test.go 1625
 internal/app/pack/pack_test.go 1247
 # why: 0565 - plan --done names dirty paths, refuses repeated trees and warns on uncommitted work
-internal/app/plan/plan.go 903
+internal/app/plan/plan.go 938
 internal/app/plan/plan_test.go 1062
 internal/app/review/checks.go 860
 internal/app/review/checks_test.go 1474
