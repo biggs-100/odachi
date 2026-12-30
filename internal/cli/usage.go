@@ -228,7 +228,7 @@ setup flags:
 what init leaves written, in one command (the skills default is the stored choice, then the
 copy already here, then home; --skills project|home names it):
   AGENTS.md              the rules block the agent reads, with the voice at the end
-  .gitignore             /proof/, /.odachi/reviews/ and *.bak-* do not dirty the tree
+  .gitignore             /proof/, *.bak-* and /docs/next-session.md do not dirty the tree
   .gitattributes         * text=auto eol=lf when the project has none; an existing one is kept
   .git/hooks/commit-msg  no commit without odachi check --message green
   .agents/skills         with --skills project, or when this project already carries it:

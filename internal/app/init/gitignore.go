@@ -23,16 +23,19 @@ const (
 	ignoreEnd   = "# odachi:end"
 
 	// The one directory the block keeps out of the tree, without the slashes the
-	// rule spells it with, and the backup suffix every rewrite leaves.
-	proofRule  = "proof"
-	backupRule = "*.bak-*"
+	// rule spells it with, the backup suffix every rewrite leaves, and the
+	// generated handover file `odachi resume --write` rewrites at session close.
+	proofRule       = "proof"
+	backupRule      = "*.bak-*"
+	nextSessionRule = "/docs/next-session.md"
 )
 
-// ignoreRules is the generated directory and the backup suffix. The directory is
-// written with a leading slash, so it means "this folder at the root of THIS
-// project" and nothing else; the backup pattern matches the `file.bak-<8 hex>`
-// files `undo` reads.
-var ignoreRules = []string{"/" + proofRule + "/", backupRule}
+// ignoreRules is the generated directory, the backup suffix and the generated
+// handover note. The directory is written with a leading slash, so it means
+// "this folder at the root of THIS project" and nothing else; the handover file
+// is ignored at the same root so a written close never dirties the worktree of
+// a project that does not choose to track it.
+var ignoreRules = []string{"/" + proofRule + "/", backupRule, nextSessionRule}
 
 // ignoreBlock is the canonical content of the block, trailing newline included.
 func ignoreBlock() string {
@@ -136,7 +139,7 @@ func (r *runner) writeIgnore() *Result {
 
 	updated, changed := withIgnoreBlock(current)
 	if !changed {
-		r.lines = append(r.lines, ignoreFile+": unchanged, it already ignores /"+proofRule+"/ and the "+backupRule+" backups")
+		r.lines = append(r.lines, ignoreFile+": unchanged, it already ignores /"+proofRule+"/, the "+backupRule+" backups and "+nextSessionRule)
 		return nil
 	}
 
@@ -150,6 +153,6 @@ func (r *runner) writeIgnore() *Result {
 		action = "created with the odachi block"
 	}
 	r.changed = append(r.changed, ignoreFile)
-	r.lines = append(r.lines, ignoreFile+": "+action+": /"+proofRule+"/ does not dirty the tree it certifies, and the "+backupRule+" backups stay out of git")
+	r.lines = append(r.lines, ignoreFile+": "+action+": /"+proofRule+"/ does not dirty the tree it certifies, the "+backupRule+" backups and "+nextSessionRule+" stay out of git")
 	return nil
 }
