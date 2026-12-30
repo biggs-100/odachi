@@ -651,7 +651,20 @@ func Run(opts Options, files Files, git Git, shell Shell) (result Result) {
 	// ShippedText and not its own copy of the list: the installed skill under
 	// .agents/ is plumbing for the lenses (0043) and still owes this suite.
 	if closedNow && len(moved) > 0 && reviewdomain.Classify(moved) == reviewdomain.Passive && !reviewdomain.ShippedText(moved) {
+		// The proof speaks for a closed tree when the proof itself ran on the
+		// closed document (the closing docs commit before it reaches HEAD) or the
+		// document at HEAD already had the close. A note added to the task doc
+		// after proof and verdict moves only that document and keeps both.
+		closed := false
 		if already, problem := r.closedBefore(feature); problem == nil && already {
+			closed = true
+		}
+		if !closed && strings.TrimSpace(state.ProofTreeHash) != "" {
+			if atProof, problem := r.closedAtRevision(feature, state.ProofTreeHash); problem == nil && atProof {
+				closed = true
+			}
+		}
+		if closed {
 			state.ProofPaperwork = true
 			r.paperworkNote = fmt.Sprintf("the proof is for tree %s, and since then only documents moved: %s",
 				state.ProofTreeHash, strings.Join(moved, ", "))
@@ -2256,9 +2269,16 @@ func (r *runner) featurePassive(feature *tasks.Document) (bool, *Result) {
 // a document git cannot read is not paperwork either: the lane never opens on a
 // question the tool could not answer.
 func (r *runner) closedBefore(feature *tasks.Document) (bool, *Result) {
-	before, ok, err := r.git.FileAt(r.opts.Dir, "HEAD", feature.Rel)
+	return r.closedAtRevision(feature, "HEAD")
+}
+
+// closedAtRevision answers whether the document at rev already carried every
+// step done. It is how a documents-only delta learns whether the proof or
+// verdict it would reuse judged the closed tree.
+func (r *runner) closedAtRevision(feature *tasks.Document, rev string) (bool, *Result) {
+	before, ok, err := r.git.FileAt(r.opts.Dir, rev, feature.Rel)
 	if err != nil {
-		problem := blocked(fmt.Sprintf("could not read %s at HEAD: %s; check git and run odachi check again", feature.Rel, oneLine(err.Error())))
+		problem := blocked(fmt.Sprintf("could not read %s at %s: %s; check git and run odachi check again", feature.Rel, rev, oneLine(err.Error())))
 		return false, &problem
 	}
 	if !ok {

@@ -2182,6 +2182,12 @@ func (r *runner) exec() (result Result) {
 			}
 			if len(last.Lines) > 2 {
 				for _, note := range last.Lines[2:] {
+					// Each part merge mints its own token; only the final stored
+					// verdict's token is authority, and that one line is printed once
+					// below instead of every intermediate token in notes.
+					if strings.HasPrefix(note, "ack: pending") {
+						continue
+					}
 					notes = appendUnique(notes, note)
 				}
 			}
@@ -2231,11 +2237,22 @@ func (r *runner) exec() (result Result) {
 	if len(last.Lines) > 1 {
 		lines = append(lines, last.Lines[1])
 	}
+	lines = append(lines, notes...)
+	if last.Verdict != nil && last.Verdict.Pending() {
+		// One line, the token the final stored verdict carries: intermediates
+		// were overwritten by later merges and cannot seal this tree.
+		lines = append(lines, "ack: pending - seal it with "+last.Verdict.AckCommand())
+	}
+	ack := ""
+	if last.Verdict != nil {
+		ack = last.Verdict.AckToken()
+	}
 	return Result{
 		Code:    CodeOK,
 		Message: message,
-		Lines:   append(lines, notes...),
+		Lines:   lines,
 		Verdict: last.Verdict,
+		Ack:     ack,
 		Lenses:  last.Lenses,
 		Files:   last.Files,
 	}
@@ -6671,8 +6688,8 @@ func shown(summary, rel string, verdict domain.Verdict) []string {
 			inactive = append(inactive, finding)
 		}
 	}
-	for _, finding := range active {
-		lines = append(lines, "- "+findingLine(finding))
+	for _, line := range activeFindingLines(active) {
+		lines = append(lines, "- "+line)
 	}
 	if len(inactive) > 0 {
 		lines = append(lines, "inactive findings (dismissed, refuted or prior):")

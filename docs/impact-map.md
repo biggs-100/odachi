@@ -184,8 +184,8 @@ represented by `Render` at all. `taskdoc.Unaccounted` is the grammar's answer to
   is no `.git` (a proof is only a proof against a tree, and a tree needs
   history), then owns five artifacts: the rules block in `AGENTS.md` between
   `<!-- odachi:begin -->` and `<!-- odachi:end -->`, the marked block in the
-  project's `.gitignore` between `# odachi:begin` and `# odachi:end` (`/proof/`
-  and `*.bak-*`, refreshed in place, every other byte preserved, never
+  project's `.gitignore` between `# odachi:begin` and `# odachi:end` (`/proof/`,
+  `*.bak-*` and `/docs/next-session.md`, refreshed in place, every other byte preserved, never
   backed up because the edit is additive), the `.git/hooks/commit-msg` hook, the
   native agent per client (the block without markers, see the T29–T32 section
   below), and the skills: the curriculum to `./.agents/skills` and `bootstrap` to

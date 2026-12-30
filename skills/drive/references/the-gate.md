@@ -19,6 +19,18 @@ On non-passive code, declare `Risk: none - <written reason>`; missing, unknown o
    is not approval. A causal `BLOCKER`
    blocks: fix it or `--refute` citing the diff. One correction owes one re-review;
    a `WARNING` or `SUGGESTION` goes to the task doc and earns no round.
+
+   Concrete reviewer commands per runtime (run from the project root; `odachi init`
+   installs `odachi-reviewer` for OpenCode, Claude Code and Command Code):
+
+   - **OpenCode** (takes the prompt as a file):
+     `odachi review --exec "opencode run --agent odachi-reviewer --model {model} --file {prompt} \"Answer the review prompt in the attached file.\""`
+   - **Claude Code** (reads the prompt from stdin):
+     `odachi review --exec "claude -p --agent odachi-reviewer --model {model}"`
+   - **Codex** (reads the prompt from stdin; `--skip-git-repo-check` lets it run in the frozen copy):
+     `odachi review --exec "codex exec --skip-git-repo-check --model {model} -"`
+
+   `odachi verify --exec` takes the same shape with `odachi-verify` replacing the reviewer.
 3. `odachi verify --exec "<command>"` runs the independent verifier and stores its
    record for this tree. A named risk cannot close without that record when mode is on.
 4. `odachi check` reads the verdict, required verification and proof before the commit.

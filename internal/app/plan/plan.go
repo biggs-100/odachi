@@ -81,6 +81,9 @@ type Options struct {
 type Git interface {
 	HeadTree(root string) (string, error)
 	WorktreeTree(root string) (string, error)
+	// Between names the paths that differ between two trees: a worktree that is
+	// not HEAD owes the names of what keeps it dirty, not only that it differs.
+	Between(root, from, to string) ([]string, error)
 	TreeOf(root, commit string) (string, error)
 	// Diff is the text of the change between base and the tree that stands: the
 	// same bytes the plan weighs before a step opens and the close names after
@@ -454,6 +457,9 @@ func markDone(current tasks.Document, files Files, opts Options) Result {
 	if step.Done && current.Doc.Light && given != "" {
 		mark := canonicalMark(opts, given)
 		if !sameMark(step.Commit, mark) {
+			if reason := duplicateStepTree(current.Doc, id, mark, given); reason != "" {
+				return blocked(reason)
+			}
 			grown, problem := recordRepairedStep(current, id, step.Commit, mark)
 			if problem != nil {
 				return *problem
@@ -501,6 +507,9 @@ func markDone(current tasks.Document, files Files, opts Options) Result {
 				Task:    current.Rel,
 			}
 		}
+		if reason := duplicateStepTree(current.Doc, id, mark, given); reason != "" {
+			return blocked(reason)
+		}
 		grown, problem := recordRepairedStep(current, id, step.Commit, mark)
 		if problem != nil {
 			return *problem
@@ -537,25 +546,29 @@ func markDone(current tasks.Document, files Files, opts Options) Result {
 		// --commit names a commit; the document records its bytes, because a rebase
 		// rewrites the commit and keeps the tree.
 		mark = canonicalMark(opts, given)
+		if reason := duplicateStepTree(current.Doc, id, mark, given); reason != "" {
+			return blocked(reason)
+		}
 	}
 	// No commit was given: the step is remembered by the bytes it produced, when
 	// those bytes are a commit. The sha of a local commit does not survive a
 	// rebase; a tree does, and it is the identity a proof and a verdict already use.
 	var note string
+	var detail string
 	if mark == "" {
 		if hasDoneAfter(current.Doc, id) {
 			// Marking an older step after a later one is done: HEAD is not this
 			// step's commit, and guessing would attach the wrong bytes.
 			note = "pass --commit: a later step is already done"
 		} else {
-			mark, note = committedTree(opts)
-			if mark == "" && note != "" {
+			mark, detail = committedTree(opts)
+			if mark == "" && detail != "" {
 				// A step closes on the bytes it produced. Closing one over a worktree
 				// that is not HEAD leaves the feature done over uncommitted work, and
 				// from there the proof, the message lane and the hook refuse each
 				// other: no commit declares the risk, the message lane will not run a
 				// command, and the hook demands the proof the other two owe (0381).
-				return blocked(fmt.Sprintf("step %s did not close: the worktree is not a commit, so there is no tree to record; commit the code first (the staged task doc is committed after proof and review), or pass odachi plan --done %s --commit <sha>", id, id))
+				return blocked(fmt.Sprintf("step %s did not close: %s, so there is no tree to record; commit the code first (the staged task doc is committed after proof and review), or pass odachi plan --done %s --commit <sha>", id, detail, id))
 			}
 		}
 	}
@@ -607,6 +620,12 @@ func markDone(current tasks.Document, files Files, opts Options) Result {
 	}
 	grown.Base = persist
 	topic := stampMirror(current, &grown)
+	// The warning must read the worktree before this close rewrites the task
+	// document, or the tool's own paperwork would be reported as missed work.
+	warning := ""
+	if given != "" {
+		warning = uncommittedNamedCommitNote(opts, mark, current.Rel)
+	}
 	if err := tasks.SaveWithBackup(files, current, grown); err != nil {
 		return blocked(err.Error())
 	}
@@ -617,6 +636,9 @@ func markDone(current tasks.Document, files Files, opts Options) Result {
 	}
 	if note != "" {
 		message += " · " + note
+	}
+	if warning != "" {
+		message += " · " + warning
 	}
 	message += " · " + closingSentence(cost)
 	message += closeGuidance(current, id, opts)
@@ -734,8 +756,9 @@ func hasDoneAfter(doc taskdoc.TaskDoc, id string) bool {
 }
 
 // committedTree is the mark a step can honestly carry: the tree of HEAD, and only
-// when the worktree is that commit. The reason it returns when they differ is the
-// refusal: a step does not close over bytes the repository cannot back (0381).
+// when the worktree is that commit. The detail it returns when they differ is the
+// refusal: a step does not close over bytes the repository cannot back (0381), and
+// the paths that keep the worktree dirty are named so a human knows what to clean.
 func committedTree(opts Options) (string, string) {
 	if opts.Git == nil {
 		return "", ""
@@ -749,9 +772,92 @@ func committedTree(opts Options) (string, string) {
 		return "", ""
 	}
 	if worktree != head {
-		return "", "the tree was not recorded: the worktree is not the commit; pass --commit <sha> to record it"
+		detail := "the worktree is not a commit"
+		if paths, err := opts.Git.Between(opts.Dir, head, worktree); err == nil && len(paths) > 0 {
+			detail += " (changed since HEAD: " + pathNote(paths) + ")"
+		}
+		return "", detail
 	}
 	return "tree:" + head, ""
+}
+
+// duplicateStepTree refuses a commit whose tree another done step already
+// recorded: the usual cause is a failed code commit, leaving HEAD on the
+// previous step. Recording T2 over T1's bytes would close a step nobody did.
+func duplicateStepTree(doc taskdoc.TaskDoc, closingID, mark, given string) string {
+	if !strings.HasPrefix(mark, "tree:") {
+		return ""
+	}
+	for _, other := range doc.Steps {
+		if strings.EqualFold(other.ID, closingID) || !other.Done || other.Commit == "" {
+			continue
+		}
+		if sameMark(other.Commit, mark) {
+			return fmt.Sprintf("step %s did not close: commit %s carries the tree already recorded by %s; the step's commit may not have landed, so commit the work first or pass the commit that closed %s",
+				closingID, given, other.ID, closingID)
+		}
+	}
+	return ""
+}
+
+// uncommittedNamedCommitNote names the paths that differ between the commit a
+// caller named with --commit and the worktree. An explicit commit may be chosen
+// with leftovers present, but a step's uncommitted work must not disappear in
+// silence. The closing task document is excluded: plan rewrites and stages it
+// after the named code commit by design, so it is never missed work.
+func uncommittedNamedCommitNote(opts Options, mark, closingDoc string) string {
+	if opts.Git == nil {
+		return ""
+	}
+	tree, ok := strings.CutPrefix(mark, "tree:")
+	if !ok || strings.TrimSpace(tree) == "" {
+		return ""
+	}
+	worktree, err := opts.Git.WorktreeTree(opts.Dir)
+	if err != nil || strings.TrimSpace(worktree) == "" || worktree == tree {
+		return ""
+	}
+	paths, err := opts.Git.Between(opts.Dir, tree, worktree)
+	if err != nil {
+		return "the commit named does not carry the worktree changes"
+	}
+	var missed []string
+	for _, path := range paths {
+		if sameTreePath(path, closingDoc) {
+			continue
+		}
+		missed = append(missed, path)
+	}
+	if len(missed) == 0 {
+		if len(paths) == 0 {
+			return "the commit named does not carry the worktree changes"
+		}
+		return ""
+	}
+	return "the commit named does not carry the worktree changes: " + pathNote(missed)
+}
+
+// sameTreePath compares two project-relative paths in the spelling git uses.
+func sameTreePath(a, b string) bool {
+	canon := func(path string) string {
+		path = strings.ReplaceAll(strings.TrimSpace(path), "\\", "/")
+		path = strings.TrimPrefix(path, "./")
+		return strings.ToLower(path)
+	}
+	return canon(a) == canon(b)
+}
+
+// pathNote names paths in one line, capped so a refusal stays readable: the human
+// needs to recognize what is dirty, not to read a manifest.
+func pathNote(paths []string) string {
+	if len(paths) == 0 {
+		return ""
+	}
+	const limit = 8
+	if len(paths) > limit {
+		return strings.Join(paths[:limit], ", ") + fmt.Sprintf(" and %d more", len(paths)-limit)
+	}
+	return strings.Join(paths, ", ")
 }
 
 // recordRepairedStep rewrites a done step's tree mark and appends the old mark

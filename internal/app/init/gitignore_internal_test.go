@@ -6,7 +6,7 @@ import (
 
 // block is the canonical block, spelled once so every expectation below is the
 // same lines a human will read in their .gitignore.
-const block = "# odachi:begin\n/proof/\n*.bak-*\n# odachi:end\n"
+const block = "# odachi:begin\n/proof/\n*.bak-*\n/docs/next-session.md\n# odachi:end\n"
 
 // TestIgnoreBlockAloneInAMissingFile: a project with no .gitignore gets the
 // block and nothing else.
@@ -60,6 +60,21 @@ func TestIgnoreBlockIsReplacedInPlace(t *testing.T) {
 		t.Errorf("changed = false, want true when the block is out of date")
 	}
 	want := "node_modules/\n\n" + block + "\ndist/\n"
+	if string(updated) != want {
+		t.Errorf("updated = %q, want %q", updated, want)
+	}
+}
+
+// TestIgnoreBlockKeepsGeneratedNextSessionOut: docs/next-session.md is written
+// by odachi resume --write; without a rule the written handover dirties the
+// worktree and breaks the next proof or commit. The block ignores that one file.
+func TestIgnoreBlockKeepsGeneratedNextSessionOut(t *testing.T) {
+	updated, changed := withIgnoreBlock([]byte("node_modules/\n"))
+
+	if !changed {
+		t.Fatalf("the first run changed nothing")
+	}
+	want := "node_modules/\n\n# odachi:begin\n/proof/\n*.bak-*\n/docs/next-session.md\n# odachi:end\n"
 	if string(updated) != want {
 		t.Errorf("updated = %q, want %q", updated, want)
 	}
