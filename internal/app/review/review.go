@@ -6671,8 +6671,8 @@ func shown(summary, rel string, verdict domain.Verdict) []string {
 			inactive = append(inactive, finding)
 		}
 	}
-	for _, finding := range active {
-		lines = append(lines, "- "+findingLine(finding))
+	for _, line := range activeFindingLines(active) {
+		lines = append(lines, "- "+line)
 	}
 	if len(inactive) > 0 {
 		lines = append(lines, "inactive findings (dismissed, refuted or prior):")
