@@ -20,7 +20,7 @@ R1 · "odachi keeps project state in Engram and user settings in the user's home
 - [x] T4 · Route check, review, recall, resume, summary, doctor and clean through the project store   R1 · route:inline · tree:74434216cfbf4350c1827021953b60f62d4fea57
 - [x] T5 · Move profile defaults to the user home and project review checks to Engram   R1 · route:inline · tree:7fa42f496a7dd071d67162221e768f912ad6db08
 - [x] T6 · Install full odachi guidance globally and stop init and setup writing repo artifacts   R1 · route:inline · tree:32e28f4612bb65584a927d834e308878b3de3a5f
-- [ ] T7 · Move proof and evidence out of the worktree and keep legacy repo artifacts readable   R1 · route:inline
+- [x] T7 · Move proof and evidence out of the worktree and keep legacy repo artifacts readable   R1 · route:inline · tree:496bc2cd97835ede8c380e8960cfee843fb0e221
 - [ ] T8 · Update docs, superseding ADRs and CHANGELOG, then close feature 0570   R1 · route:inline
 
 ## History
