@@ -267,9 +267,7 @@ func RunPlan(dir string, args []string, stdout, stderr io.Writer) int {
 	opts.Feature = feature
 	opts.Dir = dir
 	opts.Git = Git{}
-	files := Disk(dir)
-	opts.TaskExternal = files.docs != nil
-	return ReportPlan(plan.Run(opts, files), asJSON, stdout, stderr)
+	return ReportPlan(plan.Run(opts, Disk(dir)), asJSON, stdout, stderr)
 }
 
 // RunLevel parses the flags, reads the profile in force and reports the result.

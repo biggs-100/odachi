@@ -110,6 +110,11 @@ func (f Files) routed(path string) (string, bool) {
 		return "", false
 	}
 	if rel == "brief.md" || rel == "docs/next-session.md" || rel == "odd" || strings.HasPrefix(rel, "odd/") {
+		// Task documents stay in the repository so a collaborator can read the
+		// plan without odachi; every other project document lives in the store.
+		if rel == "odd/tasks" || strings.HasPrefix(rel, "odd/tasks/") {
+			return "", false
+		}
 		return rel, true
 	}
 	return "", false

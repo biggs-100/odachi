@@ -40,10 +40,10 @@ func (m *memBackend) Documents() ([]engramcli.Document, error) {
 	return out, nil
 }
 
-// TestNewRepositoryStoresItsPlanningDocsInEngram: start, plan, ask and the
-// tasks reader use the project store for a repository with no legacy artifacts,
-// so the worktree receives no brief, odd folder or task document.
-func TestNewRepositoryStoresItsPlanningDocsInEngram(t *testing.T) {
+// TestNewRepositoryStoresItsPlanningDocsOutsideTheRepo: start, plan and ask keep
+// brief, fence and profile in the project store while task documents stay in
+// the repository's odd/tasks folder, readable without odachi.
+func TestNewRepositoryStoresItsPlanningDocsOutsideTheRepo(t *testing.T) {
 	root := newBaseRepo(t, true)
 	backend := newMemBackend()
 	cache := filepath.Join(StoreRoot(root), projectstate.CacheDirName)
@@ -58,7 +58,7 @@ func TestNewRepositoryStoresItsPlanningDocsInEngram(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("start code = %d, want 0\nstdout: %s\nstderr: %s", code, stdout, stderr)
 	}
-	for _, rel := range []string{"brief.md", "odd"} {
+	for _, rel := range []string{"brief.md", "odd/fence.toml", "odd/profile.toml"} {
 		if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(rel))); !os.IsNotExist(err) {
 			t.Errorf("%s was written into the worktree (err %v)", rel, err)
 		}
@@ -68,47 +68,48 @@ func TestNewRepositoryStoresItsPlanningDocsInEngram(t *testing.T) {
 			t.Errorf("Engram backend has no %s", topic)
 		}
 	}
-	taskTopic := ""
-	for topic := range backend.docs {
-		if strings.HasPrefix(topic, "odachi/file/odd/tasks/") {
-			taskTopic = topic
-		}
+	taskFiles, err := filepath.Glob(filepath.Join(root, "odd", "tasks", "*.md"))
+	if err != nil || len(taskFiles) != 1 {
+		t.Fatalf("task documents in the repository = %v (err %v), want one", taskFiles, err)
 	}
-	if taskTopic == "" {
-		t.Fatalf("no task document was stored in Engram: %v", backend.docs)
-	}
+	taskPath := taskFiles[0]
 
 	var out, errOut bytes.Buffer
 	code = RunPlan(root, []string{"Add the next step", "--req", "R1", "--json"}, &out, &errOut)
 	if code != 0 {
 		t.Fatalf("plan add code = %d, want 0\nstdout: %s\nstderr: %s", code, out.String(), errOut.String())
 	}
-	if !strings.Contains(backend.docs[taskTopic], "Add the next step") {
-		t.Errorf("Engram task doc did not receive the new step:\n%s", backend.docs[taskTopic])
+	updated, err := os.ReadFile(taskPath)
+	if err != nil || !strings.Contains(string(updated), "Add the next step") {
+		t.Errorf("repository task doc did not receive the new step (%v):\n%s", err, updated)
 	}
 
 	out.Reset()
 	errOut.Reset()
-	code = RunAsk(root, []string{"--craft", "chose Engram", "--because", "one project store", "--json"}, &out, &errOut)
+	code = RunAsk(root, []string{"--craft", "kept tasks in the repo", "--because", "readable without odachi", "--json"}, &out, &errOut)
 	if code != 0 {
 		t.Fatalf("ask code = %d, want 0\nstdout: %s\nstderr: %s", code, out.String(), errOut.String())
 	}
-	if !strings.Contains(backend.docs[taskTopic], "chose Engram") {
-		t.Errorf("Engram task doc did not receive the craft decision:\n%s", backend.docs[taskTopic])
+	updated, _ = os.ReadFile(taskPath)
+	if !strings.Contains(string(updated), "kept tasks in the repo") {
+		t.Errorf("repository task doc did not receive the craft decision:\n%s", updated)
 	}
 
 	out.Reset()
 	errOut.Reset()
-	code = RunPlan(root, []string{"--done", "T1", "--json"}, &out, &errOut)
+	head := baseGit(t, root, "rev-parse", "HEAD")
+	code = RunPlan(root, []string{"--done", "T1", "--commit", head, "--json"}, &out, &errOut)
 	if code != 0 {
 		t.Fatalf("plan done code = %d, want 0\nstdout: %s\nstderr: %s", code, out.String(), errOut.String())
 	}
 	joined := out.String() + errOut.String()
-	if !strings.Contains(joined, "lives in Engram") || strings.Contains(joined, "could not stage") {
-		t.Errorf("plan done guidance does not match the external task doc:\n%s", joined)
+	if strings.Contains(joined, "could not stage") || !strings.Contains(joined, "the task doc is staged") {
+		t.Errorf("plan done did not stage the repository task doc:\n%s", joined)
 	}
-	if _, err := os.Stat(filepath.Join(root, "odd")); !os.IsNotExist(err) {
-		t.Errorf("plan or ask wrote odd/ into the worktree (err %v)", err)
+	for topic := range backend.docs {
+		if strings.HasPrefix(topic, "odachi/file/odd/tasks/") {
+			t.Errorf("task document was stored in Engram: %s", topic)
+		}
 	}
 
 	doc, err := tasks.Current(Disk(root), root)
@@ -222,11 +223,14 @@ func TestReadAndMaintenanceCommandsUseTheProjectStore(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("check --run code = %d, want 0\nstdout: %s\nstderr: %s", code, out.String(), errOut.String())
 	}
-	if _, err := os.Stat(filepath.Join(root, "odd")); !os.IsNotExist(err) {
-		t.Errorf("a read or maintenance command wrote odd/ into the worktree (err %v)", err)
-	}
 	if _, err := os.Stat(filepath.Join(root, "brief.md")); !os.IsNotExist(err) {
 		t.Errorf("a read or maintenance command wrote brief.md into the worktree (err %v)", err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "odd", "fence.toml")); !os.IsNotExist(err) {
+		t.Errorf("a read or maintenance command wrote odd/fence.toml into the worktree (err %v)", err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "odd", "profile.toml")); !os.IsNotExist(err) {
+		t.Errorf("a read or maintenance command wrote odd/profile.toml into the worktree (err %v)", err)
 	}
 }
 
