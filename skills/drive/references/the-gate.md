@@ -33,6 +33,13 @@ On non-passive code, declare `Risk: none - <written reason>`; missing, unknown o
      `odachi review --exec "agy --agent odachi-reviewer --model {model}"`
      `odachi verify --exec "agy --agent odachi-verify --model {model}"`
 
+   Each chosen client also carries a marked runtime section in its user-level
+   instruction file (`~/.config/opencode/AGENTS.md`, `~/.claude/CLAUDE.md`,
+   `~/.commandcode/AGENTS.md`, `~/.gemini/AGENTS.md`) naming that client and its
+   command. Use the command your runtime section names. Command Code installs
+   `odachi-reviewer` and `odachi-verify` as subagents and has
+   no verified headless reviewer command, so do not invent one.
+
    `odachi verify --exec` takes the same shape with `odachi-verify` replacing the reviewer.
 3. `odachi verify --exec "<command>"` runs the independent verifier and stores its
    record for this tree. A named risk cannot close without that record when mode is on.
