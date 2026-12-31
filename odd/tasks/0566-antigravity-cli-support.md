@@ -1,6 +1,7 @@
 # antigravity-cli-support
 Base: 9692c9068de319274d59bdb8b111b6e370d324fd
 Mirror: odd/0566-antigravity-cli-support/tasks
+Exam: waived - drive reference adds Antigravity command examples only; the exam and runtime behavior are unchanged and skills/drive_gate_test.go pins the text
 
 ## Requirements (verbatim, from the user)
 R1 · "Antigravity CLI is a supported odachi client: init and setup install the odachi door and its worker, verifier and reviewer subagents for Antigravity, `--agents antigravity` is accepted, pack knows Antigravity's skills directory, and the drive gate reference documents review and verify commands for `agy`."
