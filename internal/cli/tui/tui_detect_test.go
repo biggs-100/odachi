@@ -127,7 +127,7 @@ func TestTUIFirstScreenNamesTheState(t *testing.T) {
 
 	for _, want := range []string{
 		"odachi 9.9.9", "instalación y configuración",
-		"Proyecto", "sí", "Clientes", "todos (opencode, claude y commandcode)", "Skills", "home", "Voz", "novato", "Review", "on",
+		"Proyecto", "sí", "Clientes", "todos (opencode, claude, commandcode y antigravity)", "Skills", "home", "Voz", "novato", "Review", "on",
 		"q salir",
 	} {
 		if !strings.Contains(view, want) {
@@ -572,6 +572,16 @@ func TestTheModelsSectionReachesTheInstallOperation(t *testing.T) {
 	}
 	if slices.Contains(run.calls, "verify") {
 		t.Errorf("calls = %v, want no verifier write", run.calls)
+	}
+}
+
+// TestTheModelsSectionHasNoAntigravityRow: Antigravity's model lives in its own
+// CLI settings by label, not in a file odachi writes, so the models section
+// does not offer a row it could not write.
+func TestTheModelsSectionHasNoAntigravityRow(t *testing.T) {
+	m := toModels(t, newTUIModel(wizard()))
+	if slices.Contains(m.modelRows(), persona.SelectionAntigravity) {
+		t.Fatalf("model rows = %v, want no antigravity row", m.modelRows())
 	}
 }
 

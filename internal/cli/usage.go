@@ -163,7 +163,7 @@ init flags:
                   flag the default is the stored choice, then the copy already here, then
                   home: a plain init keeps the choice the store recorded, a project that
                   carries .agents/skills keeps project, and one with neither gets home
-  --agents s      opencode | claude | commandcode | both (default both): which clients
+  --agents s      opencode | claude | commandcode | antigravity | both (default both): which clients
                   receive the native agents and the home door; the choice stays in the
                   clone's store and does not delete the files another client already has
   --model s       <client>=<model>, repeatable: opencode, claude and commandcode are the
@@ -210,7 +210,7 @@ setup flags:
                   odachi and talks. After an upgrade it is the one command that
                   refreshes the machine: run it twice and the second run changes
                   nothing.
-  --agents s      opencode | claude | commandcode | both (default: the clients installed in the home)
+  --agents s      opencode | claude | commandcode | antigravity | both (default: the clients installed in the home)
   --model s       <client>=<model>, repeatable: opencode, claude and commandcode are the
                   clients. The value goes where that client reads it -the root "model" of
                   ~/.config/opencode/opencode.json (or an existing .jsonc),
@@ -238,16 +238,21 @@ copy already here, then home; --skills project|home names it):
 no command writes an agent file in the project: the agent is the door in the home.
 
 the home door -the agent that shows up in any folder- is always installed since 0242:
-an init with or without --global writes it to ~/.config/opencode/agents and
-~/.claude/output-styles, one per chosen client, with the subagents it invokes
-next to it, and OpenCode gets default_agent
+an init with or without --global writes it to ~/.config/opencode/agents,
+~/.claude/output-styles and ~/.gemini/config/agents, one per chosen client, with
+the subagents it invokes next to it, and OpenCode gets default_agent
 in ~/.config/opencode/opencode.json (or the .jsonc that already exists) unless a
 default you picked is already there. Command Code has no primary selector: it
 gets its three subagents in ~/.commandcode/agents and no door, and the project
-block reaches it through the AGENTS.md init already writes.
+block reaches it through the AGENTS.md init already writes. Antigravity gets its
+door and three subagents in ~/.gemini/config/agents, selected with /agents or
+agy --agent odachi; odachi pack --agents antigravity installs its skills in
+~/.gemini/config/skills, or in ./.agents/skills with --scope project, and its
+model is chosen in its own CLI because --model does not write it.
 
 with --agents opencode nothing is written to .claude, and with --agents claude nothing is
-written to .opencode; with --agents commandcode nothing is written for either of them.
+written to .opencode; with --agents commandcode nothing is written for either of them,
+and with --agents antigravity nothing is written for the other clients.
 The files of a client that is already installed are not deleted. The choice
 is kept in the clone's store and a later init preserves it; without the file, the default
 is still both, which means every client in the table.

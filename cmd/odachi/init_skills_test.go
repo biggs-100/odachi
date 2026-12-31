@@ -299,6 +299,7 @@ func TestInitWritesOnlyTheExpectedThingsIntoAnIsolatedHome(t *testing.T) {
 		".config/opencode/agents/odachi.md",
 		".config/opencode/opencode.json",
 		".config/opencode/plugins/odachi-design/index.ts",
+		".gemini/config/agents/odachi.md",
 	}
 	all, err := bundledskills.All()
 	if err != nil {

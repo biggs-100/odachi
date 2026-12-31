@@ -270,6 +270,66 @@ func TestInitGlobalInstallsTheGlobalSubagents(t *testing.T) {
 	}
 }
 
+// TestInitForAntigravityWritesItsDoorAndSubagents: choosing Antigravity
+// installs its door and three home subagents in ~/.gemini/config/agents and
+// nothing for the other clients, and a second run leaves the bytes alone.
+func TestInitForAntigravityWritesItsDoorAndSubagents(t *testing.T) {
+	home := "hogar"
+	files := newFakeFiles(map[string]string{".git/HEAD": "ref: refs/heads/main\n"})
+	opts := initapp.Options{Dir: dir, Home: fakeHome{dir: home}, Global: true, Agents: persona.SelectionAntigravity}
+
+	got := initapp.Run(opts, files, &fakeSkills{})
+	if got.Code != 0 {
+		t.Fatalf("Code = %d, want 0 (message %q)", got.Code, got.Message)
+	}
+	door, ok := persona.GlobalFilesFor(persona.SelectionAntigravity)
+	if !ok {
+		t.Fatal("GlobalFilesFor(antigravity) returned no door")
+	}
+	want := append([]persona.File{door}, persona.GlobalSubagentFilesFor("antigravity")...)
+	if len(want) != 4 {
+		t.Fatalf("want the door and three subagents, got %d", len(want))
+	}
+	for _, file := range want {
+		content, ok := files.files[filepath.Join(home, filepath.FromSlash(file.Path))]
+		if !ok {
+			t.Errorf("%s was not installed in the home", file.Path)
+			continue
+		}
+		if string(content) != file.Content {
+			t.Errorf("%s is not the Antigravity file", file.Path)
+		}
+	}
+	for path := range files.files {
+		if strings.Contains(path, ".opencode") || strings.Contains(path, ".claude") || strings.Contains(path, ".commandcode") {
+			t.Errorf("init wrote another client's file when only Antigravity was chosen: %s", path)
+		}
+	}
+	if len(got.PersonaDests) != 1 {
+		t.Fatalf("PersonaDests = %+v, want one Antigravity row", got.PersonaDests)
+	}
+	row := got.PersonaDests[0]
+	if row.Client != "antigravity" || row.Scope != initapp.ScopeHome || row.Dir != "~/.gemini/config/agents" ||
+		row.Written != 4 || row.Kept != 0 || len(row.Files) != 4 {
+		t.Errorf("persona row = %+v, want four written files in ~/.gemini/config/agents", row)
+	}
+	if !strings.Contains(got.Message, "~/.gemini/config/agents") {
+		t.Errorf("the summary does not name the Antigravity directory: %q", got.Message)
+	}
+
+	files.events = nil
+	again := initapp.Run(opts, files, &fakeSkills{})
+	if again.Code != 0 {
+		t.Fatalf("second Code = %d, want 0 (message %q)", again.Code, again.Message)
+	}
+	if len(files.events) != 0 {
+		t.Errorf("the second run touched the home: %v", files.events)
+	}
+	if len(again.PersonaDests) != 1 || again.PersonaDests[0].Kept != 4 || again.PersonaDests[0].Written != 0 {
+		t.Errorf("second PersonaDests = %+v, want four kept files", again.PersonaDests)
+	}
+}
+
 // TestInitForCommandCodeWritesOnlyItsSubagents: choosing Command Code installs
 // its three home subagents and nothing else: there is no primary agent file and
 // no door, and a second run leaves the bytes alone.

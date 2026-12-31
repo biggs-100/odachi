@@ -21,7 +21,7 @@ On non-passive code, declare `Risk: none - <written reason>`; missing, unknown o
    a `WARNING` or `SUGGESTION` goes to the task doc and earns no round.
 
    Concrete reviewer commands per runtime (run from the project root; `odachi init`
-   installs `odachi-reviewer` for OpenCode, Claude Code and Command Code):
+   installs `odachi-reviewer` for OpenCode, Claude Code, Command Code and Antigravity):
 
    - **OpenCode** (takes the prompt as a file):
      `odachi review --exec "opencode run --agent odachi-reviewer --model {model} --file {prompt} \"Answer the review prompt in the attached file.\""`
@@ -29,6 +29,9 @@ On non-passive code, declare `Risk: none - <written reason>`; missing, unknown o
      `odachi review --exec "claude -p --agent odachi-reviewer --model {model}"`
    - **Codex** (reads the prompt from stdin; `--skip-git-repo-check` lets it run in the frozen copy):
      `odachi review --exec "codex exec --skip-git-repo-check --model {model} -"`
+   - **Antigravity** (reads the prompt from stdin; `--agent` selects its installed agent; `{model}` is a slug from `agy models`, like `gemini-4-hydrogen-high`):
+     `odachi review --exec "agy --agent odachi-reviewer --model {model}"`
+     `odachi verify --exec "agy --agent odachi-verify --model {model}"`
 
    `odachi verify --exec` takes the same shape with `odachi-verify` replacing the reviewer.
 3. `odachi verify --exec "<command>"` runs the independent verifier and stores its

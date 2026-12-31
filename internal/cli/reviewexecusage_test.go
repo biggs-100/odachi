@@ -35,6 +35,29 @@ func TestReviewExecUsageSaysTheCommandIsTheReviewerAndMustReturnTheVerdictJSON(t
 	}
 }
 
+// TestUsageAndReadmeNameAntigravityAsAClient: the help and the README name the
+// Antigravity client, its destinations and how the human selects its agent.
+func TestUsageAndReadmeNameAntigravityAsAClient(t *testing.T) {
+	var out bytes.Buffer
+	Usage(&out)
+	text := out.String()
+	for _, want := range []string{"antigravity", "~/.gemini/config/agents", "~/.gemini/config/skills", "agy --agent odachi"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("usage does not name %q", want)
+		}
+	}
+
+	readme, err := os.ReadFile(filepath.Join("..", "..", "README.md"))
+	if err != nil {
+		t.Fatalf("read README.md: %v", err)
+	}
+	for _, want := range []string{"Antigravity", "~/.gemini/config/skills", "~/.gemini/config/agents/", "agy --agent odachi"} {
+		if !strings.Contains(string(readme), want) {
+			t.Errorf("README.md does not name %q", want)
+		}
+	}
+}
+
 // TestUsageAndReadmeNameCommandCodeAsAClient: the help and the README name the
 // third client and both of its destinations, and the help says it has no primary
 // selector and no door.

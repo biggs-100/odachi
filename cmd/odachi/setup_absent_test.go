@@ -42,6 +42,7 @@ func TestSetupWithEveryClientHasNoOneToMiss(t *testing.T) {
 	writeFile(t, home, ".config/opencode/opencode.json", "{}")
 	writeFile(t, home, ".claude/settings.json", "{}")
 	writeFile(t, home, ".commandcode/settings.json", "{}")
+	writeFile(t, home, ".gemini/config/config.json", "{}")
 
 	dir := t.TempDir()
 	initRepo(t, dir)

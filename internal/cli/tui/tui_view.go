@@ -753,7 +753,7 @@ func clientLabels() []string {
 	for i, value := range tuiClients {
 		labels[i] = value
 		if value == persona.SelectionBoth {
-			labels[i] = "todos (opencode, claude y commandcode)"
+			labels[i] = "todos (opencode, claude, commandcode y antigravity)"
 		}
 	}
 	return labels

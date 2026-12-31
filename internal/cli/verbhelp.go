@@ -136,7 +136,7 @@ flags:
 	"evidence": `odachi evidence export <tree> --out <path> writes the verdict, verification and proof of that tree as one portable bundle.
 odachi evidence import <bundle> deposits an exported bundle's parts where the clone's gate reads them; nothing in it runs.`,
 	"setup": `flags:
-  --agents s                 opencode | claude | commandcode | both (default: the clients installed in the home)
+  --agents s                 opencode | claude | commandcode | antigravity | both (default: the clients installed in the home)
   --model s                  <client>=<model>, repeatable: the model opencode, claude or commandcode reads
   --subagent-model s         <name>=<model>, repeatable: the model a generated subagent runs with (worker, verify, reviewer)
   --dry-run                  report every file this run would write, and write none

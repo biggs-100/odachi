@@ -36,6 +36,8 @@ func roleWrapper(agent, slug, description string) string {
 		return "---\ndescription: \"" + description + "\"\nmode: primary\n---\n"
 	case "claude":
 		return "---\nname: " + slug + "\ndescription: \"" + description + "\"\nkeep-coding-instructions: true\n---\n"
+	case "antigravity":
+		return "---\nname: " + slug + "\ndescription: \"" + description + "\"\nmainAgent: true\nsubagent: false\n---\n"
 	}
 	return ""
 }

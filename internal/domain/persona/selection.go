@@ -18,6 +18,7 @@ const (
 	SelectionOpenCode    = "opencode"
 	SelectionClaude      = "claude"
 	SelectionCommandCode = "commandcode"
+	SelectionAntigravity = "antigravity"
 )
 
 // NormalizeSelection accepts the values the switch knows. Matching is case
@@ -25,10 +26,10 @@ const (
 // anything else is refused instead of guessed.
 func NormalizeSelection(value string) (string, error) {
 	switch normalized := strings.ToLower(strings.TrimSpace(value)); normalized {
-	case SelectionBoth, SelectionOpenCode, SelectionClaude, SelectionCommandCode:
+	case SelectionBoth, SelectionOpenCode, SelectionClaude, SelectionCommandCode, SelectionAntigravity:
 		return normalized, nil
 	default:
-		return "", fmt.Errorf("invalid client selection %q: use both, opencode, claude or commandcode", strings.TrimSpace(value))
+		return "", fmt.Errorf("invalid client selection %q: use both, opencode, claude, commandcode or antigravity", strings.TrimSpace(value))
 	}
 }
 

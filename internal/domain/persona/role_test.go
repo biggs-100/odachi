@@ -31,6 +31,31 @@ func TestRoleFileCarriesTheBlockAndTheRole(t *testing.T) {
 	}
 }
 
+// TestRoleFileForAntigravityUsesItsPrimaryFrontmatter: an Antigravity role is a
+// primary custom agent with the role's own name and description, selectable with
+// /agents or agy --agent.
+func TestRoleFileForAntigravityUsesItsPrimaryFrontmatter(t *testing.T) {
+	file, ok := persona.RoleFile("antigravity", "marketing", "Trigger: when the work is marketing", "THE BLOCK", "## The role you play\n\nDemand.")
+	if !ok {
+		t.Fatal("RoleFile(antigravity) does not exist")
+	}
+	if file.Path != ".agents/agents/marketing.md" {
+		t.Errorf("Path = %q, want the role under the Antigravity project agents folder", file.Path)
+	}
+	for _, want := range []string{
+		`name: marketing`,
+		`description: "Trigger: when the work is marketing"`,
+		"mainAgent: true",
+		"subagent: false",
+		"THE BLOCK",
+		"The role you play",
+	} {
+		if !strings.Contains(file.Content, want) {
+			t.Errorf("the agent file does not say %q:\n%s", want, file.Content)
+		}
+	}
+}
+
 // TestRoleFileIsOnlyForClientsWithANativeMechanism: a client without an agent
 // file is refused, not skipped.
 func TestRoleFileIsOnlyForClientsWithANativeMechanism(t *testing.T) {
