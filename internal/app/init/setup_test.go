@@ -163,6 +163,42 @@ func TestSetupDetectsCommandCodeAndNamesItsDestinations(t *testing.T) {
 	}
 }
 
+// TestSetupDetectsAntigravityAndNamesItsDestinations: Antigravity is detected
+// when its personal config folder is in the home, and the rehearsal names the
+// door and the three subagent files in ~/.gemini/config/agents.
+func TestSetupDetectsAntigravityAndNamesItsDestinations(t *testing.T) {
+	home := "hogar"
+	files := newFakeFiles(nil)
+	files.files[homeFile(home, ".gemini/config/config.json")] = []byte("{}")
+	dry := &dryFiles{real: files}
+
+	got := initapp.RunSetup(initapp.Options{Home: fakeHome{dir: home}, DryRun: true}, dry, &fakeSkills{})
+
+	if got.Code != 0 {
+		t.Fatalf("Code = %d, want 0 (message %q)", got.Code, got.Message)
+	}
+	lines := strings.Join(got.Lines, "\n")
+	for _, want := range []string{"~/.gemini/config/agents", "odachi.md", "odachi-worker.md", "odachi-verify.md", "odachi-reviewer.md"} {
+		if !strings.Contains(lines, want) {
+			t.Errorf("the rehearsal does not name %q:\n%s", want, lines)
+		}
+	}
+	for _, unwanted := range []string{".opencode/agents", ".claude/output-styles", ".commandcode/agents"} {
+		if strings.Contains(lines, unwanted) {
+			t.Errorf("the rehearsal served an unchosen client %q:\n%s", unwanted, lines)
+		}
+	}
+	for _, file := range persona.GlobalSubagentFilesFor("antigravity") {
+		abs := homeFile(home, file.Path)
+		if !slices.Contains(dry.attempted, abs) {
+			t.Errorf("the rehearsal never reached the writer for %s: attempts = %v", file.Path, dry.attempted)
+		}
+		if _, ok := files.files[abs]; ok {
+			t.Errorf("the dry run wrote %s", file.Path)
+		}
+	}
+}
+
 // TestSetupCommandCodeDryRunDoesNotWriteAgents: the rehearsal with the flag
 // names the destinations, reaches the writer for each of them, and leaves the
 // home without agent files.
@@ -209,6 +245,7 @@ func TestSetupDoesNotCallAnUnreadableClientAbsent(t *testing.T) {
 		homeFile(home, ".claude"):          errors.New("permission denied"),
 		homeFile(home, ".config/opencode"): errors.New("permission denied"),
 		homeFile(home, ".commandcode"):     errors.New("permission denied"),
+		homeFile(home, ".gemini/config"):   errors.New("permission denied"),
 	}
 
 	got := initapp.RunSetup(initapp.Options{Home: fakeHome{dir: home}}, files, &fakeSkills{})

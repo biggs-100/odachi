@@ -16,6 +16,7 @@ func TestNormalizeSelectionAcceptsTheThreeValues(t *testing.T) {
 		"  OPENCODE ":   persona.SelectionOpenCode,
 		"Claude":        persona.SelectionClaude,
 		" CommandCode ": persona.SelectionCommandCode,
+		" Antigravity ": persona.SelectionAntigravity,
 	}
 
 	for input, want := range cases {
@@ -52,8 +53,8 @@ func TestResolveSelectionDefaultsToBoth(t *testing.T) {
 	if len(clients) != len(persona.Clients()) {
 		t.Errorf("clients = %d, want %d", len(clients), len(persona.Clients()))
 	}
-	if len(clients) != 3 {
-		t.Errorf("both resolved %d clients, want the three of the table", len(clients))
+	if len(clients) != 4 {
+		t.Errorf("both resolved %d clients, want the four of the table", len(clients))
 	}
 }
 
@@ -65,6 +66,7 @@ func TestResolveSelectionReturnsOnlyTheChosenClient(t *testing.T) {
 		persona.SelectionOpenCode:    ".opencode/agents",
 		persona.SelectionClaude:      ".claude/output-styles",
 		persona.SelectionCommandCode: ".commandcode/agents",
+		persona.SelectionAntigravity: ".agents/agents",
 	}
 
 	for selection, wantDir := range cases {
@@ -114,7 +116,7 @@ func TestResolveSelectionNamesTheFile(t *testing.T) {
 	if err == nil {
 		t.Fatal("ResolveSelection accepted an unknown client")
 	}
-	for _, want := range []string{"both", "opencode", "claude", "commandcode"} {
+	for _, want := range []string{"both", "opencode", "claude", "commandcode", "antigravity"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error = %q, want %q", err, want)
 		}

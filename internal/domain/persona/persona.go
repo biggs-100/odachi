@@ -204,14 +204,32 @@ var clients = []Client{
 		SubagentDir:     ".commandcode/agents",
 		HomeSubagentDir: ".commandcode/agents",
 	},
+	// Antigravity (App, CLI and IDE extensions): custom agents live in
+	// `.agents/agents/<name>.md` in the workspace and
+	// `~/.gemini/config/agents/<name>.md` in the home. `mainAgent: true` makes
+	// an agent selectable with /agents or `agy --agent <name>`, and headless
+	// `--agent` resolves only those; the odachi subagents declare both
+	// `mainAgent` and `subagent` so invoke_subagent and `odachi review --exec`
+	// can reach them. `tools` is an explicit allowlist because the search tools
+	// are retired and an agent gets no tools when the list is empty.
+	{
+		Agent:           "antigravity",
+		Dir:             ".agents/agents",
+		HomeDir:         ".gemini/config/agents",
+		SubagentDir:     ".agents/agents",
+		HomeSubagentDir: ".gemini/config/agents",
+		HasPrimary:      true,
+		Switch:          "selected with /agents or agy --agent odachi",
+	},
 }
 
 // wrappers renders the frontmatter one client needs around the shared mirror.
 // It is keyed by agent name, so a row without a wrapper cannot exist: the two
 // tables are built together and a test fails on a client that has no wrapper.
 var wrappers = map[string]string{
-	"opencode": "---\ndescription: \"odachi: the project rules and the profile voice\"\nmode: primary\n---\n",
-	"claude":   "---\nname: " + AgentName + "\ndescription: \"odachi: the project rules and the profile voice\"\nkeep-coding-instructions: true\n---\n",
+	"opencode":    "---\ndescription: \"odachi: the project rules and the profile voice\"\nmode: primary\n---\n",
+	"claude":      "---\nname: " + AgentName + "\ndescription: \"odachi: the project rules and the profile voice\"\nkeep-coding-instructions: true\n---\n",
+	"antigravity": "---\nname: " + AgentName + "\ndescription: \"odachi: the project rules and the profile voice\"\nmainAgent: true\nsubagent: false\n---\n",
 }
 
 // globalDoor is the body of the agent installed in the home. It is a door, not
@@ -234,8 +252,9 @@ Before acting, look at the folder you are in:
 // the project agent on purpose: the project copy wins inside an initialized
 // project, and the global copy is what the human finds everywhere else.
 var globalWrappers = map[string]string{
-	"opencode": "---\ndescription: \"odachi: open any folder and work with the project rules; in a new folder it guides you to start\"\nmode: primary\n---\n",
-	"claude":   "---\nname: " + AgentName + "\ndescription: \"odachi: open any folder and work with the project rules; in a new folder it guides you to start\"\nkeep-coding-instructions: true\n---\n",
+	"opencode":    "---\ndescription: \"odachi: open any folder and work with the project rules; in a new folder it guides you to start\"\nmode: primary\n---\n",
+	"claude":      "---\nname: " + AgentName + "\ndescription: \"odachi: open any folder and work with the project rules; in a new folder it guides you to start\"\nkeep-coding-instructions: true\n---\n",
+	"antigravity": "---\nname: " + AgentName + "\ndescription: \"odachi: open any folder and work with the project rules; in a new folder it guides you to start\"\nmainAgent: true\nsubagent: false\n---\n",
 }
 
 // workerPrompt is the system prompt of the bounded writer. It is operational,
@@ -293,7 +312,7 @@ const reviewerPrompt = `You are odachi-reviewer. You answer one review prompt an
 `
 
 // Subagent is one native subagent: its name, the one-line description the client
-// shows, its prompt, and the two client-specific capability lines. The prompt is
+// shows, its prompt, and the client-specific capability lines. The prompt is
 // shared; only the frontmatter is per client.
 type Subagent struct {
 	Name               string
@@ -302,6 +321,10 @@ type Subagent struct {
 	OpenCodePermission string
 	ClaudeTools        string
 	CommandCodeTools   string
+	// AntigravityTools is the allowlist Antigravity reads from `tools`; the
+	// search tools are retired, so each role names only the file and command
+	// tools it needs.
+	AntigravityTools []string
 }
 
 var subagents = []Subagent{
@@ -311,6 +334,7 @@ var subagents = []Subagent{
 		Prompt:             workerPrompt,
 		OpenCodePermission: "permission:\n  task: deny\n",
 		CommandCodeTools:   "read_file, read_directory, grep, glob, edit_file, write_file, shell_command",
+		AntigravityTools:   []string{"read_file", "write_file", "edit_file", "run_command"},
 	},
 	{
 		Name:               "odachi-verify",
@@ -319,6 +343,7 @@ var subagents = []Subagent{
 		OpenCodePermission: "permission:\n  edit: deny\n  task: deny\n",
 		ClaudeTools:        "tools: Read, Grep, Glob, Bash\n",
 		CommandCodeTools:   "read_file, read_directory, grep, glob, shell_command",
+		AntigravityTools:   []string{"read_file", "run_command"},
 	},
 	{
 		// The reviewer reads only the frozen directory the prompt names: read,
@@ -333,6 +358,7 @@ var subagents = []Subagent{
 		OpenCodePermission: "permission:\n  edit: deny\n  bash: deny\n  task: deny\n  webfetch: deny\n  websearch: deny\n",
 		ClaudeTools:        "tools: Read, Grep, Glob\n",
 		CommandCodeTools:   "read_file, read_directory, grep, glob",
+		AntigravityTools:   []string{"read_file"},
 	},
 }
 
@@ -527,9 +553,13 @@ func subagentFile(row Client, sub Subagent, model string) File {
 // subagent` and a permission block; Claude Code uses `name`, `description` and,
 // for the verifier, a tools allowlist that leaves out Edit and Write. Command
 // Code uses `name`, `description` and an explicit `tools` allowlist per role
-// because an omitted list means no tools. An assigned model is one more line
-// every client reads; with none the wrapper is byte for byte the one written
-// before assignments existed (0490).
+// because an omitted list means no tools. Antigravity uses `name`, `description`
+// and a YAML `tools` list with both `mainAgent` and `subagent` true so
+// invoke_subagent and headless `--agent` can reach it; its `model` field is a
+// tier and never receives the assigned model identity, so the subagent inherits
+// the session model. An assigned model is one more line every other client
+// reads; with none the wrapper is byte for byte the one written before
+// assignments existed (0490).
 func subagentWrapper(client string, sub Subagent, model string) string {
 	line := ""
 	if model != "" {
@@ -540,6 +570,14 @@ func subagentWrapper(client string, sub Subagent, model string) string {
 	}
 	if client == "commandcode" {
 		return "---\nname: " + sub.Name + "\ndescription: \"" + sub.Description + "\"\ntools: \"" + sub.CommandCodeTools + "\"\n" + line + "---\n"
+	}
+	if client == "antigravity" {
+		var tools strings.Builder
+		for _, tool := range sub.AntigravityTools {
+			tools.WriteString("  - " + tool + "\n")
+		}
+		return "---\nname: " + sub.Name + "\ndescription: \"" + sub.Description + "\"\ntools:\n" +
+			tools.String() + "mainAgent: true\nsubagent: true\n---\n"
 	}
 	return "---\nname: " + sub.Name + "\ndescription: \"" + sub.Description + "\"\n" + line + sub.ClaudeTools + "---\n"
 }

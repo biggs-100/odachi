@@ -192,6 +192,7 @@ func TestFilesMirrorTheBlockForEveryClient(t *testing.T) {
 	wantPaths := []string{
 		".opencode/agents/odachi.md",
 		".claude/output-styles/odachi.md",
+		".agents/agents/odachi.md",
 	}
 	for i, want := range wantPaths {
 		if files[i].Path != want {
@@ -240,6 +241,24 @@ func TestClaudeFileKeepsTheCodingInstructions(t *testing.T) {
 	t.Fatalf("Files() did not write the Claude agent")
 }
 
+// TestAntigravityFileIsAPrimaryAgent: Antigravity selects a primary agent with
+// /agents or agy --agent, and mainAgent: true is what makes those agents
+// selectable; the odachi door is not offered as a subagent.
+func TestAntigravityFileIsAPrimaryAgent(t *testing.T) {
+	for _, file := range persona.Files("bloque\n") {
+		if file.Path != ".agents/agents/odachi.md" {
+			continue
+		}
+		for _, want := range []string{"name: odachi", "mainAgent: true", "subagent: false", "description:", "odachi:"} {
+			if !strings.Contains(file.Content, want) {
+				t.Errorf("%s does not carry %q:\n%s", file.Path, want, file.Content)
+			}
+		}
+		return
+	}
+	t.Fatalf("Files() did not write the Antigravity agent")
+}
+
 // TestGlobalFilesAreTheDoorInTheHome: the file the human finds in any folder is
 // a door, not a project mirror. It lives in the client's global directory, reads
 // the project's block when there is one, and sends a new folder to bootstrap.
@@ -249,6 +268,7 @@ func TestGlobalFilesAreTheDoorInTheHome(t *testing.T) {
 	wantPaths := []string{
 		".config/opencode/agents/odachi.md",
 		".claude/output-styles/odachi.md",
+		".gemini/config/agents/odachi.md",
 	}
 	if len(files) != len(wantPaths) {
 		t.Fatalf("GlobalFiles() = %d files, want %d", len(files), len(wantPaths))
@@ -309,6 +329,9 @@ func TestSubagentFilesAreSubagentsForEveryClient(t *testing.T) {
 		".commandcode/agents/odachi-worker.md",
 		".commandcode/agents/odachi-verify.md",
 		".commandcode/agents/odachi-reviewer.md",
+		".agents/agents/odachi-worker.md",
+		".agents/agents/odachi-verify.md",
+		".agents/agents/odachi-reviewer.md",
 	}
 	if len(files) != len(wantPaths) {
 		t.Fatalf("SubagentFiles() = %d files, want %d", len(files), len(wantPaths))
@@ -334,6 +357,12 @@ func TestSubagentFilesAreSubagentsForEveryClient(t *testing.T) {
 		case ".commandcode/agents/odachi-worker.md", ".commandcode/agents/odachi-verify.md", ".commandcode/agents/odachi-reviewer.md":
 			if !strings.Contains(file.Content, "name: odachi-") || !strings.Contains(file.Content, "tools: \"") {
 				t.Errorf("%s does not declare the Command Code name and tools:\n%s", file.Path, file.Content)
+			}
+		case ".agents/agents/odachi-worker.md", ".agents/agents/odachi-verify.md", ".agents/agents/odachi-reviewer.md":
+			for _, want := range []string{"name: odachi-", "mainAgent: true", "subagent: true", "tools:\n  - "} {
+				if !strings.Contains(file.Content, want) {
+					t.Errorf("%s does not declare the Antigravity %q:\n%s", file.Path, want, file.Content)
+				}
 			}
 		}
 		if strings.Contains(file.Content, "mode: primary") {
@@ -382,6 +411,18 @@ func TestTheReviewerReadsOnlyTheFrozenTree(t *testing.T) {
 			if !strings.Contains(file.Content, "Read only the frozen candidate") {
 				t.Errorf("%s lost the frozen-tree contract:\n%s", file.Path, file.Content)
 			}
+		case ".agents/agents/odachi-reviewer.md":
+			if !strings.Contains(file.Content, "tools:\n  - read_file\n") {
+				t.Errorf("%s does not declare only the read-only tool:\n%s", file.Path, file.Content)
+			}
+			for _, gone := range []string{"run_command", "edit_file", "write_file", "list_dir", "grep_search", "find_by_name"} {
+				if strings.Contains(file.Content, "- "+gone) {
+					t.Errorf("%s grants %q to the reviewer:\n%s", file.Path, gone, file.Content)
+				}
+			}
+			if !strings.Contains(file.Content, "Read only the frozen candidate") {
+				t.Errorf("%s lost the frozen-tree contract:\n%s", file.Path, file.Content)
+			}
 		}
 	}
 }
@@ -418,6 +459,23 @@ func TestTheVerifierIsReadOnly(t *testing.T) {
 			}
 		case ".commandcode/agents/odachi-worker.md":
 			for _, want := range []string{"edit_file", "write_file", "shell_command"} {
+				if !strings.Contains(file.Content, want) {
+					t.Errorf("%s cannot perform the worker's job, missing %q:\n%s", file.Path, want, file.Content)
+				}
+			}
+		case ".agents/agents/odachi-verify.md":
+			for _, want := range []string{"- read_file", "- run_command"} {
+				if !strings.Contains(file.Content, want) {
+					t.Errorf("%s cannot verify, missing %q:\n%s", file.Path, want, file.Content)
+				}
+			}
+			for _, gone := range []string{"- edit_file", "- write_file"} {
+				if strings.Contains(file.Content, gone) {
+					t.Errorf("%s allows editing, grants %q:\n%s", file.Path, gone, file.Content)
+				}
+			}
+		case ".agents/agents/odachi-worker.md":
+			for _, want := range []string{"- read_file", "- write_file", "- edit_file", "- run_command"} {
 				if !strings.Contains(file.Content, want) {
 					t.Errorf("%s cannot perform the worker's job, missing %q:\n%s", file.Path, want, file.Content)
 				}
@@ -500,6 +558,41 @@ func TestCommandCodeHasSubagentsButNoPrimary(t *testing.T) {
 	}
 	if _, ok := persona.RoleFile("commandcode", "marketing", "d", "b", "s"); ok {
 		t.Error("RoleFile(commandcode) = ok, want a refusal without a primary selector")
+	}
+}
+
+// TestAntigravityAgentsLiveInItsFolders: the workspace agents live under
+// .agents/agents and the personal ones under ~/.gemini/config/agents, where
+// Antigravity App and CLI discover them.
+func TestAntigravityAgentsLiveInItsFolders(t *testing.T) {
+	primary, ok := persona.FilesFor("antigravity", "block")
+	if !ok || primary.Path != ".agents/agents/odachi.md" {
+		t.Fatalf("FilesFor(antigravity) = %q, %v; want .agents/agents/odachi.md", primary.Path, ok)
+	}
+	door, ok := persona.GlobalFilesFor("antigravity")
+	if !ok || door.Path != ".gemini/config/agents/odachi.md" {
+		t.Fatalf("GlobalFilesFor(antigravity) = %q, %v; want .gemini/config/agents/odachi.md", door.Path, ok)
+	}
+	if !strings.Contains(door.Content, "mainAgent: true") || !strings.Contains(door.Content, "subagent: false") {
+		t.Errorf("the global door does not declare Antigravity's primary selector:\n%s", door.Content)
+	}
+	project := persona.SubagentFilesFor("antigravity")
+	if len(project) != len(persona.SubagentNames()) {
+		t.Fatalf("SubagentFilesFor(antigravity) = %d files, want %d", len(project), len(persona.SubagentNames()))
+	}
+	for _, file := range project {
+		if !strings.HasPrefix(file.Path, ".agents/agents/") {
+			t.Errorf("Path = %q, want the Antigravity project agents folder", file.Path)
+		}
+	}
+	home := persona.GlobalSubagentFilesFor("antigravity")
+	if len(home) != len(persona.SubagentNames()) {
+		t.Fatalf("GlobalSubagentFilesFor(antigravity) = %d files, want %d", len(home), len(persona.SubagentNames()))
+	}
+	for _, file := range home {
+		if !strings.HasPrefix(file.Path, ".gemini/config/agents/") {
+			t.Errorf("Path = %q, want the Antigravity personal agents folder", file.Path)
+		}
 	}
 }
 
@@ -616,8 +709,11 @@ func TestSubagentFilesWithoutModelsAreByteIdenticalToToday(t *testing.T) {
 		".commandcode/agents/odachi-worker.md":   "---\nname: odachi-worker\ndescription: \"odachi-worker: implements a bounded task-doc step and returns evidence\"\ntools: \"read_file, read_directory, grep, glob, edit_file, write_file, shell_command\"\n---\n",
 		".commandcode/agents/odachi-verify.md":   "---\nname: odachi-verify\ndescription: \"odachi-verify: verifies a delegated step without editing or committing\"\ntools: \"read_file, read_directory, grep, glob, shell_command\"\n---\n",
 		".commandcode/agents/odachi-reviewer.md": "---\nname: odachi-reviewer\ndescription: \"odachi-reviewer: answers the review prompt with its JSON, reading only the frozen candidate\"\ntools: \"read_file, read_directory, grep, glob\"\n---\n",
+		".agents/agents/odachi-worker.md":        "---\nname: odachi-worker\ndescription: \"odachi-worker: implements a bounded task-doc step and returns evidence\"\ntools:\n  - read_file\n  - write_file\n  - edit_file\n  - run_command\nmainAgent: true\nsubagent: true\n---\n",
+		".agents/agents/odachi-verify.md":        "---\nname: odachi-verify\ndescription: \"odachi-verify: verifies a delegated step without editing or committing\"\ntools:\n  - read_file\n  - run_command\nmainAgent: true\nsubagent: true\n---\n",
+		".agents/agents/odachi-reviewer.md":      "---\nname: odachi-reviewer\ndescription: \"odachi-reviewer: answers the review prompt with its JSON, reading only the frozen candidate\"\ntools:\n  - read_file\nmainAgent: true\nsubagent: true\n---\n",
 	}
-	if len(want) != 9 {
+	if len(want) != 12 {
 		t.Fatalf("the pin names %d files, want the three subagents for every client", len(want))
 	}
 	for _, file := range persona.SubagentFilesWithModels(nil) {
@@ -657,6 +753,14 @@ func TestAnAssignedModelIsDeclaredOnlyOnItsSubagent(t *testing.T) {
 	assigned := persona.SubagentFilesWithModels(map[string]string{"worker": "acme/worker-x#fast"})
 	for _, file := range assigned {
 		if strings.HasSuffix(file.Path, "odachi-worker.md") {
+			// Antigravity's agent model is a tier, not a model identity: the
+			// assigned slug is never written there and the agent inherits.
+			if strings.HasPrefix(file.Path, ".agents/agents/") {
+				if strings.Contains(file.Content, "\nmodel:") {
+					t.Errorf("%s declares a model identity Antigravity cannot read:\n%s", file.Path, file.Content)
+				}
+				continue
+			}
 			if !strings.Contains(file.Content, "\nmodel: acme/worker-x#fast\n") {
 				t.Errorf("%s does not declare its assigned model:\n%s", file.Path, file.Content)
 			}
@@ -673,6 +777,11 @@ func TestAnAssignedModelIsDeclaredOnlyOnItsSubagent(t *testing.T) {
 			}
 		}
 	}
+	for _, file := range persona.GlobalSubagentFilesForWithModels("antigravity", map[string]string{"reviewer": "sharp/judge"}) {
+		if strings.Contains(file.Content, "\nmodel:") {
+			t.Errorf("global %s declares a model identity Antigravity cannot read:\n%s", file.Path, file.Content)
+		}
+	}
 }
 
 // TestTheFullNameBeatsTheShortOneWhateverTheMapOrder: the table accepts either
@@ -686,6 +795,12 @@ func TestTheFullNameBeatsTheShortOneWhateverTheMapOrder(t *testing.T) {
 			if !strings.HasSuffix(file.Path, "odachi-worker.md") {
 				continue
 			}
+			if strings.HasPrefix(file.Path, ".agents/agents/") {
+				if strings.Contains(file.Content, "\nmodel:") {
+					t.Fatalf("run %d: Antigravity %s declares a model identity:\n%s", run, file.Path, file.Content)
+				}
+				continue
+			}
 			if !strings.Contains(file.Content, "\nmodel: full/one\n") {
 				t.Fatalf("run %d: %s did not keep the full-name assignment over the short one:\n%s", run, file.Path, file.Content)
 			}
@@ -696,6 +811,9 @@ func TestTheFullNameBeatsTheShortOneWhateverTheMapOrder(t *testing.T) {
 		found := false
 		for _, file := range persona.SubagentFilesWithModels(map[string]string{name: "acme/worker-x"}) {
 			if strings.HasSuffix(file.Path, "odachi-worker.md") {
+				if strings.HasPrefix(file.Path, ".agents/agents/") {
+					continue
+				}
 				found = strings.Contains(file.Content, "\nmodel: acme/worker-x\n")
 			}
 		}
