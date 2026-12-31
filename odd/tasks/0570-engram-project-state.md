@@ -1,6 +1,7 @@
 # engram-project-state
 Base: 562b7d02f33ef704268e7af5b75018178f63df49
 Mirror: odd/0570-engram-project-state/tasks
+Authored: 2408
 
 ## Requirements (verbatim, from the user)
 R1 · "odachi keeps project state in Engram and user settings in the user's home so a repository carries no odachi files and a collaborator never needs odachi installed"
@@ -21,8 +22,11 @@ R1 · "odachi keeps project state in Engram and user settings in the user's home
 - [x] T5 · Move profile defaults to the user home and project review checks to Engram   R1 · route:inline · tree:7fa42f496a7dd071d67162221e768f912ad6db08
 - [x] T6 · Install full odachi guidance globally and stop init and setup writing repo artifacts   R1 · route:inline · tree:32e28f4612bb65584a927d834e308878b3de3a5f
 - [x] T7 · Move proof and evidence out of the worktree and keep legacy repo artifacts readable   R1 · route:inline · tree:496bc2cd97835ede8c380e8960cfee843fb0e221
-- [ ] T8 · Update docs, superseding ADRs and CHANGELOG, then close feature 0570   R1 · route:inline
+- [x] T8 · Update docs, superseding ADRs and CHANGELOG, then close feature 0570   R1 · route:inline · tree:ebf4def01c119a788aa96f1d42c0f6035955b166
+- [x] T9 · Fix external layout detection and cache refresh   R1 · correction · tree:ae8ef055ac02ca5f16fd67420668444e10915884
 
 ## History
 L1 · "odachi keeps project state in Engram and user settings in the user's home so a repository carries no odachi files and a collaborator never needs odachi installed"
 L2 · CAMBIO R1 · "the odd task documents may stay in the repository; brief, fence, memories, profile and review stay outside"
+L3 · T8 corrected from tree:d516bbb to tree:ebf4def
+L4 · OFICIO · "recorded review WARNING: Files.Remove on a routed project document deletes only the cache and not the Engram source; a later feature should delete the observation too" (porque a review WARNING earns no round; fixing it would rewrite the reviewed tree)
