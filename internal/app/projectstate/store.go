@@ -138,11 +138,16 @@ func (s *Store) ensureHydrated() error {
 	if err := s.validate(); err != nil {
 		return err
 	}
-	if _, err := os.Stat(filepath.Join(s.Cache, hydratedMarker)); err == nil {
-		s.synced = true
-		return nil
+	// Refresh from Engram so a teammate's synced document reaches an already
+	// hydrated clone; an unreachable Engram still falls back to the cached copy.
+	if err := s.Hydrate(); err != nil {
+		if _, statErr := os.Stat(filepath.Join(s.Cache, hydratedMarker)); statErr == nil {
+			s.synced = true
+			return nil
+		}
+		return err
 	}
-	return s.Hydrate()
+	return nil
 }
 
 // Read returns the cached bytes of rel after ensuring the cache exists.

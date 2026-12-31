@@ -89,8 +89,17 @@ func externalProjectState(dir string) bool {
 	if _, err := os.Stat(filepath.Join(dir, "brief.md")); err == nil {
 		return false
 	}
-	if info, err := os.Stat(filepath.Join(dir, "odd")); err == nil && info.IsDir() {
-		return false
+	// A legacy repository carries rules or memory under odd/; odd/tasks alone
+	// belongs to the external layout and must not flip a started repository back
+	// to the legacy files.
+	legacyFiles := []string{
+		"odd/fence.toml", "odd/profile.toml", "odd/review.toml", "odd/rules.toml",
+		"odd/flaky.toml", "odd/memory", "odd/roles",
+	}
+	for _, rel := range legacyFiles {
+		if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(rel))); err == nil {
+			return false
+		}
 	}
 	return true
 }

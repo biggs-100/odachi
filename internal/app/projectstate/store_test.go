@@ -129,8 +129,29 @@ func TestReadsWorkOfflineFromTheCache(t *testing.T) {
 	if ok, err := offline.Exists("brief.md"); err != nil || !ok {
 		t.Errorf("offline Exists = %v, %v; want true", ok, err)
 	}
-	if backend.docCalls != 1 {
-		t.Errorf("offline read called Engram %d times, want only the initial hydrate", backend.docCalls)
+	if backend.docCalls < 2 {
+		t.Errorf("offline read tried Engram %d times, want a refresh attempt after the initial hydrate", backend.docCalls)
+	}
+}
+
+// TestHydrateRefreshesADocumentChangedInEngram: a document added or updated by
+// a teammate after the first hydrate is pulled into an already hydrated clone.
+func TestHydrateRefreshesADocumentChangedInEngram(t *testing.T) {
+	backend := newFakeBackend()
+	backend.seed("odachi/file/brief.md", "old\n")
+	first, cache := newStore(t, backend)
+	if err := first.Hydrate(); err != nil {
+		t.Fatalf("Hydrate: %v", err)
+	}
+	backend.docs["odachi/file/brief.md"] = "shared update\n"
+	backend.seed("odachi/file/odd/memory/lesson/new.md", "# new lesson\n")
+
+	refreshed := projectstate.New(backend, cache)
+	if data, err := refreshed.Read("brief.md"); err != nil || string(data) != "shared update\n" {
+		t.Fatalf("Read after a remote update = %q, %v; want the refreshed brief", data, err)
+	}
+	if data, err := refreshed.Read("odd/memory/lesson/new.md"); err != nil || string(data) != "# new lesson\n" {
+		t.Fatalf("Read of a new remote document = %q, %v; want the new lesson", data, err)
 	}
 }
 

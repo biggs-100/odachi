@@ -54,11 +54,16 @@ func TestNewRepositoryStoresItsPlanningDocsOutsideTheRepo(t *testing.T) {
 		return projectstate.New(backend, cache)
 	}
 	t.Cleanup(func() { newProjectState = previous })
-	t.Setenv("ODACHI_PROJECT_STORE", "engram")
+	// Detection is not bypassed: after the first start odd/tasks exists and the
+	// repository must still route the rest of its state to the external store.
+	t.Setenv("ODACHI_PROJECT_STORE", "")
 
 	code, stdout, stderr := runStartForBase(t, root, startBaseArgs())
 	if code != 0 {
 		t.Fatalf("start code = %d, want 0\nstdout: %s\nstderr: %s", code, stdout, stderr)
+	}
+	if Disk(root).docs == nil {
+		t.Fatal("after start, a repository with odd/tasks was treated as legacy")
 	}
 	for _, rel := range []string{"brief.md", "odd/fence.toml", "odd/profile.toml"} {
 		if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(rel))); !os.IsNotExist(err) {
