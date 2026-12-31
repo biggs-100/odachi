@@ -179,7 +179,7 @@ func RunReview(dir string, args []string, stdout, stderr io.Writer) int {
 	// malformed layer blocks with its path and the fix, which is the CLI's
 	// job to say. The resolved provenance travels with it, so --show below
 	// can name the layer each model and the mode itself came from (0495).
-	resolved, err := reviewapp.ResolvedConfig(dir, Files{}, ReviewModeCodec{})
+	resolved, err := reviewapp.ResolvedConfig(dir, Disk(dir), ReviewModeCodec{})
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "odachi: "+OneLine(err.Error()))
 		return start.CodeBlocked
@@ -384,9 +384,9 @@ func RunReviewChecks(dir string, args []string, stdout, stderr io.Writer) int {
 		By:    FirstOf(os.Getenv("USERNAME"), os.Getenv("USER")),
 	}
 	if action == actionApprove {
-		return ReportReview(reviewapp.Approve(opts, Files{}, ReviewModeCodec{}), asJSON, stdout, stderr)
+		return ReportReview(reviewapp.Approve(opts, Disk(dir), ReviewModeCodec{}), asJSON, stdout, stderr)
 	}
-	return ReportReview(reviewapp.CheckStatus(opts, Files{}, ReviewModeCodec{}), asJSON, stdout, stderr)
+	return ReportReview(reviewapp.CheckStatus(opts, Disk(dir), ReviewModeCodec{}), asJSON, stdout, stderr)
 }
 
 // RunReviewMode parses the small mode grammar by hand: the action is a word,

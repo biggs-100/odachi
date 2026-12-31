@@ -30,7 +30,7 @@ func RunResume(dir string, args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "odachi: extra argument: %s; odachi resume takes flags only (run odachi resume -h)\n", flags.Arg(0))
 		return start.CodeBlocked
 	}
-	result := resume.Run(resume.Options{Dir: dir, Store: StoreRoot(dir), Version: Version}, Files{}, write)
+	result := resume.Run(resume.Options{Dir: dir, Store: StoreRoot(dir), Version: Version}, Disk(dir), write)
 	return ReportOutcome(Outcome{
 		Code: result.Code, Message: result.Message, Lines: result.Lines, Files: result.Files,
 	}, asJSON, stdout, stderr)

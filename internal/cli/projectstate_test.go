@@ -120,6 +120,125 @@ func TestNewRepositoryStoresItsPlanningDocsInEngram(t *testing.T) {
 	}
 }
 
+// TestReadAndMaintenanceCommandsUseTheProjectStore: summary, recall, resume,
+// doctor, clean, review checks and check read or write project documents in the
+// Engram store instead of the worktree.
+func TestReadAndMaintenanceCommandsUseTheProjectStore(t *testing.T) {
+	root := newBaseRepo(t, true)
+	backend := newMemBackend()
+	cache := filepath.Join(StoreRoot(root), projectstate.CacheDirName)
+	previous := newProjectState
+	newProjectState = func(dir, storeRoot string) *projectstate.Store {
+		return projectstate.New(backend, cache)
+	}
+	t.Cleanup(func() { newProjectState = previous })
+	t.Setenv("ODACHI_PROJECT_STORE", "engram")
+
+	code, stdout, stderr := runStartForBase(t, root, startBaseArgs())
+	if code != 0 {
+		t.Fatalf("start code = %d, want 0\nstdout: %s\nstderr: %s", code, stdout, stderr)
+	}
+	files := Disk(root)
+	if err := files.Write(filepath.Join(root, "odd", "memory", "lesson", "engram.md"), []byte("# Engram lesson\n\nMemories live in Engram.\n")); err != nil {
+		t.Fatalf("seed memory note: %v", err)
+	}
+
+	var out, errOut bytes.Buffer
+	code = RunSummary(root, []string{"--json"}, &out, &errOut)
+	if code != 0 {
+		t.Fatalf("summary code = %d, want 0\nstdout: %s\nstderr: %s", code, out.String(), errOut.String())
+	}
+	if !strings.Contains(out.String(), "book-appointments") {
+		t.Errorf("summary did not read the task doc from Engram:\n%s", out.String())
+	}
+
+	out.Reset()
+	errOut.Reset()
+	code = RunRecall(root, []string{"--json"}, &out, &errOut)
+	if code != 0 {
+		t.Fatalf("recall code = %d, want 0\nstdout: %s\nstderr: %s", code, out.String(), errOut.String())
+	}
+	for _, want := range []string{"odd/memory/lesson/engram.md", "Engram lesson"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("recall card does not include %q:\n%s", want, out.String())
+		}
+	}
+	out.Reset()
+	errOut.Reset()
+	code = RunRecall(root, []string{"Memories", "--json"}, &out, &errOut)
+	if code != 0 || !strings.Contains(out.String(), "odd/memory/lesson/engram.md") {
+		t.Errorf("recall query did not search the Engram memory note: code=%d\nstdout: %s\nstderr: %s", code, out.String(), errOut.String())
+	}
+
+	out.Reset()
+	errOut.Reset()
+	code = RunResume(root, []string{"--write", "--json"}, &out, &errOut)
+	if code != 0 {
+		t.Fatalf("resume --write code = %d, want 0\nstdout: %s\nstderr: %s", code, out.String(), errOut.String())
+	}
+	if _, ok := backend.docs["odachi/file/docs/next-session.md"]; !ok {
+		t.Errorf("resume did not store docs/next-session.md in Engram: %v", keys(backend.docs))
+	}
+	if _, err := os.Stat(filepath.Join(root, "docs", "next-session.md")); !os.IsNotExist(err) {
+		t.Errorf("resume --write created docs/next-session.md in the worktree (err %v)", err)
+	}
+
+	out.Reset()
+	errOut.Reset()
+	code = RunReviewChecks(root, []string{"status", "--json"}, &out, &errOut)
+	if code != 0 {
+		t.Fatalf("review checks status code = %d, want 0\nstdout: %s\nstderr: %s", code, out.String(), errOut.String())
+	}
+
+	out.Reset()
+	errOut.Reset()
+	code = RunReview(root, []string{"--show", "--json"}, &out, &errOut)
+	if code != 1 || !strings.Contains(out.String(), "no review for this tree") || !strings.Contains(out.String(), "review: on") {
+		t.Fatalf("review --show did not read the review policy: code=%d\nstdout: %s\nstderr: %s", code, out.String(), errOut.String())
+	}
+
+	out.Reset()
+	errOut.Reset()
+	code = RunDoctor(root, []string{"--json"}, &out, &errOut)
+	// The new repository has no AGENTS.md or hook yet (that is 0570 T6), but
+	// doctor must read brief, profile and next-session from the Engram store.
+	if !strings.Contains(out.String(), "ok 8 ") || !strings.Contains(out.String(), "ok 14 ") {
+		t.Fatalf("doctor did not read brief and next-session from the project store: code=%d\nstdout: %s\nstderr: %s", code, out.String(), errOut.String())
+	}
+	if strings.Contains(out.String(), "could not read the project state") {
+		t.Errorf("doctor reported a project-store failure:\n%s", out.String())
+	}
+
+	out.Reset()
+	errOut.Reset()
+	code = RunClean(root, []string{"--json"}, &out, &errOut)
+	if code != 0 {
+		t.Fatalf("clean code = %d, want 0\nstdout: %s\nstderr: %s", code, out.String(), errOut.String())
+	}
+
+	out.Reset()
+	errOut.Reset()
+	code = RunCheck(root, []string{"--run", "echo ok", "--no-review", "--json"}, &out, &errOut)
+	if code != 0 {
+		t.Fatalf("check --run code = %d, want 0\nstdout: %s\nstderr: %s", code, out.String(), errOut.String())
+	}
+	if _, err := os.Stat(filepath.Join(root, "odd")); !os.IsNotExist(err) {
+		t.Errorf("a read or maintenance command wrote odd/ into the worktree (err %v)", err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "brief.md")); !os.IsNotExist(err) {
+		t.Errorf("a read or maintenance command wrote brief.md into the worktree (err %v)", err)
+	}
+}
+
+func keys(m map[string]string) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
 // TestLegacyRepositoryKeepsUsingItsTrackedFiles: a repository that still carries
 // brief.md or odd/ stays on the legacy files until migration.
 func TestLegacyRepositoryKeepsUsingItsTrackedFiles(t *testing.T) {

@@ -109,7 +109,7 @@ func (f Files) routed(path string) (string, bool) {
 	if rel == "." || rel == ".." || strings.HasPrefix(rel, "../") {
 		return "", false
 	}
-	if rel == "brief.md" || rel == "odd" || strings.HasPrefix(rel, "odd/") {
+	if rel == "brief.md" || rel == "docs/next-session.md" || rel == "odd" || strings.HasPrefix(rel, "odd/") {
 		return rel, true
 	}
 	return "", false
@@ -165,7 +165,10 @@ func (f Files) SameFile(a, b string) (bool, error) {
 	return os.SameFile(first, second), nil
 }
 
-func (Files) IsDir(path string) (bool, error) {
+func (f Files) IsDir(path string) (bool, error) {
+	if rel, ok := f.routed(path); ok {
+		return f.docs.IsDir(rel)
+	}
 	info, err := os.Stat(path)
 	switch {
 	case err == nil:
@@ -260,7 +263,10 @@ func (Files) Rename(from, to string) error {
 // ModTime is what `odachi undo` chooses by: the date the filesystem recorded
 // for a backup, so the newest one is the last thing odachi wrote and not a
 // counter odachi would have to keep in sync with the disk.
-func (Files) ModTime(path string) (time.Time, error) {
+func (f Files) ModTime(path string) (time.Time, error) {
+	if rel, ok := f.routed(path); ok {
+		return f.docs.ModTime(rel)
+	}
 	info, err := os.Stat(path)
 	if err != nil {
 		return time.Time{}, err
@@ -270,7 +276,10 @@ func (Files) ModTime(path string) (time.Time, error) {
 
 // Size is how many bytes a file holds. `odachi clean` adds them up, and a path
 // it cannot stat is an error there: a size nobody could read is not zero.
-func (Files) Size(path string) (int64, error) {
+func (f Files) Size(path string) (int64, error) {
+	if rel, ok := f.routed(path); ok {
+		return f.docs.Size(rel)
+	}
 	info, err := os.Stat(path)
 	if err != nil {
 		return 0, err
@@ -518,7 +527,7 @@ func StoredAgents(dir, verb string) (string, int, string) {
 func CleanLimits(dir string) (review.ProjectConfig, string, string) {
 	const defaults = "odachi's defaults"
 
-	resolved, err := reviewapp.ResolvedConfig(dir, Files{}, ReviewModeCodec{})
+	resolved, err := reviewapp.ResolvedConfig(dir, Disk(dir), ReviewModeCodec{})
 	if err != nil {
 		return review.ProjectConfig{}, "", OneLine(err.Error()) + "; fix the file named above and run the command again"
 	}

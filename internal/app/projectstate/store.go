@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/biggs-100/odachi/internal/adapters/engramcli"
 	"github.com/biggs-100/odachi/internal/adapters/fsx"
@@ -224,6 +225,57 @@ func (s *Store) List(dirRel string) ([]string, error) {
 		names = append(names, entry.Name())
 	}
 	return names, nil
+}
+
+// IsDir reports whether rel is a cached folder in the project store.
+func (s *Store) IsDir(rel string) (bool, error) {
+	target, _, err := s.pathFor(rel)
+	if err != nil {
+		return false, err
+	}
+	if err := s.ensureHydrated(); err != nil {
+		return false, err
+	}
+	info, err := os.Stat(target)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return false, nil
+		}
+		return false, err
+	}
+	return info.IsDir(), nil
+}
+
+// ModTime returns when the cached document was last written.
+func (s *Store) ModTime(rel string) (time.Time, error) {
+	target, _, err := s.pathFor(rel)
+	if err != nil {
+		return time.Time{}, err
+	}
+	if err := s.ensureHydrated(); err != nil {
+		return time.Time{}, err
+	}
+	info, err := os.Stat(target)
+	if err != nil {
+		return time.Time{}, err
+	}
+	return info.ModTime(), nil
+}
+
+// Size returns the cached document's byte length.
+func (s *Store) Size(rel string) (int64, error) {
+	target, _, err := s.pathFor(rel)
+	if err != nil {
+		return 0, err
+	}
+	if err := s.ensureHydrated(); err != nil {
+		return 0, err
+	}
+	info, err := os.Stat(target)
+	if err != nil {
+		return 0, err
+	}
+	return info.Size(), nil
 }
 
 func (s *Store) pathFor(rel string) (target, clean string, err error) {

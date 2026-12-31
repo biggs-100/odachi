@@ -374,7 +374,7 @@ func RunSummary(dir string, args []string, stdout, stderr io.Writer) int {
 		return start.CodeBlocked
 	}
 
-	return ReportSummary(summary.Run(summary.Options{Dir: dir, All: all, Feature: feature, Limit: limit}, Files{}), asJSON, stdout, stderr)
+	return ReportSummary(summary.Run(summary.Options{Dir: dir, All: all, Feature: feature, Limit: limit}, Disk(dir)), asJSON, stdout, stderr)
 }
 
 // RunProgress prints where the open feature stands. It reads the project's
@@ -409,7 +409,7 @@ func RunProgress(dir string, args []string, stdout, stderr io.Writer) int {
 	}
 
 	if brief {
-		result := progress.Run(progress.Options{Dir: dir, Feature: feature, Brief: true}, Files{}, Git{})
+		result := progress.Run(progress.Options{Dir: dir, Feature: feature, Brief: true}, Disk(dir), Git{})
 		if asJSON {
 			return ReportProgressJSON(result, stdout, stderr)
 		}
@@ -419,7 +419,7 @@ func RunProgress(dir string, args []string, stdout, stderr io.Writer) int {
 		return result.Code
 	}
 
-	resolved, err := reviewapp.ResolvedConfig(dir, Files{}, ReviewModeCodec{})
+	resolved, err := reviewapp.ResolvedConfig(dir, Disk(dir), ReviewModeCodec{})
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "odachi: "+OneLine(err.Error()))
 		return start.CodeBlocked
@@ -433,9 +433,9 @@ func RunProgress(dir string, args []string, stdout, stderr io.Writer) int {
 		Feature:    feature,
 		// The gate's own rule, asked instead of re-derived: one owner, one answer.
 		Review: func() (bool, string, error) {
-			return check.ReviewOwed(check.Options{Dir: dir, Store: StoreRoot(dir), ReviewMode: enabled, ReviewModeSource: resolved.Sources.Mode, Feature: feature}, Files{}, Git{})
+			return check.ReviewOwed(check.Options{Dir: dir, Store: StoreRoot(dir), ReviewMode: enabled, ReviewModeSource: resolved.Sources.Mode, Feature: feature}, Disk(dir), Git{})
 		},
-	}, Files{}, Git{})
+	}, Disk(dir), Git{})
 
 	if asJSON {
 		return ReportProgressJSON(result, stdout, stderr)
@@ -577,7 +577,7 @@ func RunCheck(dir string, args []string, stdout, stderr io.Writer) int {
 	// already outranks them, and a malformed layer refuses either way
 	// instead of quietly spending a number nobody chose (0498).
 	if !FlagSet(flags, "timeout") || (!opts.RequireReview && !noReview) {
-		var modeFiles reviewapp.ModeFiles = Files{}
+		var modeFiles reviewapp.ModeFiles = Disk(dir)
 		if opts.Message != "" {
 			modeFiles = StagedModeFiles{Root: dir}
 		}
@@ -624,7 +624,7 @@ func RunCheck(dir string, args []string, stdout, stderr io.Writer) int {
 		stopStatus = trackRun(dir, "proof", opts.Run)
 	}
 	defer stopStatus()
-	return ReportCheck(check.Run(opts, Files{}, Git{}, Shell{}), profileName, opts.Quiet, asJSON, stdout, stderr)
+	return ReportCheck(check.Run(opts, Disk(dir), Git{}, Shell{}), profileName, opts.Quiet, asJSON, stdout, stderr)
 }
 
 // FlagSet says whether the human typed this flag. The zero value cannot answer
