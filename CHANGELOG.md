@@ -9,6 +9,7 @@ not a version.
 
 ## Unreleased
 
+- **Runtime sections refuse symlinked or read-only user-level instruction files.** `odachi init` and `odachi setup` now gate the marked runtime section on `ProfileState`, like the PATH block: a symlinked, read-only or non-regular file is named with its state in a pending line and left byte-for-byte alone, with no rewrite, backup or mode change, while a missing or regular file keeps installing and updating as before. Patch (0569).
 - **Per-client runtime identity: each chosen client's user-level instruction file now carries a marked odachi runtime section naming the client and its gate commands.** `odachi init` and `odachi setup` install or update a `<!-- odachi:runtime:begin -->` section in `~/.config/opencode/AGENTS.md`, `~/.claude/CLAUDE.md`, `~/.commandcode/AGENTS.md` and `~/.gemini/AGENTS.md` for the chosen clients only, preserving every byte outside the markers, backing up a differing file and reporting unchanged on reruns. OpenCode, Claude Code and Antigravity sections name their door or subagents and their reviewer/verifier commands; Command Code names its subagents and the agent tool without inventing a verified headless reviewer command. `odachi doctor` names a missing or stale runtime section, and `drive`, README and CLI help explain the section. Patch (0567).
 
 ## v0.88.8 - 2026-12-30
