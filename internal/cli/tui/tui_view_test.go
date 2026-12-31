@@ -430,10 +430,11 @@ func TestTUIShortListIsUnchanged(t *testing.T) {
 	m := newTUIModel(wizard())
 	m.step = stepClients
 	want := "odachi 9.9.9 · Clientes\n\n" +
-		"  › todos (opencode, claude y commandcode)\n" +
+		"  › todos (opencode, claude, commandcode y antigravity)\n" +
 		"    opencode\n" +
 		"    claude\n" +
 		"    commandcode\n" +
+		"    antigravity\n" +
 		"\n  ↑↓ elegir · enter seguir · esc volver · q salir · ? ayuda\n"
 	if got := m.View(); got != want {
 		t.Errorf("the short list changed:\nwant %q\ngot  %q", want, got)

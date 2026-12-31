@@ -107,6 +107,49 @@ func TestInitAgentsRefusesAnUnknownClient(t *testing.T) {
 	}
 }
 
+// TestInitAgentsAntigravityInstallsOnlyItsAgents: choosing Antigravity installs
+// its door and three subagents in ~/.gemini/config/agents, stores the choice,
+// and touches no other client's files.
+func TestInitAgentsAntigravityInstallsOnlyItsAgents(t *testing.T) {
+	home := t.TempDir()
+	withHome(t, home)
+	dir := t.TempDir()
+	initRepo(t, dir)
+
+	code, out, errOut := runDir(t, dir, []string{"init", "--agents", "antigravity"}, "")
+	if code != 0 {
+		t.Fatalf("code = %d, want 0 (stdout %q, stderr %q)", code, out, errOut)
+	}
+	if !strings.Contains(out, "~/.gemini/config/agents") {
+		t.Errorf("stdout %q does not name the Antigravity agents folder", out)
+	}
+	door, _ := persona.GlobalFilesFor(persona.SelectionAntigravity)
+	if _, err := os.Stat(filepath.Join(home, filepath.FromSlash(door.Path))); err != nil {
+		t.Errorf("the Antigravity door was not installed: %v", err)
+	}
+	for _, file := range persona.GlobalSubagentFilesFor(persona.SelectionAntigravity) {
+		if _, err := os.Stat(filepath.Join(home, filepath.FromSlash(file.Path))); err != nil {
+			t.Errorf("%s was not installed: %v", file.Path, err)
+		}
+	}
+	for _, path := range []string{
+		".config/opencode/agents/odachi.md",
+		".claude/output-styles/odachi.md",
+		".commandcode/agents/odachi-worker.md",
+	} {
+		if _, err := os.Stat(filepath.Join(home, filepath.FromSlash(path))); !os.IsNotExist(err) {
+			t.Errorf("%s exists after --agents antigravity: %v", path, err)
+		}
+	}
+	store, err := os.ReadFile(filepath.Join(dir, ".git", "odachi", filepath.FromSlash(persona.SelectionPath)))
+	if err != nil {
+		t.Fatalf("%s was not written: %v", persona.SelectionPath, err)
+	}
+	if !strings.Contains(string(store), `agents = "antigravity"`) {
+		t.Errorf("%s = %q, want agents = \"antigravity\"", persona.SelectionPath, store)
+	}
+}
+
 // TestLevelLeavesTheProjectAgentLeftoversAlone: since 0242 no project carries an
 // agent file. A profile change updates the block and leaves a file an older
 // release wrote alone, so level cannot keep alive a file doctor calls unread.

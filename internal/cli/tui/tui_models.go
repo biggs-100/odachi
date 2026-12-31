@@ -524,6 +524,11 @@ func (m tuiModel) modelRows() []string {
 	rows := []string{modelVerifier}
 	if _, clients, err := persona.ResolveSelection(m.state.Clients); err == nil {
 		for _, client := range clients {
+			// Antigravity's model lives in its own CLI settings by label, not in a
+			// file odachi writes: the section offers no row it could not write.
+			if client.Agent == persona.SelectionAntigravity {
+				continue
+			}
 			rows = append(rows, client.Agent)
 		}
 	}
@@ -591,6 +596,8 @@ func modelLabel(row string) string {
 		return "Claude"
 	case persona.SelectionCommandCode:
 		return "Command Code"
+	case persona.SelectionAntigravity:
+		return "Antigravity"
 	}
 	return row
 }

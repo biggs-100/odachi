@@ -251,6 +251,7 @@ func TestInitJSONCarriesTheNativeAgent(t *testing.T) {
 		"home|~/.claude/output-styles":   1,
 		"home|~/.claude/agents":          3,
 		"home|~/.commandcode/agents":     3,
+		"home|~/.gemini/config/agents":   4,
 	}
 	if len(payload.Personas) != len(want) {
 		t.Fatalf("personas = %+v, want %d destination rows", payload.Personas, len(want))

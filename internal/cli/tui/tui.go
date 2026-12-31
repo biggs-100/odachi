@@ -219,7 +219,7 @@ const (
 
 // The options each single-choice screen offers, in the order a human reads them.
 var (
-	tuiClients = []string{persona.SelectionBoth, persona.SelectionOpenCode, persona.SelectionClaude, persona.SelectionCommandCode}
+	tuiClients = []string{persona.SelectionBoth, persona.SelectionOpenCode, persona.SelectionClaude, persona.SelectionCommandCode, persona.SelectionAntigravity}
 	tuiSkills  = []string{persona.SkillsHome, persona.SkillsProject}
 	tuiVoices  = voiceNames()
 	// tuiVoiceScopes is where the voice is written. Machine sets the default in
