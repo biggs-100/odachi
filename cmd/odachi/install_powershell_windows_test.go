@@ -167,6 +167,10 @@ func runPowerShellInstaller(t *testing.T, powershell string, fixture releaseFixt
 	}
 	script := filepath.Join(repoRoot, "scripts", "install.ps1")
 
+	// The installer runs `odachi setup`, which writes the user-level doors and
+	// runtime sections: point both home seams at a throwaway folder so the test
+	// never edits the developer's real AGENTS.md/CLAUDE.md files.
+	home := t.TempDir()
 	command := exec.Command(powershell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script)
 	command.Dir = t.TempDir()
 	command.Env = envWith(map[string]string{
@@ -174,6 +178,8 @@ func runPowerShellInstaller(t *testing.T, powershell string, fixture releaseFixt
 		"ODACHI_BASE_URL": fileBaseURL(fixture.dir),
 		"ODACHI_BIN_DIR":  binDir,
 		"ODACHI_COSIGN":   cosign,
+		"HOME":            home,
+		"USERPROFILE":     home,
 	})
 	out, err := command.CombinedOutput()
 	restore()
