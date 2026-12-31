@@ -16,9 +16,24 @@
   resolution; the old status files under `.git/odachi/status` were removed and
   every merged branch was deleted locally and remotely.
 - v0.88.5 is published and installed (feature 0562, bounded memory views). The
-  remaining doctor warnings are pre-existing (check 16: 6 rules without an
-  enforcer; check 19: 17 of 29 skills with no exam).
+  remaining doctor warning is pre-existing (check 19: 17 of 29 skills with no
+  exam).
 - The canvas series is complete: the five 0558 follow-ups and the
   embedded-assets split landed in 0559, with proof `proof/0559-canvas-assets.txt`
   for verdict `8dc8f56c`. Optional cleanup: `odachi clean --apply` would free
   33.5 MB in 1437 store files.
+
+- v0.89.0 is published and installed (feature 0570, external project state:
+  brief, fence, memory and repository review config ride in Engram under
+  `odachi/file/` with a deterministic cache at `.git/odachi/project/`, the
+  profile lives in `~/.odachi/profile.toml`, each chosen client's user-level
+  runtime section carries the full guidance, and proofs move to
+  `.git/odachi/proof/`; task documents stay in `odd/tasks/`).
+- Next feature: 0571, migrate legacy repositories to the external layout and
+  clean this repository (untrack `brief.md`, `odd/fence.toml`,
+  `odd/profile.toml`, `odd/review.toml`, `odd/rules.toml`, `odd/flaky.toml`
+  and `odd/memory`, remove the `AGENTS.md` block and the `.gitignore` block)
+  plus the migration docs.
+- Deferred from the 0570 review WARNING (task doc L4): `Files.Remove` on a
+  routed project document deletes only the local cache, not the Engram source.
+- Remaining doctor warning: check 19, 17 of 29 skills have no exam.
