@@ -187,6 +187,17 @@ attested build of a compromised tree is still signed and attested.
 
 Complete examples in `testdata/examples/`.
 
+New repositories keep that state outside the worktree. `brief.md`, the fence,
+`docs/next-session.md`, durable memories and repository-specific review config
+live as project-scoped Engram documents (cached at `.git/odachi/project/` and
+shared with `engram sync` or Engram Cloud); the profile lives in
+`~/.odachi/profile.toml`; the full odachi guidance lives in each chosen client's
+user-level runtime section; and `proof/` moves to `.git/odachi/proof/`. Only
+`odd/tasks/NNNN-<slug>.md` stays in the repository so the plan is readable
+without odachi and a collaborator without the binary sees no odachi files. A
+repository that still carries the previous tracked artifacts keeps reading them
+until it is migrated.
+
 The task document is numbered because the number is how odachi knows which
 feature is current. A project that keeps another shape - ODD names a feature
 without a number - can keep it: odachi does not read, rename or migrate those
