@@ -6,11 +6,11 @@ Mirror: odd/0570-engram-project-state/tasks
 R1 · "odachi keeps project state in Engram and user settings in the user's home so a repository carries no odachi files and a collaborator never needs odachi installed"
 
 ## Done when
-- brief, fence, task docs, next-session and durable memories of a project are stored as project-scoped Engram memories and read back from Engram; Engram sync or Cloud shares them without any tracked odachi file, and a local cache under the clone's git store keeps odachi check deterministic and offline while writes report an unavailable Engram instead of diverging silently
+- brief, fence, next-session and durable memories of a project are stored as project-scoped Engram memories and read back from Engram; task documents stay in the repository's odd/tasks folder; Engram sync or Cloud shares the outside documents without any tracked odachi file, and a local cache under the clone's git store keeps odachi check deterministic and offline while writes report an unavailable Engram instead of diverging silently
 - profile and review settings live in the user's odachi home instead of the repository, with review mode keeping a clone-local override under the clone's git store; repository-specific declared checks live with the project's Engram memories
-- odachi init and odachi setup write the full odachi guidance into each chosen client's user-level instruction file and write no AGENTS.md block, gitignore entry, brief, task doc, proof or next-session into the repository; a collaborator without odachi can clone, edit and test the repository without installing it
+- odachi init and odachi setup write the full odachi guidance into each chosen client's user-level instruction file and write no AGENTS.md block, gitignore entry, brief, proof or next-session into the repository; a collaborator without odachi can clone, edit and test the repository without installing it
 - a repository that still carries the previous tracked artifacts keeps working through the old files until the human migrates it, so legacy projects and odachi's own development are not broken
-- proof, verdicts, backups and run state live under the clone's git store or the user home, never in the worktree; a fresh repository started with odachi has a clean git status
+- proof, verdicts, backups and run state live under the clone's git store or the user home, never in the worktree; a fresh repository started with odachi writes only odd/tasks in the worktree besides the code it already had
 - go test ./... is green, odachi check --run "go test ./..." is green, and CHANGELOG ## Unreleased records the contract change as minor (0570) with superseding ADRs for the repo-owned artifact decisions
 
 ## Steps
