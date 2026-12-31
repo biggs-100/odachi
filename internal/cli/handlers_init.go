@@ -141,6 +141,7 @@ func RunInit(dir string, args []string, stdout, stderr io.Writer) int {
 		Review:         ReviewDefault{},
 		Skills:         skillsScope,
 		Existing:       existing,
+		External:       ProjectStateExternal(dir),
 	}, Disk(dir), &InitSkills{dir: dir, verb: "odachi init"})
 	// A flag that named an assignment is recorded in odd/review.toml, the file
 	// the next run reads it from: the rendered files already carry the lines,

@@ -11,6 +11,7 @@ import (
 	"github.com/biggs-100/odachi/internal/adapters/engramcli"
 	"github.com/biggs-100/odachi/internal/app/projectstate"
 	"github.com/biggs-100/odachi/internal/app/tasks"
+	"github.com/biggs-100/odachi/internal/domain/persona"
 )
 
 // memBackend is the Engram project memory for the external-store tests.
@@ -314,6 +315,57 @@ func TestProfileLivesInTheHomeAndReviewChecksInEngram(t *testing.T) {
 	code = RunReviewChecks(root, []string{"status", "--json"}, &out, &errOut)
 	if code != 0 || !strings.Contains(out.String(), "lint") {
 		t.Fatalf("review checks status did not read the checks from Engram: code=%d\nstdout: %s\nstderr: %s", code, out.String(), errOut.String())
+	}
+}
+
+// TestExternalInitLeavesTheRepositoryCleanAndInstallsFullGuidance: init in an
+// external-store repository writes no AGENTS.md, .gitignore or .gitattributes,
+// keeps project review config in Engram, and installs the full odachi rules in
+// the chosen client's user-level instruction file.
+func TestExternalInitLeavesTheRepositoryCleanAndInstallsFullGuidance(t *testing.T) {
+	root := newBaseRepo(t, false)
+	backend := newMemBackend()
+	cache := filepath.Join(StoreRoot(root), projectstate.CacheDirName)
+	previous := newProjectState
+	newProjectState = func(dir, storeRoot string) *projectstate.Store {
+		return projectstate.New(backend, cache)
+	}
+	t.Cleanup(func() { newProjectState = previous })
+	t.Setenv("ODACHI_PROJECT_STORE", "engram")
+	home := t.TempDir()
+	previousHome := HomeDir
+	HomeDir = func() (string, error) { return home, nil }
+	t.Cleanup(func() { HomeDir = previousHome })
+	t.Setenv("ODACHI_HOME", filepath.Join(home, ".odachi"))
+
+	var out, errOut bytes.Buffer
+	code := RunInit(root, []string{"--agents", "opencode", "--skills", "home", "--json"}, &out, &errOut)
+	if code != 0 {
+		t.Fatalf("init code = %d, want 0\nstdout: %s\nstderr: %s", code, out.String(), errOut.String())
+	}
+	for _, rel := range []string{"AGENTS.md", ".gitignore", ".gitattributes", "odd/review.toml", "odd/profile.toml", ".agents"} {
+		if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(rel))); !os.IsNotExist(err) {
+			t.Errorf("%s was written into the worktree during init (err %v)", rel, err)
+		}
+	}
+	if _, ok := backend.docs["odachi/file/odd/review.toml"]; !ok {
+		t.Errorf("init did not store the project review config in Engram: %v", keys(backend.docs))
+	}
+	if _, ok := backend.docs["odachi/file/odd/profile.toml"]; ok {
+		t.Error("init stored a project profile in Engram")
+	}
+
+	data, err := os.ReadFile(filepath.Join(home, ".config", "opencode", "AGENTS.md"))
+	if err != nil {
+		t.Fatalf("read global runtime file: %v", err)
+	}
+	for _, want := range []string{
+		persona.RuntimeBegin, "odachi runtime (OpenCode)",
+		"# Project rules (odachi)", "Four hard rules", "## The six verbs", "## How you speak",
+	} {
+		if !strings.Contains(string(data), want) {
+			t.Errorf("global runtime file does not carry %q:\n%s", want, data)
+		}
 	}
 }
 

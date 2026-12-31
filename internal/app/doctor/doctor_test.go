@@ -199,8 +199,10 @@ func configured() *fakeFiles {
 			files.putHome(file.Path, file.Content)
 		}
 	}
-	for _, file := range persona.RuntimeFiles() {
-		files.putHome(file.Path, file.Content)
+	for _, client := range persona.Clients() {
+		if file, ok, err := rules.RuntimeFileFor(client.Agent, persona.Novato, persona.SkillsHome); err == nil && ok {
+			files.putHome(file.Path, file.Content)
+		}
 	}
 	// The default init leaves bootstrap in the home; it is the one skill every
 	// project gets there without a project copy, so the fixture carries the bytes

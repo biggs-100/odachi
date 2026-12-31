@@ -6,6 +6,7 @@ import (
 
 	domaindoctor "github.com/biggs-100/odachi/internal/domain/doctor"
 	"github.com/biggs-100/odachi/internal/domain/persona"
+	"github.com/biggs-100/odachi/internal/domain/rules"
 )
 
 // TestDoctorNamesAMissingRuntimeSection: a chosen client whose user-level file
@@ -65,7 +66,7 @@ func TestDoctorChecksTheRuntimeSectionOnlyForChosenClients(t *testing.T) {
 // the section are the human's and the section still reads as current.
 func TestDoctorAcceptsARuntimeSectionWithUserContent(t *testing.T) {
 	files := configured()
-	note, _ := persona.RuntimeFileFor(persona.SelectionOpenCode)
+	note, _, _ := rules.RuntimeFileFor(persona.SelectionOpenCode, persona.Novato, persona.SkillsHome)
 	files.putHome(note.Path, "# mi archivo\n\n"+note.Content+"\nfin\n")
 
 	result := run(files, cleanLookup(), cleanProfiles(), "/home/ana/bin/odachi")

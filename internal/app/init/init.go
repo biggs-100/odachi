@@ -155,12 +155,13 @@ type Options struct {
 	// it would write, and writes none. Only `setup` sets it -the verb a machine
 	// refresh runs- and an init that ignored it would be a flag that lies.
 	DryRun bool
-	// Existing says this repository already has a commit: it is a project that
-	// already lives, and adopting odachi there proposes the minimal footprint -
-	// the rules and the hook here, the craft in the machine. It is a fact the CLI
-	// reads from git, never a guess: a folder with no history still gets the full
-	// install, because there the project is starting now.
+	// Existing says this repository already has a commit: an older project may
+	// carry odachi's tracked artifacts; a new repository does not.
 	Existing bool
+	// External says the repository uses the Engram project store: init installs
+	// the global guidance and never writes AGENTS.md, .gitignore or
+	// .gitattributes into the worktree.
+	External bool
 	// BinDir is the folder holding this binary, which `odachi setup` may put
 	// on PATH in the shell startup file. Empty skips that write.
 	BinDir string
@@ -320,21 +321,26 @@ func Run(opts Options, files Files, skills Skills) Result {
 		}
 	}
 
-	if problem := r.writeAgents(); problem != nil {
-		return *problem
-	}
-	if r.voiceNote != "" {
-		r.lines = append(r.lines, r.voiceNote)
-	}
-	if problem := r.writeIgnore(); problem != nil {
-		// The rules block may already be written: report it, so the human knows
-		// exactly how much of the job is done.
-		problem.Files = append([]string{}, r.changed...)
-		return *problem
-	}
-	if problem := r.writeAttributes(); problem != nil {
-		problem.Files = append([]string{}, r.changed...)
-		return *problem
+	if opts.External {
+		r.voiceName = r.voice()
+		r.lines = append(r.lines, "repository files: skipped (AGENTS.md, .gitignore and .gitattributes stay untouched; the odachi guidance lives in the user-level agent files)")
+	} else {
+		if problem := r.writeAgents(); problem != nil {
+			return *problem
+		}
+		if r.voiceNote != "" {
+			r.lines = append(r.lines, r.voiceNote)
+		}
+		if problem := r.writeIgnore(); problem != nil {
+			// The rules block may already be written: report it, so the human knows
+			// exactly how much of the job is done.
+			problem.Files = append([]string{}, r.changed...)
+			return *problem
+		}
+		if problem := r.writeAttributes(); problem != nil {
+			problem.Files = append([]string{}, r.changed...)
+			return *problem
+		}
 	}
 	if problem := r.installHook(opts.Exe); problem != nil {
 		// The rules block may already be written: report it, so the human knows

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/biggs-100/odachi/internal/domain/persona"
+	"github.com/biggs-100/odachi/internal/domain/rules"
 )
 
 // TestSetupRuntimeSectionKeepsTheExistingFileMode: the user-level runtime
@@ -41,7 +42,7 @@ func TestSetupRuntimeSectionKeepsTheExistingFileMode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	note, _ := persona.RuntimeFileFor(persona.SelectionClaude)
+	note, _, _ := rules.RuntimeFileFor(persona.SelectionClaude, persona.Novato, persona.SkillsHome)
 	if !strings.HasPrefix(string(data), "# mine\n") || !strings.Contains(string(data), note.Content) {
 		t.Errorf("%s did not keep the user content and runtime section:\n%s", target, data)
 	}
