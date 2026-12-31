@@ -4750,3 +4750,20 @@
 - The section is delimited by `<!-- odachi:runtime:begin -->` and `<!-- odachi:runtime:end -->`, distinct from the project block markers, replaced in place and never deleted when a client stops being chosen.
 - The section is short and true outside odachi projects: it names the runtime and the fallback to `bootstrap` instead of restating project gates that only hold inside an odachi project.
 - Command Code's section names `odachi-worker`, `odachi-verify` and `odachi-reviewer` in `~/.commandcode/agents` and the agent tool, and states that no headless reviewer command is verified instead of shipping a broken command.
+
+## 0568 · design-and-ui
+
+## What must exist
+- design and ui-craft skills prevent AI-default palettes by requiring a subject-derived color decision
+
+## Done when
+- the tells name the cream/beige cluster; ui-craft requires subject-derived color, 60-30-10 and tinted neutrals; design requires the palette decision recorded and checked before reporting
+
+## Not included (first version)
+- no new skill, no changes outside skills/design and skills/ui-craft, no code changes
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: no rush.
+- Wants to learn: how to encode a design bias as a skill rule.

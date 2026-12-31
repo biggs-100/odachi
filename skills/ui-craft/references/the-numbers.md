@@ -38,6 +38,14 @@ on a good screen; it needs a declared sRGB fallback, because the person with the
 ordinary monitor is not an edge case. Measure the contrast after the fallback, not
 before: the fallback is what most people see.
 
+Pick the palette from the subject, not from a style: write one sentence that names
+where the colour comes from (domain, material, competition) before choosing it. Split
+it 60-30-10 (dominant, structure, accent) and keep the accent near 5% for the action
+or the signal it marks. Tint neutrals toward the accent with low chroma instead of
+using pure grey, and avoid flat `#000`/`#FFF` on large areas. Do not reach for a
+default token (a framework blue-500, a stock purple) by inertia; if blue is right,
+choose its hue and saturation on purpose and measure the contrast.
+
 A fluid display size is a `clamp()` on one or two sizes, never on the body text: text
 that shrinks with the viewport is text somebody cannot read on the phone they are
 holding.

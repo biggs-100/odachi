@@ -16,7 +16,7 @@ A screen, a landing, a dashboard, a form or a component is to be built or review
 - **A screen has a direction, chosen and named**: three differ in strategy, one is taken, and its tradeoff is said in a sentence before the first file.
 - **Layout from the numbers**; breakpoints by content, never by device.
 - **Type**: a scale, two families at most, one display size that earns its weight.
-- **Colour**: one accent and a neutral ramp tinted with it; contrast measured, never estimated.
+- **Colour**: derive it from the subject and write one sentence that names why; 60-30-10 with the accent for the action or signal, a neutral ramp tinted with it, no default token by inertia; contrast measured, never estimated.
 - **Detail**: one radius per level, one shadow per elevation, a 1px border at rest, one icon family.
 - **States first**: empty, loading, error, disabled and focus for every control, each with its copy.
 - **Remove**: cut until it breaks, then put back one thing.

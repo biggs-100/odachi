@@ -8,6 +8,7 @@ Read the table as a question about the screen in front of you, not as a ban list
 |---|---|
 | Everything centred: hero, three equal cards, section after section | One thing dominates; deliberate asymmetry |
 | Purple or blue gradient, gradient text, glass everywhere | One accent, tinted neutrals, no gradient on text |
+| Warm cream/beige base, terracotta or sage accent, big editorial serif as the "tasteful" default | Derive the palette from the subject (domain, material, competition) and write one sentence that names why; a tinted neutral and one accent that has a job |
 | Inter at every size, no scale, 120-character lines | The scale and the measure in `references/the-numbers.md` |
 | Spacing by guess: 13, 17, 22px | The 4/8 scale in `references/the-numbers.md` |
 | Shadow on everything, border plus shadow plus gradient | One elevation system; a border at rest |
@@ -22,3 +23,7 @@ Each one replaces a decision. The gradient replaces the palette, the kicker
 replaces the heading, the fake chart replaces the data, the pill replaces the
 label. When a row shows up, find the decision it is hiding and make that decision
 instead of restyling the row.
+
+Banning one tell moves the model to the next safe cluster, not to variety: "no
+purple" often lands on warm cream and terracotta, which is the same replacement
+with a different swatch. The fix is the reason, not the swap.

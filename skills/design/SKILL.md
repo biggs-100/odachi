@@ -28,6 +28,7 @@ The human asks for a screen, mockup, landing page or visual directions, iterates
 - **Inventory the atoms before composing a screen**: list the primitives it needs, and for each one its states (default, hover, focus, disabled, error, empty, loading) and its accessible markup.
 - **Directions differ in strategy above a shared inventory, never in what a button is**: an atom missing from the inventory is defined there first, with its states; a direction that silently reinvents it is not a direction.
 - **Directions differ in strategy, not in colour.** Three by default, each with the tradeoff it makes; three that make the same tradeoff are one option painted three times.
+- **Name the palette before the directions**: one sentence tying colours to the subject (domain, material, competition) and the accent's job; record it in the brief or manifest, and compare the artboard against it before reporting (no safe-cluster drift, no default token).
 - **Pair with `ui-craft` before choosing directions**: it owns the hierarchy, the numbers and the tells; this skill owns the delivery. Its decision gates name the reference a brief needs: load only those.
 - **Before reporting an artboard, read it with `ui-craft`**: `the-read` for every artboard, `states-and-copy` when it has states, and `accessible-and-adaptive` when it has markup, keyboard or narrow-screen questions; fix every gap before saying it is done.
 - **The manifest is the truth**: `design.json` names every artboard and its screenshot, and it is kept in sync with the folder on every change.

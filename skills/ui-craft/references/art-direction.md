@@ -31,6 +31,12 @@ colour or the corner radius:
 Each carries one sentence of tradeoff: what it makes easy and what it gives up. The
 human picks; the agent does not pick the one it likes.
 
+Colour is part of the decision, not a skin. Before the directions, write one sentence
+that ties the palette to the subject (domain, material, competition) and name what the
+accent is for. A palette picked for "modern and clean" drifts to the safe cluster
+(warm cream, terracotta, sage); swapping the swatch without a reason is the same
+default.
+
 ## The default when the brief is silent
 
 Dense and calm, one grotesque with an editorial display size, one accent tinted through
