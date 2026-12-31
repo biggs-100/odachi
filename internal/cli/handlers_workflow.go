@@ -122,6 +122,8 @@ func RunStart(dir string, args []string, stdin io.Reader, stdout, stderr io.Writ
 	}
 	opts.Profile = loaded
 
+	files := Disk(dir)
+	opts.ExternalState = files.docs != nil
 	agents, agentsCode, agentsMessage := StoredAgents(dir, "odachi start")
 	if agentsCode != start.CodeOK {
 		return Report(start.Result{Code: agentsCode, Message: agentsMessage}, voice, asJSON, stdout, stderr)
@@ -133,7 +135,7 @@ func RunStart(dir string, args []string, stdin io.Reader, stdout, stderr io.Writ
 		interview = NewTerminalInterview(stdin, stdout)
 	}
 
-	return Report(start.Run(opts, interview, Disk(dir), &Lock{}), voice, asJSON, stdout, stderr)
+	return Report(start.Run(opts, interview, files, &Lock{}), voice, asJSON, stdout, stderr)
 }
 
 // RunAsk parses the flags, wires the Files adapter and reports the result.
@@ -313,7 +315,10 @@ func RunLevel(dir string, args []string, stdin io.Reader, stdout, stderr io.Writ
 		return ReportLevel(level.Result{Code: agentsCode, Message: agentsMessage}, voice, asJSON, stdout, stderr)
 	}
 
-	return ReportLevel(level.Run(level.Options{Dir: dir, Current: *current, To: to, Agents: agents}, Disk(dir)), voice, asJSON, stdout, stderr)
+	files := Disk(dir)
+	levelOpts := level.Options{Dir: dir, Current: *current, To: to, Agents: agents}
+	levelOpts.Global = files.docs != nil
+	return ReportLevel(level.Run(levelOpts, files), voice, asJSON, stdout, stderr)
 }
 
 // RunSummary parses the flags and prints the derived report.

@@ -63,10 +63,13 @@ func TestNewRepositoryStoresItsPlanningDocsOutsideTheRepo(t *testing.T) {
 			t.Errorf("%s was written into the worktree (err %v)", rel, err)
 		}
 	}
-	for _, topic := range []string{"odachi/file/brief.md", "odachi/file/odd/fence.toml", "odachi/file/odd/profile.toml"} {
+	for _, topic := range []string{"odachi/file/brief.md", "odachi/file/odd/fence.toml"} {
 		if _, ok := backend.docs[topic]; !ok {
 			t.Errorf("Engram backend has no %s", topic)
 		}
+	}
+	if _, ok := backend.docs["odachi/file/odd/profile.toml"]; ok {
+		t.Error("the profile was stored in the project Engram store")
 	}
 	taskFiles, err := filepath.Glob(filepath.Join(root, "odd", "tasks", "*.md"))
 	if err != nil || len(taskFiles) != 1 {
@@ -239,6 +242,78 @@ func TestReadAndMaintenanceCommandsUseTheProjectStore(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(root, "odd", "profile.toml")); !os.IsNotExist(err) {
 		t.Errorf("a read or maintenance command wrote odd/profile.toml into the worktree (err %v)", err)
+	}
+}
+
+// TestProfileLivesInTheHomeAndReviewChecksInEngram: start writes no project
+// profile, level --to updates the user's ~/.odachi/profile.toml, and the
+// project's declared review checks live in the Engram project store.
+func TestProfileLivesInTheHomeAndReviewChecksInEngram(t *testing.T) {
+	root := newBaseRepo(t, true)
+	backend := newMemBackend()
+	cache := filepath.Join(StoreRoot(root), projectstate.CacheDirName)
+	previous := newProjectState
+	newProjectState = func(dir, storeRoot string) *projectstate.Store {
+		return projectstate.New(backend, cache)
+	}
+	t.Cleanup(func() { newProjectState = previous })
+	t.Setenv("ODACHI_PROJECT_STORE", "engram")
+	home := t.TempDir()
+	previousHome := HomeDir
+	HomeDir = func() (string, error) { return home, nil }
+	t.Cleanup(func() { HomeDir = previousHome })
+
+	code, stdout, stderr := runStartForBase(t, root, startBaseArgs())
+	if code != 0 {
+		t.Fatalf("start code = %d, want 0\nstdout: %s\nstderr: %s", code, stdout, stderr)
+	}
+	globalProfile := filepath.Join(home, ".odachi", "profile.toml")
+	if _, err := os.Stat(globalProfile); !os.IsNotExist(err) {
+		t.Errorf("start created a global profile (err %v)", err)
+	}
+	if _, ok := backend.docs["odachi/file/odd/profile.toml"]; ok {
+		t.Error("start stored the profile in Engram")
+	}
+	if _, err := os.Stat(filepath.Join(root, "odd", "profile.toml")); !os.IsNotExist(err) {
+		t.Errorf("start wrote odd/profile.toml in the worktree (err %v)", err)
+	}
+
+	var out, errOut bytes.Buffer
+	code = RunLevel(root, []string{"--to", "senior", "--json"}, strings.NewReader(""), &out, &errOut)
+	if code != 0 {
+		t.Fatalf("level --to code = %d, want 0\nstdout: %s\nstderr: %s", code, out.String(), errOut.String())
+	}
+	data, err := os.ReadFile(globalProfile)
+	if err != nil || !strings.Contains(string(data), `name         = "senior"`) {
+		t.Fatalf("global profile after level --to = %q, %v; want senior", data, err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "odd", "profile.toml")); !os.IsNotExist(err) {
+		t.Errorf("level --to wrote odd/profile.toml in the worktree (err %v)", err)
+	}
+	if _, ok := backend.docs["odachi/file/odd/profile.toml"]; ok {
+		t.Error("level --to stored the profile in Engram")
+	}
+	loaded, loadCode, loadMessage := LoadProfile(root, "test")
+	if loadCode != 0 || loaded == nil || loaded.Name != "senior" {
+		t.Fatalf("LoadProfile = %+v, code %d, %q; want the senior global profile", loaded, loadCode, loadMessage)
+	}
+
+	files := Disk(root)
+	reviewBody := "schema = 11\nmode = \"on\"\n[[check]]\nname = \"lint\"\ncommand = \"echo ok\"\nseverity = \"CRITICAL\"\nremedy = \"fix it\"\n"
+	if err := files.Write(filepath.Join(root, "odd", "review.toml"), []byte(reviewBody)); err != nil {
+		t.Fatalf("write review.toml: %v", err)
+	}
+	if _, ok := backend.docs["odachi/file/odd/review.toml"]; !ok {
+		t.Error("the project review checks were not stored in Engram")
+	}
+	if _, err := os.Stat(filepath.Join(root, "odd", "review.toml")); !os.IsNotExist(err) {
+		t.Errorf("odd/review.toml was written in the worktree (err %v)", err)
+	}
+	out.Reset()
+	errOut.Reset()
+	code = RunReviewChecks(root, []string{"status", "--json"}, &out, &errOut)
+	if code != 0 || !strings.Contains(out.String(), "lint") {
+		t.Fatalf("review checks status did not read the checks from Engram: code=%d\nstdout: %s\nstderr: %s", code, out.String(), errOut.String())
 	}
 }
 

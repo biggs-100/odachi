@@ -48,6 +48,9 @@ type Options struct {
 	Current profile.Profile
 	// To is the profile the human accepted with --to. Empty means "show me".
 	To string
+	// Global says the profile lives in the user's odachi home instead of a
+	// project odd/profile.toml.
+	Global bool
 	// Agents is the stored client selection, already resolved by the caller
 	// from the clone's store. Empty means both, the default of a project
 	// that never chose.
@@ -100,6 +103,9 @@ type SetOptions struct {
 	Current profile.Profile
 	Field   string
 	Value   string
+	// Global says the profile lives in the user's odachi home instead of a
+	// project odd/profile.toml.
+	Global bool
 }
 
 // Set writes one axis of the human's profile and leaves every other field as it
@@ -124,28 +130,29 @@ func Set(opts SetOptions, files Files) Result {
 		return Result{Code: CodeOK, Message: message, Profile: opts.Current.Name}
 	}
 
+	label := profileLabel(Options{Global: opts.Global})
 	path := filepath.Join(opts.Dir, profileFile)
 	backup := ""
 	exists, err := files.Exists(path)
 	if err != nil {
 		return blocked(fmt.Sprintf("could not check %s: %s; check the permissions and run odachi tui again",
-			profileFile, oneLine(err.Error())))
+			label, oneLine(err.Error())))
 	}
 	if exists {
 		// The human's file is copied aside before it is replaced, always.
 		backup, err = files.Backup(path)
 		if err != nil {
 			return blocked(fmt.Sprintf("could not back up %s before rewriting it: %s; check the permissions and run odachi tui again",
-				profileFile, oneLine(err.Error())))
+				label, oneLine(err.Error())))
 		}
 	}
 	if err := files.Write(path, []byte(start.RenderProfile(next))); err != nil {
 		return blocked(fmt.Sprintf("could not write %s: %s; check the permissions and run odachi tui again",
-			profileFile, oneLine(err.Error())))
+			label, oneLine(err.Error())))
 	}
 
 	lines := make([]string, 0, 2)
-	message := fmt.Sprintf("done: %s = %s in %s; the block voice is unchanged", field, shown(opts.Value), profileFile)
+	message := fmt.Sprintf("done: %s = %s in %s; the block voice is unchanged", field, shown(opts.Value), label)
 	lines = append(lines, message)
 	if backup != "" {
 		lines = append(lines, "the previous profile is at "+relative(opts.Dir, backup))
@@ -224,6 +231,7 @@ func facts(current profile.Profile, e evidence) Result {
 // and a voice section that already says the right thing is not touched — so the
 // second run of the same command writes nothing at all.
 func apply(opts Options, target string, files Files) Result {
+	label := profileLabel(opts)
 	// The built-in chain plus the profile the human already runs: a project that
 	// named its own profile can still graduate from it.
 	known := profile.Builtin()
@@ -246,7 +254,7 @@ func apply(opts Options, target string, files Files) Result {
 		exists, err := files.Exists(path)
 		if err != nil {
 			return blocked(fmt.Sprintf("could not check %s: %s; check the permissions and run odachi level --to %s again",
-				profileFile, oneLine(err.Error()), to.Name))
+				label, oneLine(err.Error()), to.Name))
 		}
 
 		backup := ""
@@ -255,15 +263,15 @@ func apply(opts Options, target string, files Files) Result {
 			backup, err = files.Backup(path)
 			if err != nil {
 				return blocked(fmt.Sprintf("could not back up %s before rewriting it: %s; check the permissions and run odachi level --to %s again",
-					profileFile, oneLine(err.Error()), to.Name))
+					label, oneLine(err.Error()), to.Name))
 			}
 		}
 
 		if err := files.Write(path, []byte(start.RenderProfile(to))); err != nil {
 			return blocked(fmt.Sprintf("could not write %s: %s; check the permissions and run odachi level --to %s again",
-				profileFile, oneLine(err.Error()), to.Name))
+				label, oneLine(err.Error()), to.Name))
 		}
-		written = append(written, profileFile)
+		written = append(written, label)
 		if backup != "" {
 			lines = append(lines, "the previous profile is at "+relative(opts.Dir, backup))
 		}
@@ -283,13 +291,13 @@ func apply(opts Options, target string, files Files) Result {
 		// A profile name odachi has no voice for. The ceremony is still the
 		// human's decision, so the block is left alone and the line says which
 		// names have a voice.
-		lines = append(lines, "the block voice is unchanged: "+oneLine(voiceErr.Error())+"; use novato, senior or ci in "+profileFile)
+		lines = append(lines, "the block voice is unchanged: "+oneLine(voiceErr.Error())+"; use novato, senior or ci in "+label)
 	default:
 		line, wrote, problem := rewriteVoice(opts.Dir, voiceName, files)
 		if problem != nil {
 			// The profile may already be written: say how much of the job is
 			// done instead of pretending nothing happened.
-			problem.Message = "applied the " + to.Name + " profile in " + profileFile + "; " + problem.Message
+			problem.Message = "applied the " + to.Name + " profile in " + label + "; " + problem.Message
 			problem.Lines = lines
 			problem.Files = written
 			return *problem
@@ -311,9 +319,9 @@ func apply(opts Options, target string, files Files) Result {
 	case voiceErr != nil:
 		message += "; I wrote nothing"
 	case applied && voiced:
-		message = fmt.Sprintf("done: applied the %s profile in %s and the block voice is %s", to.Name, profileFile, voiceName)
+		message = fmt.Sprintf("done: applied the %s profile in %s and the block voice is %s", to.Name, label, voiceName)
 	case applied:
-		message = fmt.Sprintf("done: applied the %s profile in %s; the block voice was already %s", to.Name, profileFile, voiceName)
+		message = fmt.Sprintf("done: applied the %s profile in %s; the block voice was already %s", to.Name, label, voiceName)
 	case voiced:
 		message = fmt.Sprintf("done: the profile was already %s; I updated the block voice to %s", to.Name, voiceName)
 	default:
@@ -328,6 +336,15 @@ func apply(opts Options, target string, files Files) Result {
 	}
 
 	return Result{Code: CodeOK, Message: message, Lines: lines, Profile: to.Name, Files: written}
+}
+
+// profileLabel names the profile file in messages: the project path in a legacy
+// repository, the user's odachi home when the profile is global.
+func profileLabel(opts Options) string {
+	if opts.Global {
+		return "~/.odachi/profile.toml"
+	}
+	return profileFile
 }
 
 // rewriteVoice refreshes the voice section of the rules block in place: every

@@ -115,9 +115,21 @@ func (f Files) routed(path string) (string, bool) {
 		if rel == "odd/tasks" || strings.HasPrefix(rel, "odd/tasks/") {
 			return "", false
 		}
+		// The profile lives in the user's odachi home, never in the project
+		// store; profileRedirect handles it before this check.
+		if rel == "odd/profile.toml" {
+			return "", false
+		}
 		return rel, true
 	}
 	return "", false
+}
+
+// ProjectStateExternal reports whether dir uses the Engram-backed project store
+// instead of legacy repository artifacts; callers at the TUI boundary use it to
+// label the global profile path.
+func ProjectStateExternal(dir string) bool {
+	return StoreRoot(dir) != "" && externalProjectState(dir)
 }
 
 // NewFiles builds the Files adapter from explicit roots. Disk resolves them
@@ -126,7 +138,36 @@ func NewFiles(project, store string) Files {
 	return Files{project: project, store: store}
 }
 
+// profileRedirect maps the project's odd/profile.toml to the user's machine
+// profile when the project store is active, so the profile lives in ~/.odachi
+// like gentle-ai's user state instead of in the repository or Engram.
+func (f Files) profileRedirect(path string) (string, bool) {
+	if f.docs == nil || strings.TrimSpace(f.project) == "" {
+		return "", false
+	}
+	rel, err := filepath.Rel(f.project, path)
+	if err != nil || filepath.ToSlash(rel) != layout.Profile {
+		return "", false
+	}
+	target, err := globalProfilePath()
+	if err != nil || strings.TrimSpace(target) == "" {
+		return "", false
+	}
+	return target, true
+}
+
 func (f Files) Exists(path string) (bool, error) {
+	if target, ok := f.profileRedirect(path); ok {
+		_, err := os.Stat(target)
+		switch {
+		case err == nil:
+			return true, nil
+		case os.IsNotExist(err):
+			return false, nil
+		default:
+			return false, err
+		}
+	}
 	if rel, ok := f.routed(path); ok {
 		return f.docs.Exists(rel)
 	}
@@ -146,6 +187,11 @@ func (f Files) Exists(path string) (bool, error) {
 // and macOS `--brief Brief.md` names the very brief.md it must not rewrite. Two
 // paths that do not both exist are not the same file, which is not an error.
 func (f Files) SameFile(a, b string) (bool, error) {
+	if aProfile, ok := f.profileRedirect(a); ok {
+		if bProfile, okB := f.profileRedirect(b); okB {
+			return filepath.Clean(aProfile) == filepath.Clean(bProfile), nil
+		}
+	}
 	if relA, okA := f.routed(a); okA {
 		relB, okB := f.routed(b)
 		return okB && relA == relB, nil
@@ -186,6 +232,9 @@ func (f Files) IsDir(path string) (bool, error) {
 }
 
 func (f Files) Read(path string) ([]byte, error) {
+	if target, ok := f.profileRedirect(path); ok {
+		return os.ReadFile(target)
+	}
 	if rel, ok := f.routed(path); ok {
 		return f.docs.Read(rel)
 	}
@@ -226,6 +275,9 @@ func (f Files) List(dir string) ([]string, error) {
 // resolves one inside a repository, so this is a test or a folder with no git —
 // the backup lands beside the file rather than in an invented location.
 func (f Files) Backup(path string) (string, error) {
+	if target, ok := f.profileRedirect(path); ok {
+		return fsx.Backup(target)
+	}
 	if rel, ok := f.routed(path); ok {
 		if _, err := f.docs.Read(rel); err != nil {
 			return "", err
@@ -269,6 +321,13 @@ func (Files) Rename(from, to string) error {
 // for a backup, so the newest one is the last thing odachi wrote and not a
 // counter odachi would have to keep in sync with the disk.
 func (f Files) ModTime(path string) (time.Time, error) {
+	if target, ok := f.profileRedirect(path); ok {
+		info, err := os.Stat(target)
+		if err != nil {
+			return time.Time{}, err
+		}
+		return info.ModTime(), nil
+	}
 	if rel, ok := f.routed(path); ok {
 		return f.docs.ModTime(rel)
 	}
@@ -282,6 +341,13 @@ func (f Files) ModTime(path string) (time.Time, error) {
 // Size is how many bytes a file holds. `odachi clean` adds them up, and a path
 // it cannot stat is an error there: a size nobody could read is not zero.
 func (f Files) Size(path string) (int64, error) {
+	if target, ok := f.profileRedirect(path); ok {
+		info, err := os.Stat(target)
+		if err != nil {
+			return 0, err
+		}
+		return info.Size(), nil
+	}
 	if rel, ok := f.routed(path); ok {
 		return f.docs.Size(rel)
 	}
@@ -389,6 +455,15 @@ func (Files) MakeExecutable(path string) error {
 // symlink is never followed, a non-regular file is never replaced, and a
 // read-only file is never chmodded. "absent" is a file that can be created.
 func (f Files) ProfileState(path string) (string, error) {
+	if target, ok := f.profileRedirect(path); ok {
+		if _, err := os.Stat(target); err != nil {
+			if os.IsNotExist(err) {
+				return "absent", nil
+			}
+			return "", err
+		}
+		return "file", nil
+	}
 	if rel, ok := f.routed(path); ok {
 		exists, err := f.docs.Exists(rel)
 		if err != nil {
@@ -417,6 +492,12 @@ func (f Files) ProfileState(path string) (string, error) {
 }
 
 func (f Files) Write(path string, data []byte) error {
+	if target, ok := f.profileRedirect(path); ok {
+		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+			return fmt.Errorf("could not create the directory of %s: %w", target, err)
+		}
+		return fsx.WriteAtomic(target, data, 0o644)
+	}
 	if rel, ok := f.routed(path); ok {
 		return f.docs.Write(rel, string(data))
 	}
@@ -430,6 +511,9 @@ func (f Files) Write(path string, data []byte) error {
 // already has: a profile that is 0600 because it exports a secret is never
 // widened to 0644. A file that does not exist yet is created 0644.
 func (f Files) WriteProfile(path string, data []byte) error {
+	if _, ok := f.profileRedirect(path); ok {
+		return f.Write(path, data)
+	}
 	if _, ok := f.routed(path); ok {
 		return f.Write(path, data)
 	}
@@ -643,15 +727,20 @@ func (ReviewDefault) HasLensModels(data []byte) bool {
 func LoadProfile(dir, verb string) (*profile.Profile, int, string) {
 	rel := filepath.FromSlash(layout.Profile)
 	path := filepath.Join(dir, rel)
+	files := Disk(dir)
 
-	if _, err := os.Stat(path); err != nil {
-		if os.IsNotExist(err) {
-			return nil, start.CodeOK, ""
-		}
+	exists, err := files.Exists(path)
+	if err != nil {
 		return nil, start.CodeBlocked, "could not check " + rel + ": " + OneLine(err.Error()) + "; check the permissions and run " + verb + " again"
 	}
-
-	loaded, err := profiletoml.Load(path)
+	if !exists {
+		return nil, start.CodeOK, ""
+	}
+	data, err := files.Read(path)
+	if err != nil {
+		return nil, start.CodeBlocked, "could not read " + rel + ": " + OneLine(err.Error()) + "; fix the file and run " + verb + " again"
+	}
+	loaded, err := profiletoml.Decode(data)
 	if err != nil {
 		return nil, start.CodeBlocked, "could not read " + rel + ": " + OneLine(err.Error()) + "; fix the file and run " + verb + " again"
 	}

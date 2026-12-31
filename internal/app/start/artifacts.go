@@ -324,8 +324,10 @@ func (r *runner) writeArtifacts(in artifactInput) Result {
 		}
 	}
 
-	if problem := r.put(profileFile, []byte(RenderProfile(r.profile))); problem != nil {
-		return *problem
+	if !r.opts.ExternalState {
+		if problem := r.put(profileFile, []byte(RenderProfile(r.profile))); problem != nil {
+			return *problem
+		}
 	}
 	// The profile decides the voice, and this run is what decided the profile:
 	// leaving the block at `novato` while the profile says `senior` is an agent
