@@ -17,7 +17,7 @@ R1 · "odachi keeps project state in Engram and user settings in the user's home
 - [x] T1 · Add an Engram project-document adapter with a fakeable CLI runner and isolated tests   R1 · route:inline · tree:03f0aa8e94043910c48490806905d70495f52787
 - [x] T2 · Add a local project cache under the clone store synced with Engram documents   R1 · route:inline · tree:9330174f8a75871101f3401df41fd041de2013d8
 - [x] T3 · Route start, plan, ask and tasks through the project-document store   R1 · route:inline · tree:4bed1a83552befe8fcbad4c08aced2b801adc07d
-- [ ] T4 · Route check, review, recall, resume, summary, doctor and clean through the project store   R1 · route:inline
+- [x] T4 · Route check, review, recall, resume, summary, doctor and clean through the project store   R1 · route:inline · tree:74434216cfbf4350c1827021953b60f62d4fea57
 - [ ] T5 · Move profile defaults to the user home and project review checks to Engram   R1 · route:inline
 - [ ] T6 · Install full odachi guidance globally and stop init and setup writing repo artifacts   R1 · route:inline
 - [ ] T7 · Move proof and evidence out of the worktree and keep legacy repo artifacts readable   R1 · route:inline
