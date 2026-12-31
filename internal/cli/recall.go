@@ -68,7 +68,7 @@ func RunRecall(dir string, args []string, stdout, stderr io.Writer) int {
 	result := recall.Run(recall.Options{
 		Dir: dir, Store: StoreRoot(dir), Version: Version,
 		Query: query, Limit: limit, At: at,
-	}, Files{})
+	}, Disk(dir))
 	if asJSON {
 		payload := struct {
 			Code      int          `json:"code"`

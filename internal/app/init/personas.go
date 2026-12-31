@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/biggs-100/odachi/internal/domain/persona"
+	"github.com/biggs-100/odachi/internal/domain/rules"
 )
 
 // PersonaDest is one client's native agent directory and what this run did
@@ -103,8 +104,16 @@ func (r *runner) installGlobalPersonas() {
 // that is not chosen is never touched. A home that cannot be written is
 // pending, like the door.
 func (r *runner) installRuntimeSections(home string) {
+	voice := r.voiceName
+	if voice == "" {
+		voice = r.voice()
+	}
 	for _, client := range r.clients {
-		note, ok := persona.RuntimeFileFor(client.Agent)
+		note, ok, err := rules.RuntimeFileFor(client.Agent, voice, r.skillsScope)
+		if err != nil {
+			r.pendGlobal("could not build the runtime section of " + client.Agent + ": " + oneLine(err.Error()) + "; run odachi init again")
+			continue
+		}
 		if !ok {
 			continue
 		}

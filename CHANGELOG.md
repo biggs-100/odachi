@@ -7,6 +7,10 @@ tomorrow. Every `## vX.Y.Z` heading here names a tag: a version with no tag is
 not a release (`docs/releases.md`). `## Unreleased` is the worklog, and it is
 not a version.
 
+## Unreleased
+
+- **Project state lives outside the repository by default for new projects.** `odachi` stores `brief.md`, the fence, `docs/next-session.md`, durable memories and repository-specific review config as project-scoped Engram documents under `odachi/file/`, mirrored in a deterministic cache at `.git/odachi/project/`; task documents stay in `odd/tasks/`. The profile lives in `~/.odachi/profile.toml`, each chosen client's user-level runtime section carries the full odachi guidance, `odachi init` and `odachi setup` write no `AGENTS.md` block, `.gitignore` entry or `.gitattributes` into an external repository, and proofs move to `.git/odachi/proof/`. Repositories that still carry the legacy tracked artifacts keep using their files until the migration feature. Minor contract change (0570).
+
 ## v0.88.9 - 2026-12-31
 
 - **Runtime sections refuse symlinked or read-only user-level instruction files.** `odachi init` and `odachi setup` now gate the marked runtime section on `ProfileState`, like the PATH block: a symlinked, read-only or non-regular file is named with its state in a pending line and left byte-for-byte alone, with no rewrite, backup or mode change, while a missing or regular file keeps installing and updating as before. Patch (0569).

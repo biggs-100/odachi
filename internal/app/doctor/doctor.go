@@ -1438,9 +1438,17 @@ func (r *runner) runtimeSectionNote(clients []persona.Client) string {
 		return ""
 	}
 	missing, stale := []string{}, []string{}
+	voice := persona.Novato
+	if name, _, err := r.profiles.Resolve(r.opts.Dir); err == nil && strings.TrimSpace(name) != "" {
+		voice = name
+	}
+	scope, known := r.blockScope()
+	if !known {
+		scope = persona.SkillsHome
+	}
 	for _, client := range clients {
-		file, ok := persona.RuntimeFileFor(client.Agent)
-		if !ok {
+		file, ok, err := rules.RuntimeFileFor(client.Agent, voice, scope)
+		if err != nil || !ok {
 			continue
 		}
 		display := "~/" + file.Path

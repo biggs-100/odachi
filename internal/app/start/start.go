@@ -125,6 +125,11 @@ type Options struct {
 	// that never chose.
 	Agents string
 
+	// ExternalState says the profile lives in the user's odachi home instead of
+	// the project: start records the other documents but never writes a project
+	// odd/profile.toml.
+	ExternalState bool
+
 	// Store is the absolute root of the clone's state, resolved by the caller
 	// from the repository's git common directory. It is where the write lock
 	// lives. Empty means the project is not a git repository: there is no store

@@ -42,6 +42,9 @@ const (
 	EvalsJournal = "home.json"
 	// Backups holds the undo copies of the artifacts this tool rewrites.
 	Backups = "backups"
+	// Proof holds the generated evidence of a green run: the external-store
+	// layout keeps it under the clone's git store instead of the worktree.
+	Proof = "proof"
 	// Lock is the write lock the multi-file verbs hold.
 	Lock = "lock"
 	// Scratch is where an agent keeps the note it is working with -the commit

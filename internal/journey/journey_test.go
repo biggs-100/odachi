@@ -130,7 +130,7 @@ func childEnv(home string) []string {
 	for _, kv := range os.Environ() {
 		key, _, _ := strings.Cut(kv, "=")
 		switch key {
-		case "HOME", "USERPROFILE", "GOCACHE":
+		case "HOME", "USERPROFILE", "GOCACHE", "ODACHI_PROJECT_STORE":
 			continue
 		}
 		out = append(out, kv)
@@ -143,6 +143,8 @@ func childEnv(home string) []string {
 		"HOME="+home,
 		"USERPROFILE="+home,
 		"PATH="+path,
+		// The journeys exercise the legacy repository-file layout.
+		"ODACHI_PROJECT_STORE=legacy",
 	)
 	if goCache != "" {
 		out = append(out, "GOCACHE="+goCache)

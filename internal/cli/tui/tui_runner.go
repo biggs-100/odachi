@@ -212,7 +212,7 @@ func (r tuiRunner) Field(field, value string) error {
 	if current == nil {
 		return errors.New("no hay perfil que cambiar: run odachi start")
 	}
-	result := level.Set(level.SetOptions{Dir: r.dir, Current: *current, Field: field, Value: value}, cli.Disk(r.dir))
+	result := level.Set(level.SetOptions{Dir: r.dir, Current: *current, Field: field, Value: value, Global: cli.ProjectStateExternal(r.dir)}, cli.Disk(r.dir))
 	if result.Code != 0 {
 		return errors.New(result.Message)
 	}

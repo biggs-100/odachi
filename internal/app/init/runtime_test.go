@@ -9,7 +9,19 @@ import (
 
 	initapp "github.com/biggs-100/odachi/internal/app/init"
 	"github.com/biggs-100/odachi/internal/domain/persona"
+	"github.com/biggs-100/odachi/internal/domain/rules"
 )
+
+// runtimeFileFor returns the full user-level runtime file this binary installs
+// for a client with the default novato voice and home skills.
+func runtimeFileFor(t *testing.T, client string) (persona.File, bool) {
+	t.Helper()
+	file, ok, err := rules.RuntimeFileFor(client, persona.Novato, persona.SkillsHome)
+	if err != nil || !ok {
+		t.Fatalf("rules.RuntimeFileFor(%s) = ok %v, err %v", client, ok, err)
+	}
+	return file, true
+}
 
 // TestInitInstallsRuntimeSectionForChosenClients: choosing one client writes
 // only its user-level runtime file, the file carries the exact marked section,
@@ -24,7 +36,7 @@ func TestInitInstallsRuntimeSectionForChosenClients(t *testing.T) {
 		t.Fatalf("Code = %d, want 0 (message %q)", got.Code, got.Message)
 	}
 
-	note, ok := persona.RuntimeFileFor(persona.SelectionOpenCode)
+	note, ok := runtimeFileFor(t, persona.SelectionOpenCode)
 	if !ok {
 		t.Fatal("RuntimeFileFor(opencode) = none")
 	}
@@ -46,7 +58,7 @@ func TestInitInstallsRuntimeSectionForChosenClients(t *testing.T) {
 		if client.Agent == persona.SelectionOpenCode {
 			continue
 		}
-		other, ok := persona.RuntimeFileFor(client.Agent)
+		other, ok := runtimeFileFor(t, client.Agent)
 		if !ok {
 			continue
 		}
@@ -79,7 +91,7 @@ func TestInitRuntimeSectionsCoverAllClientsByDefault(t *testing.T) {
 		t.Fatalf("Code = %d, want 0 (message %q)", got.Code, got.Message)
 	}
 	for _, client := range persona.Clients() {
-		note, ok := persona.RuntimeFileFor(client.Agent)
+		note, ok := runtimeFileFor(t, client.Agent)
 		if !ok {
 			t.Fatalf("RuntimeFileFor(%s) = none", client.Agent)
 		}
@@ -100,7 +112,7 @@ func TestInitRuntimeSectionsCoverAllClientsByDefault(t *testing.T) {
 // on the following run.
 func TestRuntimeSectionPreservesUserContentAndUpdatesInPlace(t *testing.T) {
 	home := "hogar"
-	note, _ := persona.RuntimeFileFor(persona.SelectionOpenCode)
+	note, _ := runtimeFileFor(t, persona.SelectionOpenCode)
 	user := "# My OpenCode rules\n\nKeep this.\n"
 	files := newFakeFiles(map[string]string{".git/HEAD": "ref: refs/heads/main\n"})
 	target := homeFile(home, note.Path)
@@ -151,7 +163,7 @@ func TestSetupRuntimeSectionFollowsDetectedClient(t *testing.T) {
 	if got.Code != 0 {
 		t.Fatalf("Code = %d, want 0 (message %q)", got.Code, got.Message)
 	}
-	note, _ := persona.RuntimeFileFor(persona.SelectionAntigravity)
+	note, _ := runtimeFileFor(t, persona.SelectionAntigravity)
 	if content, exists := files.files[homeFile(home, note.Path)]; !exists || string(content) != note.Content {
 		t.Errorf("%s was not written with the Antigravity section", note.Path)
 	}
@@ -159,7 +171,7 @@ func TestSetupRuntimeSectionFollowsDetectedClient(t *testing.T) {
 		if client.Agent == persona.SelectionAntigravity {
 			continue
 		}
-		other, _ := persona.RuntimeFileFor(client.Agent)
+		other, _ := runtimeFileFor(t, client.Agent)
 		if _, exists := files.files[homeFile(home, other.Path)]; exists {
 			t.Errorf("%s was written for a client that is not in the home", other.Path)
 		}
@@ -171,7 +183,7 @@ func TestSetupRuntimeSectionFollowsDetectedClient(t *testing.T) {
 // the run names the file and its state and leaves it byte-for-byte alone.
 func TestInitRefusesAnUnsafeRuntimeSection(t *testing.T) {
 	home := "hogar"
-	note, _ := persona.RuntimeFileFor(persona.SelectionOpenCode)
+	note, _ := runtimeFileFor(t, persona.SelectionOpenCode)
 	for _, state := range []string{"symlink", "read-only", "not a regular file"} {
 		t.Run(state, func(t *testing.T) {
 			files := newFakeFiles(map[string]string{".git/HEAD": "ref: refs/heads/main\n"})
@@ -219,7 +231,7 @@ func (f stateFailingFiles) ProfileState(path string) (string, error) {
 // names the file.
 func TestInitLeavesTheRuntimeSectionAloneWhenStateFails(t *testing.T) {
 	home := "hogar"
-	note, _ := persona.RuntimeFileFor(persona.SelectionOpenCode)
+	note, _ := runtimeFileFor(t, persona.SelectionOpenCode)
 	files := newFakeFiles(map[string]string{".git/HEAD": "ref: refs/heads/main\n"})
 	target := homeFile(home, note.Path)
 	files.files[target] = []byte("# keep me\n")
@@ -247,7 +259,7 @@ func TestInitLeavesTheRuntimeSectionAloneWhenStateFails(t *testing.T) {
 // same way and still finishes the rest of the home.
 func TestSetupRefusesAnUnsafeRuntimeSection(t *testing.T) {
 	home := "hogar"
-	note, _ := persona.RuntimeFileFor(persona.SelectionOpenCode)
+	note, _ := runtimeFileFor(t, persona.SelectionOpenCode)
 	files := newFakeFiles(nil)
 	files.files[homeFile(home, ".config/opencode/opencode.json")] = []byte("{}")
 	target := homeFile(home, note.Path)
@@ -278,7 +290,7 @@ func TestSetupRuntimeSectionDryRunWritesNothing(t *testing.T) {
 	if got.Code != 0 {
 		t.Fatalf("Code = %d, want 0 (message %q)", got.Code, got.Message)
 	}
-	note, _ := persona.RuntimeFileFor(persona.SelectionOpenCode)
+	note, _ := runtimeFileFor(t, persona.SelectionOpenCode)
 	if !slices.Contains(dry.attempted, homeFile(home, note.Path)) {
 		t.Errorf("the rehearsal never reached the writer for %s: %v", note.Path, dry.attempted)
 	}

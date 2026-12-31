@@ -64,7 +64,7 @@ func RunDoctor(dir string, args []string, stdout, stderr io.Writer) int {
 		// best effort - a folder that is not a repository is check 3's business -
 		// and reported, never deleted: an unmerged branch may be the only copy.
 		Leftovers: doctorLeftovers(dir),
-	}, Files{}, osLookup{}, osProfiles{})
+	}, Disk(dir), osLookup{}, osProfiles{})
 
 	return reportDoctor(result, asJSON, stdout, stderr)
 }

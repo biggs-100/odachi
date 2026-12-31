@@ -111,7 +111,7 @@ func RunVerify(dir string, args []string, stdout, stderr io.Writer) int {
 	// The document is read before the model is resolved so a --step the document
 	// does not declare is refused on the question itself, before anyone is paid
 	// to answer it.
-	current, err := tasks.Feature(Files{}, dir, feature)
+	current, err := tasks.Feature(Disk(dir), dir, feature)
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "odachi: "+OneLine(err.Error()))
 		return start.CodeBlocked
@@ -162,7 +162,7 @@ func RunVerify(dir string, args []string, stdout, stderr io.Writer) int {
 		stopStatus = trackRun(dir, "verify", execFlag)
 	}
 	defer stopStatus()
-	result := verifyapp.Run(opts, Files{}, Git{}, Shell{})
+	result := verifyapp.Run(opts, Disk(dir), Git{}, Shell{})
 
 	// A verifier is a second reading only when it is another judge: the same
 	// weights answering the question is one opinion written twice. It is a
@@ -209,7 +209,7 @@ func verifyModel(dir, execFlag, name string) (string, error) {
 		return model, nil
 	}
 	if model == "" {
-		config, err := reviewapp.Config(dir, Files{}, ReviewModeCodec{})
+		config, err := reviewapp.Config(dir, Disk(dir), ReviewModeCodec{})
 		if err != nil {
 			return "", err
 		}
