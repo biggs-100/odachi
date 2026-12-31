@@ -199,6 +199,9 @@ func configured() *fakeFiles {
 			files.putHome(file.Path, file.Content)
 		}
 	}
+	for _, file := range persona.RuntimeFiles() {
+		files.putHome(file.Path, file.Content)
+	}
 	// The default init leaves bootstrap in the home; it is the one skill every
 	// project gets there without a project copy, so the fixture carries the bytes
 	// the binary ships and not a template -every file of the folder, because a skill

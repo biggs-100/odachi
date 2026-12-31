@@ -1422,9 +1422,56 @@ func (r *runner) globalPersonaNote(clients []persona.Client) string {
 	// by the same command and named by the same line. A client without a door
 	// (Command Code) has only its subagents, which still carry this part.
 	result = joinNote(result, r.globalSubagentsNote(clients))
+	result = joinNote(result, r.runtimeSectionNote(clients))
 	result = joinNote(result, r.opencodeDefaultNote(clients))
 	result = joinNote(result, r.designPluginNote(clients))
 	return result
+}
+
+// runtimeSectionNote compares the user-level runtime section of each chosen
+// client with the one this binary installs. A missing section or an old one is
+// a note, not a problem: the client still reads the project block, but the
+// agent no longer knows its runtime from its own instructions. It is empty
+// when every chosen client is current.
+func (r *runner) runtimeSectionNote(clients []persona.Client) string {
+	if r.opts.Home == "" {
+		return ""
+	}
+	missing, stale := []string{}, []string{}
+	for _, client := range clients {
+		file, ok := persona.RuntimeFileFor(client.Agent)
+		if !ok {
+			continue
+		}
+		display := "~/" + file.Path
+		path := filepath.Join(r.opts.Home, filepath.FromSlash(file.Path))
+		exists, err := r.files.Exists(path)
+		if err != nil {
+			return "could not check the runtime section " + display + ": " + oneLine(err.Error()) + "; run odachi init"
+		}
+		current := ""
+		if exists {
+			data, err := r.files.Read(path)
+			if err != nil {
+				return "could not read the runtime section " + display + ": " + oneLine(err.Error()) + "; run odachi init"
+			}
+			current = string(data)
+		}
+		if !strings.Contains(current, persona.RuntimeBegin) {
+			missing = append(missing, display)
+			continue
+		}
+		if updated, changed := persona.WithRuntimeBlock(current, file.Content); changed && updated != current {
+			stale = append(stale, display)
+		}
+	}
+	switch {
+	case len(missing) > 0:
+		return "the runtime section is not in " + strings.Join(missing, ", ") + "; run odachi init"
+	case len(stale) > 0:
+		return "the runtime section does not match this binary in " + strings.Join(stale, ", ") + "; run odachi init"
+	}
+	return ""
 }
 
 // joinNote appends one note sentence to a growing detail line, keeping the
