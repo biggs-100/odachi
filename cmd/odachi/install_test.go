@@ -406,6 +406,7 @@ func runInstallerWith(t *testing.T, bash string, fixture releaseFixture, binDir 
 		"ODACHI_ARCH": runtime.GOARCH,
 		"PATH":        shim + string(os.PathListSeparator) + os.Getenv("PATH"),
 		"HOME":        home,
+		"USERPROFILE": home,
 	}
 	for key, value := range extra {
 		env[key] = value

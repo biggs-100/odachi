@@ -25,6 +25,8 @@ func TestDriveGateNamesReviewerCommandsPerRuntime(t *testing.T) {
 		"codex exec --skip-git-repo-check --model {model} -",
 		"agy --agent odachi-reviewer --model {model}",
 		"agy --agent odachi-verify --model {model}",
+		"runtime section",
+		"no verified headless reviewer command",
 		"OpenCode",
 		"Claude Code",
 		"Codex",

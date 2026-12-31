@@ -234,6 +234,11 @@ copy already here, then home; --skills project|home names it):
   .agents/skills         with --skills project, or when this project already carries it:
                          this project's own copy of the craft
   ~/.agents/skills       the home end of the default: one copy of the craft per machine
+  ~/.config/opencode/AGENTS.md, ~/.claude/CLAUDE.md,
+  ~/.commandcode/AGENTS.md, ~/.gemini/AGENTS.md
+                         one marked runtime section per chosen client, naming the
+                         client and its gate commands; bytes outside the markers
+                         are preserved and doctor names a missing or stale section
 
 no command writes an agent file in the project: the agent is the door in the home.
 

@@ -453,6 +453,14 @@ not write it. Open Antigravity with `agy`: the block reaches it, its skills can
 live in `~/.gemini/config/skills` through `odachi pack --agents antigravity`,
 the door is selected with `/agents` or `agy --agent odachi`, and the reviewer
 runs with `odachi review --exec "agy --agent odachi-reviewer --model {model}"`.
+For each chosen client `init` also keeps a short marked runtime section in its
+user-level instruction file: `~/.config/opencode/AGENTS.md`,
+`~/.claude/CLAUDE.md`, `~/.commandcode/AGENTS.md` and `~/.gemini/AGENTS.md`. The
+section names the client, its door or subagents and its reviewer/verifier
+commands; bytes outside its markers are preserved, a differing file is backed
+up before the update, and `odachi doctor` names a missing or stale section.
+Command Code has no verified headless reviewer command; its section names its
+subagents and the agent tool instead.
 The project keeps no agent file: a copy an older release wrote there is named by
 `init` and by `doctor`, and deleting it stays your call.
 

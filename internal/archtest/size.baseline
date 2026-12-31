@@ -9,8 +9,10 @@ internal/app/check/check.go 4643
 internal/app/check/review_test.go 2372
 internal/app/check/verify_test.go 865
 internal/app/clean/clean.go 968
-internal/app/doctor/doctor_test.go 1911
-internal/app/doctor/doctor.go 1996
+# why: 0567 - runtime section note for chosen clients
+internal/app/doctor/doctor_test.go 1914
+# why: 0567 - runtime section note for chosen clients
+internal/app/doctor/doctor.go 2043
 internal/app/evidence/evidence.go 936
 internal/app/init/init_test.go 887
 internal/app/init/init.go 1072

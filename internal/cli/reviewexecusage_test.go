@@ -35,6 +35,38 @@ func TestReviewExecUsageSaysTheCommandIsTheReviewerAndMustReturnTheVerdictJSON(t
 	}
 }
 
+// TestUsageAndReadmeNameTheRuntimeSection: the help and the README name the
+// user-level runtime section and each client's instruction file.
+func TestUsageAndReadmeNameTheRuntimeSection(t *testing.T) {
+	files := []string{
+		"~/.config/opencode/AGENTS.md",
+		"~/.claude/CLAUDE.md",
+		"~/.commandcode/AGENTS.md",
+		"~/.gemini/AGENTS.md",
+	}
+	var out bytes.Buffer
+	Usage(&out)
+	text := out.String()
+	if !strings.Contains(text, "runtime section") {
+		t.Errorf("usage does not name the runtime section")
+	}
+	readme, err := os.ReadFile(filepath.Join("..", "..", "README.md"))
+	if err != nil {
+		t.Fatalf("read README.md: %v", err)
+	}
+	for _, file := range files {
+		if !strings.Contains(text, file) {
+			t.Errorf("usage does not name %q", file)
+		}
+		if !strings.Contains(string(readme), file) {
+			t.Errorf("README.md does not name %q", file)
+		}
+	}
+	if !strings.Contains(string(readme), "runtime section") {
+		t.Errorf("README.md does not name the runtime section")
+	}
+}
+
 // TestUsageAndReadmeNameAntigravityAsAClient: the help and the README name the
 // Antigravity client, its destinations and how the human selects its agent.
 func TestUsageAndReadmeNameAntigravityAsAClient(t *testing.T) {

@@ -93,6 +93,66 @@ func (r *runner) installGlobalPersonas() {
 	}
 
 	r.installGlobalSubagents(home)
+	r.installRuntimeSections(home)
+}
+
+// installRuntimeSections installs or updates the short marked runtime section
+// in each chosen client's user-level instruction file. The section names the
+// client and its gate command; bytes outside its markers are the human's and
+// are preserved, a differing file is backed up before the rewrite, and a client
+// that is not chosen is never touched. A home that cannot be written is
+// pending, like the door.
+func (r *runner) installRuntimeSections(home string) {
+	for _, client := range r.clients {
+		note, ok := persona.RuntimeFileFor(client.Agent)
+		if !ok {
+			continue
+		}
+		display := "~/" + note.Path
+		path := filepath.Join(home, filepath.FromSlash(note.Path))
+
+		exists, err := r.files.Exists(path)
+		if err != nil {
+			r.pendGlobal("could not check " + display + ": " + oneLine(err.Error()) + "; check the permissions and run odachi init again")
+			continue
+		}
+		current := ""
+		if exists {
+			data, err := r.files.Read(path)
+			if err != nil {
+				r.pendGlobal("could not read " + display + ": " + oneLine(err.Error()) + "; check the permissions and run odachi init again")
+				continue
+			}
+			current = string(data)
+		}
+
+		updated, changed := persona.WithRuntimeBlock(current, note.Content)
+		if !changed {
+			r.lines = append(r.lines, display+": runtime section unchanged")
+			continue
+		}
+		verb, past := "write", "written"
+		if exists {
+			verb, past = "update", "updated"
+			if _, err := r.files.Backup(path); err != nil {
+				r.pendGlobal("could not back up " + display + " before rewriting it: " + oneLine(err.Error()) + "; check the permissions and run odachi init again")
+				continue
+			}
+		}
+		// WriteProfile keeps the mode an existing user-level file already has:
+		// a private CLAUDE.md/AGENTS.md at 0600 must not be widened to 0644 by
+		// the rewrite, and a new file gets the adapter's default mode.
+		if err := r.files.WriteProfile(path, []byte(updated)); err != nil {
+			r.pendGlobal("could not write " + display + ": " + oneLine(err.Error()) + "; check the permissions and run odachi init again")
+			continue
+		}
+		r.personaFiles = append(r.personaFiles, display)
+		if r.dryRun {
+			r.lines = append(r.lines, display+": would "+verb+" the runtime section")
+		} else {
+			r.lines = append(r.lines, display+": runtime section "+past)
+		}
+	}
 }
 
 // addPersonaFile records one generated agent file under the directory row this

@@ -315,6 +315,9 @@ func TestInitWritesOnlyTheExpectedThingsIntoAnIsolatedHome(t *testing.T) {
 			want = append(want, file.Path)
 		}
 	}
+	for _, file := range persona.RuntimeFiles() {
+		want = append(want, file.Path)
+	}
 	slices.Sort(want)
 	if got := homeTree(t, home); !slices.Equal(got, want) {
 		t.Fatalf("the home has %v, want exactly %v", got, want)
