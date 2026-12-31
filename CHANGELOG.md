@@ -7,7 +7,7 @@ tomorrow. Every `## vX.Y.Z` heading here names a tag: a version with no tag is
 not a release (`docs/releases.md`). `## Unreleased` is the worklog, and it is
 not a version.
 
-## Unreleased
+## v0.89.0 - 2026-12-31
 
 - **Project state lives outside the repository by default for new projects.** `odachi` stores `brief.md`, the fence, `docs/next-session.md`, durable memories and repository-specific review config as project-scoped Engram documents under `odachi/file/`, mirrored in a deterministic cache at `.git/odachi/project/`; task documents stay in `odd/tasks/`. The profile lives in `~/.odachi/profile.toml`, each chosen client's user-level runtime section carries the full odachi guidance, `odachi init` and `odachi setup` write no `AGENTS.md` block, `.gitignore` entry or `.gitattributes` into an external repository, and proofs move to `.git/odachi/proof/`. Repositories that still carry the legacy tracked artifacts keep using their files until the migration feature. Minor contract change (0570).
 
