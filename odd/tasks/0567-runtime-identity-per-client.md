@@ -1,0 +1,24 @@
+# runtime-identity-per-client
+Base: 7a41b6abb90f9dd0594adb9144600b61eae86763
+Mirror: odd/0567-runtime-identity-per-client/tasks
+
+## Requirements (verbatim, from the user)
+R1 · "Every chosen client gets a short marked runtime section in its user-level instruction file naming the client it runs in, where its odachi door and subagents live, and the reviewer/verifier commands for that client where a verified command exists, so the agent knows whether it is in OpenCode, Claude Code, Command Code or Antigravity without guessing from its process."
+
+## Done when
+- `odachi init` and `odachi setup` install or update a marked runtime section in `~/.config/opencode/AGENTS.md`, `~/.claude/CLAUDE.md`, `~/.commandcode/AGENTS.md` and `~/.gemini/AGENTS.md` for the chosen clients only, preserving every byte outside the markers, backing up a differing file, and reporting unchanged on a second run.
+- Each section names its client CLI, its door or subagent locations, the project `AGENTS.md` block as the rules when present, the `bootstrap` skill fallback, and the OpenCode, Claude Code and Antigravity reviewer/verifier commands; Command Code names its subagents in `~/.commandcode/agents` without inventing a headless reviewer command.
+- `odachi init --agents antigravity` touches only Antigravity's runtime file and `both` covers all four clients.
+- `odachi doctor` names a missing or stale runtime section for a chosen client.
+- `skills/drive/references/the-gate.md` and `README.md` tell the agent to use the command its runtime section names.
+- `go test ./...` is green, `odachi check --run "go test ./..."` is green, and `CHANGELOG.md ## Unreleased` records the change as patch.
+
+## Steps
+- [ ] T1 · Add persona runtime sections and marked in-place update for four clients   R1 · S1 · route:inline
+- [ ] T2 · Install runtime sections in init and setup for chosen clients   R1 · S1 · route:inline
+- [ ] T3 · Report missing or stale runtime sections in doctor   R1 · S1 · route:inline
+- [ ] T4 · Document runtime identity in drive, README and CLI usage   R1 · S1 · route:inline
+- [ ] T5 · Record CHANGELOG, refresh pins and close the feature with proof and review   R1 · S1 · route:inline
+
+## History
+L1 · "Every chosen client gets a short marked runtime section in its user-level instruction file naming the client it runs in, where its odachi door and subagents live, and the reviewer/verifier commands for that client where a verified command exists, so the agent knows whether it is in OpenCode, Claude Code, Command Code or Antigravity without guessing from its process."

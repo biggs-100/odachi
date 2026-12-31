@@ -4725,3 +4725,28 @@
 - Antigravity's search tools are retired, so the reviewer keeps only `read_file`, the verifier allows `read_file` and `run_command`, and the worker allows the file and command tools.
 - Antigravity reads personal skills from `~/.gemini/config/skills` with priority and project skills from `.agents/skills`; the global `~/.agents/skills` copy that init installs is also read.
 - The Antigravity review command receives the prompt on stdin and prints the answer alone on stdout, with `{model}` taken from the slug `agy models` lists.
+
+## 0567 · runtime-identity-per-client
+
+## What must exist
+- Every chosen client gets a short marked runtime section in its user-level instruction file naming the client it runs in, where its odachi door and subagents live, and the reviewer/verifier commands for that client where a verified command exists, so the agent knows whether it is in OpenCode, Claude Code, Command Code or Antigravity without guessing from its process.
+
+## Done when
+- `odachi init` and `odachi setup` install or update a marked runtime section in `~/.config/opencode/AGENTS.md`, `~/.claude/CLAUDE.md`, `~/.commandcode/AGENTS.md` and `~/.gemini/AGENTS.md` for the chosen clients only, preserving every byte outside the markers, backing up a differing file, and reporting unchanged on a second run.
+- Each section names its client CLI, its door or subagent locations, the project `AGENTS.md` block as the rules when present, the `bootstrap` skill fallback, and the OpenCode, Claude Code and Antigravity reviewer/verifier commands; Command Code names its subagents in `~/.commandcode/agents` without inventing a headless reviewer command.
+- `odachi init --agents antigravity` touches only Antigravity's runtime file and `both` covers all four clients.
+- `odachi doctor` names a missing or stale runtime section for a chosen client.
+- `skills/drive/references/the-gate.md` and `README.md` tell the agent to use the command its runtime section names.
+- `go test ./...` is green, `odachi check --run "go test ./..."` is green, and `CHANGELOG.md ## Unreleased` records the change as patch.
+
+## Not included (first version)
+- Moving the project `AGENTS.md` block or the fence, profile and voice to the global files: ADR 0006 keeps the project contract in the repository; only a short runtime identity section is global.
+- Detecting the active client from the process tree or guessing the session model; the runtime section comes from the client's own user-level instructions file.
+- An unverified Command Code headless reviewer command: Command Code has no primary-agent headless selector, so its section names the subagents and the agent tool only.
+- Changes to the project block text, the native agent frontmatter, or model discovery.
+
+## Decisions taken
+- The user-level instruction files are OpenCode `~/.config/opencode/AGENTS.md`, Claude Code `~/.claude/CLAUDE.md`, Command Code `~/.commandcode/AGENTS.md` and Antigravity `~/.gemini/AGENTS.md`, all documented by their clients as personal instruction files.
+- The section is delimited by `<!-- odachi:runtime:begin -->` and `<!-- odachi:runtime:end -->`, distinct from the project block markers, replaced in place and never deleted when a client stops being chosen.
+- The section is short and true outside odachi projects: it names the runtime and the fallback to `bootstrap` instead of restating project gates that only hold inside an odachi project.
+- Command Code's section names `odachi-worker`, `odachi-verify` and `odachi-reviewer` in `~/.commandcode/agents` and the agent tool, and states that no headless reviewer command is verified instead of shipping a broken command.
