@@ -4698,3 +4698,30 @@
 - The closing docs commit is paperwork when the proof was taken on the closed tree, even before that tree reaches HEAD, so task-doc notes never pay a second proof or review.
 - The ack line is printed once from the final stored verdict; intermediate lens merges never print a token.
 - `plan --done --commit` blocks a commit whose tree another done step already recorded, and a named commit that misses uncommitted work prints the changed paths instead of accepting in silence.
+
+## 0566 · antigravity-cli-support
+
+## What must exist
+- Antigravity CLI is a supported odachi client: init and setup install the odachi door and its worker, verifier and reviewer subagents for Antigravity, `--agents antigravity` is accepted, pack knows Antigravity's skills directory, and the drive gate reference documents review and verify commands for `agy`.
+
+## Done when
+- `odachi init` and `odachi setup` write `~/.gemini/config/agents/odachi.md`, `odachi-worker.md`, `odachi-verify.md` and `odachi-reviewer.md` with Antigravity frontmatter (`mainAgent: true`, explicit tools allowlists; reviewer read-only).
+- `odachi init --agents antigravity` and `odachi setup --agents antigravity` select only Antigravity, and `both` includes it.
+- `odachi role` writes an Antigravity role agent at `.agents/agents/<slug>.md`.
+- `odachi pack --agents antigravity` installs skills into `~/.gemini/config/skills` by default and `.agents/skills` with `--scope project`, and detection finds Antigravity when `~/.gemini/config` exists.
+- `skills/drive/references/the-gate.md` gives concrete `odachi review --exec` and `odachi verify --exec` commands for Antigravity (`agy --agent odachi-reviewer --model {model}` and `agy --agent odachi-verify --model {model}`).
+- README and CLI help name Antigravity as a client and its destinations.
+- `go test ./...` is green, `odachi check --run "go test ./..."` is green, and `CHANGELOG.md ## Unreleased` records the change as patch.
+
+## Not included (first version)
+- `--model antigravity=<slug>`: Antigravity settings store a model label while the CLI flag takes a slug, so there is no reliable mapping.
+- `odachi run dispatch --runtime antigravity`: the ACP adapter is a separate feature; Antigravity's native subagents cover normal delegation.
+- Changes to the `--subagent-model` table for Antigravity: its agent `model` field is a tier, not a model slug, so subagents inherit the session model.
+- Push, pull request, merge, tag or release: delivery stays the human's decision.
+
+## Decisions taken
+- Antigravity custom agents live globally in `~/.gemini/config/agents` and in a project at `.agents/agents`; the global door is what init installs, like every client since 0246.
+- Antigravity's `--agent` headless flag only resolves agents with `mainAgent: true`, so all three odachi subagents declare `mainAgent: true` and `subagent: true` to serve both `invoke_subagent` and `odachi review --exec`.
+- Antigravity's search tools are retired, so the reviewer keeps only `read_file`, the verifier allows `read_file` and `run_command`, and the worker allows the file and command tools.
+- Antigravity reads personal skills from `~/.gemini/config/skills` with priority and project skills from `.agents/skills`; the global `~/.agents/skills` copy that init installs is also read.
+- The Antigravity review command receives the prompt on stdin and prints the answer alone on stdout, with `{model}` taken from the slug `agy models` lists.
