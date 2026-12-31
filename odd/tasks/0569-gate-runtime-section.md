@@ -1,6 +1,7 @@
 # gate-runtime-section
 Base: 86e061842a07c8605cf65302b9276aac2a3ddc0c
 Mirror: odd/0569-gate-runtime-section/tasks
+Authored: 176
 
 ## Requirements (verbatim, from the user)
 R1 · "Gate runtime section writes on ProfileState so a symlinked or read-only user-level instruction file is refused"
@@ -11,7 +12,8 @@ R1 · "Gate runtime section writes on ProfileState so a symlinked or read-only u
 - go test ./... is green, odachi check --run "go test ./..." is green, and CHANGELOG.md ## Unreleased records the change as patch (0569)
 
 ## Steps
-- [ ] T1 · Refuse symlinked or read-only runtime instruction files via ProfileState   R1 · route:inline
+- [x] T1 · Refuse symlinked or read-only runtime instruction files via ProfileState   R1 · route:inline · tree:76243771061242da1a730a8b0893401091d0406d
 
 ## History
 L1 · "Gate runtime section writes on ProfileState so a symlinked or read-only user-level instruction file is refused"
+L2 · T1 corrected from tree:9850566 to tree:7624377
