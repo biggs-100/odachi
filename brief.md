@@ -4786,3 +4786,31 @@
 - There is no sensitive data in the first version.
 - First usable version: this week.
 - Wants to learn: how a guarded file-state check prevents symlink and read-only rewrites.
+
+## 0570 · engram-project-state
+
+## What must exist
+- odachi keeps project state in Engram and user settings in the user's home so a repository carries no odachi files and a collaborator never needs odachi installed
+
+## Done when
+- brief, fence, task docs, next-session and durable memories of a project are stored as project-scoped Engram memories and read back from Engram; Engram sync or Cloud shares them without any tracked odachi file, and a local cache under the clone's git store keeps odachi check deterministic and offline while writes report an unavailable Engram instead of diverging silently
+- profile and review settings live in the user's odachi home instead of the repository, with review mode keeping a clone-local override under the clone's git store; repository-specific declared checks live with the project's Engram memories
+- odachi init and odachi setup write the full odachi guidance into each chosen client's user-level instruction file and write no AGENTS.md block, gitignore entry, brief, task doc, proof or next-session into the repository; a collaborator without odachi can clone, edit and test the repository without installing it
+- a repository that still carries the previous tracked artifacts keeps working through the old files until the human migrates it, so legacy projects and odachi's own development are not broken
+- proof, verdicts, backups and run state live under the clone's git store or the user home, never in the worktree; a fresh repository started with odachi has a clean git status
+- go test ./... is green, odachi check --run "go test ./..." is green, and CHANGELOG ## Unreleased records the contract change as minor (0570) with superseding ADRs for the repo-owned artifact decisions
+
+## Not included (first version)
+- migrating or deleting the tracked artifacts of existing repositories: explicit migration and the cleanup of this repository come in feature 0571, reopened when 0570 lands and migration becomes the remaining step
+- changing proof, review, fence or verification semantics beyond moving where their state lives; reopened when a measured problem asks for a policy change
+- provisioning an Engram Cloud server or automatic cloud settings; sharing stays through Engram sync or a user-configured Cloud, reopened when team sharing needs a managed server
+- removing or rewriting a repository's own human-authored instruction files; odachi only stops writing its own block and removes it during migration, reopened if a repository asks odachi to manage its file again
+- changing CI workflows of other repositories to require odachi; the gate stays local and Engram-backed CI is reopened when a repository opts into it
+
+## Decisions taken
+- All project memory, brief, fence, task docs, next-session and project review checks live in Engram, scoped to the project detected from the git remote, because Engram already shares project memory and is the memory layer the human chose.
+- Profile and review preferences live in the user's odachi home like gentle-ai's own user state, with a clone-local review-mode override in the clone's git store, because they are the person's settings and must not travel in the repository.
+- The full odachi guidance is installed in each chosen client's user-level instruction file, extending the runtime identity sections, because the project repository must stay useful to collaborators who do not install odachi.
+- A local cache under the clone's git store mirrors what the gate needs so check and proof stay deterministic and offline; Engram remains the source of truth for writes and sharing.
+- The contract change bumps the minor version, because stored state and documented workflow change shape while the proof-driven method stays the same.
+- Legacy tracked artifacts remain readable until an explicit migration in 0571, because breaking existing repositories and this repository mid-refactor would invalidate every open proof and verdict.

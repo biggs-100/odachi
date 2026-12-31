@@ -1,0 +1,27 @@
+# engram-project-state
+Base: 562b7d02f33ef704268e7af5b75018178f63df49
+Mirror: odd/0570-engram-project-state/tasks
+
+## Requirements (verbatim, from the user)
+R1 · "odachi keeps project state in Engram and user settings in the user's home so a repository carries no odachi files and a collaborator never needs odachi installed"
+
+## Done when
+- brief, fence, task docs, next-session and durable memories of a project are stored as project-scoped Engram memories and read back from Engram; Engram sync or Cloud shares them without any tracked odachi file, and a local cache under the clone's git store keeps odachi check deterministic and offline while writes report an unavailable Engram instead of diverging silently
+- profile and review settings live in the user's odachi home instead of the repository, with review mode keeping a clone-local override under the clone's git store; repository-specific declared checks live with the project's Engram memories
+- odachi init and odachi setup write the full odachi guidance into each chosen client's user-level instruction file and write no AGENTS.md block, gitignore entry, brief, task doc, proof or next-session into the repository; a collaborator without odachi can clone, edit and test the repository without installing it
+- a repository that still carries the previous tracked artifacts keeps working through the old files until the human migrates it, so legacy projects and odachi's own development are not broken
+- proof, verdicts, backups and run state live under the clone's git store or the user home, never in the worktree; a fresh repository started with odachi has a clean git status
+- go test ./... is green, odachi check --run "go test ./..." is green, and CHANGELOG ## Unreleased records the contract change as minor (0570) with superseding ADRs for the repo-owned artifact decisions
+
+## Steps
+- [ ] T1 · Add an Engram project-document adapter with a fakeable CLI runner and isolated tests   R1 · route:inline
+- [ ] T2 · Add a local project cache under the clone store synced with Engram documents   R1 · route:inline
+- [ ] T3 · Route start, plan, ask and tasks through the project-document store   R1 · route:inline
+- [ ] T4 · Route check, review, recall, resume, summary, doctor and clean through the project store   R1 · route:inline
+- [ ] T5 · Move profile defaults to the user home and project review checks to Engram   R1 · route:inline
+- [ ] T6 · Install full odachi guidance globally and stop init and setup writing repo artifacts   R1 · route:inline
+- [ ] T7 · Move proof and evidence out of the worktree and keep legacy repo artifacts readable   R1 · route:inline
+- [ ] T8 · Update docs, superseding ADRs and CHANGELOG, then close feature 0570   R1 · route:inline
+
+## History
+L1 · "odachi keeps project state in Engram and user settings in the user's home so a repository carries no odachi files and a collaborator never needs odachi installed"
