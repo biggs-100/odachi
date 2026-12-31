@@ -37,6 +37,16 @@ func remoteNames(root string) (string, error) {
 	return names, nil
 }
 
+// OriginURL returns the URL configured for the origin remote, or "" when the
+// repository has no origin. It is a local config read and never fetches.
+func OriginURL(root string) string {
+	out, err := run(root, "config", "--get", "remote.origin.url")
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(out)
+}
+
 // RemoteBase names the ref CI reads as its base: the remote's default branch as
 // this clone sees it. CI builds the gate from that commit and reads the fence
 // there, because the candidate cannot edit what it is judged by; a local run

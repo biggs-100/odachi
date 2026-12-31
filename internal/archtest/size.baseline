@@ -19,7 +19,8 @@ internal/app/init/init.go 1072
 internal/app/lease/recover_test.go 1625
 internal/app/pack/pack_test.go 1247
 # why: 0565 - plan --done names dirty paths, refuses repeated trees and warns on uncommitted work
-internal/app/plan/plan.go 938
+# why: 0570 - TaskExternal skips staging the Engram task doc
+internal/app/plan/plan.go 946
 internal/app/plan/plan_test.go 1062
 internal/app/review/checks.go 860
 internal/app/review/checks_test.go 1474
@@ -34,7 +35,8 @@ internal/app/review/vision_test.go 849
 internal/app/skilleval/eval_test.go 1274
 internal/app/start/start_test.go 1714
 internal/app/verify/managed_test.go 910
-internal/cli/files.go 860
+# why: 0570 - route project documents to the Engram project store
+internal/cli/files.go 963
 internal/domain/gate/gate_test.go 896
 internal/domain/review/refute_test.go 837
 internal/domain/review/review.go 826

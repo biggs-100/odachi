@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/biggs-100/odachi/internal/adapters/agentstoml"
+	"github.com/biggs-100/odachi/internal/adapters/engramcli"
 	"github.com/biggs-100/odachi/internal/adapters/fsx"
 	"github.com/biggs-100/odachi/internal/adapters/gitx"
 	"github.com/biggs-100/odachi/internal/adapters/hostmodel"
@@ -18,6 +19,7 @@ import (
 	"github.com/biggs-100/odachi/internal/adapters/reviewtoml"
 	"github.com/biggs-100/odachi/internal/adapters/shellcmd"
 	"github.com/biggs-100/odachi/internal/app/clean"
+	"github.com/biggs-100/odachi/internal/app/projectstate"
 	reviewapp "github.com/biggs-100/odachi/internal/app/review"
 	"github.com/biggs-100/odachi/internal/app/start"
 	verifyapp "github.com/biggs-100/odachi/internal/app/verify"
@@ -37,6 +39,9 @@ import (
 type Files struct {
 	project string
 	store   string
+	// docs routes project documents to Engram's cached project store for a new
+	// repository that carries no legacy tracked artifacts.
+	docs *projectstate.Store
 }
 
 // StoreRoot resolves the root of the clone's state, or the empty string when the
@@ -54,7 +59,60 @@ func StoreRoot(dir string) string {
 // has no store, and a backup there stays beside the artifact - the one case
 // where the old shape survives, because there is nowhere else to put it.
 func Disk(dir string) Files {
-	return Files{project: dir, store: StoreRoot(dir)}
+	root := StoreRoot(dir)
+	files := Files{project: dir, store: root}
+	if root != "" && externalProjectState(dir) {
+		files.docs = newProjectState(dir, root)
+	}
+	return files
+}
+
+// newProjectState is the seam tests use to supply an in-memory Engram backend;
+// the binary builds the real CLI-backed store.
+var newProjectState = func(dir, root string) *projectstate.Store {
+	project := engramcli.ProjectName(gitx.OriginURL(dir), dir)
+	backend := engramcli.Store{Project: project, Dir: dir}
+	return projectstate.New(backend, store.Path(root, projectstate.CacheDirName))
+}
+
+// externalProjectState says whether this repository stores its project
+// documents in Engram. A repository that still carries brief.md or odd/ stays on
+// the legacy files until it is migrated; ODACHI_PROJECT_STORE=legacy or =engram
+// overrides the detection for tests and explicit runs.
+func externalProjectState(dir string) bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("ODACHI_PROJECT_STORE"))) {
+	case "legacy", "off", "repo":
+		return false
+	case "engram", "external":
+		return true
+	}
+	if _, err := os.Stat(filepath.Join(dir, "brief.md")); err == nil {
+		return false
+	}
+	if info, err := os.Stat(filepath.Join(dir, "odd")); err == nil && info.IsDir() {
+		return false
+	}
+	return true
+}
+
+// routed reports whether path is one of the project documents the external
+// store owns, and returns its slash path relative to the project.
+func (f Files) routed(path string) (string, bool) {
+	if f.docs == nil {
+		return "", false
+	}
+	rel, err := filepath.Rel(f.project, path)
+	if err != nil {
+		return "", false
+	}
+	rel = filepath.ToSlash(rel)
+	if rel == "." || rel == ".." || strings.HasPrefix(rel, "../") {
+		return "", false
+	}
+	if rel == "brief.md" || rel == "odd" || strings.HasPrefix(rel, "odd/") {
+		return rel, true
+	}
+	return "", false
 }
 
 // NewFiles builds the Files adapter from explicit roots. Disk resolves them
@@ -64,6 +122,9 @@ func NewFiles(project, store string) Files {
 }
 
 func (f Files) Exists(path string) (bool, error) {
+	if rel, ok := f.routed(path); ok {
+		return f.docs.Exists(rel)
+	}
 	_, err := os.Stat(path)
 	switch {
 	case err == nil:
@@ -80,6 +141,13 @@ func (f Files) Exists(path string) (bool, error) {
 // and macOS `--brief Brief.md` names the very brief.md it must not rewrite. Two
 // paths that do not both exist are not the same file, which is not an error.
 func (f Files) SameFile(a, b string) (bool, error) {
+	if relA, okA := f.routed(a); okA {
+		relB, okB := f.routed(b)
+		return okB && relA == relB, nil
+	}
+	if _, okB := f.routed(b); okB {
+		return false, nil
+	}
 	first, err := os.Stat(a)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -109,13 +177,19 @@ func (Files) IsDir(path string) (bool, error) {
 	}
 }
 
-func (Files) Read(path string) ([]byte, error) {
+func (f Files) Read(path string) ([]byte, error) {
+	if rel, ok := f.routed(path); ok {
+		return f.docs.Read(rel)
+	}
 	return os.ReadFile(path)
 }
 
 // List returns the entries of dir; a missing directory has no entries, which is
 // exactly right for the first task document.
-func (Files) List(dir string) ([]string, error) {
+func (f Files) List(dir string) ([]string, error) {
+	if rel, ok := f.routed(dir); ok {
+		return f.docs.List(rel)
+	}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -144,13 +218,26 @@ func (Files) List(dir string) ([]string, error) {
 // resolves one inside a repository, so this is a test or a folder with no git —
 // the backup lands beside the file rather than in an invented location.
 func (f Files) Backup(path string) (string, error) {
+	if rel, ok := f.routed(path); ok {
+		if _, err := f.docs.Read(rel); err != nil {
+			return "", err
+		}
+		cached := filepath.Join(f.docs.Cache, filepath.FromSlash(rel))
+		if f.store == "" {
+			return fsx.Backup(cached)
+		}
+		return fsx.BackupIn(f.docs.Cache, f.store, cached)
+	}
 	if f.store == "" {
 		return fsx.Backup(path)
 	}
 	return fsx.BackupIn(f.project, f.store, path)
 }
 
-func (Files) Remove(path string) error {
+func (f Files) Remove(path string) error {
+	if rel, ok := f.routed(path); ok {
+		return os.Remove(filepath.Join(f.docs.Cache, filepath.FromSlash(rel)))
+	}
 	return os.Remove(path)
 }
 
@@ -287,7 +374,17 @@ func (Files) MakeExecutable(path string) error {
 // ProfileState answers whether a shell startup file may be edited safely: a
 // symlink is never followed, a non-regular file is never replaced, and a
 // read-only file is never chmodded. "absent" is a file that can be created.
-func (Files) ProfileState(path string) (string, error) {
+func (f Files) ProfileState(path string) (string, error) {
+	if rel, ok := f.routed(path); ok {
+		exists, err := f.docs.Exists(rel)
+		if err != nil {
+			return "", err
+		}
+		if exists {
+			return "file", nil
+		}
+		return "absent", nil
+	}
 	info, err := os.Lstat(path)
 	switch {
 	case os.IsNotExist(err):
@@ -305,7 +402,10 @@ func (Files) ProfileState(path string) (string, error) {
 	}
 }
 
-func (Files) Write(path string, data []byte) error {
+func (f Files) Write(path string, data []byte) error {
+	if rel, ok := f.routed(path); ok {
+		return f.docs.Write(rel, string(data))
+	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return fmt.Errorf("could not create the directory of %s: %w", path, err)
 	}
@@ -315,7 +415,10 @@ func (Files) Write(path string, data []byte) error {
 // WriteProfile replaces a shell startup file keeping the mode an existing file
 // already has: a profile that is 0600 because it exports a secret is never
 // widened to 0644. A file that does not exist yet is created 0644.
-func (Files) WriteProfile(path string, data []byte) error {
+func (f Files) WriteProfile(path string, data []byte) error {
+	if _, ok := f.routed(path); ok {
+		return f.Write(path, data)
+	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return fmt.Errorf("could not create the directory of %s: %w", path, err)
 	}

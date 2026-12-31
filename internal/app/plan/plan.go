@@ -71,6 +71,10 @@ type Options struct {
 	// CorrectionReason is the human's reason when a correction needs more than
 	// its proportional budget; it is recorded in the task document.
 	CorrectionReason string
+	// TaskExternal says the task document lives outside the worktree (in the
+	// project's Engram store), so closing a step neither stages it in git nor
+	// asks for a task-doc commit.
+	TaskExternal bool
 }
 
 // Git answers the questions both forms ask. Closing a step needs the two trees to
@@ -684,6 +688,10 @@ func closeGuidance(current tasks.Document, id string, opts Options) string {
 		return ""
 	}
 	const nextProof = `next: odachi check --run "<command>"`
+	if opts.TaskExternal {
+		return " · the task doc lives in Engram, outside this tree, so there is no task-doc commit · " + nextProof +
+			" · then odachi review --show, odachi review --exec \"<command>\" and odachi review --ack <token> when review mode is on"
+	}
 	if err := opts.Git.Stage(opts.Dir, current.Rel); err != nil {
 		return " · could not stage " + current.Rel + ": " + oneLine(err.Error()) +
 			"; stage it by hand, then run one proof · " + nextProof

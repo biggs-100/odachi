@@ -29,9 +29,18 @@ func TestMain(m *testing.M) {
 		fmt.Fprintln(os.Stderr, "could not pin ODACHI_HOME for the test home: "+err.Error())
 		os.Exit(1)
 	}
+	// The suite exercises the legacy repo-file layout unless a test opts into
+	// the Engram project store explicitly with its own backend.
+	previousStore, hadStore := os.LookupEnv("ODACHI_PROJECT_STORE")
+	_ = os.Setenv("ODACHI_PROJECT_STORE", "legacy")
 
 	code := m.Run()
 
+	if hadStore {
+		_ = os.Setenv("ODACHI_PROJECT_STORE", previousStore)
+	} else {
+		_ = os.Unsetenv("ODACHI_PROJECT_STORE")
+	}
 	HomeDir = previous
 	if hadODACHIHome {
 		_ = os.Setenv("ODACHI_HOME", previousODACHIHome)
