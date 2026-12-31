@@ -1,6 +1,7 @@
 # runtime-identity-per-client
 Base: 7a41b6abb90f9dd0594adb9144600b61eae86763
 Mirror: odd/0567-runtime-identity-per-client/tasks
+Exam: waived - drive reference adds runtime identity guidance only; the exam and runtime behavior are unchanged and skills/drive_gate_test.go pins the text
 
 ## Requirements (verbatim, from the user)
 R1 · "Every chosen client gets a short marked runtime section in its user-level instruction file naming the client it runs in, where its odachi door and subagents live, and the reviewer/verifier commands for that client where a verified command exists, so the agent knows whether it is in OpenCode, Claude Code, Command Code or Antigravity without guessing from its process."
