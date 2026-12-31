@@ -14,7 +14,7 @@ R1 · "Every chosen client gets a short marked runtime section in its user-level
 - `go test ./...` is green, `odachi check --run "go test ./..."` is green, and `CHANGELOG.md ## Unreleased` records the change as patch.
 
 ## Steps
-- [ ] T1 · Add persona runtime sections and marked in-place update for four clients   R1 · S1 · route:inline
+- [x] T1 · Add persona runtime sections and marked in-place update for four clients   R1 · S1 · route:inline · tree:be1223cfc936d85f6f78c3ecbe8b9ab6b80f9fe8
 - [ ] T2 · Install runtime sections in init and setup for chosen clients   R1 · S1 · route:inline
 - [ ] T3 · Report missing or stale runtime sections in doctor   R1 · S1 · route:inline
 - [ ] T4 · Document runtime identity in drive, README and CLI usage   R1 · S1 · route:inline
