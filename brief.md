@@ -4767,3 +4767,22 @@
 - There is no sensitive data in the first version.
 - First usable version: no rush.
 - Wants to learn: how to encode a design bias as a skill rule.
+
+## 0569 · gate-runtime-section
+
+## What must exist
+- Gate runtime section writes on ProfileState so a symlinked or read-only user-level instruction file is refused
+
+## Done when
+- odachi init and odachi setup inspect a chosen client's user-level runtime instruction file with ProfileState before reading or writing; a symlink, read-only or non-regular file is refused, named with its state in a pending line, and its bytes, mode and backups stay untouched
+- a missing or regular runtime instruction file still gets its marked section installed or updated as before, keeping its mode and an idempotent second run
+- go test ./... is green, odachi check --run "go test ./..." is green, and CHANGELOG.md ## Unreleased records the change as patch (0569)
+
+## Not included (first version)
+- No changes to the runtime section text, the project AGENTS.md block, doctor check 11 or the PATH block
+
+## Decisions taken
+- It is used from the computer.
+- There is no sensitive data in the first version.
+- First usable version: this week.
+- Wants to learn: how a guarded file-state check prevents symlink and read-only rewrites.

@@ -1,6 +1,7 @@
 package init_test
 
 import (
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -162,6 +163,107 @@ func TestSetupRuntimeSectionFollowsDetectedClient(t *testing.T) {
 		if _, exists := files.files[homeFile(home, other.Path)]; exists {
 			t.Errorf("%s was written for a client that is not in the home", other.Path)
 		}
+	}
+}
+
+// TestInitRefusesAnUnsafeRuntimeSection: a symlinked, read-only or non-regular
+// user-level runtime instruction file is never followed, replaced or backed up;
+// the run names the file and its state and leaves it byte-for-byte alone.
+func TestInitRefusesAnUnsafeRuntimeSection(t *testing.T) {
+	home := "hogar"
+	note, _ := persona.RuntimeFileFor(persona.SelectionOpenCode)
+	for _, state := range []string{"symlink", "read-only", "not a regular file"} {
+		t.Run(state, func(t *testing.T) {
+			files := newFakeFiles(map[string]string{".git/HEAD": "ref: refs/heads/main\n"})
+			target := homeFile(home, note.Path)
+			files.files[target] = []byte("# keep me\n")
+			files.profileState = map[string]string{target: state}
+
+			got := initapp.Run(initapp.Options{Dir: dir, Home: fakeHome{dir: home}, Global: true, Agents: persona.SelectionOpenCode}, files, &fakeSkills{})
+			if got.Code != 0 {
+				t.Fatalf("Code = %d, want 0 (message %q)", got.Code, got.Message)
+			}
+			if string(files.files[target]) != "# keep me\n" {
+				t.Errorf("init edited a %s runtime file: %q", state, files.files[target])
+			}
+			for _, event := range files.events {
+				if strings.Contains(event, note.Path) {
+					t.Errorf("init touched a %s runtime file (%s): %v", state, event, files.events)
+				}
+			}
+			joined := strings.Join(got.Lines, "\n")
+			if !strings.Contains(joined, "pending: ~/"+note.Path+": it is "+state) {
+				t.Errorf("the report does not name the refused file and its state:\n%s", joined)
+			}
+		})
+	}
+}
+
+// stateFailingFiles answers ProfileState with an error for one path, the way a
+// home that cannot be inspected answers.
+type stateFailingFiles struct {
+	*fakeFiles
+	path string
+	err  error
+}
+
+func (f stateFailingFiles) ProfileState(path string) (string, error) {
+	if path == f.path {
+		return "", f.err
+	}
+	return f.fakeFiles.ProfileState(path)
+}
+
+// TestInitLeavesTheRuntimeSectionAloneWhenStateFails: when ProfileState cannot
+// inspect the user-level file the run says so, does not read or write it, and
+// names the file.
+func TestInitLeavesTheRuntimeSectionAloneWhenStateFails(t *testing.T) {
+	home := "hogar"
+	note, _ := persona.RuntimeFileFor(persona.SelectionOpenCode)
+	files := newFakeFiles(map[string]string{".git/HEAD": "ref: refs/heads/main\n"})
+	target := homeFile(home, note.Path)
+	files.files[target] = []byte("# keep me\n")
+	broken := stateFailingFiles{fakeFiles: files, path: target, err: fmt.Errorf("permission denied")}
+
+	got := initapp.Run(initapp.Options{Dir: dir, Home: fakeHome{dir: home}, Global: true, Agents: persona.SelectionOpenCode}, broken, &fakeSkills{})
+	if got.Code != 0 {
+		t.Fatalf("Code = %d, want 0 (message %q)", got.Code, got.Message)
+	}
+	if string(files.files[target]) != "# keep me\n" {
+		t.Errorf("init edited a file it could not inspect: %q", files.files[target])
+	}
+	for _, event := range files.events {
+		if strings.Contains(event, note.Path) {
+			t.Errorf("init touched a file it could not inspect (%s): %v", event, files.events)
+		}
+	}
+	joined := strings.Join(got.Lines, "\n")
+	if !strings.Contains(joined, "could not check ~/"+note.Path) || !strings.Contains(joined, "permission denied") {
+		t.Errorf("the report does not name the failed check:\n%s", joined)
+	}
+}
+
+// TestSetupRefusesAnUnsafeRuntimeSection: setup gates the runtime section the
+// same way and still finishes the rest of the home.
+func TestSetupRefusesAnUnsafeRuntimeSection(t *testing.T) {
+	home := "hogar"
+	note, _ := persona.RuntimeFileFor(persona.SelectionOpenCode)
+	files := newFakeFiles(nil)
+	files.files[homeFile(home, ".config/opencode/opencode.json")] = []byte("{}")
+	target := homeFile(home, note.Path)
+	files.files[target] = []byte("# keep me\n")
+	files.profileState = map[string]string{target: "symlink"}
+
+	got := initapp.RunSetup(initapp.Options{Home: fakeHome{dir: home}, Agents: persona.SelectionOpenCode}, files, &fakeSkills{})
+	if got.Code != 0 {
+		t.Fatalf("Code = %d, want 0 (message %q)", got.Code, got.Message)
+	}
+	if string(files.files[target]) != "# keep me\n" {
+		t.Errorf("setup edited a symlinked runtime file: %q", files.files[target])
+	}
+	joined := strings.Join(got.Lines, "\n")
+	if !strings.Contains(joined, "pending: ~/"+note.Path+": it is symlink") {
+		t.Errorf("setup does not name the refused file and its state:\n%s", joined)
 	}
 }
 

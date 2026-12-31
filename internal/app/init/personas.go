@@ -111,6 +111,19 @@ func (r *runner) installRuntimeSections(home string) {
 		display := "~/" + note.Path
 		path := filepath.Join(home, filepath.FromSlash(note.Path))
 
+		// ProfileState is the same gate the PATH block uses: a symlinked,
+		// read-only or non-regular user-level file is never followed, replaced
+		// or widened; the run names it and leaves it alone.
+		state, err := r.files.ProfileState(path)
+		if err != nil {
+			r.pendGlobal("could not check " + display + ": " + oneLine(err.Error()) + "; check the permissions and run odachi init again")
+			continue
+		}
+		if state != "absent" && state != "file" {
+			r.pendGlobal(display + ": it is " + state + ", so I did not edit it; fix or replace it and run odachi init again")
+			continue
+		}
+
 		exists, err := r.files.Exists(path)
 		if err != nil {
 			r.pendGlobal("could not check " + display + ": " + oneLine(err.Error()) + "; check the permissions and run odachi init again")
