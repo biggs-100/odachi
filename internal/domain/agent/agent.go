@@ -84,6 +84,12 @@ var supported = []Agent{
 	// the compatibility location; installing into its own folder keeps odachi's
 	// copy ahead of a shadowed one.
 	{Name: "commandcode", Dest: ".commandcode/skills", Scope: ScopeProject},
+	// Antigravity reads personal skills from `~/.gemini/config/skills` (shared by
+	// the App, CLI and IDE) and workspace skills from `.agents/skills`. It also
+	// scans `~/.agents/skills`, but the native personal folder takes precedence,
+	// so the home row is the native one and the project override keeps its own
+	// workspace path.
+	{Name: "antigravity", Dest: ".gemini/config/skills", Scope: ScopeHome},
 }
 
 // refusals are the names this command knows and will not use, each with the
@@ -104,7 +110,8 @@ var refusals = map[string]string{
 // XDG_CONFIG_HOME itself is not read here: this package has no environment, and
 // the human who moved their config dir has --dest for exactly that.
 var overrideDests = map[string]map[Scope]string{
-	"opencode": {ScopeHome: ".config/opencode/skills"},
+	"opencode":    {ScopeHome: ".config/opencode/skills"},
+	"antigravity": {ScopeProject: ".agents/skills"},
 }
 
 // Supported returns the verified table, safe to keep: a caller that reorders or

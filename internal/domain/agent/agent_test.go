@@ -28,6 +28,7 @@ var verified = []struct {
 	{"kiro", ".kiro/skills", agent.ScopeHome},
 	{"opencode", ".opencode/skills", agent.ScopeProject},
 	{"commandcode", ".commandcode/skills", agent.ScopeProject},
+	{"antigravity", ".gemini/config/skills", agent.ScopeHome},
 }
 
 // display is the path a human reads for one row: `~/...` inside the home,
@@ -79,8 +80,12 @@ func TestResolveReturnsTheVerifiedDestination(t *testing.T) {
 			// skills directory, which is what `pack` looks for when it detects
 			// an agent instead of being told. It is resolved against the scope's
 			// root: the home for a home agent, the project for a project one.
-			if got, want := a.Marker(), "."+want.name; got != want {
-				t.Errorf("Marker() = %q, want %q", got, want)
+			wantMarker := "." + want.name
+			if want.name == "antigravity" {
+				wantMarker = ".gemini/config"
+			}
+			if a.Marker() != wantMarker {
+				t.Errorf("Marker() = %q, want %q", a.Marker(), wantMarker)
 			}
 		})
 	}
@@ -363,6 +368,37 @@ func TestEveryAgentHasADestinationInBothRoots(t *testing.T) {
 				t.Errorf("%s.In(%q).Display() = %q, want %q", a.Name, scope, got.Display(), want)
 			}
 		}
+	}
+}
+
+// TestAntigravitySkillsLeaveFromItsPersonalConfigDir: Antigravity reads personal
+// skills from ~/.gemini/config/skills (the shared App, CLI and IDE location) and
+// project skills from .agents/skills, so the home row is the native one and the
+// project override keeps Antigravity's own workspace path.
+func TestAntigravitySkillsLeaveFromItsPersonalConfigDir(t *testing.T) {
+	a, err := agent.Resolve("antigravity")
+	if err != nil {
+		t.Fatalf("Resolve(antigravity): %v", err)
+	}
+	if a.Scope != agent.ScopeHome || a.Dest != ".gemini/config/skills" {
+		t.Errorf("antigravity = %+v, want .gemini/config/skills in the home", a)
+	}
+	if got, want := a.Display(), "~/.gemini/config/skills"; got != want {
+		t.Errorf("Display() = %q, want %q", got, want)
+	}
+	if got, want := a.Marker(), ".gemini/config"; got != want {
+		t.Errorf("Marker() = %q, want %q", got, want)
+	}
+
+	project := a.In(agent.ScopeProject)
+	if project.Scope != agent.ScopeProject || project.Dest != ".agents/skills" {
+		t.Errorf("In(project) = %+v, want .agents/skills in the project", project)
+	}
+	if got, want := project.Display(), "./.agents/skills"; got != want {
+		t.Errorf("In(project).Display() = %q, want %q", got, want)
+	}
+	if got, want := project.Marker(), ".agents"; got != want {
+		t.Errorf("In(project).Marker() = %q, want %q", got, want)
 	}
 }
 
