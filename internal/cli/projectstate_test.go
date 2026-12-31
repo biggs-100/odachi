@@ -140,6 +140,14 @@ func TestReadAndMaintenanceCommandsUseTheProjectStore(t *testing.T) {
 		t.Fatalf("start code = %d, want 0\nstdout: %s\nstderr: %s", code, stdout, stderr)
 	}
 	files := Disk(root)
+	if taskFiles, err := filepath.Glob(filepath.Join(root, "odd", "tasks", "*.md")); err != nil || len(taskFiles) != 1 {
+		t.Fatalf("repository task documents = %v (err %v), want one", taskFiles, err)
+	}
+	for topic := range backend.docs {
+		if strings.HasPrefix(topic, "odachi/file/odd/tasks/") {
+			t.Errorf("task document was stored in Engram: %s", topic)
+		}
+	}
 	if err := files.Write(filepath.Join(root, "odd", "memory", "lesson", "engram.md"), []byte("# Engram lesson\n\nMemories live in Engram.\n")); err != nil {
 		t.Fatalf("seed memory note: %v", err)
 	}
