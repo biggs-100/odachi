@@ -14,7 +14,7 @@ R1 · "odachi keeps project state in Engram and user settings in the user's home
 - go test ./... is green, odachi check --run "go test ./..." is green, and CHANGELOG ## Unreleased records the contract change as minor (0570) with superseding ADRs for the repo-owned artifact decisions
 
 ## Steps
-- [ ] T1 · Add an Engram project-document adapter with a fakeable CLI runner and isolated tests   R1 · route:inline
+- [x] T1 · Add an Engram project-document adapter with a fakeable CLI runner and isolated tests   R1 · route:inline · tree:03f0aa8e94043910c48490806905d70495f52787
 - [ ] T2 · Add a local project cache under the clone store synced with Engram documents   R1 · route:inline
 - [ ] T3 · Route start, plan, ask and tasks through the project-document store   R1 · route:inline
 - [ ] T4 · Route check, review, recall, resume, summary, doctor and clean through the project store   R1 · route:inline
