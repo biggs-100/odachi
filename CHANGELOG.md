@@ -7,7 +7,7 @@ tomorrow. Every `## vX.Y.Z` heading here names a tag: a version with no tag is
 not a release (`docs/releases.md`). `## Unreleased` is the worklog, and it is
 not a version.
 
-## Unreleased
+## v0.88.8 - 2026-12-30
 
 - **Antigravity CLI support: native door and subagents, `--agents antigravity`, pack skills destination and gate commands.** `odachi init` and `odachi setup` now write `odachi.md`, `odachi-worker.md`, `odachi-verify.md` and `odachi-reviewer.md` in `~/.gemini/config/agents` with Antigravity frontmatter (`mainAgent: true`, `subagent: true` on the subagents so headless `--agent` and `invoke_subagent` both reach them, and explicit `tools` allowlists because Antigravity retired its search tools; the reviewer keeps only `read_file`). `--agents antigravity` selects only Antigravity and `both` includes it; `odachi role` writes Antigravity roles in `.agents/agents`. `odachi pack --agents antigravity` installs skills into `~/.gemini/config/skills` by default and `.agents/skills` with `--scope project`, and detection finds Antigravity when `~/.gemini/config` exists. The `drive` gate reference gives the `agy --agent odachi-reviewer --model {model}` and `agy --agent odachi-verify --model {model}` commands, where `{model}` is a slug from `agy models`; Antigravity's own model setting stays in its CLI because `odachi --model` does not write it. Patch (0566).
 
