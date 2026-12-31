@@ -141,6 +141,30 @@ func NewFiles(project, store string) Files {
 // profileRedirect maps the project's odd/profile.toml to the user's machine
 // profile when the project store is active, so the profile lives in ~/.odachi
 // like gentle-ai's user state instead of in the repository or Engram.
+// proofRedirect maps the project's proof/ folder to the clone's git store when
+// the external project store is active, so proofs never live in the worktree.
+func (f Files) proofRedirect(path string) (string, bool) {
+	if f.docs == nil || strings.TrimSpace(f.project) == "" || strings.TrimSpace(f.store) == "" {
+		return "", false
+	}
+	rel, err := filepath.Rel(f.project, path)
+	if err != nil {
+		return "", false
+	}
+	rel = filepath.ToSlash(rel)
+	if rel == "proof" || strings.HasPrefix(rel, "proof/") {
+		return rel, true
+	}
+	return "", false
+}
+
+func (f Files) proofTarget(rel string) string {
+	if rel == "proof" {
+		return store.Path(f.store, store.Proof)
+	}
+	return store.Path(f.store, store.Proof+"/"+strings.TrimPrefix(rel, "proof/"))
+}
+
 func (f Files) profileRedirect(path string) (string, bool) {
 	if f.docs == nil || strings.TrimSpace(f.project) == "" {
 		return "", false
@@ -157,6 +181,17 @@ func (f Files) profileRedirect(path string) (string, bool) {
 }
 
 func (f Files) Exists(path string) (bool, error) {
+	if rel, ok := f.proofRedirect(path); ok {
+		_, err := os.Stat(f.proofTarget(rel))
+		switch {
+		case err == nil:
+			return true, nil
+		case os.IsNotExist(err):
+			return false, nil
+		default:
+			return false, err
+		}
+	}
 	if target, ok := f.profileRedirect(path); ok {
 		_, err := os.Stat(target)
 		switch {
@@ -217,6 +252,16 @@ func (f Files) SameFile(a, b string) (bool, error) {
 }
 
 func (f Files) IsDir(path string) (bool, error) {
+	if rel, ok := f.proofRedirect(path); ok {
+		info, err := os.Stat(f.proofTarget(rel))
+		if err != nil {
+			if os.IsNotExist(err) {
+				return false, nil
+			}
+			return false, err
+		}
+		return info.IsDir(), nil
+	}
 	if rel, ok := f.routed(path); ok {
 		return f.docs.IsDir(rel)
 	}
@@ -232,6 +277,9 @@ func (f Files) IsDir(path string) (bool, error) {
 }
 
 func (f Files) Read(path string) ([]byte, error) {
+	if rel, ok := f.proofRedirect(path); ok {
+		return os.ReadFile(f.proofTarget(rel))
+	}
 	if target, ok := f.profileRedirect(path); ok {
 		return os.ReadFile(target)
 	}
@@ -244,6 +292,21 @@ func (f Files) Read(path string) ([]byte, error) {
 // List returns the entries of dir; a missing directory has no entries, which is
 // exactly right for the first task document.
 func (f Files) List(dir string) ([]string, error) {
+	if rel, ok := f.proofRedirect(dir); ok {
+		target := f.proofTarget(rel)
+		entries, err := os.ReadDir(target)
+		if err != nil {
+			if os.IsNotExist(err) {
+				return nil, nil
+			}
+			return nil, err
+		}
+		names := make([]string, 0, len(entries))
+		for _, entry := range entries {
+			names = append(names, entry.Name())
+		}
+		return names, nil
+	}
 	if rel, ok := f.routed(dir); ok {
 		return f.docs.List(rel)
 	}
@@ -275,6 +338,9 @@ func (f Files) List(dir string) ([]string, error) {
 // resolves one inside a repository, so this is a test or a folder with no git —
 // the backup lands beside the file rather than in an invented location.
 func (f Files) Backup(path string) (string, error) {
+	if rel, ok := f.proofRedirect(path); ok {
+		return fsx.Backup(f.proofTarget(rel))
+	}
 	if target, ok := f.profileRedirect(path); ok {
 		return fsx.Backup(target)
 	}
@@ -295,6 +361,9 @@ func (f Files) Backup(path string) (string, error) {
 }
 
 func (f Files) Remove(path string) error {
+	if rel, ok := f.proofRedirect(path); ok {
+		return os.Remove(f.proofTarget(rel))
+	}
 	if rel, ok := f.routed(path); ok {
 		return os.Remove(filepath.Join(f.docs.Cache, filepath.FromSlash(rel)))
 	}
@@ -304,7 +373,10 @@ func (f Files) Remove(path string) error {
 // RemoveTree empties a folder odachi wrote: the subtree goes whole, including the
 // files a report could not enumerate, which is what makes the switch work when a
 // nested repository lives inside the class.
-func (Files) RemoveTree(path string) error {
+func (f Files) RemoveTree(path string) error {
+	if rel, ok := f.proofRedirect(path); ok {
+		return os.RemoveAll(f.proofTarget(rel))
+	}
 	return os.RemoveAll(path)
 }
 
@@ -321,6 +393,13 @@ func (Files) Rename(from, to string) error {
 // for a backup, so the newest one is the last thing odachi wrote and not a
 // counter odachi would have to keep in sync with the disk.
 func (f Files) ModTime(path string) (time.Time, error) {
+	if rel, ok := f.proofRedirect(path); ok {
+		info, err := os.Stat(f.proofTarget(rel))
+		if err != nil {
+			return time.Time{}, err
+		}
+		return info.ModTime(), nil
+	}
 	if target, ok := f.profileRedirect(path); ok {
 		info, err := os.Stat(target)
 		if err != nil {
@@ -341,6 +420,13 @@ func (f Files) ModTime(path string) (time.Time, error) {
 // Size is how many bytes a file holds. `odachi clean` adds them up, and a path
 // it cannot stat is an error there: a size nobody could read is not zero.
 func (f Files) Size(path string) (int64, error) {
+	if rel, ok := f.proofRedirect(path); ok {
+		info, err := os.Stat(f.proofTarget(rel))
+		if err != nil {
+			return 0, err
+		}
+		return info.Size(), nil
+	}
 	if target, ok := f.profileRedirect(path); ok {
 		info, err := os.Stat(target)
 		if err != nil {
@@ -492,6 +578,13 @@ func (f Files) ProfileState(path string) (string, error) {
 }
 
 func (f Files) Write(path string, data []byte) error {
+	if rel, ok := f.proofRedirect(path); ok {
+		target := f.proofTarget(rel)
+		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+			return fmt.Errorf("could not create the directory of %s: %w", target, err)
+		}
+		return fsx.WriteAtomic(target, data, 0o644)
+	}
 	if target, ok := f.profileRedirect(path); ok {
 		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 			return fmt.Errorf("could not create the directory of %s: %w", target, err)

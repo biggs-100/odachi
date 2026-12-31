@@ -12,6 +12,7 @@ import (
 	"github.com/biggs-100/odachi/internal/app/projectstate"
 	"github.com/biggs-100/odachi/internal/app/tasks"
 	"github.com/biggs-100/odachi/internal/domain/persona"
+	"github.com/biggs-100/odachi/internal/domain/store"
 )
 
 // memBackend is the Engram project memory for the external-store tests.
@@ -237,6 +238,19 @@ func TestReadAndMaintenanceCommandsUseTheProjectStore(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(root, "brief.md")); !os.IsNotExist(err) {
 		t.Errorf("a read or maintenance command wrote brief.md into the worktree (err %v)", err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "proof")); !os.IsNotExist(err) {
+		t.Errorf("check --run wrote proof/ into the worktree (err %v)", err)
+	}
+	proofEntries, err := os.ReadDir(filepath.Join(StoreRoot(root), store.Proof))
+	if err != nil || len(proofEntries) == 0 {
+		t.Errorf("the proof was not stored in the clone store: %v (err %v)", proofEntries, err)
+	}
+	out.Reset()
+	errOut.Reset()
+	code = RunResume(root, nil, &out, &errOut)
+	if code != 0 || !strings.Contains(out.String(), "proof: tree ") {
+		t.Errorf("resume did not read the proof from the clone store: code=%d\nstdout: %s\nstderr: %s", code, out.String(), errOut.String())
 	}
 	if _, err := os.Stat(filepath.Join(root, "odd", "fence.toml")); !os.IsNotExist(err) {
 		t.Errorf("a read or maintenance command wrote odd/fence.toml into the worktree (err %v)", err)
