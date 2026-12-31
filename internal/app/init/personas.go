@@ -139,7 +139,10 @@ func (r *runner) installRuntimeSections(home string) {
 				continue
 			}
 		}
-		if err := r.files.Write(path, []byte(updated)); err != nil {
+		// WriteProfile keeps the mode an existing user-level file already has:
+		// a private CLAUDE.md/AGENTS.md at 0600 must not be widened to 0644 by
+		// the rewrite, and a new file gets the adapter's default mode.
+		if err := r.files.WriteProfile(path, []byte(updated)); err != nil {
 			r.pendGlobal("could not write " + display + ": " + oneLine(err.Error()) + "; check the permissions and run odachi init again")
 			continue
 		}
