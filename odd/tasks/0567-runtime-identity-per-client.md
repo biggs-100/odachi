@@ -15,7 +15,7 @@ R1 · "Every chosen client gets a short marked runtime section in its user-level
 
 ## Steps
 - [x] T1 · Add persona runtime sections and marked in-place update for four clients   R1 · S1 · route:inline · tree:be1223cfc936d85f6f78c3ecbe8b9ab6b80f9fe8
-- [ ] T2 · Install runtime sections in init and setup for chosen clients   R1 · S1 · route:inline
+- [x] T2 · Install runtime sections in init and setup for chosen clients   R1 · S1 · route:inline · tree:657ac2b945e76bff55f9cc18527a9a43cbaa2d52
 - [ ] T3 · Report missing or stale runtime sections in doctor   R1 · S1 · route:inline
 - [ ] T4 · Document runtime identity in drive, README and CLI usage   R1 · S1 · route:inline
 - [ ] T5 · Record CHANGELOG, refresh pins and close the feature with proof and review   R1 · S1 · route:inline
