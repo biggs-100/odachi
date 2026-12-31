@@ -18,7 +18,7 @@ R1 · "Antigravity CLI is a supported odachi client: init and setup install the 
 - [x] T1 · Add Antigravity client, native agents, selection and role support   R1 · S1 · route:inline · tree:93d59cb3a3437af781adb3b06ad2e69029423664
 - [x] T2 · Add Antigravity skills destination to pack and detection   R1 · S1 · route:inline · tree:3c0c1b7b978b39f2ca81dfaae72b798115ad1961
 - [x] T3 · Wire Antigravity into CLI selection, configure, help and README   R1 · S1 · route:inline · tree:d1f6e40da161add1a2f1a8c3441dfceac3ad7299
-- [ ] T4 · Document Antigravity review and verify commands in the drive gate reference   R1 · S1 · route:inline
+- [x] T4 · Document Antigravity review and verify commands in the drive gate reference   R1 · S1 · route:inline · tree:0e1aacb0390636a99287a34a38ada0eff12cdbf5
 - [ ] T5 · Record CHANGELOG, refresh pins and close the feature with proof and review   R1 · S1 · route:inline
 
 ## History
